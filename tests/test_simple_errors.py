@@ -57,9 +57,9 @@ def test_sum_above_100_can_be_feasible():
 
 
 # --- Hand example 4: an exact half never flags ---------------------------------
-# 12.5% / 87.5% printed to whole percent may be "12% / 87%" (both rounded
-# down, half-even gives 12 and 88; half-down gives 12 and 87). True sum in
-# [11.5 + 86.5, 12.5 + 87.5] = [98%, 100%]: 100% sits on the closed end.
+# True shares 12.5% and 87.5%, rounded half-down to whole percent, print as
+# "12%" and "87%". True sum in [11.5 + 86.5, 12.5 + 87.5] = [98%, 100%]:
+# 100% sits on the closed end, so it is feasible.
 def test_exact_half_on_boundary_is_feasible():
     r = check_percentage_sum(percentages=pcts("12", "87"), mutually_exclusive=True)
     assert r.tier is Tier.FEASIBLE
@@ -96,6 +96,16 @@ def test_proportion_and_percent_sign_forms():
     for values in ([".40", ".40", ".25"], ["40%", "40%", "25%"]):
         r = check_percentage_sum(percentages=[Reported(v) for v in values], mutually_exclusive=True)
         assert r.tier is Tier.INFEASIBLE, values
+
+
+# --- Hand example 7b: a share cannot exceed 100% or fall below 0% ---------------
+# "0%", "0%", "101%". Ignoring bounds, the true sum could be in
+# [-0.5 + -0.5 + 100.5, 0.5 + 0.5 + 101.5] = [99.5%, 102.5%]. But a share is
+# never below 0% or above 100%, and "101%" needs a true share of at least
+# 100.5%. No set of true shares fits.
+def test_share_above_100_percent_is_infeasible():
+    r = check_percentage_sum(percentages=pcts("0", "0", "101"), mutually_exclusive=True)
+    assert r.tier is Tier.INFEASIBLE
 
 
 # --- Not checkable ----------------------------------------------------------------

@@ -101,10 +101,12 @@ def _evaluate(entry: Entry) -> Outcome:
             if not isinstance(raw, list):
                 raise InputError(f"{name} must be a list of values, e.g. [\"40%\", \"60%\"] (got {raw!r})")
             kwargs[name] = [_reported(f"each of {name}", item, entry.percent) for item in raw]
-        else:
+        elif kind == "declaration":
             if not isinstance(raw, bool):
                 raise InputError(f"{name} must be true or false (got {raw!r})")
             kwargs[name] = raw
+        else:
+            raise AssertionError(f"unknown input kind {kind!r}")
     return Outcome(entry, entry.spec.load()(**kwargs))
 
 

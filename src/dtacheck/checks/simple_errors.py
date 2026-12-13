@@ -87,6 +87,18 @@ def _sum(intervals: Sequence[Interval]) -> Interval:
     )
 
 
+def _share(i: Interval) -> Interval | None:
+    """The part of an interval a share can take: a share lies in [0, 1].
+
+    None if no true share fits (e.g. "101%" needs at least 100.5%).
+    """
+    lo, lo_closed = (i.lo, i.lo_closed) if i.lo >= 0 else (Fraction(0), True)
+    hi, hi_closed = (i.hi, i.hi_closed) if i.hi <= 1 else (Fraction(1), True)
+    if lo > hi or (lo == hi and not (lo_closed and hi_closed)):
+        return None
+    return Interval(lo, hi, lo_closed, hi_closed)
+
+
 def check_percentage_sum(
     *, percentages: Sequence[Reported], mutually_exclusive: bool = False
 ) -> PercentageSumResult:
@@ -128,8 +140,17 @@ def check_percentage_sum(
             explanation="At least two categories are needed to test a sum.",
         )
 
-    conventional = _sum([rep.conventional() for rep in percentages])
-    lenient = _sum([_lenient(rep) for rep in percentages])
+    shares = [_share(rep.conventional()) for rep in percentages]
+    lenient_shares = [_share(_lenient(rep)) for rep in percentages]
+    bounded = [i for i in shares if i is not None]
+    if len(bounded) < len(shares):
+        # Some printed share needs a true value outside 0-100%: show the
+        # unbounded range, which is what the printed values claim.
+        conventional = _sum([rep.conventional() for rep in percentages])
+    else:
+        conventional = _sum(bounded)
+    lenient_bounded = [i for i in lenient_shares if i is not None]
+    lenient = _sum(lenient_bounded) if len(lenient_bounded) == len(shares) else None
     one = Fraction(1)
 
     def result(tier: Tier, explanation: str) -> PercentageSumResult:
@@ -143,7 +164,13 @@ def check_percentage_sum(
         )
 
     span = f"between {_percent(conventional.lo)} and {_percent(conventional.hi)}"
-    if one in conventional:
+    if lenient is None:
+        return result(
+            Tier.INFEASIBLE,
+            "At least one printed share needs a true value below 0% or above 100%, "
+            "even if values were truncated.",
+        )
+    if len(bounded) == len(shares) and one in conventional:
         return result(Tier.FEASIBLE, f"Under conventional rounding the true sum is {span}, which includes 100%.")
     if one in lenient:
         return result(
@@ -172,24 +199,26 @@ class SummaryOrderResult(CheckResult):
     out_of_order: list[str] = field(default_factory=list)
 
 
-def _inversions(values: dict[str, Reported], reading: str) -> list[tuple[str, str]]:
+def _inversions(values: dict[str, Reported], lenient: bool) -> list[tuple[str, str]]:
     """Pairs (earlier, later) where the earlier value must exceed the later.
 
     A chain of intervals can be put in order iff no earlier interval lies
     entirely above a later one, so testing every pair is enough.
     """
     interval = {
-        name: rep.conventional() if reading == "conventional" else _lenient(rep)
+        name: _lenient(rep) if lenient else rep.conventional()
         for name, rep in values.items()
     }
     names = list(values)
     bad = []
     for i, a in enumerate(names):
         for b in names[i + 1 :]:
-            lo, hi = interval[a], interval[b]
+            earlier, later = interval[a], interval[b]
             # Some x in a and y in b with x <= y exists unless a.lo > b.hi,
             # or they meet at one point that one of them excludes.
-            if lo.lo > hi.hi or (lo.lo == hi.hi and not (lo.lo_closed and hi.hi_closed)):
+            if earlier.lo > later.hi or (
+                earlier.lo == later.hi and not (earlier.lo_closed and later.hi_closed)
+            ):
                 bad.append((a, b))
     return bad
 
@@ -218,7 +247,7 @@ def check_summary_order(
             explanation="At least two of minimum, q1, median, q3 and maximum are needed to test their order.",
         )
 
-    strict = _inversions(reported, "conventional")
+    strict = _inversions(reported, lenient=False)
     shown = [f"{a} {reported[a].text} > {b} {reported[b].text}" for a, b in strict]
 
     def result(tier: Tier, explanation: str) -> SummaryOrderResult:
@@ -232,7 +261,7 @@ def check_summary_order(
 
     if not strict:
         return result(Tier.FEASIBLE, "The reported values can be in order under conventional rounding.")
-    if not _inversions(reported, "lenient"):
+    if not _inversions(reported, lenient=True):
         return result(
             Tier.UNUSUAL_ROUNDING,
             "The reported values are out of order under conventional rounding, "
