@@ -6,7 +6,8 @@ Implements Heathers (2025) §4.1.1–4.1.2, as two checks:
   mutually exclusive categories sum to exactly 100%, given how precisely
   each was printed?
 - `check_summary_order` (§4.1.2, consistency): can a reported minimum, Q1,
-  median, Q3 and maximum (any subset) be in order?
+  median, Q3 and maximum (any subset) be in order, and inside any stated
+  eligibility limits (e.g. "BMI > 30")?
 
 Every printed value stands for the interval of true values it could have
 been rounded from, so the questions are about intervals, not printed
@@ -177,13 +178,15 @@ def check_percentage_sum(
 # §4.1.2 Five-number-summary order
 # =============================================================================
 
-_ORDER = ("minimum", "q1", "median", "q3", "maximum")
+_SUMMARY = ("minimum", "q1", "median", "q3", "maximum")
+_LIMITS = ("lower_bound", "upper_bound")
+_ORDER = ("lower_bound", *_SUMMARY, "upper_bound")
 
 
 @dataclass(kw_only=True)
 class SummaryOrderResult(CheckResult):
     # Pairs that are out of order under conventional rounding, e.g.
-    # "median 42 > q3 40".
+    # "median 42 > q3 40" or "lower_bound 30 > minimum 23.0".
     out_of_order: list[str] = field(default_factory=list)
 
 
@@ -194,7 +197,9 @@ def _inversions(values: dict[str, Reported], lenient: bool) -> list[tuple[str, s
     entirely above a later one, so testing every pair is enough.
     """
     interval = {
-        name: rep.rounded_or_truncated() if lenient else rep.conventional()
+        name: rep.exact() if name in _LIMITS
+        else rep.rounded_or_truncated() if lenient
+        else rep.conventional()
         for name, rep in values.items()
     }
     names = list(values)
@@ -218,21 +223,36 @@ def check_summary_order(
     median: Reported | None = None,
     q3: Reported | None = None,
     maximum: Reported | None = None,
+    lower_bound: Reported | None = None,
+    upper_bound: Reported | None = None,
 ) -> SummaryOrderResult:
-    """Can min <= Q1 <= median <= Q3 <= max hold for the values reported?
+    """Can lower_bound <= min <= Q1 <= median <= Q3 <= max <= upper_bound hold?
 
-    Only the values supplied are tested; ties are allowed.
+    Only the values supplied are tested; ties are allowed. The summary
+    values are rounded; the bounds are stated eligibility limits, read
+    exactly. A strict limit ("BMI > 30") is tested as inclusive (>= 30),
+    which never flags more than the paper's own wording.
 
     Implements Heathers (2025) §4.1.2, consistency.
     """
     experimental = REGISTRY[ORDER_NAME].experimental
-    given = {"minimum": minimum, "q1": q1, "median": median, "q3": q3, "maximum": maximum}
+    given = {
+        "lower_bound": lower_bound, "minimum": minimum, "q1": q1, "median": median,
+        "q3": q3, "maximum": maximum, "upper_bound": upper_bound,
+    }
     reported = {name: rep for name in _ORDER if (rep := given[name]) is not None}
-    if len(reported) < 2:
+    if lower_bound is not None and upper_bound is not None and lower_bound.exact().lo > upper_bound.exact().lo:
+        raise InputError(
+            f"lower_bound {lower_bound.text} is above upper_bound {upper_bound.text}"
+        )
+    if len(reported) < 2 or not any(name in _SUMMARY for name in reported):
         return SummaryOrderResult(
             tier=Tier.NOT_CHECKABLE,
             experimental=experimental,
-            explanation="At least two of minimum, q1, median, q3 and maximum are needed to test their order.",
+            explanation=(
+                "At least two values are needed, one of them from minimum, q1, median, "
+                "q3 and maximum, to test their order."
+            ),
         )
 
     strict = _inversions(reported, lenient=False)

@@ -102,7 +102,7 @@ _SPECS = (
     ),
     CheckSpec(
         name="summary-order",
-        description="Can a reported min, Q1, median, Q3 and max be in order?",
+        description="Can a reported min, Q1, median, Q3 and max be in order, within stated limits?",
         source="catalogue #3; Heathers (2025) §4.1.2, Simple numerical errors: consistency",
         thesis_core=False,
         function="dtacheck.checks.simple_errors:check_summary_order",
@@ -112,8 +112,17 @@ _SPECS = (
             Input("median", "reported", "reported median, as printed"),
             Input("q3", "reported", "reported third quartile, as printed"),
             Input("maximum", "reported", "reported maximum, as printed"),
+            Input(
+                "lower_bound", "reported",
+                "stated eligibility limit below, read exactly (e.g. 30 for BMI > 30; "
+                "> and >= are both tested as >=)",
+            ),
+            Input(
+                "upper_bound", "reported",
+                "stated eligibility limit above, read exactly (e.g. 65 for age <= 65)",
+            ),
         ),
-        requires="at least two of minimum, q1, median, q3, maximum",
+        requires="at least two values, one of them from minimum, q1, median, q3, maximum",
     ),
 )
 

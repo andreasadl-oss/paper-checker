@@ -11,7 +11,7 @@ multi-response items are never flagged. Available from Python, as a
 
 **Blocked by:** 01 (tracer bullet).
 
-**Status:** ready-for-human
+**Status:** done
 
 - [x] One module, one public function (or one per sub-check if the registry treats them as two checks), keyword arguments, reported values as reported-value objects; module, docs and tests cite Heathers 2025 §4.1.1–4.1.2
 - [x] Book's worked examples written first as tests, arithmetic in comments
@@ -43,3 +43,9 @@ caught: the summary is in order, and the contradiction is with a stated
 eligibility bound, which `summary-order` does not take. Open question for
 the maintainer: extend the order check with optional declared bounds, or
 leave it as a separate check.
+
+Resolved: `summary-order` now takes optional `lower_bound` / `upper_bound`
+(stated eligibility limits, read exactly via `Reported.exact()`; strict and
+inclusive limits are both tested as inclusive). The §4.1.2 book example is
+INFEASIBLE. The rounded-or-truncated interval moved to
+`Reported.rounded_or_truncated()`, shared by both checks.

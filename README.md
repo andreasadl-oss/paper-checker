@@ -10,10 +10,11 @@ A flag means the reported numbers are arithmetically impossible. That's
 a reason to look closer, not evidence of misconduct. Typos and wrong
 denominators produce exactly the same signal.
 
-Status: early. Implemented and tested: 2×2 table reconstruction, and
-two simple numerical error checks (percentage sums, five-number-summary
-order). See [`docs/check-catalogue.md`](docs/check-catalogue.md) for the
-plan, [`docs/adr/`](docs/adr/) for the decisions, and
+Status: early. Implemented and tested: 2×2 table reconstruction, and two
+simple numerical error checks (percentage sums; five-number-summary
+order, within stated eligibility limits). See [`docs/check-
+catalogue.md`](docs/check-catalogue.md) for the plan,
+[`docs/adr/`](docs/adr/) for the decisions, and
 [`GLOSSARY.md`](GLOSSARY.md) for the terms.
 
 ## Goals
@@ -67,7 +68,7 @@ From the command line:
 dtacheck list
 dtacheck two-by-two --n-pos 50 --n-neg 40 --sensitivity 87% --specificity 91%
 dtacheck percentage-sum --percentages 40% 40% 25% --mutually-exclusive
-dtacheck summary-order --median 42 --q3 40
+dtacheck summary-order --lower-bound 30 --minimum 23.0 --median 34.0 --maximum 45.0
 dtacheck run paper.toml          # many labelled entries for one paper
 dtacheck run --json paper.toml   # JSON with a schema_version
 ```

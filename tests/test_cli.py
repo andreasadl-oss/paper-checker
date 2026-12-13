@@ -319,3 +319,14 @@ def test_bad_list_and_declaration_inputs(capsys, tmp_path, toml, message):
     assert code == 2
     assert message in err
     assert "Traceback" not in err
+
+
+# The book's §4.1.2 example (BMI > 30 stated, minimum 23.0 reported) via flags.
+def test_summary_order_with_eligibility_limit(capsys):
+    code, out, _ = run(
+        capsys, "summary-order", "--lower-bound", "30",
+        "--minimum", "23.0", "--median", "34.0", "--maximum", "45.0",
+    )
+    assert code == 1
+    assert "summary-order [EXPERIMENTAL check]: INFEASIBLE" in out
+    assert "lower_bound 30 > minimum 23.0" in out

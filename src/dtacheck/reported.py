@@ -97,6 +97,12 @@ class Reported:
         p = self._parse()
         return Interval(p.value - p.unit / 2, p.value + p.unit / 2)
 
+    def exact(self) -> Interval:
+        """The printed value itself, for numbers that are stated rather than
+        rounded (e.g. an eligibility limit such as "BMI > 30")."""
+        v = self._parse().value
+        return Interval(v, v)
+
     def rounded_or_truncated(self) -> Interval:
         """True values that round *or* truncate to this text.
 

@@ -160,15 +160,62 @@ def test_bad_shares_raise(values):
 # =============================================================================
 
 # --- Book example, §4.1.2 Consistency ------------------------------------------
-# Alalfy et al. (2018), as quoted in Heathers (2025) §4.1.2: "BMI: range
-# 23.0–45.0, mean=34.5 ± 3.6, median=34.0". 23.0 <= 34.0 <= 45.0, so the
-# summary itself is in order. The book's flag is that the paper also says
-# only women with BMI > 30 were included, and a minimum of 23.0 contradicts
-# that. This check tests the order of the summary only, so it cannot see
-# that contradiction: it returns FEASIBLE here.
-def test_book_consistency_example_summary_is_in_order():
-    r = check_summary_order(minimum=Reported("23.0"), median=Reported("34.0"), maximum=Reported("45.0"))
-    assert r.tier is Tier.FEASIBLE
+# Alalfy et al. (2018), as quoted in Heathers (2025) §4.1.2: only women with
+# "BMI >30" were included, yet Table 2 gives "BMI: range 23.0–45.0, ...,
+# median=34.0". The summary is in order (23.0 <= 34.0 <= 45.0); the flag is
+# the stated limit. A minimum printed as "23.0" means a true minimum in
+# [22.95, 23.05], always below 30, whatever the rounding.
+def test_book_consistency_example():
+    summary = dict(minimum=Reported("23.0"), median=Reported("34.0"), maximum=Reported("45.0"))
+    assert check_summary_order(**summary).tier is Tier.FEASIBLE
+    r = check_summary_order(lower_bound=Reported("30"), **summary)
+    assert r.tier is Tier.INFEASIBLE
+    assert r.out_of_order == ["lower_bound 30 > minimum 23.0"]
+    assert r.inputs_tested == ("lower_bound", "minimum", "median", "maximum")
+
+
+# --- Hand example 7c: limits are exact, and "> 30" is tested as ">= 30" -----------
+# A stated limit is not a rounded value: "30" means exactly 30.
+# Minimum "29.6": true minimum in [29.55, 29.65], below 30. Infeasible (had the
+# limit been read as a rounded [29.5, 30.5], this would have passed).
+# Minimum "30": true minimum in [29.5, 30.5], e.g. 30.2 satisfies "> 30". A
+# strict "> 30" and an inclusive ">= 30" are both tested as ">= 30", which
+# never flags more than the paper's own wording would.
+def test_limits_are_exact_and_inclusive():
+    below = check_summary_order(lower_bound=Reported("30"), minimum=Reported("29.6"))
+    assert below.tier is Tier.INFEASIBLE
+    at = check_summary_order(lower_bound=Reported("30"), minimum=Reported("30"))
+    assert at.tier is Tier.FEASIBLE
+
+
+# --- Hand example 7d: an upper limit, against any summary value -------------------
+# Ages 18-65 eligible, median age printed "67": true median >= 66.5 > 65.
+# The maximum need not be reported for the median to break the limit.
+def test_upper_limit_against_median():
+    r = check_summary_order(upper_bound=Reported("65"), median=Reported("67"))
+    assert r.tier is Tier.INFEASIBLE
+    assert r.out_of_order == ["median 67 > upper_bound 65"]
+
+
+# --- Hand example 7e: truncation and limits ----------------------------------------
+# Upper limit 65, maximum printed "65" with truncation allowed: true maximum in
+# [64.5, 65.5] rounded, so it fits (e.g. 65.0). Feasible, not tier 2.
+# Lower limit 30, minimum printed "29": rounded [28.5, 29.5], truncated
+# [29, 30): neither reaches 30. Infeasible: truncation never lifts a value
+# printed below the limit up to it.
+def test_limits_with_truncation():
+    assert check_summary_order(upper_bound=Reported("65"), maximum=Reported("65")).tier is Tier.FEASIBLE
+    assert check_summary_order(lower_bound=Reported("30"), minimum=Reported("29")).tier is Tier.INFEASIBLE
+
+
+def test_limits_alone_are_not_checkable():
+    r = check_summary_order(lower_bound=Reported("18"), upper_bound=Reported("65"))
+    assert r.tier is Tier.NOT_CHECKABLE
+
+
+def test_contradictory_limits_raise():
+    with pytest.raises(InputError):
+        check_summary_order(lower_bound=Reported("65"), upper_bound=Reported("18"), median=Reported("40"))
 
 
 # --- Hand example 8: median above Q3 --------------------------------------------
@@ -279,5 +326,11 @@ def test_property_summary_order_no_false_flags():
             if rng.random() < 0.8:
                 sign = "-" if value < 0 else ""
                 kwargs[name] = Reported(sign + _round_half_up(abs(value), rng.choice([0, 1, 2])))
+        # Stated limits the honest data respects (an exact value at or beyond
+        # the true extreme), sometimes equal to it.
+        if rng.random() < 0.5:
+            kwargs["lower_bound"] = Reported(str(int(data[0]) - rng.choice([0, 1, 5]) - (data[0] < 0)))
+        if rng.random() < 0.5:
+            kwargs["upper_bound"] = Reported(str(int(data[-1]) + rng.choice([1, 5]) + (data[-1] > 0)))
         r = check_summary_order(**kwargs)
         assert r.tier in (Tier.FEASIBLE, Tier.NOT_CHECKABLE), (true, kwargs)
