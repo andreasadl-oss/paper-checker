@@ -61,6 +61,22 @@ print(r.tier)  # Tier.INFEASIBLE
 
 ## Credits
 
-The checks follow the techniques collected in Heathers, J. (2025),
-*An Introduction to Forensic Metascience*,
-https://doi.org/10.5281/zenodo.14871843.
+The checks implement the data techniques described by James Heathers in
+*An Introduction to Forensic Metascience*, and follow its structure:
+checks are built in the book's order, and each check names the section it
+implements (see [`docs/check-catalogue.md`](docs/check-catalogue.md)).
+Worked examples from the book are used as tests. If you use dtacheck,
+please cite the book as well:
+
+> Heathers, J. (2025) An Introduction to Forensic Metascience.
+> www.forensicmetascience.com. Version 1.0, published 14th Feb 2025.
+> https://doi.org/10.5281/zenodo.14871843
+
+The book is licensed under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). dtacheck is an
+independent implementation and is not affiliated with or endorsed by the
+author.
+
+Two checks are DTA-specific additions that are not in the book:
+confidence-interval recomputation for sensitivity/specificity, and
+multiple-testing consistency.

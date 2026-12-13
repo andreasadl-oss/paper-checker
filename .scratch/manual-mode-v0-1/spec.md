@@ -124,8 +124,12 @@ independent-samples t (Student, Welch), #7 GRIM, #8 GRIMMER, #9 SD bounded
 by range, #12 Z and Q against p, #13 one-way ANOVA from summaries, #14
 regression coefficient / SE / statistic / p agreement and OR CI
 log-symmetry, #15 DEBIT, #17 paired t with implied correlation, #18 F to p
-conversion, A2 multiple-testing consistency. Build them in the
-catalogue's draft order (1 → 3 → 4 → A1 → 2 → 5 → 6 → 7/8 → the rest).
+conversion, A2 multiple-testing consistency. Build them in the order
+the book presents them (Heathers 2025, §4.1 → §6.1), with each DTA
+addition straight after the section it builds on, as listed in the
+check catalogue's "Order of implementation". Each check's module,
+documentation and tests cite the book section they implement, and the
+book's worked examples become that check's first tests.
 
 **One module per check, one public function per module.** Each function
 takes keyword arguments: reported values as reported-value objects

@@ -1,16 +1,19 @@
 # Check catalogue: ranked for diagnostic-accuracy papers
 
 Source: the data techniques in Heathers, J. (2025). *An Introduction to
-Forensic Metascience*. https://doi.org/10.5281/zenodo.14871843 (free; web
-version at https://jamesheathers.curve.space/). Two DTA-specific checks
-not in the book are added at the end.
+Forensic Metascience*. Version 1.0. https://doi.org/10.5281/zenodo.14871843
+(CC BY 4.0; free; web version at https://jamesheathers.curve.space/). The
+"Book §" column gives the section of the book each check comes from. Two
+DTA-specific checks not in the book are added at the end.
 
 **This is a draft ranking.** It's a judgement about how often each check
 should apply to diagnostic-accuracy (DTA) papers. The pilot (about 50 papers)
 replaces the guesses in the "Applies" and "Extraction" columns with measured
 numbers, and the order is then re-ranked by applicability × extraction
 reliability. That ranking picks the **thesis core**; manual mode ships
-every deterministic check that passes the release gate (ADR-0001).
+every deterministic check that passes the release gate (ADR-0001). The
+ranking decides what the thesis covers. It does not decide the order in
+which checks are built (see the last section).
 
 ## Rules
 
@@ -31,44 +34,69 @@ every deterministic check that passes the release gate (ADR-0001).
 Applies: how often the inputs appear in a typical DTA paper (H / M / L).
 Extraction: how hard it is to pull the inputs reliably (easy / medium / hard).
 
-| # | Check | What it tests | Det. | Applies | Extraction | Status | Notes for DTA papers |
-|---|---|---|---|---|---|---|---|
-| 1 | Reconstructing contingency tables | A whole-number 2×2 table reproduces sens/spec/PPV/NPV/accuracy/prevalence at the reported precision | ✓ | H | medium | **impl** | The core check. `checks/contingency.py`. Needs the book's worked example added as a test. |
-| 2 | Sample and cell size mysteries | Totals, subtotals and exclusions reconcile across abstract, flow diagram, tables | ✓ | H | hard | todo | STARD flow diagrams make this very applicable. The hard part is that the numbers are spread across the paper. |
-| 3 | Simple numerical errors | Percentages sum to ~100%, ranges are coherent (min ≤ median ≤ max), etc. | ✓ | H | easy | todo | Cheap, broad and good for a first win. Watch for multi-response items, which legitimately sum to more than 100%. |
-| 4 | Reconstructing prevalence | GRIM on percentages: which n can produce "37.5% female"? | ✓ | H | easy | todo | Every demographics table has these. Shares its rounding logic with #1. |
-| 5 | Chi-squared tests | Reported χ² / p matches Pearson, Yates or Fisher from the counts | ✓ | M | medium | todo | Cases-vs-controls categorical comparisons in Table 1. Must try all three variants before flagging. |
-| 6 | Independent-sample t-tests | p matches t recomputed from means, SDs, ns | ✓ | M | medium | todo | Age and scores, cases vs controls. Must try Welch and Student before flagging. |
-| 7 | GRIM | Mean possible given integer data and n | ✓ | M | medium | todo | Only for integer-scored scales (e.g. questionnaire totals). Never for age, BMI or lab values: the main false-positive trap. |
-| 8 | GRIMMER | SD consistent with integer data and n | ✓ | M | medium | todo | Same applicability as #7. Known bugs in one published variant, so test it carefully. |
-| 9 | The "quick" SD check | SD ≤ about half the range | ✓ | M | easy | todo | Needs min/max reported, which is less common. |
-| 10 | Confusing SD and SE | Reported SD is really an SE (or the reverse) | ~ | M | easy | todo | Partly judgement-based: implausibly small "SD" given n. Decide a deterministic rule or drop it. |
-| 11 | STALT | "p < 0.05" hides a much smaller recomputed p | ✓ | M | medium | todo | Depends on #5/#6 being implemented first. |
-| 12 | Other recalculable statistics | Z and Q values match their p-values | ✓ | L | easy | todo | Z-tests for AUC comparisons (e.g. DeLong) appear in some DTA papers. |
-| 13 | One-way ANOVA | F and p match group summaries | ✓ | L | medium | todo | Multi-group DTA designs are rare. |
-| 14 | Checking regression statistics | Coefficient, SE, t/z and p agree | ✓ | M | medium | todo | Logistic models in multivariable diagnostic papers. Mixed OR / log-OR reporting is a trap. |
-| 15 | DEBIT | Mean and SD of binary variables are compatible | ✓ | L | medium | todo | Only when binary covariates are reported with mean/SD. |
-| 16 | StatCheck | APA-formatted t, F, χ², Z, Q recalculation | ✓ | L | easy | todo | Medical journals rarely use APA style. Reuse the logic, not the parser. |
-| 17 | Within-subjects t-tests | Paired results consistent, implied correlation valid | ✓ | L | medium | todo | Test–retest reliability sections only. |
-| 18 | Two-way ANOVAs etc. | F-to-p conversion is correct | ✓ | L | medium | todo | Rare in DTA papers. |
-| 19 | Converting mean (SD) ↔ median (IQR) | Approximate conversion between summary formats | ✗ | M | easy | out | Approximate by design, so it can't prove impossibility. |
-| 20 | SPRITE | Reconstructs plausible integer datasets | ~ | L | medium | later | A reconstruction tool, not a pass/fail check. Useful for case studies. |
-| 21 | CORVIDS | Exhaustively reconstructs all integer datasets | ✓ | L | medium | later | Too slow at large n, and better done by hand for single cases. |
-| 22 | RIVETS | Recalculated statistics more consistent than chance suggests | P | L | hard | later | Probabilistic. Needs FDR control across papers. |
-| 23 | Table 1 p-value tests (incl. Carlisle-Stouffer-Fisher, Bayesian) | Baseline p-values too homogeneous for randomisation | P | — | — | **invalid** | Assumes randomisation. In case-control DTA designs, cases and controls are *meant* to differ, so these tests would flag honest papers. |
-| 24 | MVRNORM correlation reconstruction | Simulates data from a correlation matrix | ✗ | L | hard | out | Exploratory, not a check. |
+| # | Check | Book § | What it tests | Det. | Applies | Extraction | Status | Notes for DTA papers |
+|---|---|---|---|---|---|---|---|---|
+| 1 | Reconstructing contingency tables | 4.4.3 | A whole-number 2×2 table reproduces sens/spec/PPV/NPV/accuracy/prevalence at the reported precision | ✓ | H | medium | **impl** | The core check. `checks/contingency.py`. Needs the book's worked example added as a test. |
+| 2 | Sample and cell size mysteries | 4.1.3 | Totals, subtotals and exclusions reconcile across abstract, flow diagram, tables | ✓ | H | hard | todo | STARD flow diagrams make this very applicable. The hard part is that the numbers are spread across the paper. |
+| 3 | Simple numerical errors | 4.1.1–4.1.2 | Percentages sum to ~100%, ranges are coherent (min ≤ median ≤ max), etc. | ✓ | H | easy | todo | Cheap, broad and good for a first win. Watch for multi-response items, which legitimately sum to more than 100%. |
+| 4 | Reconstructing prevalence | 4.4.2 | GRIM on percentages: which n can produce "37.5% female"? | ✓ | H | easy | todo | Every demographics table has these. Shares its rounding logic with #1. |
+| 5 | Chi-squared tests | 4.2.5 | Reported χ² / p matches Pearson, Yates or Fisher from the counts | ✓ | M | medium | todo | Cases-vs-controls categorical comparisons in Table 1. Must try all three variants before flagging. |
+| 6 | Independent-sample t-tests | 4.2.1 | p matches t recomputed from means, SDs, ns | ✓ | M | medium | todo | Age and scores, cases vs controls. Must try Welch and Student before flagging. |
+| 7 | GRIM | 4.4.1 | Mean possible given integer data and n | ✓ | M | medium | todo | Only for integer-scored scales (e.g. questionnaire totals). Never for age, BMI or lab values: the main false-positive trap. |
+| 8 | GRIMMER | 4.6 | SD consistent with integer data and n | ✓ | M | medium | todo | Same applicability as #7. Known bugs in one published variant, so test it carefully. |
+| 9 | The "quick" SD check | 4.1.5 | SD ≤ about half the range | ✓ | M | easy | todo | Needs min/max reported, which is less common. |
+| 10 | Confusing SD and SE | 4.1.4 | Reported SD is really an SE (or the reverse) | ~ | M | easy | todo | Partly judgement-based: implausibly small "SD" given n. Decide a deterministic rule or drop it. |
+| 11 | STALT | 4.7.1 | "p < 0.05" hides a much smaller recomputed p | ✓ | M | medium | todo | Depends on #5/#6 being implemented first. |
+| 12 | Other recalculable statistics | 4.2.7 | Z and Q values match their p-values | ✓ | L | easy | todo | Z-tests for AUC comparisons (e.g. DeLong) appear in some DTA papers. |
+| 13 | One-way ANOVA | 4.2.3 | F and p match group summaries | ✓ | L | medium | todo | Multi-group DTA designs are rare. |
+| 14 | Checking regression statistics | 4.2.6 | Coefficient, SE, t/z and p agree | ✓ | M | medium | todo | Logistic models in multivariable diagnostic papers. Mixed OR / log-OR reporting is a trap. |
+| 15 | DEBIT | 6.1 | Mean and SD of binary variables are compatible | ✓ | L | medium | todo | Only when binary covariates are reported with mean/SD. |
+| 16 | StatCheck | 4.3 | APA-formatted t, F, χ², Z, Q recalculation | ✓ | L | easy | todo | Medical journals rarely use APA style. Reuse the logic, not the parser. |
+| 17 | Within-subjects t-tests | 4.2.2 | Paired results consistent, implied correlation valid | ✓ | L | medium | todo | Test–retest reliability sections only. |
+| 18 | Two-way ANOVAs etc. | 4.2.4 | F-to-p conversion is correct | ✓ | L | medium | todo | Rare in DTA papers. |
+| 19 | Converting mean (SD) ↔ median (IQR) | 5.1 | Approximate conversion between summary formats | ✗ | M | easy | out | Approximate by design, so it can't prove impossibility. |
+| 20 | SPRITE | 5.2 | Reconstructs plausible integer datasets | ~ | L | medium | later | A reconstruction tool, not a pass/fail check. Useful for case studies. |
+| 21 | CORVIDS | — | Exhaustively reconstructs all integer datasets | ✓ | L | medium | later | Too slow at large n, and better done by hand for single cases. |
+| 22 | RIVETS | 4.5 | Recalculated statistics more consistent than chance suggests | P | L | hard | later | Probabilistic. Needs FDR control across papers. |
+| 23 | Table 1 p-value tests (incl. Carlisle-Stouffer-Fisher, Bayesian) | 4.7.2–4.7.3 | Baseline p-values too homogeneous for randomisation | P | — | — | **invalid** | Assumes randomisation. In case-control DTA designs, cases and controls are *meant* to differ, so these tests would flag honest papers. |
+| 24 | MVRNORM correlation reconstruction | 6.2 | Simulates data from a correlation matrix | ✗ | L | hard | out | Exploratory, not a check. |
 
 ### DTA-specific additions (not in the book)
 
-| # | Check | What it tests | Det. | Applies | Extraction | Status | Notes |
-|---|---|---|---|---|---|---|---|
-| A1 | Confidence-interval recomputation | Reported 95% CI for sens/spec matches Wald, Wilson or Clopper–Pearson from a feasible 2×2 table | ✓ | H | medium | todo | Natural extension of #1: reuse its witness tables. Flag only if *no* standard method reproduces the CI. |
-| A2 | Multiple-testing consistency | q ≥ p, BH recomputation, adjusted p ≥ raw p | ✓ | L | medium | later | Rare in DTA papers. Kept for the general tool. |
+| # | Check | Builds on | What it tests | Det. | Applies | Extraction | Status | Notes |
+|---|---|---|---|---|---|---|---|---|
+| A1 | Confidence-interval recomputation | §4.4.3 (#1) | Reported 95% CI for sens/spec matches Wald, Wilson or Clopper–Pearson from a feasible 2×2 table | ✓ | H | medium | todo | Natural extension of #1: reuse its witness tables. Flag only if *no* standard method reproduces the CI. |
+| A2 | Multiple-testing consistency | — | q ≥ p, BH recomputation, adjusted p ≥ raw p | ✓ | L | medium | later | Rare in DTA papers. Kept for the general tool. |
 
-## Draft order of implementation
+## Order of implementation: the book's order
 
-1 → 3 → 4 → A1 → 2 → 5 → 6 → 7/8 → the rest as time allows.
+Checks are built in the order the book presents them, so that the code,
+the tests and the book line up section by section, and each check's
+module and tests cite the section they implement. A DTA addition comes
+straight after the book section it builds on.
 
-Reasoning: 1, 3 and 4 share the rounding-interval logic and have high
-applicability. A1 reuses #1's output. 2 is the most valuable after #1 but has
-the hardest extraction, so it comes after the pipeline has matured.
+| Step | Book § | Check |
+|---|---|---|
+| 1 | 4.1.1–4.1.2 | #3 Simple numerical errors (summation, consistency) |
+| 2 | 4.1.3 | #2 Sample and cell size mysteries |
+| 3 | 4.1.5 | #9 The "quick" SD check |
+| 4 | 4.2.1 | #6 Independent-sample t-tests |
+| 5 | 4.2.2 | #17 Within-subjects t-tests |
+| 6 | 4.2.3 | #13 One-way ANOVA |
+| 7 | 4.2.4 | #18 Two-way ANOVAs etc. |
+| 8 | 4.2.5 | #5 Chi-squared |
+| 9 | 4.2.6 | #14 Checking regression statistics |
+| 10 | 4.2.7 | #12 Other recalculable statistics |
+| 11 | 4.4.1 | #7 GRIM |
+| 12 | 4.4.2 | #4 Reconstructing prevalence |
+| 13 | 4.4.3 | #1 Reconstructing contingency tables (implemented; add the book's worked example) |
+| 14 | after 4.4.3 | A1 Confidence-interval recomputation |
+| 15 | 4.6 | #8 GRIMMER |
+| 16 | 6.1 | #15 DEBIT |
+| 17 | — | A2 Multiple-testing consistency |
+
+Skipped here (see the table above for why): §4.1.4 (#10), §4.3 (#16),
+§4.5 (#22), §4.7 (#11, #23), §5 (#19, #20), §6.2 (#24).
+
+Shared rounding logic (the reported-value module) is first needed at
+step 1, and is built there.
