@@ -11,6 +11,9 @@ requires-python = ">=3.11"
 license = { text = "MIT" }
 dependencies = []
 
+[project.scripts]
+dtacheck = "dtacheck.cli:entry"
+
 [project.optional-dependencies]
 dev = ["pytest>=8"]
 

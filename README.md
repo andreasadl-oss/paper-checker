@@ -49,7 +49,8 @@ pytest
 ```
 
 ```python
-from dtacheck.checks.contingency import Reported, check_two_by_two
+from dtacheck.checks.contingency import check_two_by_two
+from dtacheck.reported import Reported
 
 r = check_two_by_two(
     n_pos=50, n_neg=40,
@@ -58,6 +59,33 @@ r = check_two_by_two(
 )
 print(r.tier)  # Tier.INFEASIBLE
 ```
+
+From the command line:
+
+```bash
+dtacheck list
+dtacheck two-by-two --n-pos 50 --n-neg 40 --sensitivity 87% --specificity 91%
+dtacheck run paper.toml          # many labelled entries for one paper
+dtacheck run --json paper.toml   # JSON with a schema_version
+```
+
+A `paper.toml` holds one `[[check]]` table per entry. Write reported
+values as strings, so the printed precision is kept:
+
+```toml
+paper = "Invented example study"
+
+[[check]]
+label = "Table 2, row 3"
+kind = "two-by-two"
+n_pos = 50
+n_neg = 40
+sensitivity = "87%"
+specificity = "91.0%"
+```
+
+Exit codes: 0 = ran, no tier-1 result; 1 = at least one tier-1 result;
+2 = input or usage error.
 
 ## Credits
 

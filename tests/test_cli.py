@@ -1,0 +1,237 @@
+"""Tests for the `dtacheck` command line, called in-process.
+
+These cover parsing, output and exit codes. They do not retest check logic:
+the 2x2 inputs used here are the hand examples from test_contingency.py
+(50 diseased / 40 healthy: 87%/91% is impossible, 86%/90% fits).
+"""
+
+import json
+
+import pytest
+
+from dtacheck.cli import main
+
+
+def run(capsys, *argv, **kwargs):
+    code = main(list(argv), **kwargs)
+    out, err = capsys.readouterr()
+    return code, out, err
+
+
+def test_list_shows_registry(capsys):
+    code, out, _ = run(capsys, "list")
+    assert code == 0
+    assert "two-by-two" in out
+    assert "whole-number 2x2 table" in out
+    assert "thesis core" in out
+
+
+FEASIBLE_FLAGS = ["--n-pos", "50", "--n-neg", "40", "--sensitivity", "86%", "--specificity", "90%"]
+INFEASIBLE_FLAGS = ["--n-pos", "50", "--n-neg", "40", "--sensitivity", "87%", "--specificity", "91%"]
+
+
+def test_flags_feasible_exits_zero_with_witness(capsys):
+    code, out, _ = run(capsys, "two-by-two", *FEASIBLE_FLAGS)
+    assert code == 0
+    assert "FEASIBLE" in out
+    assert "TP=43 FP=4 FN=7 TN=36" in out
+    assert "not evidence of misconduct" not in out
+
+
+def test_flags_infeasible_exits_one_with_framing(capsys):
+    code, out, _ = run(capsys, "two-by-two", *INFEASIBLE_FLAGS)
+    assert code == 1
+    assert "INFEASIBLE" in out
+    # The framing wording closes the output and names innocent explanations.
+    tail = out.strip().split("\n\n")[-1]
+    assert "a reason to verify, not evidence of misconduct" in tail
+    for explanation in ("typo", "wrong denominator", "mislabelled metric"):
+        assert explanation in tail
+
+
+def test_flags_keep_printed_precision_and_percent_option(capsys):
+    # "87" with --percent is the same claim as "87%"; the text is echoed as typed.
+    code, out, _ = run(
+        capsys, "two-by-two", "--percent",
+        "--n-pos", "50", "--n-neg", "40", "--sensitivity", "87.0", "--specificity", "91",
+    )
+    assert code == 1
+    assert "sensitivity=87.0" in out
+
+
+def test_json_output_has_schema_version_and_common_fields(capsys):
+    code, out, _ = run(capsys, "two-by-two", "--json", *FEASIBLE_FLAGS)
+    assert code == 0
+    doc = json.loads(out)
+    assert doc["schema_version"] == 1
+    [result] = doc["results"]
+    assert result["label"] == "command line"
+    assert result["check"] == "two-by-two"
+    assert result["tier"] == "feasible"
+    assert result["experimental"] is False
+    assert result["inputs_tested"] == ["sensitivity", "specificity"]
+    assert result["inputs"]["sensitivity"] == "86%"  # as typed
+    assert result["evidence"]["n_witnesses"] == 1
+    assert result["evidence"]["witnesses"] == [{"tp": 43, "fp": 4, "fn": 7, "tn": 36}]
+
+
+def test_json_infeasible_exits_one(capsys):
+    code, out, _ = run(capsys, "two-by-two", "--json", *INFEASIBLE_FLAGS)
+    assert code == 1
+    assert json.loads(out)["results"][0]["tier"] == "infeasible"
+
+
+PAPER = """\
+paper = "Invented example study"
+
+[[check]]
+label = "Abstract"
+kind = "two-by-two"
+n_pos = 50
+n_neg = 40
+sensitivity = "86%"
+specificity = "90%"
+
+[[check]]
+label = "Table 2, row 3"
+kind = "two-by-two"
+percent = true
+n_pos = 50
+n_neg = 40
+sensitivity = "87.0"
+specificity = "91"
+"""
+
+
+def write(tmp_path, text):
+    path = tmp_path / "paper.toml"
+    path.write_text(text, encoding="utf-8")
+    return str(path)
+
+
+def test_run_toml_shows_each_result_with_its_label(capsys, tmp_path):
+    code, out, _ = run(capsys, "run", write(tmp_path, PAPER))
+    assert code == 1  # the second entry is infeasible
+    assert "Invented example study" in out
+    assert "Abstract: two-by-two [thesis core]: FEASIBLE" in out
+    assert "Table 2, row 3: two-by-two [thesis core]: INFEASIBLE" in out
+    assert "sensitivity=87.0" in out  # kept as printed
+    assert "not evidence of misconduct" in out
+
+
+def test_run_toml_json(capsys, tmp_path):
+    code, out, _ = run(capsys, "run", "--json", write(tmp_path, PAPER))
+    assert code == 1
+    doc = json.loads(out)
+    assert doc["schema_version"] == 1
+    assert doc["paper"] == "Invented example study"
+    assert [(r["label"], r["tier"]) for r in doc["results"]] == [
+        ("Abstract", "feasible"),
+        ("Table 2, row 3", "infeasible"),
+    ]
+    assert doc["results"][1]["inputs"]["sensitivity"] == "87.0"
+
+
+def test_run_toml_all_feasible_exits_zero(capsys, tmp_path):
+    code, _, _ = run(capsys, "run", write(tmp_path, PAPER.split("[[check]]\nlabel = \"Table")[0]))
+    assert code == 0
+
+
+# --- Experimental label -------------------------------------------------------
+# No real check is experimental yet, so a test-only registry adds a stub one.
+from dtacheck.registry import REGISTRY, CheckSpec, Input  # noqa: E402
+
+STUB = CheckSpec(
+    name="stub",
+    description="A stub experimental check",
+    source="test only",
+    thesis_core=False,
+    function="stub_check:check_stub",
+    inputs=(Input("n", "count", "a count", required=True), Input("value", "reported", "a value")),
+)
+WITH_STUB = {**REGISTRY, "stub": STUB}
+
+
+def test_experimental_label_in_list_text_json_and_help(capsys, tmp_path):
+    _, out, _ = run(capsys, "list", registry=WITH_STUB)
+    assert "stub" in out and "EXPERIMENTAL" in out
+
+    code, out, _ = run(capsys, "stub", "--n", "3", "--value", "1.5", registry=WITH_STUB)
+    assert code == 0
+    assert "stub [EXPERIMENTAL check]: FEASIBLE" in out
+
+    _, out, _ = run(capsys, "stub", "--json", "--n", "3", registry=WITH_STUB)
+    assert json.loads(out)["results"][0]["experimental"] is True
+
+    path = write(tmp_path, '[[check]]\nkind = "stub"\nn = 3\n')
+    _, out, _ = run(capsys, "run", path, registry=WITH_STUB)
+    assert "EXPERIMENTAL" in out
+
+    code, out, _ = run(capsys, "stub", "--help", registry=WITH_STUB)
+    assert code == 0
+    assert "EXPERIMENTAL" in out
+
+
+# --- Help ---------------------------------------------------------------------
+def test_check_help_names_inputs_and_cites_the_book(capsys):
+    code, out, _ = run(capsys, "two-by-two", "--help")
+    assert code == 0
+    flat = " ".join(out.split())
+    assert "§4.4.3" in flat
+    assert "Needs: n_pos and n_neg, or n_total" in flat
+    assert "Optional inputs: n_pos, n_neg, n_total, sensitivity" in flat
+
+
+def test_required_inputs_named_in_help(capsys):
+    _, out, _ = run(capsys, "stub", "--help", registry=WITH_STUB)
+    assert "Required inputs: n." in " ".join(out.split())
+
+
+# --- Bad input: a clear message and exit code 2, never a traceback -------------
+@pytest.mark.parametrize(
+    "argv, message",
+    [
+        (["two-by-two", "--sensitivity", "86%"], "n_pos and n_neg, or n_total"),
+        (["two-by-two", "--n-pos", "fifty", "--n-neg", "40", "--sensitivity", "86%"], "whole number"),
+        (["two-by-two", "--n-pos", "-5", "--n-neg", "40", "--sensitivity", "86%"], "whole number"),
+        (["two-by-two", "--n-pos", "50", "--n-neg", "40", "--sensitivity", "eighty"], "'eighty'"),
+        (["two-by-two", "--n-pos", "50", "--bogus", "1"], "unrecognized arguments"),
+        (["frobnicate"], "invalid choice"),
+        ([], "required"),
+        (["run", "/no/such/file.toml"], "cannot read"),
+    ],
+)
+def test_bad_flags_exit_two_with_message(capsys, argv, message):
+    code, out, err = run(capsys, *argv)
+    assert code == 2
+    assert message in err
+    assert "Traceback" not in out + err
+
+
+@pytest.mark.parametrize(
+    "toml, message",
+    [
+        ("this is not toml", "not valid TOML"),
+        ('paper = "x"\n', "no [[check]] entries"),
+        ('[[check]]\nkind = "nope"\n', "kind must be one of"),
+        ('[[check]]\nlabel = "T2"\nkind = "two-by-two"\nn_pos = 50\nn_neg = 40\nsensitivity = 0.87\n',
+         'written as text, e.g. "0.87"'),
+        ('[[check]]\nlabel = "T2"\nkind = "two-by-two"\nn_pos = 50\nsens = "87"\n', "no input named sens"),
+        ('[[check]]\nlabel = "T2"\nkind = "two-by-two"\nsensitivity = "87%"\n', "T2: "),
+        ('[[check]]\nkind = "stub"\n', "stub needs n"),
+    ],
+)
+def test_bad_toml_exits_two_with_message(capsys, tmp_path, toml, message):
+    code, out, err = run(capsys, "run", write(tmp_path, toml), registry=WITH_STUB)
+    assert code == 2
+    assert message in err
+    assert out == ""
+    assert "Traceback" not in err
+
+
+def test_one_bad_entry_runs_nothing(capsys, tmp_path):
+    bad = PAPER + '\n[[check]]\nlabel = "Broken"\nkind = "two-by-two"\nsensitivity = "1"\n'
+    code, out, err = run(capsys, "run", write(tmp_path, bad))
+    assert code == 2
+    assert out == ""
+    assert "Broken:" in err

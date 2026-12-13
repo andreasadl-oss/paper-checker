@@ -7,9 +7,14 @@ here as they are worked through (see docs/check-catalogue.md, check #1).
 """
 
 import random
+
+import pytest
 from fractions import Fraction
 
-from dtacheck.checks.contingency import Reported, Tier, check_two_by_two
+from dtacheck.checks.contingency import check_two_by_two
+from dtacheck.errors import InputError
+from dtacheck.reported import Reported
+from dtacheck.result import Tier
 
 
 # --- Hand example 1: the motivating case -----------------------------------
@@ -85,6 +90,17 @@ def test_proportion_notation_equivalent():
     assert r.tier is Tier.INFEASIBLE
 
 
+# --- Hand example 6b: printed forms of the same claim ------------------------
+# ".87" (leading dot) is the proportion 0.87, and "87%" carries its own
+# percent sign. Both are the same impossible claim as example 1.
+def test_leading_dot_and_percent_sign_forms():
+    for sens, spec in ((".87", ".91"), ("87%", "91%")):
+        r = check_two_by_two(
+            n_pos=50, n_neg=40, sensitivity=Reported(sens), specificity=Reported(spec)
+        )
+        assert r.tier is Tier.INFEASIBLE, (sens, spec)
+
+
 # --- Hand example 7: only the total is known --------------------------------
 # N = 20, prevalence 50% -> n_pos = 10. Sensitivity 85% needs TP/10 = 0.85,
 # impossible (80% or 90%). With prevalence unknown, n_pos = 20 gives 17/20
@@ -111,6 +127,41 @@ def test_undefined_metric_reported():
 def test_nothing_reported_is_not_checkable():
     r = check_two_by_two(n_pos=10, n_neg=10)
     assert r.tier is Tier.NOT_CHECKABLE
+
+
+# --- The common result part -------------------------------------------------
+# The 2x2 check is thesis core, so it is never labelled experimental, and it
+# names exactly the metrics it tested, in argument order.
+def test_common_result_part():
+    r = check_two_by_two(
+        n_pos=50, n_neg=40,
+        specificity=Reported("90", percent=True),
+        sensitivity=Reported("86", percent=True),
+    )
+    assert r.experimental is False
+    assert r.inputs_tested == ("sensitivity", "specificity")
+    assert r.explanation
+
+
+# --- Input errors are not findings -------------------------------------------
+# Without group sizes or a total there is nothing to build a table from, and a
+# negative count is a typing mistake, not a property of the paper.
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        dict(sensitivity=Reported("86", percent=True)),
+        dict(n_pos=-1, n_neg=10, sensitivity=Reported("86", percent=True)),
+    ],
+)
+def test_bad_input_raises(kwargs):
+    with pytest.raises(InputError):
+        check_two_by_two(**kwargs)
+
+
+def test_unprintable_value_raises():
+    for text in ("", "abc", "1e3", "8 7", "."):
+        with pytest.raises(InputError):
+            Reported(text)
 
 
 # --- Property: the check never flags an honestly computed set ---------------

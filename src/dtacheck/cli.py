@@ -1,0 +1,318 @@
+"""The `dtacheck` command line: manual mode.
+
+    dtacheck list                      what the tool can check
+    dtacheck two-by-two --n-pos 50 ... one check, inputs as flags
+    dtacheck run paper.toml            many labelled entries for one paper
+
+Exit codes: 0 = ran, no tier-1 result; 1 = at least one tier-1 result;
+2 = input or usage error.
+"""
+
+from __future__ import annotations
+
+import argparse
+import dataclasses
+import json
+import sys
+import tomllib
+from enum import Enum
+from fractions import Fraction
+from dataclasses import dataclass
+from typing import Any, Mapping, Sequence
+
+from dtacheck.errors import InputError
+from dtacheck.registry import REGISTRY, CheckSpec
+from dtacheck.reported import Reported
+from dtacheck.result import CheckResult, Tier
+
+__all__ = ["main"]
+
+EXIT_OK, EXIT_FLAGGED, EXIT_INPUT_ERROR = 0, 1, 2
+
+# Version of the JSON output shape. Bump it whenever a field is renamed,
+# removed or changes meaning; adding a field does not need a bump.
+SCHEMA_VERSION = 1
+
+
+FRAMING = (
+    "An INFEASIBLE (tier 1) result means no reading of the numbers fits. It is "
+    "a reason to verify, not evidence of misconduct.\n"
+    "Common innocent explanations: a typo, a wrong denominator (e.g. a subgroup "
+    "or the number analysed rather than enrolled), a mislabelled metric (e.g. "
+    "PPV printed as sensitivity), or values taken from different analyses."
+)
+_SHOWN_ITEMS = 5  # list evidence shown in text; JSON carries it all
+
+
+@dataclass(frozen=True)
+class Entry:
+    """One check to run: the inputs exactly as the user typed them."""
+
+    label: str
+    spec: CheckSpec
+    values: Mapping[str, object]  # input name -> int or printed text
+    percent: bool = False
+
+
+@dataclass(frozen=True)
+class Outcome:
+    entry: Entry
+    result: CheckResult
+
+
+def _count(entry: Entry, name: str, raw: object) -> int:
+    if isinstance(raw, bool) or not isinstance(raw, (int, str)):
+        raise InputError(f"{name} must be a whole number, got {raw!r}")
+    if isinstance(raw, str):
+        if not raw.strip().isdigit():
+            raise InputError(f"{name} must be a whole number, got {raw!r}")
+        return int(raw)
+    return raw
+
+
+def _reported(entry: Entry, name: str, raw: object) -> Reported:
+    if not isinstance(raw, str):
+        raise InputError(
+            f"{name} must be written as text, e.g. \"{raw}\", so its printed "
+            f"precision is kept (got {raw!r})"
+        )
+    return Reported(raw, percent=entry.percent)
+
+
+def _evaluate(entry: Entry) -> Outcome:
+    known = {i.name: i for i in entry.spec.inputs}
+    unknown = sorted(set(entry.values) - set(known))
+    if unknown:
+        raise InputError(
+            f"{entry.spec.name} has no input named {', '.join(unknown)}; "
+            f"its inputs are {', '.join(known)}"
+        )
+    missing = [i.name for i in entry.spec.inputs if i.required and i.name not in entry.values]
+    if missing:
+        raise InputError(f"{entry.spec.name} needs {', '.join(missing)}")
+    kwargs: dict[str, object] = {}
+    for name, raw in entry.values.items():
+        convert = _count if known[name].kind == "count" else _reported
+        kwargs[name] = convert(entry, name, raw)
+    return Outcome(entry, entry.spec.load()(**kwargs))
+
+
+def _shown(value: object) -> str:
+    if dataclasses.is_dataclass(value) and not isinstance(value, type):
+        return " ".join(f"{f.name.upper()}={getattr(value, f.name)}" for f in dataclasses.fields(value))
+    return str(value)
+
+
+def _read_paper(path: str, registry: Mapping[str, CheckSpec]) -> tuple[str | None, list[Entry]]:
+    """Read a TOML file of labelled check entries for one paper."""
+    try:
+        with open(path, "rb") as f:
+            doc = tomllib.load(f)
+    except OSError as e:
+        raise InputError(f"cannot read {path}: {e.strerror}") from None
+    except tomllib.TOMLDecodeError as e:
+        raise InputError(f"{path} is not valid TOML: {e}") from None
+    extra = sorted(set(doc) - {"paper", "check"})
+    if extra:
+        raise InputError(f"{path}: unknown top-level key(s) {', '.join(extra)}; expected paper and [[check]]")
+    paper = doc.get("paper")
+    if paper is not None and not isinstance(paper, str):
+        raise InputError(f"{path}: paper must be text")
+    checks = doc.get("check")
+    if not isinstance(checks, list) or not checks:
+        raise InputError(f"{path} has no [[check]] entries")
+    entries = []
+    for n, table in enumerate(checks, start=1):
+        values = dict(table)
+        label = values.pop("label", f"entry {n}")
+        kind = values.pop("kind", None)
+        percent = values.pop("percent", False)
+        where = f"{path}, {label!r}" if "label" in table else f"{path}, entry {n}"
+        if not isinstance(label, str):
+            raise InputError(f"{where}: label must be text")
+        if kind not in registry:
+            raise InputError(f"{where}: kind must be one of {', '.join(registry)} (got {kind!r})")
+        if not isinstance(percent, bool):
+            raise InputError(f"{where}: percent must be true or false")
+        entries.append(Entry(label, registry[kind], values, percent))
+    return paper, entries
+
+
+def _evaluate_all(entries: Sequence[Entry]) -> list[Outcome]:
+    """Run every entry; if any input is wrong, report them all and run none."""
+    outcomes, errors = [], []
+    for entry in entries:
+        try:
+            outcomes.append(_evaluate(entry))
+        except InputError as e:
+            errors.append(f"{entry.label}: {e}")
+    if errors:
+        raise InputError("\n  ".join(["the input has errors:", *errors]))
+    return outcomes
+
+
+def _text(outcomes: Sequence[Outcome], paper: str | None) -> str:
+    blocks = [f"Paper: {paper}"] if paper else []
+    for o in outcomes:
+        r, spec = o.result, o.entry.spec
+        status = "EXPERIMENTAL check" if r.experimental else "thesis core"
+        lines = [f"{o.entry.label}: {spec.name} [{status}]: {r.tier.name}"]
+        entered = ", ".join(f"{k}={v}" for k, v in o.entry.values.items())
+        lines.append(f"  entered: {entered}" + (" (values read as percent)" if o.entry.percent else ""))
+        if r.inputs_tested:
+            lines.append(f"  tested: {', '.join(r.inputs_tested)}")
+        lines.append(f"  {r.explanation}")
+        for key, value in r.evidence().items():
+            if isinstance(value, (list, tuple)):
+                if not value:
+                    continue
+                more = len(value) - _SHOWN_ITEMS
+                lines.append(f"  {key}:")
+                lines += [f"    {_shown(v)}" for v in value[:_SHOWN_ITEMS]]
+                if more > 0:
+                    lines.append(f"    ... and {more} more")
+            else:
+                lines.append(f"  {key}: {_shown(value)}")
+        blocks.append("\n".join(lines))
+    if any(o.result.tier is Tier.INFEASIBLE for o in outcomes):
+        blocks.append(FRAMING)
+    return "\n\n".join(blocks)
+
+
+def _jsonable(value: object) -> object:
+    if dataclasses.is_dataclass(value) and not isinstance(value, type):
+        return {f.name: _jsonable(getattr(value, f.name)) for f in dataclasses.fields(value)}
+    if isinstance(value, Enum):
+        return value.value
+    if isinstance(value, Fraction):
+        return str(value)
+    if isinstance(value, Mapping):
+        return {str(k): _jsonable(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_jsonable(v) for v in value]
+    return value
+
+
+def _json(outcomes: Sequence[Outcome], paper: str | None) -> str:
+    results = [
+        {
+            "label": o.entry.label,
+            "check": o.entry.spec.name,
+            "inputs": dict(o.entry.values),
+            "values_read_as_percent": o.entry.percent,
+            "tier": o.result.tier.value,
+            "inputs_tested": list(o.result.inputs_tested),
+            "experimental": o.result.experimental,
+            "explanation": o.result.explanation,
+            "evidence": _jsonable(o.result.evidence()),
+        }
+        for o in outcomes
+    ]
+    return json.dumps(
+        {"schema_version": SCHEMA_VERSION, "paper": paper, "results": results}, indent=2
+    )
+
+
+def _report(outcomes: Sequence[Outcome], as_json: bool, paper: str | None = None) -> int:
+    print(_json(outcomes, paper) if as_json else _text(outcomes, paper))
+    flagged = any(o.result.tier is Tier.INFEASIBLE for o in outcomes)
+    return EXIT_FLAGGED if flagged else EXIT_OK
+
+
+def _status(spec: CheckSpec) -> str:
+    return "thesis core" if spec.thesis_core else "EXPERIMENTAL"
+
+
+def _list(registry: Mapping[str, CheckSpec]) -> int:
+    width = max(len(name) for name in registry)
+    for spec in registry.values():
+        print(f"{spec.name:<{width}}  [{_status(spec)}]  {spec.description}")
+        print(f"{'':<{width}}  source: {spec.source}")
+    return EXIT_OK
+
+
+def _parser(registry: Mapping[str, CheckSpec]) -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="dtacheck",
+        description="Can the numbers a paper reports all be true at once?",
+    )
+    sub = parser.add_subparsers(dest="command", required=True, metavar="COMMAND")
+    sub.add_parser("list", help="list the available checks")
+    run = sub.add_parser(
+        "run",
+        help="run every check entry in a TOML file for one paper",
+        description=(
+            "Run every [[check]] entry in a TOML file. Each entry has a kind "
+            "(a check name from `dtacheck list`), an optional label, an "
+            "optional percent = true, and the check's inputs. Write reported "
+            "values as strings (\"87.0\") so printed precision is kept; "
+            "counts as whole numbers."
+        ),
+    )
+    run.add_argument("file", help="path to the TOML file")
+    _add_json_flag(run)
+    for spec in registry.values():
+        _add_check_parser(sub, spec)
+    return parser
+
+
+def _add_json_flag(p: argparse.ArgumentParser) -> None:
+    p.add_argument("--json", action="store_true", help=f"JSON output (schema version {SCHEMA_VERSION})")
+
+
+def _add_check_parser(sub: Any, spec: CheckSpec) -> None:
+    required = [i.name for i in spec.inputs if i.required]
+    optional = [i.name for i in spec.inputs if not i.required]
+    epilog = [f"Source: {spec.source}."]
+    if spec.requires:
+        epilog.append(f"Needs: {spec.requires}.")
+    if required:
+        epilog.append(f"Required inputs: {', '.join(required)}.")
+    epilog.append(f"Optional inputs: {', '.join(optional)}.")
+    if spec.experimental:
+        epilog.append("This check is EXPERIMENTAL: outside the validated thesis core.")
+    p = sub.add_parser(
+        spec.name,
+        help=spec.description,
+        description=spec.description,
+        epilog=" ".join(epilog).replace("%", "%%"),
+    )
+    for i in spec.inputs:
+        p.add_argument(
+            "--" + i.name.replace("_", "-"),
+            dest=i.name,
+            metavar="N" if i.kind == "count" else "TEXT",
+            required=i.required,
+            help=(i.help + (" (required)" if i.required else "")).replace("%", "%%"),
+        )
+    p.add_argument("--percent", action="store_true", help="read values without a %% sign as percentages")
+    p.add_argument("--label", default="command line", help="label to show with the result")
+    _add_json_flag(p)
+    p.set_defaults(spec=spec)
+
+
+def main(
+    argv: Sequence[str] | None = None, *, registry: Mapping[str, CheckSpec] = REGISTRY
+) -> int:
+    try:
+        args = _parser(registry).parse_args(argv)
+    except SystemExit as exit_:  # argparse: --help (0) or a usage error (2)
+        return exit_.code if isinstance(exit_.code, int) else EXIT_INPUT_ERROR
+    try:
+        if args.command == "list":
+            return _list(registry)
+        if args.command == "run":
+            paper, entries = _read_paper(args.file, registry)
+            return _report(_evaluate_all(entries), as_json=args.json, paper=paper)
+        spec: CheckSpec = args.spec
+        values = {i.name: getattr(args, i.name) for i in spec.inputs if getattr(args, i.name) is not None}
+        outcomes = _evaluate_all([Entry(args.label, spec, values, args.percent)])
+        return _report(outcomes, as_json=args.json)
+    except InputError as e:
+        print(f"dtacheck: error: {e}", file=sys.stderr)
+        return EXIT_INPUT_ERROR
+
+
+def entry() -> None:
+    """Console entry point."""
+    sys.exit(main())

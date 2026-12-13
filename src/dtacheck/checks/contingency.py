@@ -14,53 +14,17 @@ This module is pure: no I/O, no LLM, exact rational arithmetic throughout.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from enum import Enum
 from fractions import Fraction
 from typing import Callable, Iterable
 
-__all__ = ["Reported", "Table", "Tier", "Result", "check_two_by_two"]
+from dtacheck.errors import InputError
+from dtacheck.registry import REGISTRY
+from dtacheck.reported import Interval, Reported
+from dtacheck.result import CheckResult, Tier
 
+__all__ = ["Table", "TwoByTwoResult", "check_two_by_two"]
 
-@dataclass(frozen=True)
-class Reported:
-    """A value exactly as printed in the paper.
-
-    Keep it as a string: "87.0" and "87" are different claims, because the
-    number of decimals sets how precise the authors said they were.
-    """
-
-    text: str
-    percent: bool = False
-
-    def _value_and_unit(self) -> tuple[Fraction, Fraction]:
-        s = self.text.strip()
-        decimals = len(s.split(".", 1)[1]) if "." in s else 0
-        value = Fraction(s)
-        unit = Fraction(1, 10**decimals)
-        if self.percent:
-            value, unit = value / 100, unit / 100
-        return value, unit
-
-    def conventional(self) -> tuple[Fraction, Fraction]:
-        """Closed interval of true values that round to this text.
-
-        Closed at both ends so that exact halves are accepted whichever way
-        they were rounded (half-up or half-even): never flag an ambiguity.
-        """
-        v, u = self._value_and_unit()
-        return v - u / 2, v + u / 2
-
-    def truncated(self) -> tuple[Fraction, Fraction]:
-        """Interval [v, v + u) of true values that truncate to this text."""
-        v, u = self._value_and_unit()
-        return v, v + u
-
-
-class Tier(Enum):
-    FEASIBLE = "feasible"  # fits under conventional rounding
-    UNUSUAL_ROUNDING = "unusual_rounding"  # fits only if some value was truncated
-    INFEASIBLE = "infeasible"  # no table fits: the tier-1 flag
-    NOT_CHECKABLE = "not_checkable"  # nothing to test against
+NAME = "two-by-two"
 
 
 @dataclass(frozen=True)
@@ -71,12 +35,10 @@ class Table:
     tn: int
 
 
-@dataclass
-class Result:
-    tier: Tier
+@dataclass(kw_only=True)
+class TwoByTwoResult(CheckResult):
     witnesses: list[Table] = field(default_factory=list)  # first few fitting tables
     n_witnesses: int = 0  # total number of fitting tables found
-    metrics_checked: tuple[str, ...] = ()
 
 
 def _ratio(num: int, den: int) -> Fraction | None:
@@ -95,19 +57,13 @@ METRICS: dict[str, Callable[[Table], Fraction | None]] = {
 _MAX_WITNESSES = 20
 
 
-def _fits(x: Fraction | None, interval: tuple[Fraction, Fraction], closed_top: bool) -> bool:
-    if x is None:  # metric undefined for this table, yet the paper reports it
-        return False
-    lo, hi = interval
-    return lo <= x <= hi if closed_top else lo <= x < hi
-
-
 def _accepts(rep: Reported, lenient: bool) -> Callable[[Fraction | None], bool]:
-    conv = rep.conventional()
-    if not lenient:
-        return lambda x: _fits(x, conv, True)
-    trunc = rep.truncated()
-    return lambda x: _fits(x, conv, True) or _fits(x, trunc, False)
+    # A metric undefined for a table (x is None) that the paper reports
+    # anyway never fits.
+    intervals: list[Interval] = [rep.conventional()]
+    if lenient:
+        intervals.append(rep.truncated())
+    return lambda x: x is not None and any(x in i for i in intervals)
 
 
 def _group_sizes(
@@ -118,7 +74,7 @@ def _group_sizes(
             return []  # the sizes themselves disagree
         return [(n_pos, n_neg)]
     if n_total is None:
-        raise ValueError("need n_pos and n_neg, or n_total")
+        raise InputError("give n_pos and n_neg, or n_total")
     if n_pos is not None:
         return [(n_pos, n_total - n_pos)] if 0 <= n_pos <= n_total else []
     if n_neg is not None:
@@ -166,13 +122,18 @@ def check_two_by_two(
     npv: Reported | None = None,
     accuracy: Reported | None = None,
     prevalence: Reported | None = None,
-) -> Result:
+) -> TwoByTwoResult:
     """Return the tier for a set of reported diagnostic-accuracy values.
 
     n_pos / n_neg are the numbers with and without the target condition by
     the reference standard. If only n_total is known, every split is tried.
     Cost is roughly (n_pos * n_neg) per split, fine for typical studies.
+
+    Implements Heathers (2025) §4.4.3, "Reconstructing contingency tables".
     """
+    for count_name, count in (("n_pos", n_pos), ("n_neg", n_neg), ("n_total", n_total)):
+        if count is not None and count < 0:
+            raise InputError(f"{count_name} must not be negative (got {count})")
     reported = {
         name: rep
         for name, rep in {
@@ -187,13 +148,43 @@ def check_two_by_two(
     }
     names = tuple(reported)
     sizes = list(_group_sizes(n_pos, n_neg, n_total))
+    experimental = REGISTRY[NAME].experimental
     if not reported and sizes:
-        return Result(Tier.NOT_CHECKABLE)
+        return TwoByTwoResult(
+            tier=Tier.NOT_CHECKABLE,
+            experimental=experimental,
+            explanation="No metric was reported, so there is nothing to test the sample sizes against.",
+        )
+
+    def result(tier: Tier, witnesses: list[Table], count: int, explanation: str) -> TwoByTwoResult:
+        return TwoByTwoResult(
+            tier=tier,
+            inputs_tested=names,
+            experimental=experimental,
+            explanation=explanation,
+            witnesses=witnesses,
+            n_witnesses=count,
+        )
 
     witnesses, count = _search(sizes, reported, lenient=False)
     if count:
-        return Result(Tier.FEASIBLE, witnesses, count, names)
+        return result(
+            Tier.FEASIBLE, witnesses, count,
+            f"{count} whole-number 2x2 table(s) reproduce every reported value "
+            "under conventional rounding.",
+        )
     witnesses, count = _search(sizes, reported, lenient=True)
     if count:
-        return Result(Tier.UNUSUAL_ROUNDING, witnesses, count, names)
-    return Result(Tier.INFEASIBLE, [], 0, names)
+        return result(
+            Tier.UNUSUAL_ROUNDING, witnesses, count,
+            "No table fits under conventional rounding; "
+            f"{count} table(s) fit if some value was truncated instead of rounded.",
+        )
+    if not sizes:
+        why = "The sample sizes contradict each other, so no 2x2 table exists."
+    else:
+        why = (
+            "No whole-number 2x2 table reproduces every reported value, "
+            "under conventional rounding or truncation."
+        )
+    return result(Tier.INFEASIBLE, [], 0, why)
