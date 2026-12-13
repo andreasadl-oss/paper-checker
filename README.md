@@ -12,8 +12,8 @@ denominators produce exactly the same signal.
 
 Status: early. Implemented and tested: 2×2 table reconstruction, and two
 simple numerical error checks (percentage sums; five-number-summary
-order, within stated eligibility limits). See [`docs/check-
-catalogue.md`](docs/check-catalogue.md) for the plan,
+order, within stated eligibility limits). See
+[`docs/check-catalogue.md`](docs/check-catalogue.md) for the plan,
 [`docs/adr/`](docs/adr/) for the decisions, and
 [`GLOSSARY.md`](GLOSSARY.md) for the terms.
 
