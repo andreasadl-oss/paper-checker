@@ -73,12 +73,15 @@ def test_json_output_has_schema_version_and_common_fields(capsys):
     assert result["inputs"]["sensitivity"] == "86%"  # as typed
     assert result["evidence"]["n_witnesses"] == 1
     assert result["evidence"]["witnesses"] == [{"tp": 43, "fp": 4, "fn": 7, "tn": 36}]
+    assert "framing" not in doc
 
 
 def test_json_infeasible_exits_one(capsys):
     code, out, _ = run(capsys, "two-by-two", "--json", *INFEASIBLE_FLAGS)
     assert code == 1
-    assert json.loads(out)["results"][0]["tier"] == "infeasible"
+    doc = json.loads(out)
+    assert doc["results"][0]["tier"] == "infeasible"
+    assert "not evidence of misconduct" in doc["framing"]
 
 
 PAPER = """\
@@ -215,10 +218,13 @@ def test_bad_flags_exit_two_with_message(capsys, argv, message):
         ('paper = "x"\n', "no [[check]] entries"),
         ('[[check]]\nkind = "nope"\n', "kind must be one of"),
         ('[[check]]\nlabel = "T2"\nkind = "two-by-two"\nn_pos = 50\nn_neg = 40\nsensitivity = 0.87\n',
-         'written as text, e.g. "0.87"'),
+         "must be written as text in quotes"),
         ('[[check]]\nlabel = "T2"\nkind = "two-by-two"\nn_pos = 50\nsens = "87"\n', "no input named sens"),
         ('[[check]]\nlabel = "T2"\nkind = "two-by-two"\nsensitivity = "87%"\n', "T2: "),
         ('[[check]]\nkind = "stub"\n', "stub needs n"),
+        ('check = ["a"]\n', "must be a [[check]] table"),
+        ('check = [1]\n', "must be a [[check]] table"),
+        ('check = "x"\n', "no [[check]] entries"),
     ],
 )
 def test_bad_toml_exits_two_with_message(capsys, tmp_path, toml, message):

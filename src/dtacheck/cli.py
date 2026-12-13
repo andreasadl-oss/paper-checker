@@ -60,7 +60,7 @@ class Outcome:
     result: CheckResult
 
 
-def _count(entry: Entry, name: str, raw: object) -> int:
+def _count(name: str, raw: object) -> int:
     if isinstance(raw, bool) or not isinstance(raw, (int, str)):
         raise InputError(f"{name} must be a whole number, got {raw!r}")
     if isinstance(raw, str):
@@ -70,13 +70,13 @@ def _count(entry: Entry, name: str, raw: object) -> int:
     return raw
 
 
-def _reported(entry: Entry, name: str, raw: object) -> Reported:
+def _reported(name: str, raw: object, percent: bool) -> Reported:
     if not isinstance(raw, str):
         raise InputError(
-            f"{name} must be written as text, e.g. \"{raw}\", so its printed "
-            f"precision is kept (got {raw!r})"
+            f"{name} must be written as text in quotes, as printed in the paper, "
+            f"so its printed precision is kept (got {raw!r})"
         )
-    return Reported(raw, percent=entry.percent)
+    return Reported(raw, percent=percent)
 
 
 def _evaluate(entry: Entry) -> Outcome:
@@ -92,8 +92,10 @@ def _evaluate(entry: Entry) -> Outcome:
         raise InputError(f"{entry.spec.name} needs {', '.join(missing)}")
     kwargs: dict[str, object] = {}
     for name, raw in entry.values.items():
-        convert = _count if known[name].kind == "count" else _reported
-        kwargs[name] = convert(entry, name, raw)
+        if known[name].kind == "count":
+            kwargs[name] = _count(name, raw)
+        else:
+            kwargs[name] = _reported(name, raw, entry.percent)
     return Outcome(entry, entry.spec.load()(**kwargs))
 
 
@@ -123,6 +125,8 @@ def _read_paper(path: str, registry: Mapping[str, CheckSpec]) -> tuple[str | Non
         raise InputError(f"{path} has no [[check]] entries")
     entries = []
     for n, table in enumerate(checks, start=1):
+        if not isinstance(table, dict):
+            raise InputError(f"{path}: entry {n} must be a [[check]] table, got {table!r}")
         values = dict(table)
         label = values.pop("label", f"entry {n}")
         kind = values.pop("kind", None)
@@ -208,9 +212,10 @@ def _json(outcomes: Sequence[Outcome], paper: str | None) -> str:
         }
         for o in outcomes
     ]
-    return json.dumps(
-        {"schema_version": SCHEMA_VERSION, "paper": paper, "results": results}, indent=2
-    )
+    doc: dict[str, object] = {"schema_version": SCHEMA_VERSION, "paper": paper, "results": results}
+    if any(o.result.tier is Tier.INFEASIBLE for o in outcomes):
+        doc["framing"] = FRAMING
+    return json.dumps(doc, indent=2)
 
 
 def _report(outcomes: Sequence[Outcome], as_json: bool, paper: str | None = None) -> int:
@@ -313,6 +318,6 @@ def main(
         return EXIT_INPUT_ERROR
 
 
-def entry() -> None:
+def console_main() -> None:
     """Console entry point."""
     sys.exit(main())

@@ -158,10 +158,12 @@ def test_bad_input_raises(kwargs):
         check_two_by_two(**kwargs)
 
 
-def test_unprintable_value_raises():
-    for text in ("", "abc", "1e3", "8 7", "."):
-        with pytest.raises(InputError):
-            Reported(text)
+# A value that is not a number as a paper would print it is refused before
+# any table is searched.
+@pytest.mark.parametrize("text", ["", "abc", "1e3", "8 7", "."])
+def test_unprintable_value_raises(text):
+    with pytest.raises(InputError):
+        check_two_by_two(n_pos=50, n_neg=40, sensitivity=Reported(text))
 
 
 # --- Property: the check never flags an honestly computed set ---------------

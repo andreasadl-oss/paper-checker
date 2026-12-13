@@ -12,7 +12,7 @@ license = { text = "MIT" }
 dependencies = []
 
 [project.scripts]
-dtacheck = "dtacheck.cli:entry"
+dtacheck = "dtacheck.cli:console_main"
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]
