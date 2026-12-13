@@ -37,18 +37,6 @@ SUM_NAME = "percentage-sum"
 ORDER_NAME = "summary-order"
 
 
-def _lenient(rep: Reported) -> Interval:
-    """Conventional rounding or truncation: the union of the two intervals.
-
-    The union is one interval: [v - u/2, v + u) for a non-negative value,
-    (v - u, v + u/2] for a negative one.
-    """
-    conv, trunc = rep.conventional(), rep.truncated()
-    if trunc.hi > conv.hi:
-        return Interval(conv.lo, trunc.hi, hi_closed=trunc.hi_closed)
-    return Interval(trunc.lo, conv.hi, lo_closed=trunc.lo_closed)
-
-
 def _decimal(x: Fraction) -> str:
     """Exact decimal text of a fraction whose denominator is 2^a * 5^b."""
     sign, x = ("-" if x < 0 else ""), abs(x)
@@ -141,7 +129,7 @@ def check_percentage_sum(
         )
 
     shares = [_share(rep.conventional()) for rep in percentages]
-    lenient_shares = [_share(_lenient(rep)) for rep in percentages]
+    lenient_shares = [_share(rep.rounded_or_truncated()) for rep in percentages]
     bounded = [i for i in shares if i is not None]
     if len(bounded) < len(shares):
         # Some printed share needs a true value outside 0-100%: show the
@@ -206,7 +194,7 @@ def _inversions(values: dict[str, Reported], lenient: bool) -> list[tuple[str, s
     entirely above a later one, so testing every pair is enough.
     """
     interval = {
-        name: _lenient(rep) if lenient else rep.conventional()
+        name: rep.rounded_or_truncated() if lenient else rep.conventional()
         for name, rep in values.items()
     }
     names = list(values)

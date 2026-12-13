@@ -97,6 +97,19 @@ class Reported:
         p = self._parse()
         return Interval(p.value - p.unit / 2, p.value + p.unit / 2)
 
+    def rounded_or_truncated(self) -> Interval:
+        """True values that round *or* truncate to this text.
+
+        The union of `conventional()` and `truncated()`, which is one
+        interval: [v - u/2, v + u) for a non-negative value, (v - u, v + u/2]
+        for a negative one. A value that fits only here, and not in
+        `conventional()`, fits only if it was truncated (tier 2).
+        """
+        conv, trunc = self.conventional(), self.truncated()
+        if self._parse().negative:
+            return Interval(trunc.lo, conv.hi, lo_closed=False)
+        return Interval(conv.lo, trunc.hi, hi_closed=False)
+
     def truncated(self) -> Interval:
         """Interval of true values that truncate (towards zero) to this text.
 

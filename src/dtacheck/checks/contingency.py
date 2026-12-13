@@ -19,7 +19,7 @@ from typing import Callable, Iterable
 
 from dtacheck.errors import InputError
 from dtacheck.registry import REGISTRY
-from dtacheck.reported import Interval, Reported
+from dtacheck.reported import Reported
 from dtacheck.result import CheckResult, Tier
 
 __all__ = ["Table", "TwoByTwoResult", "check_two_by_two"]
@@ -60,10 +60,8 @@ _MAX_WITNESSES = 20
 def _accepts(rep: Reported, lenient: bool) -> Callable[[Fraction | None], bool]:
     # A metric undefined for a table (x is None) that the paper reports
     # anyway never fits.
-    intervals: list[Interval] = [rep.conventional()]
-    if lenient:
-        intervals.append(rep.truncated())
-    return lambda x: x is not None and any(x in i for i in intervals)
+    interval = rep.rounded_or_truncated() if lenient else rep.conventional()
+    return lambda x: x is not None and x in interval
 
 
 def _group_sizes(
