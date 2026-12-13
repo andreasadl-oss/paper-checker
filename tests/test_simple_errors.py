@@ -4,9 +4,8 @@ Implements Heathers (2025) §4.1.1–4.1.2: percentages of mutually exclusive
 categories must be able to sum to 100%, and a five-number summary
 (min, Q1, median, Q3, max) must be in order.
 
-Each hand example is worked out in the comment above it. The examples are
-invented; the book's own worked examples for §4.1.1–4.1.2 still need to
-be added here (see docs/check-catalogue.md, check #3).
+Each hand example is worked out in the comment above it. The book's own
+examples come first; the rest are invented.
 """
 
 import random
@@ -27,6 +26,21 @@ def pcts(*texts: str) -> list[Reported]:
 # =============================================================================
 # Percentage sum (§4.1.1)
 # =============================================================================
+
+# --- Book example, §4.1.1 Summation --------------------------------------------
+# Khadilkar et al. (2024), as quoted in Heathers (2025) §4.1.1: "203
+# participants ... 99 boys (48.8 %) and 104 girls (52.2 %)". 48.8 + 52.2 =
+# 101. One decimal each, so the true sum is in [48.75 + 52.15, 48.85 + 52.25]
+# = [100.9%, 101.1%], and even truncated it is in [101.0%, 101.2%).
+# The book's correction: girls = 104/203 = 51.23...% -> 51.2%, and boys
+# 99/203 = 48.77...% -> 48.8%, sum in [99.9%, 100.1%].
+def test_book_summation_example():
+    r = check_percentage_sum(percentages=pcts("48.8", "52.2"), mutually_exclusive=True)
+    assert r.tier is Tier.INFEASIBLE
+    assert (r.sum_low, r.sum_high) == ("100.9%", "101.1%")
+    fixed = check_percentage_sum(percentages=pcts("48.8", "51.2"), mutually_exclusive=True)
+    assert fixed.tier is Tier.FEASIBLE
+
 
 # --- Hand example 1: a breakdown that cannot add up ---------------------------
 # 40% + 40% + 25%, each printed to whole percent. Each true value lies within
@@ -144,6 +158,18 @@ def test_bad_shares_raise(values):
 # =============================================================================
 # Five-number-summary order (§4.1.2)
 # =============================================================================
+
+# --- Book example, §4.1.2 Consistency ------------------------------------------
+# Alalfy et al. (2018), as quoted in Heathers (2025) §4.1.2: "BMI: range
+# 23.0–45.0, mean=34.5 ± 3.6, median=34.0". 23.0 <= 34.0 <= 45.0, so the
+# summary itself is in order. The book's flag is that the paper also says
+# only women with BMI > 30 were included, and a minimum of 23.0 contradicts
+# that. This check tests the order of the summary only, so it cannot see
+# that contradiction: it returns FEASIBLE here.
+def test_book_consistency_example_summary_is_in_order():
+    r = check_summary_order(minimum=Reported("23.0"), median=Reported("34.0"), maximum=Reported("45.0"))
+    assert r.tier is Tier.FEASIBLE
+
 
 # --- Hand example 8: median above Q3 --------------------------------------------
 # Median 42, Q3 40, both whole numbers. True median >= 41.5 and true
