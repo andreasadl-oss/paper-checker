@@ -26,7 +26,7 @@ which checks are built (see the last section).
   book's own where they exist, pass as unit tests, plus `scrutiny`
   agreement where they overlap. In the pipeline, extraction of the check's
   inputs must also be ≥ 95% correct on **held-out** hand-verified papers,
-  never on the pilot papers.
+  never on the pilot papers. Planted-error detection joins the gate later.
 - **Status:** `todo` → `tests` (hand examples written) → `impl` → `gated`.
 
 ## Ranked list
@@ -57,8 +57,8 @@ Extraction: how hard it is to pull the inputs reliably (easy / medium / hard).
 | 19 | Converting mean (SD) ↔ median (IQR) | 5.1 | Approximate conversion between summary formats | ✗ | M | easy | out | Approximate by design, so it can't prove impossibility. |
 | 20 | SPRITE | 5.2 | Reconstructs plausible integer datasets | ~ | L | medium | later | A reconstruction tool, not a pass/fail check. Useful for case studies. |
 | 21 | CORVIDS | — | Exhaustively reconstructs all integer datasets | ✓ | L | medium | later | Too slow at large n, and better done by hand for single cases. |
-| 22 | RIVETS | 4.5 | Recalculated statistics more consistent than chance suggests | P | L | hard | later | Probabilistic. Needs FDR control across papers. |
-| 23 | Table 1 p-value tests (incl. Carlisle-Stouffer-Fisher, Bayesian) | 4.7.2–4.7.3 | Baseline p-values too homogeneous for randomisation | P | — | — | **invalid** | Assumes randomisation. In case-control DTA designs, cases and controls are *meant* to differ, so these tests would flag honest papers. |
+| 22 | RIVETS | 4.5 | Recalculated statistics more consistent than chance suggests | P | L | hard | later | Probabilistic: manual mode only, as a signal (ADR-0005). Needs FDR control across papers. |
+| 23 | Table 1 p-value tests (incl. Carlisle-Stouffer-Fisher, Bayesian) | 4.7.2–4.7.3 | Baseline p-values too homogeneous for randomisation | P | — | — | later | Manual mode only, as a signal (ADR-0005). Assumes randomisation, so it refuses to run on other designs: in case-control DTA designs, cases and controls are *meant* to differ, and these tests would flag honest papers. |
 | 24 | MVRNORM correlation reconstruction | 6.2 | Simulates data from a correlation matrix | ✗ | L | hard | out | Exploratory, not a check. |
 
 ### DTA-specific additions (not in the book)
@@ -95,8 +95,12 @@ straight after the book section it builds on.
 | 16 | 6.1 | #15 DEBIT |
 | 17 | — | A2 Multiple-testing consistency |
 
+After the deterministic checks and the pipeline: the probabilistic checks
+for manual mode, §4.5 (#22) then §4.7.2–4.7.3 (#23), each with a
+calibration test on simulated data (ADR-0005).
+
 Skipped here (see the table above for why): §4.1.4 (#10), §4.3 (#16),
-§4.5 (#22), §4.7 (#11, #23), §5 (#19, #20), §6.2 (#24).
+§4.7.1 (#11), §5 (#19, #20), §6.2 (#24).
 
 Shared rounding logic (the reported-value module) is first needed at
 step 1, and is built there.
