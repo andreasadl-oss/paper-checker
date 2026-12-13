@@ -141,7 +141,7 @@ def test_run_toml_all_feasible_exits_zero(capsys, tmp_path):
 
 
 # --- Experimental label -------------------------------------------------------
-# No real check is experimental yet, so a test-only registry adds a stub one.
+# A test-only registry adds a stub experimental check with a required input.
 from dtacheck.registry import REGISTRY, CheckSpec, Input  # noqa: E402
 
 STUB = CheckSpec(
@@ -241,3 +241,81 @@ def test_one_bad_entry_runs_nothing(capsys, tmp_path):
     assert code == 2
     assert out == ""
     assert "Broken:" in err
+
+
+# --- List inputs and declarations (simple numerical errors, #3) ----------------
+# Hand examples from test_simple_errors.py: 40% + 40% + 25% cannot sum to 100%
+# (true sum in [103.5%, 106.5%]); median 42 above Q3 40 is out of order.
+def test_percentage_sum_flags_list_and_declaration(capsys):
+    code, out, _ = run(
+        capsys, "percentage-sum", "--percentages", "40%", "40%", "25%", "--mutually-exclusive",
+    )
+    assert code == 1
+    assert "percentage-sum [EXPERIMENTAL check]: INFEASIBLE" in out
+    assert "percentages=[40%, 40%, 25%]" in out
+    assert "sum_low: 103.5%" in out and "sum_high: 106.5%" in out
+    assert "not evidence of misconduct" in out
+
+
+def test_percentage_sum_without_declaration_is_not_checkable(capsys):
+    code, out, _ = run(capsys, "percentage-sum", "--percent", "--percentages", "40", "40", "25")
+    assert code == 0
+    assert "NOT_CHECKABLE" in out
+    assert "mutually exclusive" in out
+
+
+def test_percentage_sum_and_order_in_toml(capsys, tmp_path):
+    toml = """\
+[[check]]
+label = "Table 1, ethnicity"
+kind = "percentage-sum"
+percent = true
+mutually_exclusive = true
+percentages = ["33.3", "33.3", "33.3"]
+
+[[check]]
+label = "Table 1, age"
+kind = "summary-order"
+minimum = "18"
+q1 = "30"
+median = "42"
+q3 = "40"
+maximum = "80"
+"""
+    code, out, _ = run(capsys, "run", "--json", write(tmp_path, toml))
+    assert code == 1
+    first, second = json.loads(out)["results"]
+    assert first["tier"] == "feasible"
+    assert first["inputs"]["percentages"] == ["33.3", "33.3", "33.3"]  # as typed
+    assert first["inputs"]["mutually_exclusive"] is True
+    assert first["evidence"] == {"sum_low": "99.75%", "sum_high": "100.05%", "target": "100%"}
+    assert second["tier"] == "infeasible"
+    assert second["experimental"] is True
+    assert second["evidence"]["out_of_order"] == ["median 42 > q3 40"]
+
+
+def test_summary_order_help_cites_the_book(capsys):
+    code, out, _ = run(capsys, "summary-order", "--help")
+    assert code == 0
+    flat = " ".join(out.split())
+    assert "§4.1.2" in flat and "EXPERIMENTAL" in flat
+
+
+@pytest.mark.parametrize(
+    "toml, message",
+    [
+        ('[[check]]\nkind = "percentage-sum"\npercentages = "40%"\nmutually_exclusive = true\n',
+         "percentages must be a list"),
+        ('[[check]]\nkind = "percentage-sum"\npercentages = [40, 60]\nmutually_exclusive = true\n',
+         "must be written as text in quotes"),
+        ('[[check]]\nkind = "percentage-sum"\npercentages = ["40%", "60%"]\nmutually_exclusive = "yes"\n',
+         "mutually_exclusive must be true or false"),
+        ('[[check]]\nkind = "percentage-sum"\npercentages = ["40", "60"]\nmutually_exclusive = true\n',
+         "above 1"),
+    ],
+)
+def test_bad_list_and_declaration_inputs(capsys, tmp_path, toml, message):
+    code, out, err = run(capsys, "run", write(tmp_path, toml))
+    assert code == 2
+    assert message in err
+    assert "Traceback" not in err

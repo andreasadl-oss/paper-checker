@@ -10,8 +10,9 @@ A flag means the reported numbers are arithmetically impossible. That's
 a reason to look closer, not evidence of misconduct. Typos and wrong
 denominators produce exactly the same signal.
 
-Status: early. One check (2×2 table reconstruction) is implemented and
-tested. See [`docs/check-catalogue.md`](docs/check-catalogue.md) for the
+Status: early. Implemented and tested: 2×2 table reconstruction, and
+two simple numerical error checks (percentage sums, five-number-summary
+order). See [`docs/check-catalogue.md`](docs/check-catalogue.md) for the
 plan, [`docs/adr/`](docs/adr/) for the decisions, and
 [`GLOSSARY.md`](GLOSSARY.md) for the terms.
 
@@ -65,6 +66,8 @@ From the command line:
 ```bash
 dtacheck list
 dtacheck two-by-two --n-pos 50 --n-neg 40 --sensitivity 87% --specificity 91%
+dtacheck percentage-sum --percentages 40% 40% 25% --mutually-exclusive
+dtacheck summary-order --median 42 --q3 40
 dtacheck run paper.toml          # many labelled entries for one paper
 dtacheck run --json paper.toml   # JSON with a schema_version
 ```
@@ -82,6 +85,12 @@ n_pos = 50
 n_neg = 40
 sensitivity = "87%"
 specificity = "91.0%"
+
+[[check]]
+label = "Table 1, ethnicity"
+kind = "percentage-sum"
+mutually_exclusive = true
+percentages = ["33.3%", "33.3%", "33.3%"]
 ```
 
 Exit codes: 0 = ran, no tier-1 result; 1 = at least one tier-1 result;

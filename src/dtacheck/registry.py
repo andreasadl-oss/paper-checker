@@ -26,11 +26,14 @@ class Input:
     """One keyword argument of a check's public function.
 
     kind "count" is a true whole number (an int); kind "reported" is a value
-    as printed (a `Reported`, built from text so precision is kept).
+    as printed (a `Reported`, built from text so precision is kept);
+    "reported_list" is one or more such values; "declaration" is a yes/no
+    statement by the user that guards a check's scope (a bool, default
+    False).
     """
 
     name: str
-    kind: Literal["count", "reported"]
+    kind: Literal["count", "reported", "reported_list", "declaration"]
     help: str
     required: bool = False
 
@@ -78,6 +81,39 @@ _SPECS = (
             _metric("prevalence", "prevalence"),
         ),
         requires="n_pos and n_neg, or n_total; at least one metric to test",
+    ),
+    CheckSpec(
+        name="percentage-sum",
+        description="Can the percentages of mutually exclusive categories sum to 100%?",
+        source="catalogue #3; Heathers (2025) §4.1.1, Simple numerical errors: summation",
+        thesis_core=False,
+        function="dtacheck.checks.simple_errors:check_percentage_sum",
+        inputs=(
+            Input(
+                "percentages", "reported_list",
+                "each category's share, as printed (e.g. 40%, 33.3%, .25)", required=True,
+            ),
+            Input(
+                "mutually_exclusive", "declaration",
+                "declare that every participant is in exactly one listed category "
+                "(no overlaps, none missing); without it nothing is tested",
+            ),
+        ),
+    ),
+    CheckSpec(
+        name="summary-order",
+        description="Can a reported min, Q1, median, Q3 and max be in order?",
+        source="catalogue #3; Heathers (2025) §4.1.2, Simple numerical errors: consistency",
+        thesis_core=False,
+        function="dtacheck.checks.simple_errors:check_summary_order",
+        inputs=(
+            Input("minimum", "reported", "reported minimum, as printed"),
+            Input("q1", "reported", "reported first quartile, as printed"),
+            Input("median", "reported", "reported median, as printed"),
+            Input("q3", "reported", "reported third quartile, as printed"),
+            Input("maximum", "reported", "reported maximum, as printed"),
+        ),
+        requires="at least two of minimum, q1, median, q3, maximum",
     ),
 )
 

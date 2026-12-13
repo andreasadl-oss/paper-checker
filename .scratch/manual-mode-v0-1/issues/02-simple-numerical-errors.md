@@ -11,15 +11,27 @@ multi-response items are never flagged. Available from Python, as a
 
 **Blocked by:** 01 (tracer bullet).
 
-**Status:** ready-for-agent
+**Status:** ready-for-human
 
-- [ ] One module, one public function (or one per sub-check if the registry treats them as two checks), keyword arguments, reported values as reported-value objects; module, docs and tests cite Heathers 2025 §4.1.1–4.1.2
+- [x] One module, one public function (or one per sub-check if the registry treats them as two checks), keyword arguments, reported values as reported-value objects; module, docs and tests cite Heathers 2025 §4.1.1–4.1.2
 - [ ] Book's worked examples written first as tests, arithmetic in comments
-- [ ] Percentage sum: `INFEASIBLE` only if no values within each category's conventional-rounding interval sum to exactly 100%; exact halves never flag; truncation-only fit gives `UNUSUAL_ROUNDING`
-- [ ] Missing mutual-exclusivity declaration → `NOT_CHECKABLE` with explanation
-- [ ] Order check: tests only the values supplied; fewer than two values → `NOT_CHECKABLE`; ties are allowed
-- [ ] Evidence shows the achievable sum range next to 100% (sums) or the out-of-order pair (order)
-- [ ] At least one infeasible, feasible and not-checkable case each; unusual-rounding cases where possible
-- [ ] Seeded property test: honestly computed, conventionally rounded inputs at random precision are never `INFEASIBLE`
-- [ ] Registry entry (experimental), CLI subcommand with help, TOML entry kind, one in-process CLI test
-- [ ] Catalogue status for #3 updated
+- [x] Percentage sum: `INFEASIBLE` only if no values within each category's conventional-rounding interval sum to exactly 100%; exact halves never flag; truncation-only fit gives `UNUSUAL_ROUNDING`
+- [x] Missing mutual-exclusivity declaration → `NOT_CHECKABLE` with explanation
+- [x] Order check: tests only the values supplied; fewer than two values → `NOT_CHECKABLE`; ties are allowed
+- [x] Evidence shows the achievable sum range next to 100% (sums) or the out-of-order pair (order)
+- [x] At least one infeasible, feasible and not-checkable case each; unusual-rounding cases where possible
+- [x] Seeded property test: honestly computed, conventionally rounded inputs at random precision are never `INFEASIBLE`
+- [x] Registry entry (experimental), CLI subcommand with help, TOML entry kind, one in-process CLI test
+- [x] Catalogue status for #3 updated
+
+## Comments
+
+Implemented in `src/dtacheck/checks/simple_errors.py` as two registry
+checks, `percentage-sum` (§4.1.1) and `summary-order` (§4.1.2), one public
+function each. The book could not be reached from the build environment,
+so the hand examples are invented; the book's own worked examples for
+§4.1.1–4.1.2 still need adding as tests (noted in the catalogue).
+
+The `mutually_exclusive` declaration is documented as "every participant
+is in exactly one listed category", i.e. exclusive *and* exhaustive, since
+a missing category breaks the 100% target just as overlap does.

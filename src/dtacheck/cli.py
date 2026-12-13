@@ -92,14 +92,25 @@ def _evaluate(entry: Entry) -> Outcome:
         raise InputError(f"{entry.spec.name} needs {', '.join(missing)}")
     kwargs: dict[str, object] = {}
     for name, raw in entry.values.items():
-        if known[name].kind == "count":
+        kind = known[name].kind
+        if kind == "count":
             kwargs[name] = _count(name, raw)
-        else:
+        elif kind == "reported":
             kwargs[name] = _reported(name, raw, entry.percent)
+        elif kind == "reported_list":
+            if not isinstance(raw, list):
+                raise InputError(f"{name} must be a list of values, e.g. [\"40%\", \"60%\"] (got {raw!r})")
+            kwargs[name] = [_reported(f"each of {name}", item, entry.percent) for item in raw]
+        else:
+            if not isinstance(raw, bool):
+                raise InputError(f"{name} must be true or false (got {raw!r})")
+            kwargs[name] = raw
     return Outcome(entry, entry.spec.load()(**kwargs))
 
 
 def _shown(value: object) -> str:
+    if isinstance(value, list):
+        return "[" + ", ".join(map(str, value)) + "]"
     if dataclasses.is_dataclass(value) and not isinstance(value, type):
         return " ".join(f"{f.name.upper()}={getattr(value, f.name)}" for f in dataclasses.fields(value))
     return str(value)
@@ -161,7 +172,7 @@ def _text(outcomes: Sequence[Outcome], paper: str | None) -> str:
         r, spec = o.result, o.entry.spec
         status = "EXPERIMENTAL check" if r.experimental else "thesis core"
         lines = [f"{o.entry.label}: {spec.name} [{status}]: {r.tier.name}"]
-        entered = ", ".join(f"{k}={v}" for k, v in o.entry.values.items())
+        entered = ", ".join(f"{k}={_shown(v)}" for k, v in o.entry.values.items())
         lines.append(f"  entered: {entered}" + (" (values read as percent)" if o.entry.percent else ""))
         if r.inputs_tested:
             lines.append(f"  tested: {', '.join(r.inputs_tested)}")
@@ -250,8 +261,9 @@ def _parser(registry: Mapping[str, CheckSpec]) -> argparse.ArgumentParser:
             "Run every [[check]] entry in a TOML file. Each entry has a kind "
             "(a check name from `dtacheck list`), an optional label, an "
             "optional percent = true, and the check's inputs. Write reported "
-            "values as strings (\"87.0\") so printed precision is kept; "
-            "counts as whole numbers."
+            "values as strings (\"87.0\") so printed precision is kept, "
+            "lists of them as [\"40%\", \"60%\"], counts as whole numbers "
+            "and declarations as true or false."
         ),
     )
     run.add_argument("file", help="path to the TOML file")
@@ -283,12 +295,18 @@ def _add_check_parser(sub: Any, spec: CheckSpec) -> None:
         epilog=" ".join(epilog).replace("%", "%%"),
     )
     for i in spec.inputs:
+        flag = "--" + i.name.replace("_", "-")
+        help_ = (i.help + (" (required)" if i.required else "")).replace("%", "%%")
+        if i.kind == "declaration":
+            p.add_argument(flag, dest=i.name, action="store_const", const=True, help=help_)
+            continue
         p.add_argument(
-            "--" + i.name.replace("_", "-"),
+            flag,
             dest=i.name,
             metavar="N" if i.kind == "count" else "TEXT",
+            nargs="+" if i.kind == "reported_list" else None,
             required=i.required,
-            help=(i.help + (" (required)" if i.required else "")).replace("%", "%%"),
+            help=help_,
         )
     p.add_argument("--percent", action="store_true", help="read values without a %% sign as percentages")
     p.add_argument("--label", default="command line", help="label to show with the result")
