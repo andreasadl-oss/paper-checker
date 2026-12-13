@@ -1,0 +1,9 @@
+#!/bin/sh
+# Block commits that touch data/ or private notes (docs/adr/0010, 0011).
+# Enable once per clone: git config core.hooksPath .githooks
+blocked=$(git diff --cached --name-only | grep -E '^(data/|notes/private/)')
+if [ -n "$blocked" ]; then
+  echo "pre-commit: refusing to commit private paths (see docs/adr/0011):" >&2
+  echo "$blocked" >&2
+  exit 1
+fi

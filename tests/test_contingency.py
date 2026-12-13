@@ -1,0 +1,149 @@
+"""Tests for the 2x2 contingency-table reconstruction check.
+
+Each hand example is worked out in the comment above it, so a reader can
+verify the expected answer without running any code. Examples from
+Heathers (2025), "An Introduction to Forensic Metascience", should be added
+here as they are worked through (see docs/check-catalogue.md, check #1).
+"""
+
+import random
+from fractions import Fraction
+
+from dtacheck.checks.contingency import Reported, Tier, check_two_by_two
+
+
+# --- Hand example 1: the motivating case -----------------------------------
+# 50 diseased, 40 healthy. Sensitivity = TP/50 can only be 0%, 2%, 4%, ...
+# so 87% is impossible (86% or 88% are the neighbours). Specificity = TN/40
+# moves in steps of 2.5%: 90.0% or 92.5%, never 91%.
+def test_impossible_sens_and_spec():
+    r = check_two_by_two(
+        n_pos=50,
+        n_neg=40,
+        sensitivity=Reported("87", percent=True),
+        specificity=Reported("91", percent=True),
+    )
+    assert r.tier is Tier.INFEASIBLE
+    assert r.witnesses == []
+
+
+# --- Hand example 2: the same study, honestly reported ---------------------
+# TP = 43 -> 43/50 = 86%. TN = 36 -> 36/40 = 90%. Exactly one table fits.
+def test_feasible_has_unique_witness():
+    r = check_two_by_two(
+        n_pos=50,
+        n_neg=40,
+        sensitivity=Reported("86", percent=True),
+        specificity=Reported("90", percent=True),
+    )
+    assert r.tier is Tier.FEASIBLE
+    assert [(w.tp, w.fp, w.fn, w.tn) for w in r.witnesses] == [(43, 4, 7, 36)]
+
+
+# --- Hand example 3: only truncation explains it ---------------------------
+# n_pos = 3, TP = 2 -> 66.67%. Rounded to whole percent that is 67%.
+# A paper reporting "66%" is only consistent if it truncated instead of
+# rounding. That is unusual but not an error, so it is tier 2, not tier 1.
+def test_truncation_only_is_tier_two():
+    r = check_two_by_two(
+        n_pos=3, n_neg=10, sensitivity=Reported("66", percent=True)
+    )
+    assert r.tier is Tier.UNUSUAL_ROUNDING
+
+
+# --- Hand example 4: exact half is ambiguous, so never flag it --------------
+# n_pos = 8, TP = 1 -> 12.5%. Round-half-up gives 13%, round-half-even
+# gives 12%. Both are conventional, so "12%" and "13%" are both feasible.
+def test_half_boundary_both_directions_feasible():
+    for shown in ("12", "13"):
+        r = check_two_by_two(
+            n_pos=8, n_neg=8, sensitivity=Reported(shown, percent=True)
+        )
+        assert r.tier is Tier.FEASIBLE, shown
+
+
+# --- Hand example 5: each metric fine alone, impossible together ------------
+# 10 diseased, 10 healthy. Sens 50% -> TP = 5. Spec 50% -> TN = 5, FP = 5.
+# PPV = TP/(TP+FP) = 5/10 = 50%. A reported PPV of 60% cannot coexist with
+# the other two values, even though 60% alone is a possible PPV.
+def test_metrics_jointly_infeasible():
+    r = check_two_by_two(
+        n_pos=10,
+        n_neg=10,
+        sensitivity=Reported("50", percent=True),
+        specificity=Reported("50", percent=True),
+        ppv=Reported("60", percent=True),
+    )
+    assert r.tier is Tier.INFEASIBLE
+
+
+# --- Hand example 6: proportions and percentages are the same check --------
+def test_proportion_notation_equivalent():
+    r = check_two_by_two(
+        n_pos=50, n_neg=40, sensitivity=Reported("0.87"), specificity=Reported("0.91")
+    )
+    assert r.tier is Tier.INFEASIBLE
+
+
+# --- Hand example 7: only the total is known --------------------------------
+# N = 20, prevalence 50% -> n_pos = 10. Sensitivity 85% needs TP/10 = 0.85,
+# impossible (80% or 90%). With prevalence unknown, n_pos = 20 gives 17/20
+# = 85%, so the same sensitivity becomes feasible.
+def test_total_only():
+    assert check_two_by_two(
+        n_total=20,
+        prevalence=Reported("50", percent=True),
+        sensitivity=Reported("85", percent=True),
+    ).tier is Tier.INFEASIBLE
+    assert check_two_by_two(
+        n_total=20, sensitivity=Reported("85", percent=True)
+    ).tier is Tier.FEASIBLE
+
+
+# --- Hand example 8: a reported metric with a zero denominator --------------
+# No diseased participants means sensitivity is undefined, so reporting one
+# is inconsistent.
+def test_undefined_metric_reported():
+    r = check_two_by_two(n_pos=0, n_neg=10, sensitivity=Reported("0", percent=True))
+    assert r.tier is Tier.INFEASIBLE
+
+
+def test_nothing_reported_is_not_checkable():
+    r = check_two_by_two(n_pos=10, n_neg=10)
+    assert r.tier is Tier.NOT_CHECKABLE
+
+
+# --- Property: the check never flags an honestly computed set ---------------
+# Draw random true tables, compute every metric exactly, round it the
+# conventional way at a random number of decimals, and feed it back. The
+# result must always be FEASIBLE. This is the guarantee that matters most:
+# a tier-1 flag must never come from the code itself.
+def _round_half_up(x: Fraction, decimals: int) -> str:
+    scale = 10**decimals
+    q = (x * scale * 2 + 1) // 2  # floor(x*scale + 0.5)
+    s = str(q).rjust(decimals + 1, "0")
+    return s if decimals == 0 else f"{s[:-decimals]}.{s[-decimals:]}"
+
+
+def test_property_no_false_flags():
+    rng = random.Random(20261209)
+    for _ in range(500):
+        n_pos, n_neg = rng.randint(1, 120), rng.randint(1, 120)
+        tp, tn = rng.randint(0, n_pos), rng.randint(0, n_neg)
+        fp, fn = n_neg - tn, n_pos - tp
+        d = rng.choice([0, 1, 2])
+        pct = lambda num, den: Reported(_round_half_up(Fraction(100 * num, den), d), percent=True)  # noqa: E731
+        kwargs = dict(
+            n_pos=n_pos,
+            n_neg=n_neg,
+            sensitivity=pct(tp, n_pos),
+            specificity=pct(tn, n_neg),
+            accuracy=pct(tp + tn, n_pos + n_neg),
+            prevalence=pct(n_pos, n_pos + n_neg),
+        )
+        if tp + fp:
+            kwargs["ppv"] = pct(tp, tp + fp)
+        if tn + fn:
+            kwargs["npv"] = pct(tn, tn + fn)
+        r = check_two_by_two(**kwargs)
+        assert r.tier is Tier.FEASIBLE, (n_pos, n_neg, tp, tn, d, kwargs)

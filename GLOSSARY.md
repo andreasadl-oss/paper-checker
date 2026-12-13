@@ -1,0 +1,40 @@
+# Glossary
+
+The words this project uses. For purpose, architecture and settled
+decisions, see `README.md` and `docs/adr/`.
+
+- **DTA study**: everyone receives the index test *and* a reference
+  standard. Agreement is summarised as sensitivity, specificity, etc. Not
+  randomised; often case-control. *Not an RCT.*
+- **Index test / reference standard**: the test being evaluated / the
+  best available "truth".
+- **n_pos / n_neg**: participants with / without the target condition by
+  the reference standard.
+- **2×2 table**: TP, FP, FN, TN. All DTA metrics are ratios of these whole
+  numbers.
+- **Reported value**: a number *as printed*, kept as a string, because its
+  decimals encode the authors' claimed precision.
+- **Manual mode**: a person enters what a paper reports, and the checks
+  return a tier. No extraction step.
+- **Pipeline**: the automated path from paper to tier: corpus, adapter,
+  extraction, checks, analysis. What the thesis validates.
+- **Thesis core**: the checks the thesis validates through the pipeline.
+  Any other check in the tool is *experimental*.
+- **Check**: a pure, deterministic function from schema objects to a tier.
+- **Tier**: 1 `INFEASIBLE` (no table fits under any rounding; the only
+  tier that counts as a flag), 2 `UNUSUAL_ROUNDING` (fits only if a value
+  was truncated), 3 `FEASIBLE`, plus `NOT_CHECKABLE`.
+- **Signal**: the output of a probabilistic check: a probability or
+  score, with its assumptions stated. Never a tier, never a flag.
+- **Witness**: a whole-number table that reproduces all reported values.
+  Proof of feasibility.
+- **Provenance**: for every extracted value, the source cell or text span
+  it came from, verified mechanically against the source.
+- **Applicability**: share of papers where a check's inputs are present.
+- **Gate**: the conditions a check must pass before its results count
+  (see docs/check-catalogue.md).
+- **Pipeline validation**: measuring the sensitivity and specificity of the
+  *whole* pipeline (extraction + checks) against hand-verified papers. This
+  is what makes the prevalence estimate correctable.
+- **Detectability**: probability that an error of a given size is
+  detectable, as a function of n and reported decimals.

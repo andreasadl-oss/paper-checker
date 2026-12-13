@@ -1,0 +1,10 @@
+# Paper-level outputs and flags stay private until verified (docs/adr/0010, 0011)
+data/private/
+data/cache/
+notes/private/
+
+__pycache__/
+*.egg-info/
+.pytest_cache/
+.venv/
+.env
