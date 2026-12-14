@@ -318,7 +318,8 @@ def _add_check_parser(sub: Any, spec: CheckSpec) -> None:
         epilog.append(f"Needs: {spec.requires}.")
     if required:
         epilog.append(f"Required inputs: {', '.join(required)}.")
-    epilog.append(f"Optional inputs: {', '.join(optional)}.")
+    if optional:
+        epilog.append(f"Optional inputs: {', '.join(optional)}.")
     if spec.experimental:
         epilog.append("This check is EXPERIMENTAL: outside the validated thesis core.")
     p = sub.add_parser(

@@ -12,8 +12,8 @@ denominators produce exactly the same signal.
 
 Status: early. Implemented and tested: 2×2 table reconstruction, two
 simple numerical error checks (percentage sums; five-number-summary
-order, within stated eligibility limits) and participant-flow
-reconciliation. See
+order, within stated eligibility limits), participant-flow
+reconciliation and an SD bounded by the reported range. See
 [`docs/check-catalogue.md`](docs/check-catalogue.md) for the plan,
 [`docs/adr/`](docs/adr/) for the decisions, and
 [`GLOSSARY.md`](GLOSSARY.md) for the terms.
@@ -70,6 +70,7 @@ dtacheck list
 dtacheck two-by-two --n-pos 50 --n-neg 40 --sensitivity 87% --specificity 91%
 dtacheck percentage-sum --percentages 40% 40% 25% --mutually-exclusive
 dtacheck summary-order --lower-bound 30 --minimum 23.0 --median 34.0 --maximum 45.0
+dtacheck sd-range --sd 6.5 --minimum 10 --maximum 20 --n 20
 dtacheck run paper.toml          # many labelled entries for one paper
 dtacheck run --json paper.toml   # JSON with a schema_version
 ```

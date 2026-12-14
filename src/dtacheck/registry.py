@@ -146,6 +146,19 @@ _SPECS = (
         ),
         requires="the counts, and at least one relation naming only those counts",
     ),
+    CheckSpec(
+        name="sd-range",
+        description="Can n values between the reported min and max have an SD this large?",
+        source="catalogue #9; Heathers (2025) §4.1.5, The 'quick' SD check (exact bound)",
+        thesis_core=False,
+        function="dtacheck.checks.sd_range:check_sd_range",
+        inputs=(
+            Input("sd", "reported", "reported sample SD, as printed", required=True),
+            Input("minimum", "reported", "reported minimum, as printed", required=True),
+            Input("maximum", "reported", "reported maximum, as printed", required=True),
+            Input("n", "count", "number of values the SD, min and max describe", required=True),
+        ),
+    ),
 )
 
 REGISTRY: Mapping[str, CheckSpec] = {spec.name: spec for spec in _SPECS}

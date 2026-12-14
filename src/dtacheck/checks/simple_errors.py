@@ -24,7 +24,7 @@ from typing import Sequence
 
 from dtacheck.errors import InputError
 from dtacheck.registry import REGISTRY
-from dtacheck.reported import Interval, Reported
+from dtacheck.reported import Interval, Reported, decimal_text
 from dtacheck.result import CheckResult, Tier
 
 __all__ = [
@@ -38,20 +38,8 @@ SUM_NAME = "percentage-sum"
 ORDER_NAME = "summary-order"
 
 
-def _decimal(x: Fraction) -> str:
-    """Exact decimal text of a fraction whose denominator is 2^a * 5^b."""
-    sign, x = ("-" if x < 0 else ""), abs(x)
-    decimals = 0
-    while (x * 10**decimals).denominator != 1:
-        decimals += 1
-    digits = str(int(x * 10**decimals)).rjust(decimals + 1, "0")
-    if decimals:
-        digits = f"{digits[:-decimals]}.{digits[-decimals:]}"
-    return sign + digits
-
-
 def _percent(x: Fraction) -> str:
-    return _decimal(x * 100) + "%"
+    return decimal_text(x * 100) + "%"
 
 
 # =============================================================================
