@@ -99,3 +99,20 @@ point to it from the test comment.
 - **Why it looks wrong:** an exclusion threshold would normally read
   "< 90 g/L". The sign may have been lost in the quote or the PDF.
 - **Status:** not reported. Check against Ballot et al. (1989) first.
+
+### 8. §4.2.1, p. 12: the R code pairs Welch's standard error with Student's df
+
+- **Book:** `t_stat <- (mean1 - mean2) / sqrt((sd1^2 / n1) + (sd2^2 / n2))`
+  with `df <- n1 + n2 - 2`.
+- **Why it looks wrong:** that standard error is Welch's (unpooled), and
+  that df is Student's. Student's test pools the variances; Welch's uses the
+  Welch–Satterthwaite df. With equal group sizes, as in the book's example
+  (n = 30 and 30), the pooled and unpooled standard errors are the same,
+  so the printed result (p = 0.6268801) is right. With unequal sizes and
+  SDs the code gives neither test. The note on p. 13 says to try both
+  tests, so this is probably a simplification for the example, not an
+  error.
+- **Effect on us:** none. `tests/test_independent_t.py` uses the book's
+  example, where all readings agree. The check computes Student and Welch
+  each in full.
+- **Status:** not reported.

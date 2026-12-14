@@ -27,16 +27,20 @@ class Input:
 
     kind "count" is a true whole number (an int); kind "reported" is a value
     as printed (a `Reported`, built from text so precision is kept);
-    "reported_list" is one or more such values; "declaration" is a yes/no
+    "reported_list" is one or more such values; "p" is a p-value as printed
+    ("= .032", "< .001", "n.s.": a `ReportedP`); "declaration" is a yes/no
     statement by the user that guards a check's scope (a bool, default
     False); "named-counts" is a mapping from a name the user chooses to a
     true whole number; "relations" is a list of relation texts ("a = b + c").
+    `percent_allowed` is false for a printed value that is never a
+    percentage (a test statistic); the CLI then offers no --percent for it.
     """
 
     name: str
-    kind: Literal["count", "reported", "reported_list", "declaration", "named-counts", "relations"]
+    kind: Literal["count", "reported", "reported_list", "p", "declaration", "named-counts", "relations"]
     help: str
     required: bool = False
+    percent_allowed: bool = True
 
 
 @dataclass(frozen=True)
@@ -158,6 +162,51 @@ _SPECS = (
             Input("maximum", "reported", "reported maximum, as printed", required=True),
             Input("n", "count", "number of values the SD, min and max describe", required=True),
         ),
+    ),
+    CheckSpec(
+        name="f-to-p",
+        description="Does the reported p follow from the F statistic and its degrees of freedom?",
+        source="catalogue #18; Heathers (2025) §4.2.4, Two-way ANOVAs etc. (F-to-p conversion)",
+        thesis_core=False,
+        function="dtacheck.checks.f_to_p:check_f_to_p",
+        inputs=(
+            Input("f", "reported", "reported F statistic, as printed", required=True, percent_allowed=False),
+            Input("df1", "count", "numerator (effect) degrees of freedom", required=True),
+            Input("df2", "count", "denominator (error) degrees of freedom", required=True),
+            Input(
+                "p", "p",
+                'reported p-value, as printed: "= .032", "< .001", "> .05", "= .000" '
+                '(below .0005), or "n.s." (read as p >= .05; for a stated threshold '
+                'enter the claim, e.g. "> .10")',
+            ),
+        ),
+        requires="f, df1 and df2; a p-value to test",
+    ),
+    CheckSpec(
+        name="independent-t",
+        description="Does a Student or Welch t-test, one- or two-sided, reproduce the reported t and p?",
+        source="catalogue #6; Heathers (2025) §4.2.1, Independent-sample t-tests",
+        thesis_core=False,
+        function="dtacheck.checks.independent_t:check_independent_t",
+        inputs=(
+            Input("mean1", "reported", "group 1 mean, as printed", required=True, percent_allowed=False),
+            Input("sd1", "reported", "group 1 SD, as printed", required=True, percent_allowed=False),
+            Input("n1", "count", "group 1 size", required=True),
+            Input("mean2", "reported", "group 2 mean, as printed", required=True, percent_allowed=False),
+            Input("sd2", "reported", "group 2 SD, as printed", required=True, percent_allowed=False),
+            Input("n2", "count", "group 2 size", required=True),
+            Input(
+                "t", "reported",
+                "reported t statistic, as printed; its sign is ignored (group order is arbitrary)",
+                percent_allowed=False,
+            ),
+            Input(
+                "p", "p",
+                'reported p-value, as printed: "= .032", "< .001", "> .05", "= .000" '
+                '(below .0005), or "n.s." (read as p >= .05)',
+            ),
+        ),
+        requires="both groups' mean, SD and n; a t or a p-value to test",
     ),
 )
 
