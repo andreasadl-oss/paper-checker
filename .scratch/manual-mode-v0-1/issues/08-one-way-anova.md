@@ -67,3 +67,29 @@ Decisions taken, open to review:
   = 20 }, ...]`. Text output now shows mappings as `key=value`, which also
   changes how participant-flow counts are echoed (formerly a Python dict).
 
+
+**2026-12-14 (agent, after review):** Standards and spec reviews ran in
+parallel.
+- The spec review fuzzed 2,500 honest datasets with F only, p only and
+  both: k from 2 to 13, n up to 5,000, signed means, zero-variance groups,
+  and half-up, half-even and half-down rounding. It also tried edge cases:
+  SD "0", F "0", p "= 1.000", n = 10^7. **No false flag.** It confirmed
+  the exact SSB min and max against brute force, and that the >12-group
+  bound is never below the true maximum.
+- Fixed: the property test now also draws k = 12 (the exact path at its
+  limit) and SDs that print as "0". The F-pins-p invariant is its own
+  test. A CLI test pins the new participant-flow `name=value` echo.
+
+Open, for the user to decide:
+- **Welch's ANOVA** is not tried (see above). That leaves a known gap in
+  the spec's "never flags honest numbers" guarantee. It needs a decision,
+  ideally an ADR: add it as a second variant, or accept and document it.
+- **Above 12 groups** the largest SSB is a sound bound, not exact. That
+  departs from the spec line "Bounds are exact, not rules of thumb", so it
+  needs sign-off.
+
+Left as they are (judgement calls): duplicated helpers shared with
+independent-t / f-to-p (`_narrowed`, F validation, vacuous-p test, percent
+message, SD clamp). These belong in a later refactor into `recompute`,
+like the deferrals in tickets 05 and 06. `independent-t` still takes flat
+mean1/sd1/n1 rather than the new `Group`.

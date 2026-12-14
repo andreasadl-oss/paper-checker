@@ -322,6 +322,8 @@ def test_participant_flow_from_toml_names_failing_relation(capsys, tmp_path):
     assert code == 1
     assert "Figure 1: participant-flow [EXPERIMENTAL check]: INFEASIBLE" in out
     assert "dropped_out = moved + refused + died: parts add up to 269, total is 267, gap +2" in out
+    # Named counts are echoed as name=value, as typed.
+    assert "counts=eligible=939 remained=672 dropped_out=267 moved=129 refused=117 died=23" in out
     assert "not evidence of misconduct" in out
 
 

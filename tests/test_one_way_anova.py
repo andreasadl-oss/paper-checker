@@ -166,9 +166,12 @@ def test_identical_printed_means_cannot_give_a_small_p():
 HEIGHT = [(m, s, 30) for m, s in FUJII["height"][0]]
 
 
+def test_p_alone_ranges_widely():
+    assert anova(HEIGHT, p=".50").tier is Tier.FEASIBLE
+
+
 @pytest.mark.parametrize("p, tier", [(".77", Tier.FEASIBLE), (".50", Tier.INFEASIBLE)])
 def test_reported_f_pins_p(p, tier):
-    assert anova(HEIGHT, p=".50").tier is Tier.FEASIBLE
     r = anova(HEIGHT, f="0.38", p=p)
     assert r.tier is tier
     assert r.reported == f"F: 0.38; p: {p}"
@@ -298,10 +301,12 @@ def _printed_p(p: float, decimals: int, mode: str, rng: np.random.Generator) -> 
 def test_property_honest_f_and_p_never_flag():
     rng = np.random.default_rng(20261214)
     for _ in range(600):
-        # Mostly few groups; sometimes more than 12, where the bound is used.
-        k = int(rng.integers(2, 7)) if rng.random() < 0.9 else int(rng.integers(13, 16))
-        scale = float(rng.choice([0.1, 1.0, 10.0, 500.0]))
+        # Mostly few groups; sometimes 12 (every corner tried) or more (the bound).
+        u = rng.random()
+        k = int(rng.integers(2, 7)) if u < 0.9 else 12 if u < 0.93 else int(rng.integers(13, 16))
+        scale = float(rng.choice([0.1, 0.3, 1.0, 10.0, 500.0]))
         effect = float(rng.choice([0.0, 0.3, 1.0]))
+        # A small scale with 0 decimals prints some SDs as "0".
         samples = [
             rng.normal(effect * scale * i, scale * float(rng.choice([0.5, 1.0, 3.0])), size=int(rng.integers(2, 60)))
             for i in range(k)
