@@ -187,6 +187,20 @@ def test_lowest_implied_r_on_an_edge():
     assert implied(r) == {"paired t": "0.6842 to 1.349"}
 
 
+# --- An impossible range never prints as touching 1 ----------------------------------
+# Invented: 5.8 (SD 5.7) vs 5.5 (SD 5.4), n = 2, t = 8. Highest r: largest
+# |t| (8.5) and smallest |d| (0.2), k = 2 * 0.04 / 72.25 = 0.0011073; at the
+# corner (5.65, 5.45): (31.9225 + 29.7025 - 0.0011) / 61.585 = 1.000631.
+# Lowest r is above that, about 1.0006 too. Four significant digits rounded
+# outwards would print "1.000", which looks possible; more digits are
+# shown until the printed bound is on the same side of 1 as the true one.
+def test_impossible_range_never_prints_as_touching_one():
+    r = paired("5.8", "5.7", "5.5", "5.4", 2, t="8")
+    assert r.tier is Tier.INFEASIBLE
+    lo, hi = _range(implied(r)["paired t"])
+    assert lo > 1 and hi > lo
+
+
 # --- Not checkable --------------------------------------------------------------------
 @pytest.mark.parametrize("t, p", [(None, None), (None, "> 0"), (None, "<= 1")])
 def test_nothing_to_test_is_not_checkable(t, p):

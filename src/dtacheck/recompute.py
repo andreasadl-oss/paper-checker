@@ -80,13 +80,13 @@ class Claim(Protocol):
     def rounded_or_truncated(self) -> Interval: ...
 
 
-def _shown(x: float, rounding: str) -> str:
+def _shown(x: float, rounding: str, digits: int = _SHOWN_DIGITS) -> str:
     if x == 0:
         return "0"
     if math.isinf(x):
         return "infinity" if x > 0 else "-infinity"
     d = Decimal(x)
-    q = d.quantize(Decimal(1).scaleb(d.adjusted() - _SHOWN_DIGITS + 1), rounding=rounding)
+    q = d.quantize(Decimal(1).scaleb(d.adjusted() - digits + 1), rounding=rounding)
     return f"{q:f}" if q.adjusted() >= -4 else f"{q:E}"
 
 
@@ -100,7 +100,11 @@ class Range:
     def __str__(self) -> str:
         """Shown to a few significant digits, rounded outwards, so the shown
         range contains the true one."""
-        return f"{_shown(self.lo, ROUND_FLOOR)} to {_shown(self.hi, ROUND_CEILING)}"
+        return self.shown()
+
+    def shown(self, digits: int = _SHOWN_DIGITS) -> str:
+        """As `str`, to `digits` significant digits."""
+        return f"{_shown(self.lo, ROUND_FLOOR, digits)} to {_shown(self.hi, ROUND_CEILING, digits)}"
 
 
 def monotone_range(fn: Callable[[float], float], over: Interval) -> Range:

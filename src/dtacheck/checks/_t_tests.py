@@ -25,10 +25,6 @@ class Unsigned:
     text: str
     value: Reported
 
-    @classmethod
-    def of(cls, t: Reported) -> Unsigned:
-        return cls(t.text, t.unsigned())
-
     def conventional(self) -> Interval:
         return self.value.conventional()
 

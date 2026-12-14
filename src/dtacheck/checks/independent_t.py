@@ -198,7 +198,7 @@ def check_independent_t(
     claims: dict[str, Claim] = {}
     if t is not None:
         unsigned_t = t.unsigned()
-        claims["t"] = Unsigned.of(t)
+        claims["t"] = Unsigned(t.text, unsigned_t)
     if p is not None:
         claims["p"] = p
     variants: dict[str, dict[str, Method]] = {}

@@ -17,8 +17,8 @@ print. A reported t (or the t a reported p implies) fixes r:
 
 and a correlation outside [-1, 1] is impossible.
 
-**Readings.** A p is read two-sided and one-sided; with t alone sidedness is
-untested and one reading ("paired t") is tried. As in independent-t, a
+**Variants.** A p is read two-sided and one-sided; with t alone sidedness is
+untested and one variant ("paired t") is tried. As in independent-t, a
 one-sided p is the tail in the data's direction, so at most .5, and the
 sign of t is ignored.
 
@@ -27,11 +27,11 @@ sign of t is ignored.
 to sd1 + sd2, so the inputs allow |t| from the smallest |d| over the largest
 sd1 + sd2 to the largest |d| over the smallest |sd1 - sd2|, and p follows
 (`compare_joint`, with p recomputed from the |t| that both the inputs and
-a reported t allow). A reading fits exactly when the correlations it implies
-meet [-1, 1], so the result is INFEASIBLE only if, for every reading, the
+a reported t allow). A variant fits exactly when the correlations it implies
+meet [-1, 1], so the result is INFEASIBLE only if, for every variant, the
 whole implied range lies outside [-1, 1].
 
-**Evidence.** For each reading, the range of r implied by the reported t
+**Evidence.** For each variant, the range of r implied by the reported t
 and/or p and the inputs under conventional rounding. r falls as |d| rises
 and as |t| falls. Over the SDs it peaks at a corner of their box and
 bottoms out at a corner or where sd2^2 = sd1^2 - n d^2 / t^2 (or the same
@@ -61,13 +61,13 @@ __all__ = ["ImpliedCorrelation", "PairedTResult", "check_paired_t"]
 
 NAME = "paired-t"
 SUMMARY_INPUTS = ("mean1", "sd1", "mean2", "sd2", "n")
-T_ALONE = "paired t"  # the one reading tried when no p is given
-NO_T = "none"  # a reading under which no |t| gives the reported values
+T_ALONE = "paired t"  # the one variant tried when no p is given
+NO_T = "none"  # a variant under which no |t| gives the reported values
 
 
 @dataclass(frozen=True)
 class ImpliedCorrelation:
-    """The correlations between the two measurements that one reading of
+    """The correlations between the two measurements that one variant of
     the reported t and/or p implies, under conventional rounding."""
 
     variant: str
@@ -124,10 +124,6 @@ def _not_percent(name: str, value: Reported) -> Reported:
     return value
 
 
-def _t_method(pair: _Pair) -> Method:
-    return pair.t_values
-
-
 def _p_method(pair: _Pair, tails: int, t: Reported | None) -> Method:
     df = Range(pair.n - 1, pair.n - 1)
 
@@ -142,7 +138,7 @@ def _p_method(pair: _Pair, tails: int, t: Reported | None) -> Method:
 
 # --- Implied correlation (evidence) -------------------------------------------------
 def _claimed_t(t: Reported | None, p: ReportedP | None, tails: int | None, df: int) -> Range | None:
-    """The |t| values the reported t and p allow together under one reading,
+    """The |t| values the reported t and p allow together under one variant,
     or None if there are none."""
     lo, hi = 0.0, math.inf
     if t is not None:
@@ -190,9 +186,22 @@ def _implied_r(pair: _Pair, t: Range) -> Range:
     return Range(min(candidates), hi)
 
 
-def _implied(pair: _Pair, variant: str, t: Reported | None, p: ReportedP | None) -> ImpliedCorrelation:
-    t_values = _claimed_t(t, p, TAILS.get(variant), pair.n - 1)
-    return ImpliedCorrelation(variant, NO_T if t_values is None else str(_implied_r(pair, t_values)))
+def _r_text(r: Range) -> str:
+    """The range rounded outwards, with more digits where 4 would put an
+    impossible bound on the possible side of -1 or 1 ("1.000" for 1.0004)."""
+    for digits in range(4, 16):
+        text = r.shown(digits)
+        lo, hi = (float(x) for x in text.split(" to "))
+        if not (r.lo > 1 >= lo or r.hi < -1 <= hi):
+            return text
+    return text
+
+
+def _implied(
+    pair: _Pair, variant: str, tails: int | None, t: Reported | None, p: ReportedP | None
+) -> ImpliedCorrelation:
+    t_values = _claimed_t(t, p, tails, pair.n - 1)
+    return ImpliedCorrelation(variant, NO_T if t_values is None else _r_text(_implied_r(pair, t_values)))
 
 
 def check_paired_t(
@@ -211,11 +220,11 @@ def check_paired_t(
 
     Means, SDs and t are read as the intervals of true values they could
     have been rounded from; the sign of t is ignored. INFEASIBLE only if
-    every reading implies a correlation outside [-1, 1] under any accepted
+    every variant implies a correlation outside [-1, 1] under any accepted
     rounding; UNUSUAL_ROUNDING if one fits only when a value was truncated;
     NOT_CHECKABLE when neither t nor a p claim narrower than [0, 1] is
     given. The evidence gives the implied correlation range of each
-    reading. n below 2, a negative SD or a percent value is an input error.
+    variant. n below 2, a negative SD or a percent value is an input error.
 
     Implements Heathers (2025) §4.2.2, Within-subjects t-tests.
     """
@@ -238,23 +247,24 @@ def check_paired_t(
             explanation="Neither a t statistic nor a p-value that rules anything out was given, so nothing is tested.",
         )
 
-    unsigned_t = None if t is None else t.unsigned()
+    unsigned_t: Reported | None = None
     claims: dict[str, Claim] = {}
     if t is not None:
-        claims["t"] = Unsigned.of(t)
+        unsigned_t = t.unsigned()
+        claims["t"] = Unsigned(t.text, unsigned_t)
     if p is not None:
         claims["p"] = p
+    sides: dict[str, int | None] = {T_ALONE: None} if p is None else dict(TAILS)  # t alone: sidedness untested
     variants: dict[str, dict[str, Method]] = {}
-    if p is None:  # t alone: sidedness is untested
-        variants[T_ALONE] = {"t": _t_method(pair)}
-    else:
-        for side, tails in TAILS.items():
-            methods = {"p": _p_method(pair, tails, unsigned_t)}
-            if t is not None:
-                methods = {"t": _t_method(pair), **methods}
-            variants[side] = methods
+    for side, tails in sides.items():
+        methods: dict[str, Method] = {}
+        if t is not None:
+            methods["t"] = pair.t_values
+        if tails is not None:
+            methods["p"] = _p_method(pair, tails, unsigned_t)
+        variants[side] = methods
     comparison = compare_joint(claims, variants)
-    implied = tuple(_implied(pair, variant, unsigned_t, p) for variant in variants)
+    implied = tuple(_implied(pair, side, tails, unsigned_t, p) for side, tails in sides.items())
     tested = tuple(claims)
 
     what = " and ".join(tested)
@@ -266,7 +276,7 @@ def check_paired_t(
         + (" (t compared without its sign)" if t is not None else "")
         + ". Implied correlation: "
         + "; ".join(map(str, implied))
-        + (f" (\"{NO_T}\": no t gives the reported values under that reading)" if any(i.r == NO_T for i in implied) else "")
+        + (f' ("{NO_T}": no t gives the reported values in that variant)' if any(i.r == NO_T for i in implied) else "")
     )
     explanation = {
         Tier.FEASIBLE: f"{stated}. Reproduced by: {', '.join(comparison.matched)}.",
@@ -275,7 +285,7 @@ def check_paired_t(
             f"rounded, by: {', '.join(comparison.matched)}."
         ),
         Tier.INFEASIBLE: (
-            f"{stated}. Every reading tried ({names}) needs a correlation outside [-1, 1] to "
+            f"{stated}. Every variant tried ({names}) needs a correlation outside [-1, 1] to "
             f"reproduce the reported {what}, under any conventional rounding or truncation."
         ),
     }[comparison.tier]
