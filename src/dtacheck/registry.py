@@ -182,6 +182,32 @@ _SPECS = (
         ),
         requires="f, df1 and df2; a p-value to test",
     ),
+    CheckSpec(
+        name="independent-t",
+        description="Does a Student or Welch t-test, one- or two-sided, reproduce the reported t and p?",
+        source="catalogue #6; Heathers (2025) §4.2.1, Independent-sample t-tests",
+        thesis_core=False,
+        function="dtacheck.checks.independent_t:check_independent_t",
+        inputs=(
+            Input("mean1", "reported", "group 1 mean, as printed", required=True, percent_allowed=False),
+            Input("sd1", "reported", "group 1 SD, as printed", required=True, percent_allowed=False),
+            Input("n1", "count", "group 1 size", required=True),
+            Input("mean2", "reported", "group 2 mean, as printed", required=True, percent_allowed=False),
+            Input("sd2", "reported", "group 2 SD, as printed", required=True, percent_allowed=False),
+            Input("n2", "count", "group 2 size", required=True),
+            Input(
+                "t", "reported",
+                "reported t statistic, as printed; its sign is ignored (group order is arbitrary)",
+                percent_allowed=False,
+            ),
+            Input(
+                "p", "p",
+                'reported p-value, as printed: "= .032", "< .001", "> .05", "= .000" '
+                '(below .0005), or "n.s." (read as p >= .05)',
+            ),
+        ),
+        requires="both groups' mean, SD and n; a t or a p-value to test",
+    ),
 )
 
 REGISTRY: Mapping[str, CheckSpec] = {spec.name: spec for spec in _SPECS}

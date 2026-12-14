@@ -24,6 +24,10 @@ feasibility: a rounding error in the last bits never produces a flag.
 Exact rational arithmetic is used wherever no distribution function is
 involved.
 
+**Several reported values.** When one test prints more than one value (t
+and p), `compare_joint` asks each variant to reproduce all of them: a
+variant fits only as well as its worst-fitting value.
+
 **Evidence.** A `RecomputationResult` carries the reported text, the
 interval it claims, the recomputed range next to it, every method tried
 with its own range and fit, and the methods that matched.
@@ -31,6 +35,7 @@ with its own range and fit, and the methods that matched.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, fields
 from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal
 from fractions import Fraction
@@ -52,6 +57,7 @@ __all__ = [
     "Reading",
     "RecomputationResult",
     "compare",
+    "compare_joint",
     "meets",
     "monotone_range",
 ]
@@ -77,6 +83,8 @@ class Claim(Protocol):
 def _shown(x: float, rounding: str) -> str:
     if x == 0:
         return "0"
+    if math.isinf(x):
+        return "infinity" if x > 0 else "-infinity"
     d = Decimal(x)
     q = d.quantize(Decimal(1).scaleb(d.adjusted() - _SHOWN_DIGITS + 1), rounding=rounding)
     return f"{q:f}" if q.adjusted() >= -4 else f"{q:E}"
@@ -165,35 +173,80 @@ class Comparison:
         return {f.name: getattr(self, f.name) for f in fields(self) if f.name != "tier"}
 
 
-def compare(claim: Claim, methods: Mapping[str, Method]) -> Comparison:
-    """Try every method under conventional rounding of all values, then with
-    truncation allowed, and pick the tier (see the module docstring)."""
+def _fit(method: Method, claim: Claim) -> tuple[Range, Fit]:
+    """A method's range under conventional rounding of the inputs, and how
+    it fits one claim."""
+    rng = method(Reported.conventional)
+    if meets(rng, claim.conventional()):
+        return rng, Fit.ROUNDED
+    if meets(method(Reported.rounded_or_truncated), claim.rounded_or_truncated()):
+        return rng, Fit.TRUNCATED
+    return rng, Fit.NONE
+
+
+def _interval_text(i: Interval) -> str:
+    return f"{decimal_text(i.lo)} to {decimal_text(i.hi)}"
+
+
+def _compare(
+    claims: Mapping[str, Claim], methods: Mapping[str, Mapping[str, Method]], labelled: bool
+) -> Comparison:
     if not methods:
         raise ValueError("compare needs at least one method")
-    conventional, lenient = claim.conventional(), claim.rounded_or_truncated()
-    tried, ranges = [], []
-    for name, method in methods.items():
-        rng = method(Reported.conventional)
-        ranges.append(rng)
-        if meets(rng, conventional):
-            fit = Fit.ROUNDED
-        elif meets(method(Reported.rounded_or_truncated), lenient):
-            fit = Fit.TRUNCATED
-        else:
-            fit = Fit.NONE
-        tried.append(MethodTried(name, str(rng), fit))
-    fits = {m.fit for m in tried}
-    if Fit.ROUNDED in fits:
+    if any(set(per_claim) != set(claims) for per_claim in methods.values()):
+        raise ValueError("every method needs one function per claim")
+
+    def joined(texts: Mapping[str, str]) -> str:
+        if not labelled:
+            [text] = texts.values()
+            return text
+        return "; ".join(f"{name}: {text}" for name, text in texts.items())
+
+    tried: list[MethodTried] = []
+    ranges: dict[str, list[Range]] = {name: [] for name in claims}
+    for variant, per_claim in methods.items():
+        fits: list[Fit] = []
+        shown: dict[str, str] = {}
+        for name, claim in claims.items():
+            rng, fit = _fit(per_claim[name], claim)
+            ranges[name].append(rng)
+            fits.append(fit)
+            shown[name] = str(rng)
+        # A variant fits only as well as its worst-fitting value.
+        fit = Fit.NONE if Fit.NONE in fits else Fit.TRUNCATED if Fit.TRUNCATED in fits else Fit.ROUNDED
+        tried.append(MethodTried(variant, joined(shown), fit))
+    found = {m.fit for m in tried}
+    if Fit.ROUNDED in found:
         tier = Tier.FEASIBLE
-    elif Fit.TRUNCATED in fits:
+    elif Fit.TRUNCATED in found:
         tier = Tier.UNUSUAL_ROUNDING
     else:
         tier = Tier.INFEASIBLE
     return Comparison(
         tier=tier,
-        reported=claim.text,
-        reported_interval=f"{decimal_text(conventional.lo)} to {decimal_text(conventional.hi)}",
-        recomputed=str(Range(min(r.lo for r in ranges), max(r.hi for r in ranges))),
+        reported=joined({name: c.text for name, c in claims.items()}),
+        reported_interval=joined({name: _interval_text(c.conventional()) for name, c in claims.items()}),
+        recomputed=joined({
+            name: str(Range(min(r.lo for r in rs), max(r.hi for r in rs))) for name, rs in ranges.items()
+        }),
         methods_tried=tuple(tried),
         matched=tuple(m.method for m in tried if m.fit is not Fit.NONE),
     )
+
+
+def compare(claim: Claim, methods: Mapping[str, Method]) -> Comparison:
+    """Try every method under conventional rounding of all values, then with
+    truncation allowed, and pick the tier (see the module docstring)."""
+    return _compare({"": claim}, {name: {"": m} for name, m in methods.items()}, labelled=False)
+
+
+def compare_joint(
+    claims: Mapping[str, Claim], methods: Mapping[str, Mapping[str, Method]]
+) -> Comparison:
+    """As `compare`, for several reported values that one method variant
+    must reproduce together (a t and its p). `methods` maps each variant
+    to one function per claim name. A variant fits under conventional
+    rounding only if every value does, and only if truncated if every value
+    fits at least that way. The evidence labels each value with its name:
+    "t: 2.10; p: .041"."""
+    return _compare(claims, methods, labelled=True)

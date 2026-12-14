@@ -100,6 +100,12 @@ class Reported:
             value, unit = value / 100, unit / 100
         return _Parsed(value, unit, negative)
 
+    def unsigned(self) -> Reported:
+        """The same printed number without its sign, at the same precision
+        (for a statistic whose sign only reflects which group came first)."""
+        s = self.text.strip()
+        return Reported(s.lstrip("+-" + _MINUS_SIGNS), percent=self.percent)
+
     def conventional(self) -> Interval:
         """Closed interval of true values that round to this text.
 
