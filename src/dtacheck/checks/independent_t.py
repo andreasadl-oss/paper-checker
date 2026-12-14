@@ -32,7 +32,10 @@ comes first is arbitrary. When t is given, p is recomputed from the |t|
 values that both the inputs and the reported t allow (or from the inputs
 alone if those do not meet, which fails that variant on t anyway), and each
 variant must fit both values (`compare_joint`). With t alone, sidedness
-is untested and only Student and Welch are tried. Treating df and |t| as
+is untested and only Student and Welch are tried. A one-sided p is read
+as the tail in the direction of the data, so it is at most .5; a
+one-sided test in the opposite direction (p = 1 - tail, above .5) is not
+one of the four variants and is flagged. Treating df and |t| as
 independent ranges widens p slightly; that leans towards feasibility.
 
 This module is pure: no I/O, no LLM.
