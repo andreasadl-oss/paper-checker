@@ -36,7 +36,7 @@ Extraction: how hard it is to pull the inputs reliably (easy / medium / hard).
 
 | # | Check | Book § | What it tests | Det. | Applies | Extraction | Status | Notes for DTA papers |
 |---|---|---|---|---|---|---|---|---|
-| 1 | Reconstructing contingency tables | 4.4.3 | A whole-number 2×2 table reproduces sens/spec/PPV/NPV/accuracy/prevalence at the reported precision | ✓ | H | medium | **impl** | The core check. `checks/contingency.py`. Needs the book's worked example added as a test. |
+| 1 | Reconstructing contingency tables | 4.4.3 | A whole-number 2×2 table reproduces sens/spec/PPV/NPV/accuracy/prevalence at the reported precision | ✓ | H | medium | **impl** | The core check. `checks/contingency.py`. The book's worked example (63.7% vs 44.9%, N = 180) is a test. |
 | 2 | Sample and cell size mysteries | 4.1.3 | Totals, subtotals and exclusions reconcile across abstract, flow diagram, tables | ✓ | H | hard | **impl** | STARD flow diagrams make this very applicable. The hard part is that the numbers are spread across the paper. `checks/participant_flow.py`: named counts plus user-declared sum relations; tests include the book's Ballot et al. (1989) example. |
 | 3 | Simple numerical errors | 4.1.1–4.1.2 | Percentages sum to ~100%, ranges are coherent (min ≤ median ≤ max), etc. | ✓ | H | easy | **impl** | Cheap, broad and good for a first win. Watch for multi-response items, which legitimately sum to more than 100%. `checks/simple_errors.py`: `percentage-sum` (runs only when mutual exclusivity is declared) and `summary-order`. `summary-order` also takes stated eligibility limits (read exactly), which is how the book's §4.1.2 example (BMI > 30 stated, minimum 23.0 reported) is caught. Both book examples are tests. |
 | 4 | Reconstructing prevalence | 4.4.2 | GRIM on percentages: which n can produce "37.5% female"? | ✓ | H | easy | todo | Every demographics table has these. Shares its rounding logic with #1. |
@@ -89,7 +89,7 @@ straight after the book section it builds on.
 | 10 | 4.2.7 | #12 Other recalculable statistics |
 | 11 | 4.4.1 | #7 GRIM |
 | 12 | 4.4.2 | #4 Reconstructing prevalence |
-| 13 | 4.4.3 | #1 Reconstructing contingency tables (implemented; add the book's worked example) |
+| 13 | 4.4.3 | #1 Reconstructing contingency tables (implemented; book example is a test) |
 | 14 | after 4.4.3 | A1 Confidence-interval recomputation |
 | 15 | 4.6 | #8 GRIMMER |
 | 16 | 6.1 | #15 DEBIT |
