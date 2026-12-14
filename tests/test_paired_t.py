@@ -1,0 +1,306 @@
+"""Tests for the paired (within-subjects) t-test check (catalogue check #17).
+
+Implements Heathers (2025) §4.2.2, "Within-subjects t-tests" (pp. 13-15),
+adapted from Jané et al. (2024). A paired t-test on n participants measured
+twice is the mean of the differences over its standard error:
+
+    d = mean2 - mean1  (the mean of the differences is the difference in means)
+    sd_diff^2 = sd1^2 + sd2^2 - 2 r sd1 sd2
+    t = d / (sd_diff / sqrt(n)),  df = n - 1
+
+A paper rarely prints r or sd_diff, but a reported t (or the t a reported p
+implies) fixes sd_diff, and so the correlation r between the two
+measurements (the book's R code, p. 15):
+
+    r = (t^2 (sd1^2 + sd2^2) - n d^2) / (2 t^2 sd1 sd2)
+
+A correlation outside [-1, 1] is impossible. Printed means, SDs, t and p
+stand for their rounding intervals, so r is a range; the result is flagged
+only if, for every reading (two- or one-sided p), the whole range lies
+outside [-1, 1].
+
+Ranges below were found by a brute-force grid over the rounding box (not
+by the check's code), with tails from SciPy (scipy.stats.t.isf, as R's
+qt(..., lower.tail = FALSE)). The check shows them to 4 significant
+digits, rounded outwards.
+"""
+
+from decimal import ROUND_HALF_EVEN, ROUND_HALF_UP, Decimal
+
+import numpy as np
+import pytest
+from scipy import stats
+
+from dtacheck.checks.paired_t import check_paired_t
+from dtacheck.errors import InputError
+from dtacheck.recompute import Fit
+from dtacheck.reported import Reported, ReportedP
+from dtacheck.result import Tier
+
+SIDES = ("two-sided", "one-sided")
+
+
+def paired(m1, s1, m2, s2, n, t=None, p=None):
+    """Means and SDs as printed, n a whole number."""
+    return check_paired_t(
+        mean1=Reported(m1), sd1=Reported(s1), mean2=Reported(m2), sd2=Reported(s2), n=n,
+        t=None if t is None else Reported(t),
+        p=None if p is None else ReportedP(p),
+    )
+
+
+def implied(result):
+    return {i.variant: i.r for i in result.implied_correlation}
+
+
+# --- Book worked example, §4.2.2 (pp. 13-14) ---------------------------------------
+# n = 10, Time 1 = 10..19, Time 2 = 6, 15, 14, 11, 9, 7, 11, 18, 20, 22.
+# Table 1: M = 14.5 (SD 3.03) and 13.3 (SD 5.46), mean change -1.2, squared
+# deviations summing to 153.6, so sd_diff = sqrt(153.6/9) = 4.131 and the
+# denominator is 4.131/sqrt(10) = 1.306; t = -1.2/1.306 = -0.919 (the book
+# prints "t=0.92": docs/book-errata.md, entry 9), p = .382; r = .662.
+# The book's R code recovers r from the summaries alone: two-sided
+# |t| = qt(.382/2, 9, lower.tail = FALSE) = 0.919132, then
+#     r = (0.919132^2 (3.03^2 + 5.46^2) - 10 * 1.2^2) / (2 * 0.919132^2 * 3.03 * 5.46)
+#       = 0.6633
+# Over the rounding box (means ±0.05, SDs ±0.005, p in [.3815, .3825]) the
+# two-sided r ranges over 0.5714 to 0.7478, which holds the data's .6623.
+# Read as one-sided, |t| = qt(.382, 9, lower.tail = FALSE) is near 0.31,
+# far too small for a mean change of 1.2: r would be -4.215 to -2.597.
+# So only the two-sided reading fits.
+BOOK = ("14.5", "3.03", "13.3", "5.46", 10)
+
+
+def test_book_worked_example_is_feasible_two_sided_only():
+    r = paired(*BOOK, p="0.382")
+    assert r.tier is Tier.FEASIBLE
+    assert r.matched == ("two-sided",)
+    assert tuple(m.method for m in r.methods_tried) == SIDES
+    assert {m.method: m.fit for m in r.methods_tried} == {"two-sided": Fit.ROUNDED, "one-sided": Fit.NONE}
+    assert implied(r) == {"two-sided": "0.5713 to 0.7479", "one-sided": "-4.215 to -2.597"}
+    assert "0.5713 to 0.7479" in r.explanation
+    assert r.inputs_tested == ("mean1", "sd1", "mean2", "sd2", "n", "p")
+
+
+# The book's t, either sign. t alone cannot tell one- from two-sided, so one
+# reading is tried. t in [.915, .925] gives r from 0.5672 to 0.7524.
+@pytest.mark.parametrize("t", ["0.92", "-0.92", "−0.92"])
+def test_book_worked_example_t_either_sign(t):
+    r = paired(*BOOK, t=t)
+    assert r.tier is Tier.FEASIBLE
+    assert r.matched == ("paired t",)
+    assert implied(r) == {"paired t": "0.5672 to 0.7524"}
+    assert r.inputs_tested == ("mean1", "sd1", "mean2", "sd2", "n", "t")
+
+
+# --- Book example, Afsharpour et al. (2019), §4.2.2 (p. 15) ------------------------
+# Propolis group, Time 1: 2060.10 (411.40); Time 2: 2089.85 (724.97); n = 30;
+# reported p = 0.604. The book: two-sided |t| = qt(.604/2, 29, lower.tail
+# = FALSE) = 0.5244, and
+#     r = (0.5244^2 (411.40^2 + 724.97^2) - 30 * 29.75^2) / (2 * 0.5244^2 * 411.40 * 724.97)
+#       = 1.002958,
+# "an impossible value for a correlation coefficient".
+# Over the rounding box r ranges over 1.0024 to 1.0035: all above 1. The
+# other way round: at r = 1, sd_diff is at least 724.965 - 411.405 = 313.56,
+# so |t| is at most 29.76 sqrt(30)/313.56 = 0.5198 and the two-sided p at
+# least .6071 (and at most .8870, at r = -1). "0.604" claims [.6035, .6045].
+# A one-sided p is the tail in the data's direction, at most .5 (as in
+# independent-t), so .604 cannot be one. Infeasible, as the book concludes.
+AFSHARPOUR = ("2060.10", "411.40", "2089.85", "724.97", 30)
+
+
+def test_book_example_afsharpour_is_infeasible():
+    r = paired(*AFSHARPOUR, p="0.604")
+    assert r.tier is Tier.INFEASIBLE
+    assert r.matched == ()
+    assert all(m.fit is Fit.NONE for m in r.methods_tried)
+    assert r.reported == "p: 0.604"
+    assert r.reported_interval == "p: 0.6035 to 0.6045"
+    assert implied(r) == {"two-sided": "1.002 to 1.004", "one-sided": "none"}
+    assert "1.002 to 1.004" in r.explanation
+    assert "outside [-1, 1]" in r.explanation
+
+
+# Truncated values do not rescue it: means [2060.095, 2060.11) and
+# [2089.845, 2089.86), SDs [411.395, 411.41) and [724.965, 724.98), p in
+# [.6035, .605). |t| at r = 1 is at most 29.765 sqrt(30)/313.555 = 0.5199,
+# p at least .6070.
+def test_book_example_afsharpour_not_rescued_by_truncation():
+    assert paired(*AFSHARPOUR, p="= .604").tier is Tier.INFEASIBLE
+    assert paired(*AFSHARPOUR, p="= .607").tier is Tier.FEASIBLE  # [.6065, .6075] reaches .6071
+
+
+# --- Only one reading fits ----------------------------------------------------------
+# The book's summaries with p = .10 ([.095, .105]). Over r in [-1, 1] the
+# inputs allow |t| from 1.1 sqrt(10)/8.5 = 0.4092 to 1.3 sqrt(10)/2.42 =
+# 1.6987 (at r = 1, sd_diff >= 5.455 - 3.035 = 2.42): two-sided p from
+# .1236 to .6919, one-sided p from .0618 to .3460.
+# Two-sided, .10 needs |t| = 1.79 to 1.87 (r from 1.020 to 1.075): too big.
+# One-sided, .10 needs |t| = 1.33 to 1.43 (r from 0.8968 to 0.9980): fits.
+def test_only_one_sided_fits():
+    r = paired(*BOOK, p=".10")
+    assert r.tier is Tier.FEASIBLE
+    assert r.matched == ("one-sided",)
+    assert implied(r) == {"two-sided": "1.019 to 1.075", "one-sided": "0.8967 to 0.9980"}
+
+
+# And .382 above: only two-sided fits.
+def test_only_two_sided_fits():
+    assert paired(*BOOK, p=".382").matched == ("two-sided",)
+
+
+# A reported t and p must come from one reading. t = 0.92 with p = .382
+# fits two-sided. With p = .191 ([.1905, .1915]) one-sided |t| is 0.9171
+# to 0.9212, which meets t = 0.92; two-sided it is 1.41, which does not.
+@pytest.mark.parametrize("p, matched", [(".382", ("two-sided",)), (".191", ("one-sided",)), (".05", ())])
+def test_t_and_p_must_fit_one_reading(p, matched):
+    r = paired(*BOOK, t="0.92", p=p)
+    assert r.matched == matched
+    assert r.reported == f"t: 0.92; p: {p}"
+
+
+# --- Fits only if truncated: tier 2 --------------------------------------------------
+# t = 1.75 ([1.745, 1.755]) on the book's summaries: |t| is at most 1.6987
+# under conventional rounding (above), so r > 1 for every reading. If
+# values may be truncated, the mean change reaches 14.6 - 13.25 = 1.35 and
+# sd_diff at r = 1 falls to 5.455 - 3.04 = 2.415: |t| up to 1.7677, which
+# meets [1.745, 1.76). Unusual rounding, not a flag.
+def test_truncated_t_is_tier_two():
+    r = paired(*BOOK, t="1.75")
+    assert r.tier is Tier.UNUSUAL_ROUNDING
+    assert r.matched == ("paired t",)
+    assert {m.method: m.fit for m in r.methods_tried} == {"paired t": Fit.TRUNCATED}
+
+
+# --- The lowest implied r can lie on an edge of the SD box, not at a corner -----
+# Invented: 3 (SD 3) vs 5 (SD 2), n = 3, t = 2.9. Lowest r: largest |d|
+# (5.5 - 2.5 = 3) and smallest |t| (2.85), so k = n d^2 / t^2 = 27 / 8.1225
+# = 3.3241. With sd1 fixed, r = (sd1^2 - k) / (2 sd1 sd2) + sd2 / (2 sd1) is
+# smallest at sd2 = sqrt(sd1^2 - k); on the edge sd1 = 2.5 that is
+# sqrt(6.25 - 3.3241) = 1.7105, inside [1.5, 2.5], and r = 1.7105 / 2.5 =
+# 0.6842. The best corner, (2.5, 1.5), gives only (6.25 + 2.25 - 3.3241) / 7.5
+# = 0.6901. Highest r: smallest |d| (1) and largest |t| (2.95), k = 3 / 8.7025
+# = 0.3447, at the corner (3.5, 1.5): (12.25 + 2.25 - 0.3447) / 10.5 = 1.3481.
+def test_lowest_implied_r_on_an_edge():
+    r = paired("3", "3", "5", "2", 3, t="2.9")
+    assert r.tier is Tier.FEASIBLE
+    assert implied(r) == {"paired t": "0.6842 to 1.349"}
+
+
+# --- An impossible range never prints as touching 1 ----------------------------------
+# Invented: 5.8 (SD 5.7) vs 5.5 (SD 5.4), n = 2, t = 8. Highest r: largest
+# |t| (8.5) and smallest |d| (0.2), k = 2 * 0.04 / 72.25 = 0.0011073; at the
+# corner (5.65, 5.45): (31.9225 + 29.7025 - 0.0011) / 61.585 = 1.000631.
+# Lowest r is above that, about 1.0006 too. Four significant digits rounded
+# outwards would print "1.000", which looks possible; more digits are
+# shown until the printed bound is on the same side of 1 as the true one.
+def test_impossible_range_never_prints_as_touching_one():
+    r = paired("5.8", "5.7", "5.5", "5.4", 2, t="8")
+    assert r.tier is Tier.INFEASIBLE
+    lo, hi = _range(implied(r)["paired t"])
+    assert lo > 1 and hi > lo
+
+
+# --- Not checkable --------------------------------------------------------------------
+@pytest.mark.parametrize("t, p", [(None, None), (None, "> 0"), (None, "<= 1")])
+def test_nothing_to_test_is_not_checkable(t, p):
+    r = paired(*BOOK, t=t, p=p)
+    assert r.tier is Tier.NOT_CHECKABLE
+    assert r.inputs_tested == ()
+    assert r.implied_correlation == ()
+
+
+# --- Edge cases ------------------------------------------------------------------
+# SDs whose intervals overlap allow sd_diff = 0 at r = 1: |t| has no upper
+# bound, so any small p fits. Never a crash, never a flag.
+def test_equal_sds_allow_any_large_t():
+    assert paired("10.0", "2.0", "12.0", "2.0", 20, p="< .0001").tier is Tier.FEASIBLE
+    assert paired("10", "0", "12", "0", 20, t="500").tier is Tier.FEASIBLE
+
+
+# Means whose intervals overlap allow d = 0, so t = 0 and p = 1.
+def test_overlapping_means_allow_p_one():
+    assert paired("5.0", "1.0", "5.0", "2.0", 20, p="= 1.00").tier is Tier.FEASIBLE
+
+
+# Text input ("n.s.", "< .05") reads as an interval of p.
+@pytest.mark.parametrize("p, tier", [("n.s.", Tier.FEASIBLE), ("< .001", Tier.INFEASIBLE)])
+def test_p_forms(p, tier):
+    # Book summaries: one- or two-sided p from .0618 to .6919 over r in [-1, 1].
+    assert paired(*BOOK, p=p).tier is tier
+
+
+# --- Input errors -----------------------------------------------------------------
+@pytest.mark.parametrize("change, message", [
+    (dict(n=1), "at least 2"),
+    (dict(n=True), "whole number"),
+    (dict(n=10.0), "whole number"),
+    (dict(sd1=Reported("-3.03")), "negative"),
+    (dict(mean2=Reported("13.3%")), "percent"),
+    (dict(t=Reported("0.92%")), "percent"),
+])
+def test_input_errors(change, message):
+    kwargs = dict(
+        mean1=Reported("14.5"), sd1=Reported("3.03"), mean2=Reported("13.3"), sd2=Reported("5.46"),
+        n=10, p=ReportedP(".382"),
+    )
+    kwargs.update(change)
+    with pytest.raises(InputError, match=message):
+        check_paired_t(**kwargs)
+
+
+def test_experimental():
+    assert paired(*BOOK, p=".382").experimental is True
+
+
+# =============================================================================
+# Property: correlated pairs, honest summaries, t and p, conventionally rounded,
+# never flagged; the sample correlation always lies in the implied range
+# =============================================================================
+def _rounded(x: float, decimals: int, mode: str) -> str:
+    return str(Decimal(x).quantize(Decimal(1).scaleb(-decimals), rounding=mode))
+
+
+def _range(text: str) -> tuple[float, float]:
+    lo, hi = text.split(" to ")
+    return float(lo.replace("infinity", "inf")), float(hi.replace("infinity", "inf"))
+
+
+def test_property_honest_paired_t_never_flags():
+    rng = np.random.default_rng(20261214)
+    for _ in range(1500):
+        n = int(rng.integers(3, 80))
+        rho = float(rng.uniform(-0.95, 0.99))
+        scale = float(rng.choice([0.1, 1.0, 10.0, 500.0]))
+        ratio = float(rng.choice([0.5, 1.0, 3.0]))
+        effect = float(rng.choice([0.0, 0.2, 1.0]))
+        z1, z2 = rng.standard_normal(n), rng.standard_normal(n)
+        x1 = scale * z1
+        x2 = scale * ratio * (rho * z1 + np.sqrt(1 - rho * rho) * z2) + effect * scale
+        test = stats.ttest_rel(x2, x1)
+        two_sided = bool(rng.integers(2))
+        p_value = float(test.pvalue) if two_sided else float(test.pvalue) / 2
+        mode = rng.choice([ROUND_HALF_UP, ROUND_HALF_EVEN])
+        decimals = int(rng.integers(0, 4))
+        summaries = [
+            _rounded(float(stat), decimals, mode) for x in (x1, x2) for stat in (x.mean(), x.std(ddof=1))
+        ]
+        t_text = _rounded(float(test.statistic), int(rng.integers(0, 4)), mode)
+        p_text = "= " + _rounded(p_value, int(rng.integers(1, 5)), mode)
+        give = int(rng.integers(3))  # t only, p only, or both
+        r = paired(
+            *summaries, n,
+            t=t_text if give != 1 else None,
+            p=p_text if give != 0 else None,
+        )
+        case = (summaries, n, t_text, p_text, give, two_sided)
+        if give == 1 and ReportedP(p_text).conventional().hi == 1 and ReportedP(p_text).conventional().lo == 0:
+            assert r.tier is Tier.NOT_CHECKABLE, case
+            continue
+        assert r.tier is Tier.FEASIBLE, case
+        # The sample correlation lies in the implied range of a reading that fits.
+        sample_r = float(np.corrcoef(x1, x2)[0, 1])
+        ranges = implied(r)
+        side = "paired t" if give == 0 else "two-sided" if two_sided else "one-sided"
+        lo, hi = _range(ranges[side])
+        assert lo - 1e-9 <= sample_r <= hi + 1e-9, (case, sample_r, ranges)

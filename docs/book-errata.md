@@ -116,3 +116,14 @@ point to it from the test comment.
   example, where all readings agree. The check computes Student and Welch
   each in full.
 - **Status:** not reported.
+
+### 9. §4.2.2, p. 14: "-1.2/1.31, which is t=0.92"
+
+- **Book:** "Hence, the t-statistic is -1.2/1.31, which is t=0.92,
+  p=0.382."
+- **Why it looks wrong:** -1.2/1.31 is -0.92. The sign is dropped. Many
+  papers print |t|, and the sign only reflects which measurement came
+  first, so this may be intended.
+- **Effect on us:** none. The paired-t check ignores the sign of t;
+  `tests/test_paired_t.py` tests both 0.92 and -0.92.
+- **Status:** not reported.

@@ -208,6 +208,37 @@ _SPECS = (
         ),
         requires="both groups' mean, SD and n; a t or a p-value to test",
     ),
+    CheckSpec(
+        name="paired-t",
+        description="Does a correlation in [-1, 1] make a paired t-test reproduce the reported t and p?",
+        source="catalogue #17; Heathers (2025) §4.2.2, Within-subjects t-tests",
+        thesis_core=False,
+        function="dtacheck.checks.paired_t:check_paired_t",
+        inputs=(
+            Input(
+                "mean1", "reported", "first measurement's mean (e.g. before), as printed",
+                required=True, percent_allowed=False,
+            ),
+            Input("sd1", "reported", "first measurement's SD, as printed", required=True, percent_allowed=False),
+            Input(
+                "mean2", "reported", "second measurement's mean (e.g. after), as printed",
+                required=True, percent_allowed=False,
+            ),
+            Input("sd2", "reported", "second measurement's SD, as printed", required=True, percent_allowed=False),
+            Input("n", "count", "number of participants measured both times (pairs)", required=True),
+            Input(
+                "t", "reported",
+                "reported paired t statistic, as printed; its sign is ignored",
+                percent_allowed=False,
+            ),
+            Input(
+                "p", "p",
+                'reported p-value, as printed: "= .032", "< .001", "> .05", "= .000" '
+                '(below .0005), or "n.s." (read as p >= .05)',
+            ),
+        ),
+        requires="both measurements' mean and SD, the number of pairs; a t or a p-value to test",
+    ),
 )
 
 REGISTRY: Mapping[str, CheckSpec] = {spec.name: spec for spec in _SPECS}
