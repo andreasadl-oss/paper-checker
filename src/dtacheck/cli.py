@@ -79,6 +79,32 @@ def _reported(name: str, raw: object, percent: bool) -> Reported:
     return Reported(raw, percent=percent)
 
 
+def _named_counts(name: str, raw: object) -> dict[str, int]:
+    if not isinstance(raw, Mapping):
+        raise InputError(f"{name} must be a table of name = whole number, got {raw!r}")
+    return {str(k): _count(f"count {k}", v) for k, v in raw.items()}
+
+
+def _relations(name: str, raw: object) -> list[str]:
+    if not isinstance(raw, list) or not all(isinstance(r, str) for r in raw):
+        raise InputError(f'{name} must be a list of texts like "total = part + part", got {raw!r}')
+    return raw
+
+
+def _pairs(name: str, items: Sequence[str]) -> dict[str, str]:
+    """Read NAME=N flag values into a mapping, as typed."""
+    pairs: dict[str, str] = {}
+    for item in items:
+        key, sep, value = item.partition("=")
+        key = key.strip()
+        if not sep or not key:
+            raise InputError(f"--{name} takes NAME=N items, got {item!r}")
+        if key in pairs:
+            raise InputError(f"--{name}: {key} is given twice")
+        pairs[key] = value.strip()
+    return pairs
+
+
 def _evaluate(entry: Entry) -> Outcome:
     known = {i.name: i for i in entry.spec.inputs}
     unknown = sorted(set(entry.values) - set(known))
@@ -95,6 +121,10 @@ def _evaluate(entry: Entry) -> Outcome:
         kind = known[name].kind
         if kind == "count":
             kwargs[name] = _count(name, raw)
+        elif kind == "named-counts":
+            kwargs[name] = _named_counts(name, raw)
+        elif kind == "relations":
+            kwargs[name] = _relations(name, raw)
         elif kind == "reported":
             kwargs[name] = _reported(name, raw, entry.percent)
         elif kind == "reported_list":
@@ -113,7 +143,8 @@ def _evaluate(entry: Entry) -> Outcome:
 def _shown(value: object) -> str:
     if isinstance(value, list):
         return "[" + ", ".join(map(str, value)) + "]"
-    if dataclasses.is_dataclass(value) and not isinstance(value, type):
+    own_str = type(value).__str__ is not object.__str__
+    if dataclasses.is_dataclass(value) and not isinstance(value, type) and not own_str:
         return " ".join(f"{f.name.upper()}={getattr(value, f.name)}" for f in dataclasses.fields(value))
     return str(value)
 
@@ -296,21 +327,31 @@ def _add_check_parser(sub: Any, spec: CheckSpec) -> None:
         description=spec.description,
         epilog=" ".join(epilog).replace("%", "%%"),
     )
+    metavars = {
+        "count": "N", "reported": "TEXT", "reported_list": "TEXT",
+        "named-counts": "NAME=N", "relations": "RELATION",
+    }
     for i in spec.inputs:
         flag = "--" + i.name.replace("_", "-")
         help_ = (i.help + (" (required)" if i.required else "")).replace("%", "%%")
         if i.kind == "declaration":
             p.add_argument(flag, dest=i.name, action="store_const", const=True, help=help_)
             continue
+        many: dict[str, Any] = {}
+        if i.kind == "reported_list":
+            many = {"nargs": "+"}
+        elif i.kind in ("named-counts", "relations"):
+            many = {"nargs": "+", "action": "extend"}
         p.add_argument(
             flag,
             dest=i.name,
-            metavar="N" if i.kind == "count" else "TEXT",
-            nargs="+" if i.kind == "reported_list" else None,
+            metavar=metavars[i.kind],
             required=i.required,
             help=help_,
+            **many,
         )
-    p.add_argument("--percent", action="store_true", help="read values without a %% sign as percentages")
+    if any(i.kind in ("reported", "reported_list") for i in spec.inputs):
+        p.add_argument("--percent", action="store_true", help="read values without a %% sign as percentages")
     p.add_argument("--label", default="command line", help="label to show with the result")
     _add_json_flag(p)
     p.set_defaults(spec=spec)
@@ -331,7 +372,11 @@ def main(
             return _report(_evaluate_all(entries), as_json=args.json, paper=paper)
         spec: CheckSpec = args.spec
         values = {i.name: getattr(args, i.name) for i in spec.inputs if getattr(args, i.name) is not None}
-        outcomes = _evaluate_all([Entry(args.label, spec, values, args.percent)])
+        for i in spec.inputs:
+            if i.kind == "named-counts" and i.name in values:
+                values[i.name] = _pairs(i.name, values[i.name])
+        percent = getattr(args, "percent", False)
+        outcomes = _evaluate_all([Entry(args.label, spec, values, percent)])
         return _report(outcomes, as_json=args.json)
     except InputError as e:
         print(f"dtacheck: error: {e}", file=sys.stderr)

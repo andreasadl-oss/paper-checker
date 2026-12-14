@@ -10,9 +10,10 @@ A flag means the reported numbers are arithmetically impossible. That's
 a reason to look closer, not evidence of misconduct. Typos and wrong
 denominators produce exactly the same signal.
 
-Status: early. Implemented and tested: 2×2 table reconstruction, and two
+Status: early. Implemented and tested: 2×2 table reconstruction, two
 simple numerical error checks (percentage sums; five-number-summary
-order, within stated eligibility limits). See
+order, within stated eligibility limits) and participant-flow
+reconciliation. See
 [`docs/check-catalogue.md`](docs/check-catalogue.md) for the plan,
 [`docs/adr/`](docs/adr/) for the decisions, and
 [`GLOSSARY.md`](GLOSSARY.md) for the terms.
@@ -92,6 +93,22 @@ label = "Table 1, ethnicity"
 kind = "percentage-sum"
 mutually_exclusive = true
 percentages = ["33.3%", "33.3%", "33.3%"]
+```
+
+A participant flow has many counts, so it is easiest in a file. Name the
+counts, then declare which parts should add up to which total; relations
+are never guessed. A failing relation is shown with its gap,
+(sum of parts) − total:
+
+```toml
+[[check]]
+label = "Figure 1"
+kind = "participant-flow"
+counts = { enrolled = 120, excluded = 12, analysed = 100, n_pos = 40, n_neg = 60 }
+relations = [
+  "enrolled = excluded + analysed",   # 112 - 120: gap -8
+  "analysed = n_pos + n_neg",
+]
 ```
 
 Exit codes: 0 = ran, no tier-1 result; 1 = at least one tier-1 result;

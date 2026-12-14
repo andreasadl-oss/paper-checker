@@ -29,11 +29,12 @@ class Input:
     as printed (a `Reported`, built from text so precision is kept);
     "reported_list" is one or more such values; "declaration" is a yes/no
     statement by the user that guards a check's scope (a bool, default
-    False).
+    False); "named-counts" is a mapping from a name the user chooses to a
+    true whole number; "relations" is a list of relation texts ("a = b + c").
     """
 
     name: str
-    kind: Literal["count", "reported", "reported_list", "declaration"]
+    kind: Literal["count", "reported", "reported_list", "declaration", "named-counts", "relations"]
     help: str
     required: bool = False
 
@@ -123,6 +124,27 @@ _SPECS = (
             ),
         ),
         requires="at least two values, one of them from minimum, q1, median, q3, maximum",
+    ),
+    CheckSpec(
+        name="participant-flow",
+        description="Do the participant-flow counts add up the way the paper says they should?",
+        source="catalogue #2; Heathers (2025) §4.1.3, Sample and cell size mysteries",
+        thesis_core=False,
+        function="dtacheck.checks.participant_flow:check_participant_flow",
+        inputs=(
+            Input(
+                "counts",
+                "named-counts",
+                "named whole-number counts from the flow, e.g. enrolled=984 excluded=45",
+            ),
+            Input(
+                "relations",
+                "relations",
+                "totals and the parts that should add up to them, "
+                "e.g. 'enrolled = excluded + analysed'",
+            ),
+        ),
+        requires="the counts, and at least one relation naming only those counts",
     ),
 )
 
