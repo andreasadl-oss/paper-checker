@@ -440,7 +440,7 @@ def test_sd_range_from_toml_json(capsys, tmp_path):
     "argv, message",
     [
         (["--sd", "1", "--minimum", "0", "--maximum", "5"], "--n"),
-        (["--sd", "1", "--minimum", "6", "--maximum", "5", "--n", "10"], "summary-order"),
+        (["--sd", "1", "--minimum", "7", "--maximum", "5", "--n", "10"], "summary-order"),
         (["--sd", "1", "--minimum", "0", "--maximum", "5", "--n", "0"], "at least 1"),
     ],
 )

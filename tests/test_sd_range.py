@@ -149,15 +149,15 @@ def test_n_one_is_not_checkable():
     assert r.inputs_tested == ()
 
 
-# n < 1 is not a sample size; a minimum printed above the maximum is almost
-# always a swapped entry (if the paper really prints it so, the summary-order
+# n < 1 is not a sample size; a minimum whose rounding interval lies wholly
+# above the maximum's is almost always a swapped entry (if the paper really prints it so, the summary-order
 # check is the one that tests it); an SD is never negative; n must be a
 # whole number.
 @pytest.mark.parametrize(
     "kwargs, message",
     [
         (dict(sd="1", minimum="0", maximum="5", n=0), "at least 1"),
-        (dict(sd="1", minimum="6", maximum="5", n=10), "summary-order"),
+        (dict(sd="1", minimum="7", maximum="5", n=10), "summary-order"),
         (dict(sd="-1", minimum="0", maximum="5", n=10), "negative"),
         (dict(sd="1", minimum="0", maximum="5", n=True), "whole number"),
     ],
@@ -165,6 +165,15 @@ def test_n_one_is_not_checkable():
 def test_input_errors(kwargs, message):
     with pytest.raises(InputError, match=message):
         sd_range(**kwargs)
+
+
+# Printed at mixed precision, a min above the max can still be honest:
+# "10.0" is [9.95, 10.05], "9.97" is [9.965, 9.975] (true min 9.96, true
+# max 9.97). The intervals overlap, so the check runs. Widest range
+# 9.975 - 9.95 = 0.025; n = 2 bound 0.025/sqrt(2) = 0.0177; SD "0.01"
+# (at least 0.005) fits.
+def test_mixed_precision_min_above_printed_max_is_checked():
+    assert sd_range("0.01", "10.0", "9.97", 2).tier is Tier.FEASIBLE
 
 
 def test_n_must_be_an_integer():
@@ -237,11 +246,11 @@ def test_property_honest_sds_never_flag():
             data = [lo, hi] + [lo + (hi - lo) * Fraction(rng.randint(0, 100), 100) for _ in range(n - 2)]
         mean = sum(data, Fraction(0)) / n
         var = sum(((x - mean) ** 2 for x in data), Fraction(0)) / (n - 1)
-        d_value, d_sd = rng.choice([0, 1, 2]), rng.choice([0, 1, 2, 3])
+        d_min, d_max, d_sd = rng.choice([0, 1, 2]), rng.choice([0, 1, 2]), rng.choice([0, 1, 2, 3])
         r = check_sd_range(
             sd=Reported(_round_sqrt_half_up(var, d_sd)),
-            minimum=Reported(_round_half_up(min(data), d_value)),
-            maximum=Reported(_round_half_up(max(data), d_value)),
+            minimum=Reported(_round_half_up(min(data), d_min)),
+            maximum=Reported(_round_half_up(max(data), d_max)),
             n=n,
         )
-        assert r.tier is Tier.FEASIBLE, (data, var, d_value, d_sd)
+        assert r.tier is Tier.FEASIBLE, (data, var, d_min, d_max, d_sd)

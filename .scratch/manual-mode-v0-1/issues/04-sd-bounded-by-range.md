@@ -38,8 +38,8 @@ Decisions taken, open to review:
 - Name: `sd-range` (`check_sd_range(sd=, minimum=, maximum=, n=)`); all
   four inputs are required.
 - n = 1 → `NOT_CHECKABLE` (a sample SD does not exist). n < 1, n not a
-  whole number, a negative SD, and a printed minimum above the printed
-  maximum are input errors (exit 2). The min > max message points to
+  whole number, a negative SD, and a minimum whose rounding interval lies
+  wholly above the maximum's are input errors (exit 2). The min > max message points to
   `summary-order`, which is the check for a paper that really prints them
   so.
 - Percent: the bound scales with the data, so "6.5%", "10%", "20%" works.
@@ -58,3 +58,17 @@ Decisions taken, open to review:
 - Shared change: `_decimal` moved from `simple_errors.py` into
   `reported.py` as `decimal_text`. The CLI no longer prints
   "Optional inputs: ." for a check with none.
+
+**2026-12-14 (agent, after review):** The standards review found no hard
+breach. The spec review confirmed the bound by enumerating every corner
+for n = 2..8, and confirmed the soundness argument. Fixed: min > max was
+judged on the printed values, which refused honest mixed-precision pairs
+("10.0" and "9.97"). It is now refused only when the rounding intervals
+cannot overlap. The property test now rounds min and max at independent
+precisions, and a test covers the mixed-precision case. Renamed `_c` and
+`conv` and made `_fits` take keyword arguments. Not changed:
+- The formatting tail is duplicated between `_sqrt_text` and
+  `decimal_text`, and `_round_half_up` exists twice in the tests.
+- The text "between X and Y, below the reported SD (at least S)" can show
+  Y equal to S, because Y is rounded up for display.
+- The `if optional:` CLI fix stays in, with its test.
