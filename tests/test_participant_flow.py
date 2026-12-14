@@ -23,6 +23,8 @@ from dtacheck.result import Tier
 #   984 individuals, 45 excluded for low Hb  -> 984 = 45 + 939   (JH: n=939)
 #   672 remained after 2 y, 267 dropped out  -> 939 = 672 + 267  (JH: OK)
 #   129 moved + 115 refused + 23 died        -> 129 + 115 = 244, + 23 = 267 (OK)
+#   (The book's note reads "129+117+23 = 267"; the printed count is 115.
+#   See docs/book-errata.md, entry 1.)
 # Every declared relation holds exactly, so the flow reconciles. (939 is the
 # analyst's inference from 984 - 45, not a count the paper prints, so the
 # first relation holds by construction; it shows how an exclusion step is
