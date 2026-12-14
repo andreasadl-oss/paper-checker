@@ -48,7 +48,7 @@ Decisions taken, open to review:
   written "enrolled = excluded + analysed").
 - Tiers: INFEASIBLE / FEASIBLE / NOT_CHECKABLE only. Counts are exact, so
   there is no unusual-rounding tier.
-- Evidence: `failing` (every failing relation with parts_sum, total, gap) and
+- Evidence: `failing` (every failing relation with parts_sum, total_count, gap) and
   `holding` (every relation that holds). `inputs_tested` are the counts named
   in relations, not unused counts.
 - CLI: `--counts NAME=N ...` and `--relations "..." ...`. In TOML these are a
@@ -58,3 +58,13 @@ Decisions taken, open to review:
 - Text output still shows at most five items per evidence list. JSON has
   them all. A flow with more than five failing relations shows "... and N
   more" in text.
+
+**2026-12-14 (agent, after review):** Standards and spec reviews found no
+missing requirement and no hard breach of a standard. Fixed: the test notes
+that 939 is the analyst's inference rather than a printed count; free-spacing
+relations are now tested through the public function; `Gap.total` was renamed
+`total_count`. Not changed, for a later ticket: the CLI now branches on input
+kind in several places (a per-kind table would gather it); whole-number
+validation exists in both `cli.py` and the check modules; help lists counts
+and relations under "Optional inputs" (the "Needs:" line gives the real
+requirement).

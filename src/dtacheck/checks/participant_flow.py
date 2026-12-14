@@ -68,13 +68,13 @@ class Gap:
 
     relation: Relation
     parts_sum: int
-    total: int
-    gap: int  # parts_sum - total
+    total_count: int  # the count named by relation.total
+    gap: int  # parts_sum - total_count
 
     def __str__(self) -> str:
         return (
             f"{self.relation}: parts add up to {self.parts_sum}, "
-            f"total is {self.total}, gap {self.gap:+d}"
+            f"total is {self.total_count}, gap {self.gap:+d}"
         )
 
 

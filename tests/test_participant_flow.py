@@ -23,7 +23,10 @@ from dtacheck.result import Tier
 #   984 individuals, 45 excluded for low Hb  -> 984 = 45 + 939   (JH: n=939)
 #   672 remained after 2 y, 267 dropped out  -> 939 = 672 + 267  (JH: OK)
 #   129 moved + 115 refused + 23 died        -> 129 + 115 = 244, + 23 = 267 (OK)
-# Every declared relation holds exactly, so the flow reconciles.
+# Every declared relation holds exactly, so the flow reconciles. (939 is the
+# analyst's inference from 984 - 45, not a count the paper prints, so the
+# first relation holds by construction; it shows how an exclusion step is
+# entered.)
 BALLOT_COUNTS = {
     "individuals": 984,
     "excluded_low_hb": 45,
@@ -61,7 +64,7 @@ def test_one_wrong_reason_fails_by_its_gap():
     assert r.tier is Tier.INFEASIBLE
     [gap] = r.failing
     assert str(gap.relation) == "dropped_out = moved + refused + died"
-    assert (gap.parts_sum, gap.total, gap.gap) == (269, 267, 2)
+    assert (gap.parts_sum, gap.total_count, gap.gap) == (269, 267, 2)
     assert len(r.holding) == 2
 
 
@@ -126,10 +129,15 @@ def test_relation_objects_and_single_part():
     assert r.tier is Tier.FEASIBLE
 
 
+# 10 = 4 + 6 holds however the relation is spaced; it is shown back tidied.
 def test_relation_text_is_read_with_free_spacing():
-    rel = Relation.parse("  enrolled=excluded+  analysed ")
-    assert rel == Relation(total="enrolled", parts=("excluded", "analysed"))
-    assert str(rel) == "enrolled = excluded + analysed"
+    r = check_participant_flow(
+        counts={"enrolled": 10, "excluded": 4, "analysed": 6},
+        relations=["  enrolled=excluded+  analysed "],
+    )
+    assert r.tier is Tier.FEASIBLE
+    assert r.holding == [Relation(total="enrolled", parts=("excluded", "analysed"))]
+    assert str(r.holding[0]) == "enrolled = excluded + analysed"
 
 
 # --- Counts not used by any relation are not tested ------------------------
