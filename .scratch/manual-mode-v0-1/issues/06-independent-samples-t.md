@@ -44,7 +44,7 @@ Decisions taken, open to review:
   t alone: Student and Welch only, since t cannot tell one-sided from
   two-sided. A one-sided p is the tail in the data's direction (≤ .5); a
   one-sided test in the opposite direction (p = 1 − tail) is not tried and
-  is flagged. **Open question for the user:** add it as more variants?
+  is flagged. Decided with the user: keep it that way (see below).
 - **Sign of t is ignored** (group order is arbitrary). `Reported.unsigned()`
   keeps the printed precision.
 - **Ranges:** |t| over the rounding box comes from the |difference| interval
@@ -82,3 +82,10 @@ Left as they are:
 - The tier-keyed explanation dict is repeated per check.
 - `compare` is a thin wrapper over `_compare` with a `labelled` flag, so
   F-to-p's output is unchanged.
+
+**2026-12-14 (decision, with the user):** The opposite-direction one-sided
+reading stays out. A printed one-sided p above .5 is rare, and its most
+likely cause is a typo or a copying error. A human verifies every tier-1
+flag, and a stated direction is quick to confirm. The check is
+experimental, so the flag never counts towards the thesis. The trade-off
+is documented in the module docstring.
