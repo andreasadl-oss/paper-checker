@@ -407,3 +407,54 @@ def test_percent_flag_only_for_checks_with_printed_values(capsys):
     assert "--percent" not in out
     _, out, _ = run(capsys, "two-by-two", "--help")
     assert "--percent" in out
+
+
+# --- SD bounded by range ---------------------------------------------------------
+# Inputs are the book's §4.1.5 sample (min 10, max 20, n = 20) from
+# test_sd_range.py: an SD printed "6.5" is out of reach, "5.130" fits.
+def test_sd_range_from_flags_shows_bound_next_to_sd(capsys):
+    code, out, _ = run(
+        capsys, "sd-range", "--sd", "6.5", "--minimum", "10", "--maximum", "20", "--n", "20",
+    )
+    assert code == 1
+    assert "sd-range [EXPERIMENTAL check]: INFEASIBLE" in out
+    assert "reported_sd: 6.5" in out
+    assert "max_sd_low: 4.616" in out and "max_sd_high: 5.643" in out
+    assert "not evidence of misconduct" in out
+
+
+def test_sd_range_from_toml_json(capsys, tmp_path):
+    toml = (
+        '[[check]]\nlabel = "Table 1, age"\nkind = "sd-range"\n'
+        'sd = "5.130"\nminimum = "10"\nmaximum = "20"\nn = 20\n'
+    )
+    code, out, _ = run(capsys, "run", "--json", write(tmp_path, toml))
+    assert code == 0
+    [result] = json.loads(out)["results"]
+    assert result["tier"] == "feasible"
+    assert result["experimental"] is True
+    assert result["evidence"]["max_sd_high"] == "5.64289"
+
+
+@pytest.mark.parametrize(
+    "argv, message",
+    [
+        (["--sd", "1", "--minimum", "0", "--maximum", "5"], "--n"),
+        (["--sd", "1", "--minimum", "7", "--maximum", "5", "--n", "10"], "summary-order"),
+        (["--sd", "1", "--minimum", "0", "--maximum", "5", "--n", "0"], "at least 1"),
+    ],
+)
+def test_sd_range_bad_input_exits_two(capsys, argv, message):
+    code, out, err = run(capsys, "sd-range", *argv)
+    assert code == 2
+    assert message in err
+    assert "Traceback" not in out + err
+
+
+def test_sd_range_help_cites_the_book(capsys):
+    code, out, _ = run(capsys, "sd-range", "--help")
+    assert code == 0
+    flat = " ".join(out.split())
+    assert "§4.1.5" in flat and "EXPERIMENTAL" in flat
+    assert "Required inputs: sd, minimum, maximum, n" in flat
+    assert "Optional inputs" not in flat  # none, so not listed

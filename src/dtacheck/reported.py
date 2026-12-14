@@ -16,13 +16,26 @@ from fractions import Fraction
 
 from dtacheck.errors import InputError
 
-__all__ = ["Interval", "Reported"]
+__all__ = ["Interval", "Reported", "decimal_text"]
 
 # Digits with an optional decimal point, or a leading-dot form (".87").
 # Exponents are refused: papers do not print them, and their precision is
 # ambiguous.
 _NUMBER = re.compile(r"^(?P<sign>[+-]?)(?P<int>\d*)(?:\.(?P<frac>\d*))?(?P<pct>%?)$")
 _MINUS_SIGNS = "−‒–﹣－"  # minus, figure/en dash, small/full-width hyphen-minus
+
+
+def decimal_text(x: Fraction) -> str:
+    """Exact decimal text of a fraction whose denominator is 2^a * 5^b
+    (any value built from printed numbers by +, - and halving)."""
+    sign, x = ("-" if x < 0 else ""), abs(x)
+    decimals = 0
+    while (x * 10**decimals).denominator != 1:
+        decimals += 1
+    digits = str(int(x * 10**decimals)).rjust(decimals + 1, "0")
+    if decimals:
+        digits = f"{digits[:-decimals]}.{digits[-decimals:]}"
+    return sign + digits
 
 
 @dataclass(frozen=True)

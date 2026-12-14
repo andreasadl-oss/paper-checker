@@ -45,7 +45,7 @@ Extraction: how hard it is to pull the inputs reliably (easy / medium / hard).
 | 6 | Independent-sample t-tests | 4.2.1 | p matches t recomputed from means, SDs, ns | ✓ | M | medium | todo | Age and scores, cases vs controls. Must try Welch and Student before flagging. |
 | 7 | GRIM | 4.4.1 | Mean possible given integer data and n | ✓ | M | medium | todo | Only for integer-scored scales (e.g. questionnaire totals). Never for age, BMI or lab values: the main false-positive trap. |
 | 8 | GRIMMER | 4.6 | SD consistent with integer data and n | ✓ | M | medium | todo | Same applicability as #7. Known bugs in one published variant, so test it carefully. |
-| 9 | The "quick" SD check | 4.1.5 | SD ≤ about half the range | ✓ | M | easy | todo | Needs min/max reported, which is less common. |
+| 9 | The "quick" SD check | 4.1.5 | SD ≤ about half the range | ✓ | M | easy | **impl** | Needs min/max reported, which is less common. `checks/sd_range.py` (`sd-range`): the exact largest sample SD for n values in [min, max], sqrt(⌊n/2⌋⌈n/2⌉ / (n(n − 1))) × range, not "half the range"; tested at the widest range and smallest SD that the printed values allow. The book's example (min 10, max 20, n = 20: largest SD 5.130) is a test. |
 | 10 | Confusing SD and SE | 4.1.4 | Reported SD is really an SE (or the reverse) | ~ | M | easy | todo | Partly judgement-based: implausibly small "SD" given n. Decide a deterministic rule or drop it. |
 | 11 | STALT | 4.7.1 | "p < 0.05" hides a much smaller recomputed p | ✓ | M | medium | todo | Depends on #5/#6 being implemented first. |
 | 12 | Other recalculable statistics | 4.2.7 | Z and Q values match their p-values | ✓ | L | easy | todo | Z-tests for AUC comparisons (e.g. DeLong) appear in some DTA papers. |
