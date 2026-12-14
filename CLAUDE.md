@@ -7,6 +7,11 @@ settled unless the user reopens one.
 Test-first: each check starts from hand-worked examples (the book's where
 possible), which become its tests.
 
+When a book example has a slip (it contradicts itself or its own
+arithmetic), record it in `docs/book-errata.md` and point to the entry from
+the test comment. Check against the rendered PDF page, not only extracted
+text.
+
 ## Agent skills
 
 ### Issue tracker

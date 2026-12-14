@@ -4,7 +4,8 @@ Source: the data techniques in Heathers, J. (2025). *An Introduction to
 Forensic Metascience*. Version 1.0. https://doi.org/10.5281/zenodo.14871843
 (CC BY 4.0; free; web version at https://jamesheathers.curve.space/). The
 "Book §" column gives the section of the book each check comes from. Two
-DTA-specific checks not in the book are added at the end.
+DTA-specific checks not in the book are added at the end. Slips found in the
+book's examples are listed in [book-errata.md](book-errata.md).
 
 **This is a draft ranking.** It's a judgement about how often each check
 should apply to diagnostic-accuracy (DTA) papers. The pilot (about 50 papers)

@@ -67,8 +67,7 @@ and specificity 55.1% (sick / control, the exact complement of 44.9%).
   not make. The GRIM candidate list for 63.7% matches the book's exactly.
 - At n = 80, 51/80 = 0.6375 exactly. The book would round it to 0.638; the
   check treats exact halves as conventional either way, as before.
-- Book slips noted in the test comment, not acted on: its printed table
-  swaps the WELL/SICK labels against its text, and it gives the control
-  group for n = 102 as 79 (it is 78).
+- Book slips are listed in `docs/book-errata.md` (entries 2-4 and 6), not
+  acted on.
 
 No change to the check itself. Merged to main and closed.

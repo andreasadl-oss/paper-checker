@@ -1,0 +1,101 @@
+# Slips found in the book
+
+Slips found in Heathers, J. (2025) *An Introduction to Forensic
+Metascience*, Version 1.0, https://doi.org/10.5281/zenodo.14871843, while
+turning its worked examples into tests. They are kept here so they can be
+reported to the author later if we choose to. None of them has been reported
+yet.
+
+Page numbers are the printed page numbers of the Zenodo PDF (they match
+the PDF's page index). Every entry was checked against the rendered page,
+not only against extracted text.
+
+Conventions:
+
+- **Confirmed**: the book contradicts itself or its own arithmetic.
+- **Possible**: it looks wrong, but it may be intended, or the cause may be
+  the source paper or the PDF.
+- A slip never changes what a test expects without a note saying so. Tests
+  follow the book's numbers where they are consistent and say in a comment
+  which reading they take where they are not.
+
+When you work through a book example and find a slip, add it here and
+point to it from the test comment.
+
+## Confirmed
+
+### 1. §4.1.3, p. 7: dropout sum uses 117 instead of 115
+
+- **Book:** "(JH: 129+117+23 = 267, OK)"
+- **Should be:** 129 + 115 + 23 = 267. The quoted paper, a few lines
+  above, gives "115 refused to participate further". With 117 the sum
+  is 269, not 267, so the note's own arithmetic is off by 2.
+- **Effect on us:** none. `tests/test_participant_flow.py` uses 115, the
+  printed count.
+- **Status:** not reported.
+
+### 2. §4.4.3, pp. 24–25: the quote says "well" but the table puts 63.7% in the SICK row
+
+- **Book:** the quoted result is "63.7% of participants in the intervention
+  were well, compared to 44.9% in the control group" (p. 24). The book's
+  notation table (p. 24, end of §4.4.2) puts SICK in the first row (A, B) and WELL in the second (C, D),
+  and uses A/(A+C) = 63.7%. Its filled table (p. 25) has SICK 58 / 40 and WELL
+  33 / 49, and 58/91 = 63.7%.
+- **Should be:** either the quote says "sick", or the rows are WELL then
+  SICK. As printed, the quote and the table disagree on whether 63.7% are
+  well or sick.
+- **Effect on us:** none. The reconstruction is the same either way.
+  `tests/test_contingency.py` follows the quote and calls 63.7% "well".
+- **Status:** not reported.
+
+### 3. §4.4.3, p. 25: "A+B = 91" should be "A+C = 91"
+
+- **Book:** "Thus, A+B = 91, thus B+D = 89". In the same paragraph the
+  intervention group is A+C ("the next solution, A+C=102").
+- **Should be:** A+C = 91. In the book's own table A+B = 58 + 40 = 98.
+- **Effect on us:** none.
+- **Status:** not reported.
+
+### 4. §4.4.3, p. 25: the control group next to 102 is 78, not 79
+
+- **Book:** "the next solution, A+C=102, would imply B+D=79"
+- **Should be:** 180 − 102 = 78. The argument is unchanged, since 102 / 78
+  is even less balanced than 102 / 79.
+- **Effect on us:** `tests/test_contingency.py` expects the 102 / 78
+  table, and 35/78 = 44.9% confirms that 78 is the right size.
+- **Status:** not reported.
+
+### 5. §4.1.3, p. 6: the power-calculation line runs off the page
+
+- **Book:** the monospaced line "Power calculation: "This gives a sample
+  size of 142 in each group and sex with a total sample size of 5…" runs
+  past the right margin and is clipped mid-number. The rest of the quote
+  and its closing quotation mark are lost.
+- **Should be:** the full line, wrapped. The number is probably 568
+  (142 × 2 groups × 2 sexes), but that needs checking against Ballot et
+  al. (1989).
+- **Effect on us:** none. No test uses the power calculation.
+- **Status:** not reported.
+
+## Possible
+
+### 6. §4.4.3, p. 24: χ²(1, 179) in the quote, but the test needs N = 180
+
+- **Book:** "(χ2(1,179) = 6.407*, p=0.011)", with a total of 180 everywhere
+  else.
+- **Why it looks wrong:** the reconstructed table gives χ² = 6.4066 (no
+  Yates correction) and p = 0.0114 only with N = 180. With Yates it is
+  5.67. So 6.407 and p = 0.011 belong to N = 180, and "179" may be N − 1
+  written in place of N. The quote is a constructed example, so the
+  mismatch may also be deliberate, a planted inconsistency for the reader
+  to find. The asterisk after 6.407 is not explained either.
+- **Status:** not reported. Worth checking with the author before calling
+  it a slip.
+
+### 7. §4.1.3, p. 6: "Hb of 90 g/L" with no comparison sign
+
+- **Book:** "Forty -five individuals with a hemoglobin (Hb) of 90 g/L were
+  … excluded"
+- **Why it looks wrong:** an exclusion threshold would normally read
+  "< 90 g/L". The sign may have been lost in the quote or the PDF.
+- **Status:** not reported. Check against Ballot et al. (1989) first.

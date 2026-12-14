@@ -145,12 +145,13 @@ def test_undefined_metric_reported():
 #     (e.g. n = 80, control 100: 44/100 = 44.0%, 45/100 = 45.0%).
 # So two tables fit. The book keeps 91/89 because the groups were randomised,
 # and names 102 as the next, rejected, solution (it prints the control group
-# as 79; 180 - 102 = 78). The check makes no balance assumption, so it
+# as 79; 180 - 102 = 78, errata entry 4). The check makes no balance assumption, so it
 # reports both, 91/89 first.
 # Given the group sizes, the table is unique and matches the book's:
 #   intervention 58 well, 33 sick; control 40 well, 49 sick.
-# (The book's printed table has its WELL/SICK row labels swapped relative to
-# its text: 58/91 is the 63.7% "well".)
+# The book's text and table disagree here and elsewhere in this example; this
+# test follows the quoted sentence (63.7% "well"). See docs/book-errata.md,
+# entries 2-4 and 6.
 BOOK_SENS = Reported("63.7", percent=True)
 BOOK_SPEC = Reported("55.1", percent=True)  # 100% - 44.9%
 
