@@ -101,6 +101,8 @@ percentages = ["33.3%", "33.3%", "33.3%"]
 A p-value is entered as printed and read as the claim it makes:
 `"= .032"`, `"< .001"`, `"> .05"`, `"= .000"` (below .0005) or `"n.s."`
 (p ≥ .05; for another stated threshold, enter that claim, e.g. `"> .10"`).
+After `≤` or `≥` the number is read as rounded (`"≤ .001"` allows up to
+.0015); after `<` or `>` it is read exactly.
 A rounded statistic stands for its whole rounding interval, so it is
 flagged only if no value in that interval gives the reported p.
 

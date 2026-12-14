@@ -31,6 +31,7 @@ from scipy import stats
 
 from dtacheck.checks.f_to_p import check_f_to_p
 from dtacheck.errors import InputError
+from dtacheck.recompute import Fit
 from dtacheck.reported import Reported, ReportedP
 from dtacheck.result import Tier
 
@@ -80,9 +81,11 @@ def test_book_example_below_one_ten_thousandth_is_feasible():
 # different printed p. The p-value is read as the claim it makes:
 #   "p = .021", "P=0.021", ".021"  -> [.0205, .0215]: meets.
 #   "= 0.0205"                     -> [.02045, .02055]: meets.
-#   "< .05", "<= .05", "≤ .05"     -> [0, .05]: meets.
+#   "< .05"                        -> [0, .05]: meets.
+#   "<= .05", "≤ .05"              -> [0, .055]: meets ("≤" takes the number as rounded).
 #   "< .025"                       -> [0, .025]: meets.
-#   "> .05", "≥ .05", ">= 0.05"    -> [.05, 1]: does not.
+#   "> .05"                        -> [.05, 1]: does not.
+#   "≥ .05", ">= 0.05"             -> [.045, 1]: does not.
 #   "n.s.", "ns", "NS"             -> [.05, 1]: does not.
 #   "= .000"                       -> [0, .0005]: does not. Truncated, [0, .001): no.
 #   "< .001"                       -> [0, .001]: does not.
@@ -122,6 +125,21 @@ def test_non_significant_forms(p, tier):
     assert f_to_p("4.000", 1, 23, p).tier is tier
 
 
+# "≤" and "≥" usually come from a rounded p: software prints ".001", the
+# author writes "p ≤ .001". So the number after them is read as rounded:
+# "≤ .001" claims [0, .0015], while "< .001" stays [0, .001].
+# F(1,200) = 10.55: F in [10.545, 10.555], tail 0.0013592 to 0.0013663.
+# "≤ .001" meets; "< .001" does not; "= .001" ([.0005, .0015]) meets.
+@pytest.mark.parametrize("p, tier", [
+    ("≤ .001", Tier.FEASIBLE),
+    ("<= .001", Tier.FEASIBLE),
+    ("= .001", Tier.FEASIBLE),
+    ("< .001", Tier.INFEASIBLE),
+])
+def test_at_most_takes_a_rounded_number(p, tier):
+    assert f_to_p("10.55", 1, 200, p).tier is tier
+
+
 # --- Rounded inputs as intervals ------------------------------------------------
 # F(1,23) printed "6" stands for [5.5, 6.5]: tail(6.5) = 0.017918,
 # tail(5.5) = 0.028012. At F = 6 exactly the tail is 0.022341 (".022"), but
@@ -140,11 +158,11 @@ def test_rounded_f_is_an_interval():
 # With df1 = 2 the tail has a closed form: p = (d / (d + 2F))^(d/2), d = df2.
 # F(2, 6) printed "4" stands for [3.5, 4.5]; at F = 4.5 (which rounds half
 # to even to "4") p = (6/15)^3 = (2/5)^3 = 8/125 = .064 exactly, so
-# "p <= .064" is honestly met at its bound. SciPy computes that tail as
+# "p < .064" is honestly met at its (closed) bound. SciPy computes that tail as
 # 0.06400000000000002, one rounding error above .064; the tolerance must
 # not turn that into a flag.
 def test_float_error_at_a_bound_is_tolerated():
-    assert f_to_p("4", 2, 6, "<= .064").tier is Tier.FEASIBLE
+    assert f_to_p("4", 2, 6, "< .064").tier is Tier.FEASIBLE
 
 
 # --- Fits only if truncated: tier 2 --------------------------------------------
@@ -157,7 +175,7 @@ def test_p_truncated_only_is_tier_two():
     assert r.tier is Tier.UNUSUAL_ROUNDING
     [method] = r.methods_tried
     assert method.method == "F upper tail"
-    assert method.fit == "only if truncated"
+    assert method.fit is Fit.TRUNCATED
     assert r.matched == ("F upper tail",)
     assert f_to_p("4.000", 1, 23, "= .04").tier is Tier.INFEASIBLE
 
@@ -168,7 +186,7 @@ def test_infeasible_evidence():
     r = f_to_p("6.193", 1, 23, "= .012")
     assert r.matched == ()
     [method] = r.methods_tried
-    assert method.fit == "no"
+    assert method.fit is Fit.NONE
     assert (r.reported_interval, r.recomputed) == ("0.0115 to 0.0125", "0.02049 to 0.02051")
     assert "0.02049 to 0.02051" in r.explanation
 
@@ -202,10 +220,13 @@ def test_input_errors(kwargs, message):
 
 # A p-value is a probability printed as a decimal: above 1, negative, with a
 # percent sign, or not a number at all, it is refused with the text shown.
-@pytest.mark.parametrize("text", ["= 1.2", "< 1.5", "-.01", "5%", "abc", "<", "p ="])
+# So is a claim no p can meet ("> 1", "< 0"): a typo, never a flag.
+@pytest.mark.parametrize(
+    "text", ["= 1.2", "< 1.5", "-.01", "5%", "abc", "<", "p =", "> 1", "> 1.00", "< 0", "< .000"]
+)
 def test_p_values_that_are_not_p_values(text):
     with pytest.raises(InputError, match="p-value"):
-        ReportedP(text)
+        f_to_p("6.193", 1, 23, text)
 
 
 def test_experimental():
@@ -221,7 +242,8 @@ def _rounded(x: float, decimals: int, mode: str) -> str:
 
 def _printed_p(p: float, rng: np.random.Generator) -> str:
     """p as a paper might print it, honestly, in one of the accepted forms."""
-    forms = [f"= {_rounded(p, int(rng.integers(1, 5)), rng.choice([ROUND_HALF_UP, ROUND_HALF_EVEN]))}"]
+    rounded = _rounded(p, int(rng.integers(1, 5)), rng.choice([ROUND_HALF_UP, ROUND_HALF_EVEN]))
+    forms = [f"= {rounded}", f"p = {rounded}", f"≤ {rounded}", f">= {rounded}"]
     below = [t for t in ("0.001", "0.01", "0.05") if p < float(t)]
     if below:
         forms.append(f"< {below[0]}")
@@ -233,8 +255,8 @@ def _printed_p(p: float, rng: np.random.Generator) -> str:
 def test_property_honest_f_and_p_never_flag():
     rng = np.random.default_rng(20261214)
     for _ in range(1500):
-        k = int(rng.integers(2, 6))
-        sizes = rng.integers(2, 30, size=k)
+        k = int(rng.integers(2, 9))
+        sizes = rng.integers(2, 60, size=k)
         effect = rng.choice([0.0, 0.3, 1.0, 3.0])
         groups = [rng.normal(effect * i, 1.0, size=n) for i, n in enumerate(sizes)]
         f_value, p_value = stats.f_oneway(*groups)
@@ -242,4 +264,7 @@ def test_property_honest_f_and_p_never_flag():
         f_text = _rounded(float(f_value), int(rng.integers(0, 4)), rng.choice([ROUND_HALF_UP, ROUND_HALF_EVEN]))
         p_text = _printed_p(float(p_value), rng)
         r = check_f_to_p(f=Reported(f_text), df1=df1, df2=df2, p=ReportedP(p_text))
-        assert r.tier is Tier.FEASIBLE, (f_value, p_value, f_text, p_text, df1, df2)
+        # ">= 0.000" (a tiny p rounded to zero) allows every p: nothing to test.
+        vacuous = p_text.startswith(">=") and float(p_text[2:]) == 0
+        expected = Tier.NOT_CHECKABLE if vacuous else Tier.FEASIBLE
+        assert r.tier is expected, (f_value, p_value, f_text, p_text, df1, df2)

@@ -31,9 +31,10 @@ with its own range and fit, and the methods that matched.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal
 from fractions import Fraction
+from enum import Enum
 from typing import Any, Callable, Mapping, Protocol
 
 from dtacheck.reported import Interval, Reported, decimal_text
@@ -44,6 +45,7 @@ __all__ = [
     "REL_TOLERANCE",
     "Claim",
     "Comparison",
+    "Fit",
     "Method",
     "MethodTried",
     "Range",
@@ -115,7 +117,12 @@ def meets(recomputed: Range, claimed: Interval) -> bool:
 
 Method = Callable[[Reading], Range]
 
-FIT_ROUNDED, FIT_TRUNCATED, FIT_NONE = "rounded", "only if truncated", "no"
+class Fit(Enum):
+    """How a method's recomputed values meet the reported value."""
+
+    ROUNDED = "rounded"  # under conventional rounding of every value
+    TRUNCATED = "only if truncated"  # only if some value was truncated
+    NONE = "no"
 
 
 @dataclass(frozen=True)
@@ -125,10 +132,10 @@ class MethodTried:
 
     method: str
     recomputed: str
-    fit: str  # "rounded", "only if truncated" or "no"
+    fit: Fit
 
     def __str__(self) -> str:
-        return f"{self.method}: {self.recomputed} (fits: {self.fit})"
+        return f"{self.method}: {self.recomputed} (fits: {self.fit.value})"
 
 
 @dataclass(kw_only=True)
@@ -155,13 +162,7 @@ class Comparison:
 
     def evidence(self) -> dict[str, Any]:
         """The `RecomputationResult` evidence fields, by name."""
-        return {
-            "reported": self.reported,
-            "reported_interval": self.reported_interval,
-            "recomputed": self.recomputed,
-            "methods_tried": self.methods_tried,
-            "matched": self.matched,
-        }
+        return {f.name: getattr(self, f.name) for f in fields(self) if f.name != "tier"}
 
 
 def compare(claim: Claim, methods: Mapping[str, Method]) -> Comparison:
@@ -175,16 +176,16 @@ def compare(claim: Claim, methods: Mapping[str, Method]) -> Comparison:
         rng = method(Reported.conventional)
         ranges.append(rng)
         if meets(rng, conventional):
-            fit = FIT_ROUNDED
+            fit = Fit.ROUNDED
         elif meets(method(Reported.rounded_or_truncated), lenient):
-            fit = FIT_TRUNCATED
+            fit = Fit.TRUNCATED
         else:
-            fit = FIT_NONE
+            fit = Fit.NONE
         tried.append(MethodTried(name, str(rng), fit))
     fits = {m.fit for m in tried}
-    if FIT_ROUNDED in fits:
+    if Fit.ROUNDED in fits:
         tier = Tier.FEASIBLE
-    elif FIT_TRUNCATED in fits:
+    elif Fit.TRUNCATED in fits:
         tier = Tier.UNUSUAL_ROUNDING
     else:
         tier = Tier.INFEASIBLE
@@ -194,5 +195,5 @@ def compare(claim: Claim, methods: Mapping[str, Method]) -> Comparison:
         reported_interval=f"{decimal_text(conventional.lo)} to {decimal_text(conventional.hi)}",
         recomputed=str(Range(min(r.lo for r in ranges), max(r.hi for r in ranges))),
         methods_tried=tuple(tried),
-        matched=tuple(m.method for m in tried if m.fit != FIT_NONE),
+        matched=tuple(m.method for m in tried if m.fit is not Fit.NONE),
     )

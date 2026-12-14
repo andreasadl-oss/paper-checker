@@ -90,17 +90,17 @@ def check_f_to_p(
             lambda x: float(f_distribution.sf(x, df1, df2)), Interval(lo, interval.hi)
         )
 
-    c = compare(p, {METHOD: upper_tail})
-    stated = f"F({df1}, {df2}) = {f.text} gives p from {c.recomputed}; the reported p {p.text!r} claims {c.reported_interval}"
+    comparison = compare(p, {METHOD: upper_tail})
+    stated = f"F({df1}, {df2}) = {f.text} gives p from {comparison.recomputed}; the reported p {p.text!r} claims {comparison.reported_interval}"
     explanation = {
         Tier.FEASIBLE: f"{stated}: they meet.",
         Tier.UNUSUAL_ROUNDING: f"{stated}: they meet only if F or p was truncated instead of rounded.",
         Tier.INFEASIBLE: f"{stated}: they do not meet under any conventional rounding or truncation.",
-    }[c.tier]
+    }[comparison.tier]
     return FToPResult(
-        tier=c.tier,
+        tier=comparison.tier,
         inputs_tested=("f", "df1", "df2", "p"),
         experimental=experimental,
         explanation=explanation,
-        **c.evidence(),
+        **comparison.evidence(),
     )

@@ -82,3 +82,35 @@ Decisions taken, open to review:
 - **Typing:** SciPy has no type information; `pyproject.toml` tells mypy
   to ignore its missing stubs rather than adding `scipy-stubs`.
 
+**2026-12-14 (agent, after review):** Standards and spec reviews ran in
+parallel. The spec review probed soundness (p "1"/"1.00" with F "0",
+"= .0", huge F with an underflowing tail, df2 = 1e9, F at the .05
+boundary) and found no false flag among the forms tested, but two real
+problems, both fixed test-first:
+- "≤ .001" was read as an exact threshold, so F(1,200) = 10.55 (p =
+  .00136, printed ".001" and written "p ≤ .001") was flagged. "≤"/"<=" and
+  "≥"/">=" now take their number as rounded ("≤ .001" is [0, .0015],
+  "≥ .05" is [.045, 1]). Strict "<" and ">" stay exact. The tolerance test
+  now uses "< .064".
+- "> 1" and "< 0" (claims no p can meet) gave a tier-1 flag from a typo.
+  They are now input errors.
+- The property test now also prints p as "p = x", "≤ x" and ">= x", with up
+  to 8 groups of up to 59. ">= 0.000" (a tiny p rounded to zero) is
+  correctly `NOT_CHECKABLE`.
+
+Standards fixes: the invalid-p tests go through the check, not
+`ReportedP` directly; `fit` is a `Fit` enum (JSON value unchanged);
+`Comparison.evidence()` derives its fields rather than listing them;
+`c` renamed `comparison`; `_CONVENTIONAL_ALPHA` made private; numpy is
+declared in the `dev` extra (the property test uses it).
+
+Left as they are, open to review:
+- "n.s." with a stated threshold other than .05 is entered as the claim
+  ("> .10"), not through an alpha option.
+- `ReportedP` has no separate `truncated()`; only `rounded_or_truncated()`
+  is needed, and nothing would test it.
+- R's "p < 2.2e-16" (an exponent) is refused as input, as `Reported`
+  refuses exponents. Nothing is flagged.
+- The input-kind switch in cli.py and the whole-number validation in
+  `_df` (similar to sd-range's n) were not refactored here.
+

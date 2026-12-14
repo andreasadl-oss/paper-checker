@@ -144,8 +144,8 @@ class Reported:
 # "n.s." on its own. Comparisons are kept as typed, mapped to <, > or =.
 _P_FORM = re.compile(r"^(?:p\s*)?(?P<op><=|>=|[<>=≤≥])?\s*(?P<num>.*)$", re.IGNORECASE)
 _NOT_SIGNIFICANT = re.compile(r"^n\.?\s*s\.?$", re.IGNORECASE)
-_OPS = {"<": "<", "<=": "<", "≤": "<", ">": ">", ">=": ">", "≥": ">", "=": "=", None: "="}
-CONVENTIONAL_ALPHA = Fraction(5, 100)
+_OPS = {"<": "<", "<=": "<=", "≤": "<=", ">": ">", ">=": ">=", "≥": ">=", "=": "=", None: "="}
+_CONVENTIONAL_ALPHA = Fraction(5, 100)
 
 
 def _clip(i: Interval) -> Interval:
@@ -161,15 +161,18 @@ class ReportedP:
     - "= .032", "p = 0.032", ".032": p rounds to .032, like any `Reported`.
     - "= .000": the software convention for p below half a unit: [0, .0005]
       (or, truncated, [0, .001)).
-    - "< .001", "<= .001", "≤ .001": p in [0, .001]; "> .05", ">=", "≥":
-      p in [.05, 1]. The bound itself is accepted (closed ends): a p exactly
-      at a printed threshold is never worth a flag.
+    - "< .001": p in [0, .001]; "> .05": p in [.05, 1]. The number is read
+      exactly, as a stated threshold, and the bound itself is accepted
+      (closed ends): a p exactly at a printed threshold is never worth a
+      flag. A claim no p can meet ("< 0", "> 1") is an input error.
+    - "<= .001", "≤ .001": usually a rounded p ("p ≤ .001" written for a
+      printed ".001"), so the number is read as rounded: p in [0, .0015].
+      Likewise ">=", "≥": "≥ .05" is p in [.045, 1].
     - "n.s.", "ns": not significant at the conventional .05, so p in
       [.05, 1]. When a paper states another threshold, enter that claim
       instead (e.g. "> .10").
 
-    The number after a comparison is read exactly, as a stated threshold, not
-    as a rounded value. Every interval is limited to [0, 1].
+    Every interval is limited to [0, 1].
     """
 
     text: str
@@ -192,19 +195,26 @@ class ReportedP:
         except InputError:
             raise error from None
         signed = match["num"].lstrip()[:1] in f"+-{_MINUS_SIGNS}"
-        if signed or number.is_percent or number.exact().lo > 1:
+        op, value = _OPS[match["op"]], number.exact().lo
+        if signed or number.is_percent or value > 1:
             raise error
-        return _OPS[match["op"]], number
+        if (op == "<" and value == 0) or (op == ">" and value == 1):
+            raise InputError(f"{self.text!r} is a p-value claim no p can meet; check the text")
+        return op, number
 
     def conventional(self) -> Interval:
         """The p-values this text claims, under conventional rounding."""
         op, number = self._claim()
         if number is None:
-            return Interval(CONVENTIONAL_ALPHA, Fraction(1))
+            return Interval(_CONVENTIONAL_ALPHA, Fraction(1))
         if op == "<":
             return Interval(Fraction(0), number.exact().hi)
         if op == ">":
             return Interval(number.exact().lo, Fraction(1))
+        if op == "<=":
+            return _clip(Interval(Fraction(0), number.conventional().hi))
+        if op == ">=":
+            return _clip(Interval(number.conventional().lo, Fraction(1)))
         return _clip(number.conventional())
 
     def rounded_or_truncated(self) -> Interval:

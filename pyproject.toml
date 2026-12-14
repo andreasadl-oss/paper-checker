@@ -15,7 +15,7 @@ dependencies = ["scipy>=1.10"]
 dtacheck = "dtacheck.cli:console_main"
 
 [project.optional-dependencies]
-dev = ["pytest>=8"]
+dev = ["pytest>=8", "numpy"]  # numpy: the F-to-p property test simulates data
 
 [tool.setuptools.packages.find]
 where = ["src"]
