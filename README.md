@@ -14,8 +14,9 @@ Status: early. Implemented and tested: 2×2 table reconstruction, two
 simple numerical error checks (percentage sums; five-number-summary
 order, within stated eligibility limits), participant-flow
 reconciliation, an SD bounded by the reported range, the F-to-p
-conversion (the first statistic-recomputation check) and the
-independent-samples t-test. See
+conversion (the first statistic-recomputation check), the
+independent-samples t-test and the paired t-test with its implied
+correlation. See
 [`docs/check-catalogue.md`](docs/check-catalogue.md) for the plan,
 [`docs/adr/`](docs/adr/) for the decisions, and
 [`GLOSSARY.md`](GLOSSARY.md) for the terms.
@@ -76,6 +77,8 @@ dtacheck sd-range --sd 6.5 --minimum 10 --maximum 20 --n 20
 dtacheck f-to-p --f 6.193 --df1 1 --df2 23 --p "= .021"
 dtacheck independent-t --mean1 2060.10 --sd1 411.40 --n1 30 \
     --mean2 2115.03 --sd2 457.96 --n2 30 --p "= .311"
+dtacheck paired-t --mean1 2060.10 --sd1 411.40 --mean2 2089.85 --sd2 724.97 \
+    --n 30 --p "= .604"
 dtacheck run paper.toml          # many labelled entries for one paper
 dtacheck run --json paper.toml   # JSON with a schema_version
 ```
@@ -108,9 +111,12 @@ After `≤` or `≥` the number is read as rounded (`"≤ .001"` allows up to
 .0015); after `<` or `>` it is read exactly.
 A rounded statistic stands for its whole rounding interval, so it is
 flagged only if no value in that interval gives the reported p.
-A t-test is tried as Student and Welch, one- and two-sided, and flagged
-only if no variant reproduces the reported t and p together; the output
-lists every variant with its recomputed range.
+An independent-samples t-test is tried as Student and Welch, one- and
+two-sided, and flagged only if no variant reproduces the reported t and
+p together; the output lists every variant with its recomputed range.
+A paired t-test is checked through the correlation between the two
+measurements that its t or p implies: flagged only if every reading
+(two- or one-sided) needs a correlation outside [-1, 1].
 
 A participant flow has many counts, so it is easiest in a file. Name the
 counts, then declare which parts should add up to which total; relations

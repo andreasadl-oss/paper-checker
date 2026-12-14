@@ -48,8 +48,7 @@ from dataclasses import dataclass
 from fractions import Fraction
 from typing import Callable
 
-from scipy.stats import t as t_distribution
-
+from dtacheck.checks._t_tests import TAILS, Unsigned, abs_difference, narrowed, p_range, t_range
 from dtacheck.errors import InputError
 from dtacheck.recompute import Claim, Method, Range, Reading, RecomputationResult, compare_joint
 from dtacheck.registry import REGISTRY
@@ -82,20 +81,6 @@ class _Group:
 
 
 @dataclass(frozen=True)
-class _Unsigned:
-    """A reported t, shown as printed but compared without its sign."""
-
-    text: str
-    value: Reported
-
-    def conventional(self) -> Interval:
-        return self.value.conventional()
-
-    def rounded_or_truncated(self) -> Interval:
-        return self.value.rounded_or_truncated()
-
-
-@dataclass(frozen=True)
 class _TAndDf:
     """|t| and df over the rounding intervals of the inputs."""
 
@@ -120,20 +105,6 @@ def _not_percent(name: str, value: Reported) -> Reported:
     return value
 
 
-def _abs_difference(reading: Reading, one: _Group, two: _Group) -> tuple[Fraction, Fraction]:
-    m1, m2 = reading(one.mean), reading(two.mean)
-    lo, hi = m1.lo - m2.hi, m1.hi - m2.lo
-    if lo <= 0 <= hi:
-        return Fraction(0), max(-lo, hi)
-    return min(abs(lo), abs(hi)), max(abs(lo), abs(hi))
-
-
-def _t_range(d: tuple[Fraction, Fraction], se2: tuple[Fraction, Fraction]) -> Range:
-    lo = float(d[0]) / math.sqrt(float(se2[1]))  # se2[1] > 0: an SD's interval is never just 0
-    hi = math.inf if se2[0] == 0 else float(d[1]) / math.sqrt(float(se2[0]))
-    return Range(lo, hi)
-
-
 def _student(reading: Reading, one: _Group, two: _Group) -> _TAndDf:
     df = one.n + two.n - 2
     (a_lo, a_hi), (b_lo, b_hi) = one.sd_squared(reading), two.sd_squared(reading)
@@ -142,7 +113,7 @@ def _student(reading: Reading, one: _Group, two: _Group) -> _TAndDf:
         ((one.n - 1) * a_lo + (two.n - 1) * b_lo) / df * k,
         ((one.n - 1) * a_hi + (two.n - 1) * b_hi) / df * k,
     )
-    return _TAndDf(_t_range(_abs_difference(reading, one, two), se2), Range(df, df))
+    return _TAndDf(t_range(abs_difference(reading, one.mean, two.mean), se2), Range(df, df))
 
 
 def _welch_df(r: float, n1: int, n2: int) -> float:
@@ -162,24 +133,10 @@ def _welch(reading: Reading, one: _Group, two: _Group) -> _TAndDf:
     ends = (_welch_df(r_lo, one.n, two.n), _welch_df(r_hi, one.n, two.n))
     peak = (one.n - 1) / (two.n - 1)
     df_hi = float(one.n + two.n - 2) if r_lo <= peak <= r_hi else max(ends)
-    return _TAndDf(_t_range(_abs_difference(reading, one, two), se2), Range(min(ends), df_hi))
+    return _TAndDf(t_range(abs_difference(reading, one.mean, two.mean), se2), Range(min(ends), df_hi))
 
 
 _FAMILIES: dict[str, Callable[[Reading, _Group, _Group], _TAndDf]] = {"Student": _student, "Welch": _welch}
-_TAILS = {"two-sided": 2, "one-sided": 1}  # p is this many times the upper tail at |t|
-
-
-def _narrowed(recomputed: Range, claimed: Interval) -> Range:
-    """The |t| values both the inputs and the reported t allow; if they do
-    not meet, all the inputs allow (that variant fails on t anyway)."""
-    lo, hi = max(recomputed.lo, float(claimed.lo)), min(recomputed.hi, float(claimed.hi))
-    return Range(lo, hi) if lo <= hi else recomputed
-
-
-def _p_range(t: Range, df: Range, tails: int) -> Range:
-    lo = tails * float(t_distribution.sf(t.hi, df.hi))
-    hi = tails * float(t_distribution.sf(t.lo, df.lo))
-    return Range(lo, min(hi, 1.0))
 
 
 def _t_method(family: str, one: _Group, two: _Group) -> Method:
@@ -189,8 +146,8 @@ def _t_method(family: str, one: _Group, two: _Group) -> Method:
 def _p_method(family: str, tails: int, one: _Group, two: _Group, t: Reported | None) -> Method:
     def method(reading: Reading) -> Range:
         test = _FAMILIES[family](reading, one, two)
-        t_values = test.t if t is None else _narrowed(test.t, reading(t))
-        return _p_range(t_values, test.df, tails)
+        t_values = test.t if t is None else narrowed(test.t, reading(t))
+        return p_range(t_values, test.df, tails)
 
     return method
 
@@ -241,7 +198,7 @@ def check_independent_t(
     claims: dict[str, Claim] = {}
     if t is not None:
         unsigned_t = t.unsigned()
-        claims["t"] = _Unsigned(t.text, unsigned_t)
+        claims["t"] = Unsigned.of(t)
     if p is not None:
         claims["p"] = p
     variants: dict[str, dict[str, Method]] = {}
@@ -249,7 +206,7 @@ def check_independent_t(
         if p is None:  # t alone: sidedness is untested
             variants[family] = {"t": _t_method(family, one, two)}
             continue
-        for side, tails in _TAILS.items():
+        for side, tails in TAILS.items():
             methods = {"p": _p_method(family, tails, one, two, unsigned_t)}
             if unsigned_t is not None:
                 methods = {"t": _t_method(family, one, two), **methods}

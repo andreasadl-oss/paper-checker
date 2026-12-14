@@ -583,3 +583,44 @@ def test_independent_t_bad_n_exits_two(capsys):
     code, out, err = run(capsys, "independent-t", *argv, "--p", ".3")
     assert code == 2
     assert "at least 2" in err
+
+
+# --- Paired t ---------------------------------------------------------------------------
+# Inputs are the book's §4.2.2 example from test_paired_t.py (Afsharpour et
+# al. 2019, propolis group, Time 1 vs Time 2, n = 30): p = 0.604 needs a
+# correlation of 1.002 to 1.004 read two-sided, and cannot be one-sided.
+BOOK_PAIRED = ["--mean1", "2060.10", "--sd1", "411.40", "--mean2", "2089.85", "--sd2", "724.97", "--n", "30"]
+
+
+def test_paired_t_from_flags_shows_implied_correlation(capsys):
+    code, out, _ = run(capsys, "paired-t", *BOOK_PAIRED, "--p", "0.604")
+    assert code == 1
+    assert "paired-t [EXPERIMENTAL check]: INFEASIBLE" in out
+    assert "reported: p: 0.604" in out
+    assert "two-sided: r 1.002 to 1.004" in out
+    assert "one-sided: r none" in out
+    assert "outside [-1, 1]" in out
+    assert "not evidence of misconduct" in out
+
+
+def test_paired_t_from_toml_json(capsys, tmp_path):
+    toml = (
+        '[[check]]\nlabel = "Book worked example"\nkind = "paired-t"\n'
+        'mean1 = "14.5"\nsd1 = "3.03"\nmean2 = "13.3"\nsd2 = "5.46"\nn = 10\nt = "-0.92"\np = "= .382"\n'
+    )
+    code, out, _ = run(capsys, "run", "--json", write(tmp_path, toml))
+    assert code == 0
+    [result] = json.loads(out)["results"]
+    assert result["tier"] == "feasible"
+    assert result["evidence"]["matched"] == ["two-sided"]
+    assert result["evidence"]["implied_correlation"][0] == {"variant": "two-sided", "r": "0.5713 to 0.7479"}
+
+
+def test_paired_t_help(capsys):
+    code, out, _ = run(capsys, "paired-t", "--help")
+    assert code == 0
+    flat = " ".join(out.split())
+    assert "§4.2.2" in flat and "EXPERIMENTAL" in flat
+    assert "Required inputs: mean1, sd1, mean2, sd2, n" in flat
+    assert "Optional inputs: t, p" in flat
+    assert "--percent" not in flat
