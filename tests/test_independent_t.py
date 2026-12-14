@@ -102,50 +102,49 @@ def test_book_example_t_fits_either_sign(t):
     assert r.matched == ("Student", "Welch")  # p not given: sidedness untested
 
 
-# --- Book numbers, §4.1.5 (p. 11): rounded means never cause a false flag --------
-# The book shows this table (Magazinov's comment on a case-control study)
-# for the SD check, not for a t-test; the arithmetic below is ours. Cases
-# n = 180, controls n = 360, means and SDs printed as whole numbers.
+# --- Rounded means never cause a false flag ---------------------------------------
+# Invented numbers (docs/adr/0010): groups of n = 180 and n = 360, means
+# and SDs printed as whole numbers, as in many baseline tables.
 #
-# Weight 71 ± 11 vs 71 ± 10, p = 0.86. Taken as exact, t = 0 and p = 1.000,
+# 64 ± 11 vs 64 ± 10, p = 0.86. Taken as exact, t = 0 and p = 1.000,
 # and a check that ignored rounding would flag 0.86. But each mean stands
-# for [70.5, 71.5], so the difference ranges over [-1, 1]; with SDs at
+# for [63.5, 64.5], so the difference ranges over [-1, 1]; with SDs at
 # their lowest (10.5, 9.5) the Welch se is sqrt(10.5^2/180 + 9.5^2/360)
 # = 0.9275 and |t| reaches 1.078, two-sided p down to 0.28. 0.86 (|t| near
 # 0.18) is inside. Feasible.
-def test_book_numbers_rounded_means_cover_the_reported_p():
-    r = ttest(("71", "11", 180), ("71", "10", 360), p="0.86")
+def test_rounded_means_cover_the_reported_p():
+    r = ttest(("64", "11", 180), ("64", "10", 360), p="0.86")
     assert r.tier is Tier.FEASIBLE
     assert set(FOUR[0::2]) <= set(r.matched)  # both two-sided variants
 
 
-# With loose inputs, a reported t pins p down. The weight rows allow |t|
+# With loose inputs, a reported t pins p down. The groups above allow |t|
 # from 0 to 1.11, so "p = .50" alone fits (|t| near 0.68). Reported with
 # "t = 0.18" ([0.175, 0.185]), p must be the two-sided tail there, df 538:
 # .8533 to .8611 (or half that, one-sided). ".86" fits, ".50" does not.
 @pytest.mark.parametrize("p, tier", [(".86", Tier.FEASIBLE), (".50", Tier.INFEASIBLE)])
 def test_reported_t_pins_p(p, tier):
-    weight = (("71", "11", 180), ("71", "10", 360))
-    assert ttest(*weight, p=".50").tier is Tier.FEASIBLE
-    assert ttest(*weight, t="0.18", p=p).tier is tier
+    groups = (("64", "11", 180), ("64", "10", 360))
+    assert ttest(*groups, p=".50").tier is Tier.FEASIBLE
+    assert ttest(*groups, t="0.18", p=p).tier is tier
 
 
-# Height 156 ± 5 vs 161 ± 6, p = 0.01. The difference is at least 4 (|155.5..156.5
-# - 160.5..161.5|); with SDs at their highest (5.5, 6.5) the Welch se is
+# 150 ± 5 vs 155 ± 6, p = 0.01. The difference is at least 4 (|149.5..150.5
+# - 154.5..155.5|); with SDs at their highest (5.5, 6.5) the Welch se is
 # sqrt(5.5^2/180 + 6.5^2/360) = 0.534 and the Student se is larger only a
 # little (0.574), so |t| >= 6.97 and every p is below 1e-10. "0.01" claims
 # [.005, .015] (truncated: [.01, .02)). Infeasible.
-def test_book_numbers_height_p_is_infeasible():
-    assert ttest(("156", "5", 180), ("161", "6", 360), p="0.01").tier is Tier.INFEASIBLE
+def test_large_difference_small_p_is_infeasible():
+    assert ttest(("150", "5", 180), ("155", "6", 360), p="0.01").tier is Tier.INFEASIBLE
 
 
-# Age 68 ± 29 vs 65 ± 27, p = 0.06. At the printed values the two-sided p
-# is 0.236 (Student) or 0.247 (Welch). The difference reaches 4 (68.5 -
-# 64.5), and with SDs at 28.5 and 26.5 Welch's |t| reaches 4/2.542 = 1.574:
+# 58 ± 29 vs 55 ± 27, p = 0.06. At the printed values the two-sided p
+# is 0.236 (Student) or 0.247 (Welch). The difference reaches 4 (58.5 -
+# 54.5), and with SDs at 28.5 and 26.5 Welch's |t| reaches 4/2.542 = 1.574:
 # two-sided p down to 0.117, one-sided down to 0.058. So "0.06" ([.055,
 # .065]) fits only as a one-sided p: not a flag, but the output shows it.
-def test_book_numbers_age_fits_only_one_sided():
-    r = ttest(("68", "29", 180), ("65", "27", 360), p="0.06")
+def test_fits_only_one_sided():
+    r = ttest(("58", "29", 180), ("55", "27", 360), p="0.06")
     assert r.tier is Tier.FEASIBLE
     assert set(r.matched) <= {"Student one-sided", "Welch one-sided"}
     assert "Welch one-sided" in r.matched
