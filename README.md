@@ -14,8 +14,8 @@ Status: early. Implemented and tested: 2×2 table reconstruction, two
 simple numerical error checks (percentage sums; five-number-summary
 order, within stated eligibility limits), participant-flow
 reconciliation, an SD bounded by the reported range, the F-to-p
-conversion (the first statistic-recomputation check) and the
-independent-samples t-test. See
+conversion (the first statistic-recomputation check), the
+independent-samples t-test and the one-way ANOVA from group summaries. See
 [`docs/check-catalogue.md`](docs/check-catalogue.md) for the plan,
 [`docs/adr/`](docs/adr/) for the decisions, and
 [`GLOSSARY.md`](GLOSSARY.md) for the terms.
@@ -76,6 +76,8 @@ dtacheck sd-range --sd 6.5 --minimum 10 --maximum 20 --n 20
 dtacheck f-to-p --f 6.193 --df1 1 --df2 23 --p "= .021"
 dtacheck independent-t --mean1 2060.10 --sd1 411.40 --n1 30 \
     --mean2 2115.03 --sd2 457.96 --n2 30 --p "= .311"
+dtacheck one-way-anova --group 1.52 2.5 20 --group 1.86 2.1 21 \
+    --group 1.33 0.94 19 --f 0.3716 --p "= .6913"
 dtacheck run paper.toml          # many labelled entries for one paper
 dtacheck run --json paper.toml   # JSON with a schema_version
 ```
@@ -111,6 +113,9 @@ flagged only if no value in that interval gives the reported p.
 A t-test is tried as Student and Welch, one- and two-sided, and flagged
 only if no variant reproduces the reported t and p together; the output
 lists every variant with its recomputed range.
+A one-way ANOVA is recomputed as the classic pooled-variance F; Welch's
+ANOVA is not tried. In a file, give the groups as a list:
+`groups = [{ mean = "1.52", sd = "2.5", n = 20 }, ...]`.
 
 A participant flow has many counts, so it is easiest in a file. Name the
 counts, then declare which parts should add up to which total; relations

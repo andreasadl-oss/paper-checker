@@ -8,14 +8,62 @@ rounded input treated as an interval. Available from Python, as a
 
 **Blocked by:** 05 (F-to-p and p-value groundwork).
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] One module, one public function, keyword arguments (groups as a sequence of mean/SD/n); cites Heathers 2025 §4.2.3
-- [ ] Book's worked examples written first as tests, arithmetic in comments
-- [ ] Recomputed F range over the input intervals shown next to the reported F; p checked via the shared machinery from 05
-- [ ] `INFEASIBLE` only if no input combination within the intervals reproduces the reported F/p
-- [ ] Fewer than two groups, or neither F nor p reported → `NOT_CHECKABLE`
-- [ ] At least one infeasible, feasible and not-checkable case each; unusual-rounding cases where possible
-- [ ] Seeded property test: generated groups, honest F and p, conventional rounding, never `INFEASIBLE`
-- [ ] Registry entry (experimental), CLI subcommand with help, TOML entry kind, one in-process CLI test
-- [ ] Catalogue status for #13 updated
+- [x] One module, one public function, keyword arguments (groups as a sequence of mean/SD/n); cites Heathers 2025 §4.2.3
+- [x] Book's worked examples written first as tests, arithmetic in comments
+- [x] Recomputed F range over the input intervals shown next to the reported F; p checked via the shared machinery from 05
+- [x] `INFEASIBLE` only if no input combination within the intervals reproduces the reported F/p
+- [x] Fewer than two groups, or neither F nor p reported → `NOT_CHECKABLE`
+- [x] At least one infeasible, feasible and not-checkable case each; unusual-rounding cases where possible
+- [x] Seeded property test: generated groups, honest F and p, conventional rounding, never `INFEASIBLE`
+- [x] Registry entry (experimental), CLI subcommand with help, TOML entry kind, one in-process CLI test
+- [x] Catalogue status for #13 updated
+
+## Comments
+
+**2026-12-14 (agent):** Implemented. Ready for human review.
+
+The tests start from the book, checked on the rendered Zenodo PDF:
+- §4.2.3 (pp. 16-17): means 1.52, 1.86, 1.33; SDs 2.5, 2.1, 0.94; n 20,
+  21, 19. The calculator image shows SS 2.9058 / 222.8548, F 0.3716, p
+  0.6913; R gives 0.3716134 / 0.6912792. All of it is consistent, so there
+  is no erratum.
+- §4.7.2 (pp. 32-33): the book recomputes one-way ANOVAs for four rows of
+  Fujii and Shiga (2005) (retracted) and lists p = .9842, .77, .8335,
+  .7251. All four fit, as does F = 0.0521.
+- §10.6 (p. 56): Cheng et al. (2009), height 1.60 ± 0.08 / 0.07 / 0.04,
+  p = 0.687. The book does not print the group sizes, so the test uses
+  invented n = 100 per group. The test shows the book's point: printed
+  identical means still allow p well below 1. With about 300 per group the
+  book's corner gives p = .067, which matches its "p = 0.07". We can't
+  check this without the real ns, so it is not recorded as a slip.
+
+Decisions taken, open to review:
+- **API:** `check_one_way_anova(groups=[Group(mean, sd, n), ...], f=None,
+  p=None)`. `Group` lives in `reported.py` (the CLI builds it without
+  importing a check) and is re-exported by the check module.
+- **Ranges:** SSW comes from the SDs' ends. The smallest SSB is exact: min
+  over c of sum(n·dist(c, interval)²), piecewise quadratic. The largest is
+  exact over every corner up to 12 groups (4,096 corners, about 1 s at
+  12). Above 12 it uses the upper bound min over c of sum(n·(|c − mid| +
+  w/2)²). The bound never flags falsely, but it can be loose: in a
+  3,000-case fuzz it was up to 6.6× the true maximum where the means'
+  intervals overlap a lot, so flags can be missed with many groups. The
+  fuzz also confirmed that both exact parts match brute force.
+- **F and p together:** as in independent-t, p is recomputed from the F
+  values that both the inputs and the reported F allow (`compare_joint`).
+- **One method only:** the classic pooled-variance ANOVA from the book.
+  **Welch's ANOVA is not tried**, although it is R's `oneway.test`
+  default and an SPSS option. A paper that used it without saying so can
+  be flagged. This is a known gap in the no-false-flag guarantee. It
+  is stated in the module docstring, the explanation of a tier-1 result
+  and the README. Adding it needs its own range search, because Welch's F
+  and df are not monotone in the SDs.
+- Reported df (the "2, 57" in "F(2, 57)") is not an input. It could be
+  checked against k − 1 and N − k later.
+- **CLI:** new input kind `groups`. On the command line it is `--group MEAN
+  SD N`, repeated. In TOML it is `groups = [{ mean = "1.52", sd = "2.5", n
+  = 20 }, ...]`. Text output now shows mappings as `key=value`, which also
+  changes how participant-flow counts are echoed (formerly a Python dict).
+

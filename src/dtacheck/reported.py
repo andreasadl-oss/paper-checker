@@ -16,7 +16,7 @@ from fractions import Fraction
 
 from dtacheck.errors import InputError
 
-__all__ = ["Interval", "Reported", "ReportedP", "decimal_text"]
+__all__ = ["Group", "Interval", "Reported", "ReportedP", "decimal_text"]
 
 # Digits with an optional decimal point, or a leading-dot form (".87").
 # Exponents are refused: papers do not print them, and their precision is
@@ -229,3 +229,13 @@ class ReportedP:
         if op == "=" and number is not None:
             return _clip(number.rounded_or_truncated())
         return self.conventional()
+
+
+@dataclass(frozen=True)
+class Group:
+    """One group's summary as a paper prints it: mean and SD as printed,
+    and the group's size as a true whole number."""
+
+    mean: Reported
+    sd: Reported
+    n: int

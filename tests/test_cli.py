@@ -583,3 +583,68 @@ def test_independent_t_bad_n_exits_two(capsys):
     code, out, err = run(capsys, "independent-t", *argv, "--p", ".3")
     assert code == 2
     assert "at least 2" in err
+
+
+# --- One-way ANOVA -------------------------------------------------------------------
+# Inputs are the book's §4.2.3 example from test_one_way_anova.py: means
+# 1.52, 1.86, 1.33, SDs 2.5, 2.1, 0.94, n 20, 21, 19; F = 0.3716, p = .6913.
+# p alone ranges .6700 to .7115, so p = .021 is infeasible.
+BOOK_ANOVA = ["--group", "1.52", "2.5", "20", "--group", "1.86", "2.1", "21",
+              "--group", "1.33", "0.94", "19"]
+
+
+def test_one_way_anova_from_flags(capsys):
+    code, out, _ = run(capsys, "one-way-anova", *BOOK_ANOVA, "--p", "= .021")
+    assert code == 1
+    assert "one-way-anova [EXPERIMENTAL check]: INFEASIBLE" in out
+    assert "entered: groups=[mean=1.52 sd=2.5 n=20, mean=1.86 sd=2.1 n=21, mean=1.33 sd=0.94 n=19]" in out
+    assert "recomputed: p: 0.6700 to 0.7115" in out
+    assert "not evidence of misconduct" in out
+
+
+def test_one_way_anova_from_toml_json(capsys, tmp_path):
+    toml = (
+        '[[check]]\nlabel = "§4.2.3 calculator"\nkind = "one-way-anova"\n'
+        'groups = [\n'
+        '  { mean = "1.52", sd = "2.5", n = 20 },\n'
+        '  { mean = "1.86", sd = "2.1", n = 21 },\n'
+        '  { mean = "1.33", sd = "0.94", n = 19 },\n'
+        ']\nf = "0.3716"\np = "0.6913"\n'
+    )
+    code, out, _ = run(capsys, "run", "--json", write(tmp_path, toml))
+    assert code == 0
+    [result] = json.loads(out)["results"]
+    assert result["tier"] == "feasible"
+    assert result["inputs"]["groups"][0] == {"mean": "1.52", "sd": "2.5", "n": 20}
+    assert result["evidence"]["matched"] == ["one-way ANOVA (pooled variance)"]
+
+
+@pytest.mark.parametrize("toml_groups, message", [
+    ('"1.52"', "groups must be a list"),
+    ('[{ mean = "1.52", sd = "2.5" }]', "mean, sd and n"),
+    ('[{ mean = "1.52", sd = "2.5", n = 20, extra = 1 }]', "mean, sd and n"),
+    ('[{ mean = 1.52, sd = "2.5", n = 20 }]', "as text in quotes"),
+    ('[{ mean = "1.52", sd = "2.5", n = 1 }, { mean = "1.86", sd = "2.1", n = 21 }]', "at least 2"),
+])
+def test_one_way_anova_bad_groups_in_toml(capsys, tmp_path, toml_groups, message):
+    toml = f'[[check]]\nkind = "one-way-anova"\ngroups = {toml_groups}\np = ".5"\n'
+    code, _, err = run(capsys, "run", write(tmp_path, toml))
+    assert code == 2
+    assert message in err
+
+
+def test_one_way_anova_bad_n_flag_exits_two(capsys):
+    code, _, err = run(capsys, "one-way-anova", "--group", "1.52", "2.5", "x", "--group", "1.86", "2.1", "21")
+    assert code == 2
+    assert "whole number" in err
+
+
+def test_one_way_anova_help(capsys):
+    code, out, _ = run(capsys, "one-way-anova", "--help")
+    assert code == 0
+    flat = " ".join(out.split())
+    assert "§4.2.3" in flat and "EXPERIMENTAL" in flat
+    assert "--group MEAN SD N" in flat
+    assert "Required inputs: groups" in flat
+    assert "Optional inputs: f, p" in flat
+    assert "--percent" not in flat
