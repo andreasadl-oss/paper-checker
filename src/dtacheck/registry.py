@@ -26,11 +26,13 @@ class Input:
     """One keyword argument of a check's public function.
 
     kind "count" is a true whole number (an int); kind "reported" is a value
-    as printed (a `Reported`, built from text so precision is kept).
+    as printed (a `Reported`, built from text so precision is kept); kind
+    "named-counts" is a mapping from a name the user chooses to a true whole
+    number; kind "relations" is a list of relation texts ("a = b + c").
     """
 
     name: str
-    kind: Literal["count", "reported"]
+    kind: Literal["count", "reported", "named-counts", "relations"]
     help: str
     required: bool = False
 
@@ -78,6 +80,27 @@ _SPECS = (
             _metric("prevalence", "prevalence"),
         ),
         requires="n_pos and n_neg, or n_total; at least one metric to test",
+    ),
+    CheckSpec(
+        name="participant-flow",
+        description="Do the participant-flow counts add up the way the paper says they should?",
+        source="catalogue #2; Heathers (2025) §4.1.3, Sample and cell size mysteries",
+        thesis_core=False,
+        function="dtacheck.checks.participant_flow:check_participant_flow",
+        inputs=(
+            Input(
+                "counts",
+                "named-counts",
+                "named whole-number counts from the flow, e.g. enrolled=984 excluded=45",
+            ),
+            Input(
+                "relations",
+                "relations",
+                "totals and the parts that should add up to them, "
+                "e.g. 'enrolled = excluded + analysed'",
+            ),
+        ),
+        requires="the counts, and at least one relation naming only those counts",
     ),
 )
 

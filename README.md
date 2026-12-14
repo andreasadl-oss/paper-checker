@@ -10,8 +10,8 @@ A flag means the reported numbers are arithmetically impossible. That's
 a reason to look closer, not evidence of misconduct. Typos and wrong
 denominators produce exactly the same signal.
 
-Status: early. One check (2×2 table reconstruction) is implemented and
-tested. See [`docs/check-catalogue.md`](docs/check-catalogue.md) for the
+Status: early. Two checks are implemented and tested: 2×2 table
+reconstruction and participant-flow reconciliation (experimental). See [`docs/check-catalogue.md`](docs/check-catalogue.md) for the
 plan, [`docs/adr/`](docs/adr/) for the decisions, and
 [`GLOSSARY.md`](GLOSSARY.md) for the terms.
 
@@ -82,6 +82,22 @@ n_pos = 50
 n_neg = 40
 sensitivity = "87%"
 specificity = "91.0%"
+```
+
+A participant flow has many counts, so it is easiest in a file. Name the
+counts, then declare which parts should add up to which total; relations
+are never guessed. A failing relation is shown with its gap,
+(sum of parts) − total:
+
+```toml
+[[check]]
+label = "Figure 1"
+kind = "participant-flow"
+counts = { enrolled = 120, excluded = 12, analysed = 100, n_pos = 40, n_neg = 60 }
+relations = [
+  "enrolled = excluded + analysed",   # 112 - 120: gap -8
+  "analysed = n_pos + n_neg",
+]
 ```
 
 Exit codes: 0 = ran, no tier-1 result; 1 = at least one tier-1 result;

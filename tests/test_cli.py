@@ -141,7 +141,8 @@ def test_run_toml_all_feasible_exits_zero(capsys, tmp_path):
 
 
 # --- Experimental label -------------------------------------------------------
-# No real check is experimental yet, so a test-only registry adds a stub one.
+# A test-only registry adds a stub experimental check, so the label is tested
+# independently of any real check (which may later join the thesis core).
 from dtacheck.registry import REGISTRY, CheckSpec, Input  # noqa: E402
 
 STUB = CheckSpec(
@@ -241,3 +242,79 @@ def test_one_bad_entry_runs_nothing(capsys, tmp_path):
     assert code == 2
     assert out == ""
     assert "Broken:" in err
+
+
+# --- Participant flow: named counts and relations ------------------------------
+# Inputs are the book's Ballot et al. (1989) flow from test_participant_flow.py;
+# check logic is not retested here, only how counts and relations get in.
+FLOW_TOML = """\
+[[check]]
+label = "Figure 1"
+kind = "participant-flow"
+relations = [
+  "eligible = remained + dropped_out",
+  "dropped_out = moved + refused + died",
+]
+counts = { eligible = 939, remained = 672, dropped_out = 267, moved = 129, refused = 117, died = 23 }
+"""
+
+
+def test_participant_flow_from_toml_names_failing_relation(capsys, tmp_path):
+    code, out, _ = run(capsys, "run", write(tmp_path, FLOW_TOML))
+    assert code == 1
+    assert "Figure 1: participant-flow [EXPERIMENTAL check]: INFEASIBLE" in out
+    assert "dropped_out = moved + refused + died: parts add up to 269, total is 267, gap +2" in out
+    assert "not evidence of misconduct" in out
+
+
+def test_participant_flow_from_flags_and_json(capsys):
+    code, out, _ = run(
+        capsys, "participant-flow", "--json",
+        "--counts", "eligible=939", "remained=672", "dropped_out=267",
+        "--relations", "eligible = remained + dropped_out",
+    )
+    assert code == 0
+    [result] = json.loads(out)["results"]
+    assert result["tier"] == "feasible"
+    assert result["experimental"] is True
+    assert result["inputs"]["counts"] == {"eligible": "939", "remained": "672", "dropped_out": "267"}
+    assert result["evidence"]["holding"] == [{"total": "eligible", "parts": ["remained", "dropped_out"]}]
+
+
+@pytest.mark.parametrize(
+    "argv, message",
+    [
+        (["--counts", "a=1", "--relations", "a = b"], "b, which is not among the counts given"),
+        (["--counts", "a=1", "a=2", "--relations", "a = a"], "a is given twice"),
+        (["--counts", "a", "--relations", "a = a"], "NAME=N"),
+        (["--counts", "a=x", "--relations", "a = a"], "whole number"),
+    ],
+)
+def test_participant_flow_bad_flags_exit_two(capsys, argv, message):
+    code, out, err = run(capsys, "participant-flow", *argv)
+    assert code == 2
+    assert message in err
+    assert "Traceback" not in out + err
+
+
+@pytest.mark.parametrize(
+    "toml, message",
+    [
+        ('[[check]]\nkind = "participant-flow"\ncounts = 3\nrelations = []\n', "counts must be a table"),
+        ('[[check]]\nkind = "participant-flow"\ncounts = { a = 1 }\nrelations = "a = a"\n',
+         "relations must be a list"),
+        ('[[check]]\nkind = "participant-flow"\ncounts = { a = 1 }\nrelations = [1]\n',
+         "relations must be a list"),
+    ],
+)
+def test_participant_flow_bad_toml_exits_two(capsys, tmp_path, toml, message):
+    code, _, err = run(capsys, "run", write(tmp_path, toml))
+    assert code == 2
+    assert message in err
+
+
+def test_percent_flag_only_for_checks_with_printed_values(capsys):
+    _, out, _ = run(capsys, "participant-flow", "--help")
+    assert "--percent" not in out
+    _, out, _ = run(capsys, "two-by-two", "--help")
+    assert "--percent" in out
