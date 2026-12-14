@@ -13,7 +13,8 @@ denominators produce exactly the same signal.
 Status: early. Implemented and tested: 2×2 table reconstruction, two
 simple numerical error checks (percentage sums; five-number-summary
 order, within stated eligibility limits), participant-flow
-reconciliation and an SD bounded by the reported range. See
+reconciliation, an SD bounded by the reported range, and the F-to-p
+conversion (the first statistic-recomputation check). See
 [`docs/check-catalogue.md`](docs/check-catalogue.md) for the plan,
 [`docs/adr/`](docs/adr/) for the decisions, and
 [`GLOSSARY.md`](GLOSSARY.md) for the terms.
@@ -71,6 +72,7 @@ dtacheck two-by-two --n-pos 50 --n-neg 40 --sensitivity 87% --specificity 91%
 dtacheck percentage-sum --percentages 40% 40% 25% --mutually-exclusive
 dtacheck summary-order --lower-bound 30 --minimum 23.0 --median 34.0 --maximum 45.0
 dtacheck sd-range --sd 6.5 --minimum 10 --maximum 20 --n 20
+dtacheck f-to-p --f 6.193 --df1 1 --df2 23 --p "= .021"
 dtacheck run paper.toml          # many labelled entries for one paper
 dtacheck run --json paper.toml   # JSON with a schema_version
 ```
@@ -95,6 +97,12 @@ kind = "percentage-sum"
 mutually_exclusive = true
 percentages = ["33.3%", "33.3%", "33.3%"]
 ```
+
+A p-value is entered as printed and read as the claim it makes:
+`"= .032"`, `"< .001"`, `"> .05"`, `"= .000"` (below .0005) or `"n.s."`
+(p ≥ .05; for another stated threshold, enter that claim, e.g. `"> .10"`).
+A rounded statistic stands for its whole rounding interval, so it is
+flagged only if no value in that interval gives the reported p.
 
 A participant flow has many counts, so it is easiest in a file. Name the
 counts, then declare which parts should add up to which total; relations

@@ -22,7 +22,7 @@ from typing import Any, Mapping, Sequence
 
 from dtacheck.errors import InputError
 from dtacheck.registry import REGISTRY, CheckSpec
-from dtacheck.reported import Reported
+from dtacheck.reported import Reported, ReportedP
 from dtacheck.result import CheckResult, Tier
 
 __all__ = ["main"]
@@ -79,6 +79,12 @@ def _reported(name: str, raw: object, percent: bool) -> Reported:
     return Reported(raw, percent=percent)
 
 
+def _reported_p(name: str, raw: object) -> ReportedP:
+    if not isinstance(raw, str):
+        raise InputError(f'{name} must be written as text in quotes, as printed, e.g. "< .001" (got {raw!r})')
+    return ReportedP(raw)
+
+
 def _named_counts(name: str, raw: object) -> dict[str, int]:
     if not isinstance(raw, Mapping):
         raise InputError(f"{name} must be a table of name = whole number, got {raw!r}")
@@ -127,6 +133,8 @@ def _evaluate(entry: Entry) -> Outcome:
             kwargs[name] = _relations(name, raw)
         elif kind == "reported":
             kwargs[name] = _reported(name, raw, entry.percent)
+        elif kind == "p":
+            kwargs[name] = _reported_p(name, raw)
         elif kind == "reported_list":
             if not isinstance(raw, list):
                 raise InputError(f"{name} must be a list of values, e.g. [\"40%\", \"60%\"] (got {raw!r})")
@@ -329,7 +337,7 @@ def _add_check_parser(sub: Any, spec: CheckSpec) -> None:
         epilog=" ".join(epilog).replace("%", "%%"),
     )
     metavars = {
-        "count": "N", "reported": "TEXT", "reported_list": "TEXT",
+        "count": "N", "reported": "TEXT", "reported_list": "TEXT", "p": "TEXT",
         "named-counts": "NAME=N", "relations": "RELATION",
     }
     for i in spec.inputs:
@@ -351,7 +359,7 @@ def _add_check_parser(sub: Any, spec: CheckSpec) -> None:
             help=help_,
             **many,
         )
-    if any(i.kind in ("reported", "reported_list") for i in spec.inputs):
+    if any(i.kind in ("reported", "reported_list") and i.percent_allowed for i in spec.inputs):
         p.add_argument("--percent", action="store_true", help="read values without a %% sign as percentages")
     p.add_argument("--label", default="command line", help="label to show with the result")
     _add_json_flag(p)

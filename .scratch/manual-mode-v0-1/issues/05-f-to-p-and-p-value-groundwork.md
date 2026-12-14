@@ -17,16 +17,68 @@ kind. Labelled experimental.
 
 **Blocked by:** 01 (tracer bullet).
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] SciPy added as the only new runtime dependency; R remains absent from runtime and tests
-- [ ] Reported-value module reads p-value forms "= .032", "< .001", "> 0.05", "= .000", "n.s." and returns the interval each claims. Direct tests only for forms no check exercises yet
-- [ ] A shared, documented way for checks to take rounded inputs as intervals and compare a recomputed range with a reported interval, with a small tolerance biased towards feasibility
-- [ ] A shared evidence shape for "methods tried / matched" and "recomputed range vs reported", reusable by later checks
-- [ ] F→p check: one module, one public function; F as a reported value; df as integers; cites Heathers 2025 §4.2.4
-- [ ] Book's worked examples written first as tests, arithmetic in comments
-- [ ] `INFEASIBLE` only if no F within its rounding interval gives a p consistent with the reported p; truncation-only fit gives `UNUSUAL_ROUNDING`
-- [ ] At least one infeasible, feasible and not-checkable case each; an example per p-value printed form
-- [ ] Seeded property test: F and p computed honestly from generated data, conventionally rounded at random precision, never `INFEASIBLE`
-- [ ] Registry entry (experimental), CLI subcommand with help, TOML entry kind, one in-process CLI test
-- [ ] Catalogue status for #18 updated
+- [x] SciPy added as the only new runtime dependency; R remains absent from runtime and tests
+- [x] Reported-value module reads p-value forms "= .032", "< .001", "> 0.05", "= .000", "n.s." and returns the interval each claims. Direct tests only for forms no check exercises yet
+- [x] A shared, documented way for checks to take rounded inputs as intervals and compare a recomputed range with a reported interval, with a small tolerance biased towards feasibility
+- [x] A shared evidence shape for "methods tried / matched" and "recomputed range vs reported", reusable by later checks
+- [x] F→p check: one module, one public function; F as a reported value; df as integers; cites Heathers 2025 §4.2.4
+- [x] Book's worked examples written first as tests, arithmetic in comments
+- [x] `INFEASIBLE` only if no F within its rounding interval gives a p consistent with the reported p; truncation-only fit gives `UNUSUAL_ROUNDING`
+- [x] At least one infeasible, feasible and not-checkable case each; an example per p-value printed form
+- [x] Seeded property test: F and p computed honestly from generated data, conventionally rounded at random precision, never `INFEASIBLE`
+- [x] Registry entry (experimental), CLI subcommand with help, TOML entry kind, one in-process CLI test
+- [x] Catalogue status for #18 updated
+
+## Comments
+
+**2026-12-14 (agent):** Implemented. Ready for human review.
+
+Tests start from the book's §4.2.4 examples, checked on the rendered
+Zenodo PDF (pp. 17–18; the quoted paragraphs are images): Gino and Moore
+(2007), "F(1,23) = 6.193, p = 0.021" (R: 0.02050397) and "F(1,60) = 28.55,
+p < 0.0001" (R: 1.486112e-06). Both are feasible. No slips found in this
+section, so nothing was added to `docs/book-errata.md`. Arithmetic for every
+hand example is in the comments of `tests/test_f_to_p.py`.
+
+Decisions taken, open to review:
+- **p-values:** a new `ReportedP` in `reported.py`, separate from
+  `Reported` because a p claim is not always a rounded number. "= .032",
+  "p = .032", ".032" are rounded values (truncation allowed for tier 2);
+  "= .000" falls out as [0, .0005]. "<", "<=", "≤" give [0, t] and ">",
+  ">=", "≥" give [t, 1], **closed** at the threshold (a p exactly at a
+  printed threshold is never worth a flag), with the threshold read
+  exactly, not as a rounded number. "n.s." / "ns" is [.05, 1]. For a
+  stated threshold other than .05 the user enters the claim itself
+  ("> .10") instead of an alpha option: fewer inputs, same meaning.
+  A sign, a percent, a value above 1 or anything else is an input error.
+- **Shared machinery:** `src/dtacheck/recompute.py`. A method variant is a
+  function from a *reading* (`Reported.conventional` or
+  `Reported.rounded_or_truncated`) to a `Range` of recomputed values;
+  `compare(claim, methods)` tries every method under both readings and
+  returns the tier and the evidence. Tolerance: the claimed interval is
+  widened by 1e-9 relative (at least 1e-12) and open ends count as closed.
+  `monotone_range` covers one-input monotone statistics; later checks with
+  several inputs (t from means/SDs/ns) will need their own range search
+  but reuse `compare`, `meets`, `Range` and the evidence shape.
+- **Evidence shape** (`RecomputationResult`): `reported`,
+  `reported_interval`, `recomputed` (outward-rounded, 4 significant
+  digits), `methods_tried` (method, range, fit: "rounded" / "only if
+  truncated" / "no") and `matched`.
+- **F-to-p:** `check_f_to_p(f=, df1=, df2=, p=None)`, one method ("F upper
+  tail"); one- and two-sided p do not apply to F. F below 0 inside its
+  rounding interval is clipped to 0. No p, or a claim that allows every p
+  ("> 0", "<= 1"), is `NOT_CHECKABLE`. Negative or percent F, df < 1 or
+  not a whole number are input errors.
+- **Tolerance test:** F(2, 6) printed "4" reaches F = 4.5, where the exact
+  tail is (6/15)^3 = .064 but SciPy returns 0.06400000000000002; "p <=
+  .064" must be feasible. Setting the tolerance to 0 fails that test.
+  Using the printed F as exact (no interval) fails 5 tests, including the
+  property test.
+- **Registry/CLI:** new input kind `p`; new `Input.percent_allowed` so
+  that `--percent` is not offered for a check whose only printed value is
+  a test statistic.
+- **Typing:** SciPy has no type information; `pyproject.toml` tells mypy
+  to ignore its missing stubs rather than adding `scipy-stubs`.
+

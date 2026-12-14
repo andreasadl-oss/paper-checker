@@ -458,3 +458,67 @@ def test_sd_range_help_cites_the_book(capsys):
     assert "§4.1.5" in flat and "EXPERIMENTAL" in flat
     assert "Required inputs: sd, minimum, maximum, n" in flat
     assert "Optional inputs" not in flat  # none, so not listed
+
+
+# --- F to p ------------------------------------------------------------------------
+# Inputs are the book's §4.2.4 example from test_f_to_p.py: F(1,23) = 6.193
+# gives p from 0.02049 to 0.02051, so "p = .021" fits and "p = .012" does not.
+def test_f_to_p_from_flags_shows_recomputed_next_to_reported(capsys):
+    code, out, _ = run(
+        capsys, "f-to-p", "--f", "6.193", "--df1", "1", "--df2", "23", "--p", "= .012",
+    )
+    assert code == 1
+    assert "f-to-p [EXPERIMENTAL check]: INFEASIBLE" in out
+    assert "reported: = .012" in out
+    assert "reported_interval: 0.0115 to 0.0125" in out
+    assert "recomputed: 0.02049 to 0.02051" in out
+    assert "F upper tail: 0.02049 to 0.02051 (fits: no)" in out
+    assert "not evidence of misconduct" in out
+
+
+def test_f_to_p_from_toml_json(capsys, tmp_path):
+    toml = (
+        '[[check]]\nlabel = "Gino and Moore (2007)"\nkind = "f-to-p"\n'
+        'f = "6.193"\ndf1 = 1\ndf2 = 23\np = "< .05"\n'
+    )
+    code, out, _ = run(capsys, "run", "--json", write(tmp_path, toml))
+    assert code == 0
+    [result] = json.loads(out)["results"]
+    assert result["tier"] == "feasible"
+    assert result["experimental"] is True
+    assert result["evidence"]["matched"] == ["F upper tail"]
+    assert result["evidence"]["methods_tried"] == [
+        {"method": "F upper tail", "recomputed": "0.02049 to 0.02051", "fit": "rounded"}
+    ]
+
+
+@pytest.mark.parametrize(
+    "argv, message",
+    [
+        (["--f", "6.193", "--df1", "1", "--p", "= .02"], "--df2"),
+        (["--f", "6.193", "--df1", "1", "--df2", "23", "--p", "= 1.2"], "p-value"),
+        (["--f", "6.193", "--df1", "0", "--df2", "23"], "at least 1"),
+    ],
+)
+def test_f_to_p_bad_input_exits_two(capsys, argv, message):
+    code, out, err = run(capsys, "f-to-p", *argv)
+    assert code == 2
+    assert message in err
+    assert "Traceback" not in out + err
+
+
+def test_f_to_p_p_must_be_text_in_toml(capsys, tmp_path):
+    toml = '[[check]]\nkind = "f-to-p"\nf = "6.193"\ndf1 = 1\ndf2 = 23\np = 0.021\n'
+    code, _, err = run(capsys, "run", write(tmp_path, toml))
+    assert code == 2
+    assert "p must be written as text" in err
+
+
+def test_f_to_p_help_cites_the_book_and_reads_p_forms(capsys):
+    code, out, _ = run(capsys, "f-to-p", "--help")
+    assert code == 0
+    flat = " ".join(out.split())
+    assert "§4.2.4" in flat and "EXPERIMENTAL" in flat
+    assert "Required inputs: f, df1, df2" in flat
+    assert "n.s." in flat and "< .001" in flat
+    assert "--percent" not in flat  # an F statistic is never a percentage

@@ -54,7 +54,7 @@ Extraction: how hard it is to pull the inputs reliably (easy / medium / hard).
 | 15 | DEBIT | 6.1 | Mean and SD of binary variables are compatible | ✓ | L | medium | todo | Only when binary covariates are reported with mean/SD. |
 | 16 | StatCheck | 4.3 | APA-formatted t, F, χ², Z, Q recalculation | ✓ | L | easy | todo | Medical journals rarely use APA style. Reuse the logic, not the parser. |
 | 17 | Within-subjects t-tests | 4.2.2 | Paired results consistent, implied correlation valid | ✓ | L | medium | todo | Test–retest reliability sections only. |
-| 18 | Two-way ANOVAs etc. | 4.2.4 | F-to-p conversion is correct | ✓ | L | medium | todo | Rare in DTA papers. |
+| 18 | Two-way ANOVAs etc. | 4.2.4 | F-to-p conversion is correct | ✓ | L | medium | **impl** | Rare in DTA papers. `checks/f_to_p.py` (`f-to-p`): the printed F is an interval, so p is an interval too, compared with the claim the printed p makes ("< .001", "= .000", "n.s." read by `ReportedP`). Built with the shared recomputation machinery (`recompute.py`) the later statistic checks reuse. Both book examples (Gino and Moore 2007: F(1,23) = 6.193, p = .021; F(1,60) = 28.55, p < .0001) are tests. |
 | 19 | Converting mean (SD) ↔ median (IQR) | 5.1 | Approximate conversion between summary formats | ✗ | M | easy | out | Approximate by design, so it can't prove impossibility. |
 | 20 | SPRITE | 5.2 | Reconstructs plausible integer datasets | ~ | L | medium | later | A reconstruction tool, not a pass/fail check. Useful for case studies. |
 | 21 | CORVIDS | — | Exhaustively reconstructs all integer datasets | ✓ | L | medium | later | Too slow at large n, and better done by hand for single cases. |

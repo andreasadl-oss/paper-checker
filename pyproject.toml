@@ -9,7 +9,7 @@ description = "Consistency checks for numbers reported in diagnostic-accuracy pa
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "MIT" }
-dependencies = []
+dependencies = ["scipy>=1.10"]
 
 [project.scripts]
 dtacheck = "dtacheck.cli:console_main"
@@ -23,3 +23,8 @@ where = ["src"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
+
+[[tool.mypy.overrides]]
+# SciPy ships no type information; it is used only for distribution functions.
+module = ["scipy", "scipy.*"]
+ignore_missing_imports = true
