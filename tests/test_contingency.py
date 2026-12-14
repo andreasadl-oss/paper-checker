@@ -124,6 +124,53 @@ def test_undefined_metric_reported():
     assert r.tier is Tier.INFEASIBLE
 
 
+# --- Book example: Heathers (2025) §4.4.3, pp. 24-25 --------------------------
+# "63.7% of participants in the intervention were well, compared to 44.9% in
+# the control group", 180 participants in all. Read as a 2x2 with
+# intervention as the "positive" group and "well" as the positive result:
+#   sensitivity = well/intervention = 63.7%
+#   specificity = sick/control = 100% - 44.9% = 55.1%
+# (one decimal on both sides, so [44.85, 44.95] maps exactly to
+# [55.05, 55.15]; nothing is lost by taking the complement).
+#
+# GRIM on 63.7% (interval [0.6365, 0.6375]) admits intervention sizes
+#   80, 91, 102, 113, 124, 135, 146, 157, 160, 168, 171, 179
+# the same list the book prints. (At n = 80, 51/80 = 0.6375 exactly. The book
+# says it "would typically round to 0.638"; this check treats an exact half
+# as conventional either way, see hand example 4.)
+# The control group is 180 - n, and 44.9% must fit it too:
+#   n = 91, control 89:  58/91 = 0.63736 -> 63.7%;  40/89 = 0.44944 -> 44.9%
+#   n = 102, control 78: 65/102 = 0.63725 -> 63.7%; 35/78 = 0.44872 -> 44.9%
+#   every other n: no whole count in the control group gives 44.9%
+#     (e.g. n = 80, control 100: 44/100 = 44.0%, 45/100 = 45.0%).
+# So two tables fit. The book keeps 91/89 because the groups were randomised,
+# and names 102 as the next, rejected, solution (it prints the control group
+# as 79; 180 - 102 = 78). The check makes no balance assumption, so it
+# reports both, 91/89 first.
+# Given the group sizes, the table is unique and matches the book's:
+#   intervention 58 well, 33 sick; control 40 well, 49 sick.
+# (The book's printed table has its WELL/SICK row labels swapped relative to
+# its text: 58/91 is the 63.7% "well".)
+BOOK_SENS = Reported("63.7", percent=True)
+BOOK_SPEC = Reported("55.1", percent=True)  # 100% - 44.9%
+
+
+def test_book_4_4_3_group_sizes_known():
+    r = check_two_by_two(n_pos=91, n_neg=89, sensitivity=BOOK_SENS, specificity=BOOK_SPEC)
+    assert r.tier is Tier.FEASIBLE
+    assert [(w.tp, w.fp, w.fn, w.tn) for w in r.witnesses] == [(58, 40, 33, 49)]
+
+
+def test_book_4_4_3_total_only():
+    r = check_two_by_two(n_total=180, sensitivity=BOOK_SENS, specificity=BOOK_SPEC)
+    assert r.tier is Tier.FEASIBLE
+    assert r.n_witnesses == 2
+    assert [(w.tp, w.fp, w.fn, w.tn) for w in r.witnesses] == [
+        (58, 40, 33, 49),  # 91 / 89, the book's answer
+        (65, 35, 37, 43),  # 102 / 78, the book's "next solution"
+    ]
+
+
 def test_nothing_reported_is_not_checkable():
     r = check_two_by_two(n_pos=10, n_neg=10)
     assert r.tier is Tier.NOT_CHECKABLE
