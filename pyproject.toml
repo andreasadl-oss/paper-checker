@@ -15,7 +15,9 @@ dependencies = ["scipy>=1.10"]
 dtacheck = "dtacheck.cli:console_main"
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "numpy"]  # numpy: the F-to-p property test simulates data
+# numpy: the property tests simulate data; scipy 1.15+: f_oneway(equal_var=False),
+# Welch's ANOVA, in the one-way ANOVA property test
+dev = ["pytest>=8", "numpy", "scipy>=1.15"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

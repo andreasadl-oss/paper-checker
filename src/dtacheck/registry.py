@@ -214,7 +214,7 @@ _SPECS = (
     ),
     CheckSpec(
         name="one-way-anova",
-        description="Does a one-way ANOVA recomputed from group means, SDs and ns reproduce the reported F and p?",
+        description="Does a classic or Welch one-way ANOVA from group means, SDs and ns reproduce the reported F and p?",
         source="catalogue #13; Heathers (2025) §4.2.3, One-way ANOVA",
         thesis_core=False,
         function="dtacheck.checks.one_way_anova:check_one_way_anova",

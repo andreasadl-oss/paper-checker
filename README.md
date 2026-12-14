@@ -113,8 +113,9 @@ flagged only if no value in that interval gives the reported p.
 A t-test is tried as Student and Welch, one- and two-sided, and flagged
 only if no variant reproduces the reported t and p together; the output
 lists every variant with its recomputed range.
-A one-way ANOVA is recomputed as the classic pooled-variance F; Welch's
-ANOVA is not tried. In a file, give the groups as a list:
+A one-way ANOVA is tried as the classic (pooled-variance) and as Welch's
+ANOVA, and flagged only if neither reproduces the reported F and p. In a
+file, give the groups as a list:
 `groups = [{ mean = "1.52", sd = "2.5", n = 20 }, ...]`.
 
 A participant flow has many counts, so it is easiest in a file. Name the

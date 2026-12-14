@@ -35,7 +35,8 @@ from dtacheck.recompute import Fit
 from dtacheck.reported import Reported, ReportedP
 from dtacheck.result import Tier
 
-METHOD = "one-way ANOVA (pooled variance)"
+CLASSIC = "classic (pooled variance)"
+WELCH = "Welch (unequal variances)"
 
 
 def anova(groups, f=None, p=None):
@@ -64,18 +65,20 @@ BOOK = (("1.52", "2.5", 20), ("1.86", "2.1", 21), ("1.33", "0.94", 19))
 def test_book_example_is_feasible():
     r = anova(BOOK, f="0.3716", p="0.6913")
     assert r.tier is Tier.FEASIBLE
-    assert r.matched == (METHOD,)
+    assert r.matched[0] == CLASSIC
     assert r.reported == "F: 0.3716; p: 0.6913"
     # Shown to 4 significant digits, rounded outwards. With F reported, p is
     # recomputed from F in [0.37155, 0.37165] only: 0.691254 to 0.691322.
-    assert r.recomputed == "F: 0.3425 to 0.4033; p: 0.6912 to 0.6914"
+    classic = r.methods_tried[0]
+    assert classic.method == CLASSIC
+    assert classic.recomputed == "F: 0.3425 to 0.4033; p: 0.6912 to 0.6914"
     assert r.inputs_tested == ("groups", "f", "p")
 
 
 def test_book_example_p_alone_ranges_over_the_box():
     r = anova(BOOK, p="0.6913")
     assert r.tier is Tier.FEASIBLE
-    assert r.recomputed == "p: 0.6700 to 0.7115"
+    assert r.methods_tried[0].recomputed == "p: 0.6700 to 0.7115"
     assert r.inputs_tested == ("groups", "p")
 
 
@@ -85,14 +88,17 @@ def test_book_example_r_output_fits(f, p):
     assert anova(BOOK, f=f, p=p).tier is Tier.FEASIBLE
 
 
-# The same groups with p = .021 (an invented misprint): p cannot drop below
-# .67006 anywhere in the box. Infeasible.
+# The same groups with p = .021 (an invented misprint): the classic p cannot
+# drop below .67006 anywhere in the box. Welch's ANOVA weights the tight
+# third group heavily (w = 20/6.25, 21/4.41, 19/0.8836 = 3.2, 4.762, 21.503):
+# F = 0.54901, df2 = 32.913, p = 0.58272, ranging 0.5572 to 0.6074 over the
+# box. Neither comes near .021. Infeasible.
 def test_book_groups_with_small_p_are_infeasible():
     r = anova(BOOK, p="= .021")
     assert r.tier is Tier.INFEASIBLE
     assert r.matched == ()
-    assert [m.fit for m in r.methods_tried] == [Fit.NONE]
-    assert "0.6700 to 0.7115" in r.explanation
+    assert [m.fit for m in r.methods_tried] == [Fit.NONE, Fit.NONE]
+    assert "p: 0.5572 to 0.7115" in r.explanation  # over both variants
 
 
 # F = 3.72 (a slipped decimal point): F reaches only 0.40321. Infeasible.
@@ -143,19 +149,25 @@ def test_book_example_fujii_age_f_fits():
 #     SSW = 99*(0.075^2 + 0.065^2 + 0.035^2) = 1.0989
 #     F = (0.0066667/2)/(1.0989/297) = 0.90293, p = 0.40649
 # so p ranges 0.4065 to 1, and 0.687 fits. (With about 300 per group the
-# same corner gives p = .067, the book's "p = 0.07".)
+# same corner gives p = .067, the book's "p = 0.07".) Welch's ANOVA gives
+# the tight third group more weight and reaches lower: at the same corner
+# p = 0.47030; at its lowest over the box, about 0.2570 (a brute-force grid
+# over the SDs finds 0.25698; the check's bound is 0.2565).
 CHENG = (("1.60", "0.08", 100), ("1.60", "0.07", 100), ("1.60", "0.04", 100))
 
 
 def test_identical_printed_means_allow_a_p_below_one():
     r = anova(CHENG, p="0.687")
     assert r.tier is Tier.FEASIBLE
-    assert r.recomputed == "p: 0.4064 to 1.000"
+    assert r.methods_tried[0].recomputed == "p: 0.4064 to 1.000"
 
 
-# The same groups cannot give p = .05: the lowest is .4065. Infeasible.
-def test_identical_printed_means_cannot_give_a_small_p():
-    assert anova(CHENG, p="= .05").tier is Tier.INFEASIBLE
+# The same groups cannot give p = .02: the lowest is .2570 (Welch).
+# Infeasible. ".10" fits only if the inputs were truncated (truncated
+# means may sit a full unit higher, so they can move further apart).
+@pytest.mark.parametrize("p, tier", [("= .02", Tier.INFEASIBLE), ("= .10", Tier.UNUSUAL_ROUNDING)])
+def test_identical_printed_means_cannot_give_a_small_p(p, tier):
+    assert anova(CHENG, p=p).tier is tier
 
 
 # --- F and p together ---------------------------------------------------------------
@@ -194,7 +206,55 @@ def test_reported_f_pins_p(p, tier):
 def test_truncated_values_are_tier_two(p, tier, fit):
     r = anova(BOOK, f="0.3716", p=p)
     assert r.tier is tier
-    assert [m.fit for m in r.methods_tried] == [fit]
+    # Welch's F ranges 0.5064 to 0.5951 here, so it never meets F = 0.3716.
+    assert [m.fit for m in r.methods_tried] == [fit, Fit.NONE]
+
+
+# --- Two variants: classic and Welch ------------------------------------------
+# Welch's ANOVA (R's oneway.test default) weights each group by w = n/sd^2:
+#     m~ = sum(w m)/W, W = sum(w);  A = sum(w (m - m~)^2)/(k - 1)
+#     L = sum((1 - w/W)^2/(n - 1));  B = 1 + 2(k - 2)/(k^2 - 1) L
+#     F = A/B,  df = (k - 1, (k^2 - 1)/(3 L))
+# Groups 10.00 ± 1.00 (n 10), 11.00 ± 3.00 (n 20), 12.00 ± 6.00 (n 30):
+#   classic: grand mean 680/60 = 11.3333, SSB = 10*1.3333^2 + 20*0.3333^2
+#            + 30*0.6667^2 = 33.333, SSW = 9*1 + 19*9 + 29*36 = 1224,
+#            F = (33.333/2)/(1224/57) = 0.77614, F(2, 57) tail p = 0.46498
+#   Welch:   w = 10, 2.2222, 0.8333; W = 13.0556; m~ = 134.444/13.0556 = 10.2979,
+#            A = (10*0.2979^2 + 2.2222*0.7021^2 + 0.8333*1.7021^2)/2 = 2.19858,
+#            L = 0.006086 + 0.036239 + 0.030221 = 0.072547, B = 1 + 0.25 L = 1.018137,
+#            F = 2.15942, df2 = 8/(3 L) = 36.758, p = 0.12981
+# Printed to 0.01 the ranges stay apart, so a reported F or p printed
+# near one of them matches that variant only.
+SPLIT = (("10.00", "1.00", 10), ("11.00", "3.00", 20), ("12.00", "6.00", 30))
+
+
+@pytest.mark.parametrize("f, p, only", [
+    ("0.78", ".465", CLASSIC),
+    ("2.16", ".130", WELCH),
+    (None, ".465", CLASSIC),
+    ("2.16", None, WELCH),
+])
+def test_only_one_variant_matches(f, p, only):
+    r = anova(SPLIT, f=f, p=p)
+    assert r.tier is Tier.FEASIBLE
+    assert r.matched == (only,)
+    assert [m.method for m in r.methods_tried] == [CLASSIC, WELCH]
+
+
+# F and p must come from the same variant: the classic F with Welch's p fits neither.
+def test_f_and_p_must_fit_the_same_variant():
+    assert anova(SPLIT, f="0.78", p=".130").tier is Tier.INFEASIBLE
+
+
+# With two groups, Welch's ANOVA is Welch's t-test: B = 1 and F = t^2. The
+# split example of test_independent_t.py (10.00 ± 2.00, n 10 vs 12.00 ±
+# 6.00, n 40): Student t = 1.03280, two-sided p .30688; Welch t = 1.75412,
+# df 43.843, two-sided p .08640. So F = 1.0667 (classic) or 3.0769 (Welch).
+@pytest.mark.parametrize("f, p, only", [("1.07", ".307", CLASSIC), ("3.08", ".086", WELCH)])
+def test_two_groups_match_the_t_tests(f, p, only):
+    r = anova((("10.00", "2.00", 10), ("12.00", "6.00", 40)), f=f, p=p)
+    assert r.tier is Tier.FEASIBLE
+    assert r.matched == (only,)
 
 
 # --- p-value forms -------------------------------------------------------------------
@@ -300,7 +360,7 @@ def _printed_p(p: float, decimals: int, mode: str, rng: np.random.Generator) -> 
 
 def test_property_honest_f_and_p_never_flag():
     rng = np.random.default_rng(20261214)
-    for _ in range(600):
+    for _ in range(800):
         # Mostly few groups; sometimes 12 (every corner tried) or more (the bound).
         u = rng.random()
         k = int(rng.integers(2, 7)) if u < 0.9 else 12 if u < 0.93 else int(rng.integers(13, 16))
@@ -311,7 +371,8 @@ def test_property_honest_f_and_p_never_flag():
             rng.normal(effect * scale * i, scale * float(rng.choice([0.5, 1.0, 3.0])), size=int(rng.integers(2, 60)))
             for i in range(k)
         ]
-        f_value, p_value = stats.f_oneway(*samples)
+        welch = bool(rng.integers(2))  # the paper used Welch's ANOVA, or the classic one
+        f_value, p_value = stats.f_oneway(*samples, equal_var=not welch)
         mode = rng.choice([ROUND_HALF_UP, ROUND_HALF_EVEN])
         decimals = int(rng.integers(0, 4))
         groups = [
@@ -325,4 +386,4 @@ def test_property_honest_f_and_p_never_flag():
         # "≤ 1.0" (a p near 1, rounded) allows every p: with no F, nothing is tested.
         vacuous = give == 1 and p_text.startswith("≤") and float(p_text[1:]) == 1
         expected = Tier.NOT_CHECKABLE if vacuous else Tier.FEASIBLE
-        assert r.tier is expected, (groups, f_text, p_text, give)
+        assert r.tier is expected, (groups, f_text, p_text, give, welch)

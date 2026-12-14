@@ -590,7 +590,8 @@ def test_independent_t_bad_n_exits_two(capsys):
 # --- One-way ANOVA -------------------------------------------------------------------
 # Inputs are the book's §4.2.3 example from test_one_way_anova.py: means
 # 1.52, 1.86, 1.33, SDs 2.5, 2.1, 0.94, n 20, 21, 19; F = 0.3716, p = .6913.
-# p alone ranges .6700 to .7115, so p = .021 is infeasible.
+# p alone ranges .5572 to .7115 (Welch's ANOVA to the classic one), so
+# p = .021 is infeasible.
 BOOK_ANOVA = ["--group", "1.52", "2.5", "20", "--group", "1.86", "2.1", "21",
               "--group", "1.33", "0.94", "19"]
 
@@ -600,7 +601,7 @@ def test_one_way_anova_from_flags(capsys):
     assert code == 1
     assert "one-way-anova [EXPERIMENTAL check]: INFEASIBLE" in out
     assert "entered: groups=[mean=1.52 sd=2.5 n=20, mean=1.86 sd=2.1 n=21, mean=1.33 sd=0.94 n=19]" in out
-    assert "recomputed: p: 0.6700 to 0.7115" in out
+    assert "recomputed: p: 0.5572 to 0.7115" in out
     assert "not evidence of misconduct" in out
 
 
@@ -618,7 +619,7 @@ def test_one_way_anova_from_toml_json(capsys, tmp_path):
     [result] = json.loads(out)["results"]
     assert result["tier"] == "feasible"
     assert result["inputs"]["groups"][0] == {"mean": "1.52", "sd": "2.5", "n": 20}
-    assert result["evidence"]["matched"] == ["one-way ANOVA (pooled variance)"]
+    assert result["evidence"]["matched"][0] == "classic (pooled variance)"
 
 
 @pytest.mark.parametrize("toml_groups, message", [

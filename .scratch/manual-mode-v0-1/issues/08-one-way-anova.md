@@ -93,3 +93,48 @@ independent-t / f-to-p (`_narrowed`, F validation, vacuous-p test, percent
 message, SD clamp). These belong in a later refactor into `recompute`,
 like the deferrals in tickets 05 and 06. `independent-t` still takes flat
 mean1/sd1/n1 rather than the new `Group`.
+
+**2026-12-14 (decisions, with the user):**
+1. **Welch's ANOVA added** as a second variant. Both are tried and the
+   result is flagged only if neither fits.
+2. **The >12-group bound is accepted for now.** It is noted in the module
+   docstring and the catalogue, and filed as ticket 19 (needs-triage).
+
+**2026-12-14 (agent): Welch's ANOVA.**
+- Formula as R's `oneway.test(var.equal = FALSE)` (Welch 1951). SciPy
+  1.15+ `f_oneway(equal_var=False)` gives the same F and p to the last
+  digit. With two groups it is Welch's t-test (F = t²), and a test
+  checks that against the split example from test_independent_t.py.
+- **Ranges:** the numerator is a weighted spread with weights
+  w = n/sd², and it never falls when a weight grows. So the classic
+  exact min/max machinery is reused with the weights at their ends, now
+  generalised from n to any weights. L (and with it B and df2) is bounded
+  through each group's share w/W. L is at least (k − 1)²/(N − k) by
+  Cauchy–Schwarz, so df2 stays finite when an SD may be 0. F's numerator
+  and denominator are bounded separately, which can only widen F.
+- **p over df2:** the F tail is *not* monotone in df2: in 66 of 1,600
+  (x, d1) pairs I tried, it rose and then fell. So Welch's p extremes over
+  df2's range are found numerically, with a 33-point grid and then
+  `minimize_scalar`, and widened by 1e-7 relative. This is the one place
+  in the check where a bound is found numerically, not proved. Everything
+  else is exact rational arithmetic.
+- **Speed:** the corner enumeration now runs on integers over a common
+  denominator. It is exact and checked against the Fraction brute force on
+  2,000 cases. A 12-group CLI run takes 0.8 s with both variants
+  (it was 1.3 s with the classic variant alone), and the test file runs
+  in about 6 s.
+- **Tests:** one example where only Welch fits and one where only classic
+  fits (3 groups, hand arithmetic), the two-group t-test equivalence, and
+  F and p required from the same variant. The property test now generates
+  honest Welch results too (800 cases). A further 8,000-case fuzz (n up
+  to 3,000, k up to 13, half-up/even/down rounding, signed means, both
+  variants) flagged nothing, not even tier 2.
+- **Changed expectations, checked:** the book's §10.6 values (n = 100
+  invented) reach p = .2570 under Welch (brute force: .25698; the check's
+  bound .2565). So "p = .05" is now tier 2 (with truncated inputs), and
+  the infeasible example uses ".02". For the book's own example, Welch's
+  F range (0.506–0.595) misses 0.3716, so that example still matches
+  only the classic variant.
+- Dev extra now requires SciPy 1.15+ (for the property test only; the
+  runtime still needs SciPy 1.10+).
+
