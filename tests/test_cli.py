@@ -690,3 +690,62 @@ def test_one_way_anova_help(capsys):
     assert "Required inputs: groups" in flat
     assert "Optional inputs: f, p" in flat
     assert "--percent" not in flat
+
+
+# --- Chi-squared ------------------------------------------------------------------------
+# Inputs are the book's §4.2.5 example from test_chi_squared.py: rows
+# [9, 57] and [117, 325]. Pearson p .02432, Yates .0358, Fisher .02247
+# (one-sided .01445); p = .05 is infeasible, p = 0.02 fits.
+BOOK_CHI2 = ["--row", "9", "57", "--row", "117", "325"]
+
+
+def test_chi_squared_from_flags(capsys):
+    code, out, _ = run(capsys, "chi-squared", *BOOK_CHI2, "--p", "= .05")
+    assert code == 1
+    assert "chi-squared [EXPERIMENTAL check]: INFEASIBLE" in out
+    assert "entered: table=[[9, 57], [117, 325]], p== .05" in out
+    assert "Yates (continuity-corrected): p: 0.03579 to 0.03580 (fits: no)" in out
+    assert "not evidence of misconduct" in out
+
+
+def test_chi_squared_from_toml_json(capsys, tmp_path):
+    toml = (
+        '[[check]]\nlabel = "§4.2.5 water source"\nkind = "chi-squared"\n'
+        'table = [[9, 57], [117, 325]]\np = "0.02"\n'
+    )
+    code, out, _ = run(capsys, "run", "--json", write(tmp_path, toml))
+    assert code == 0
+    [result] = json.loads(out)["results"]
+    assert result["tier"] == "feasible"
+    assert result["inputs"]["table"] == [[9, 57], [117, 325]]
+    assert result["evidence"]["matched"] == ["Pearson", "Fisher's exact, two-sided"]
+
+
+@pytest.mark.parametrize("toml_table, message", [
+    ('"9 57 117 325"', "table must be a list of rows"),
+    ('[9, 57, 117, 325]', "row 1 of the table must be a list"),
+    ('[[9, 57], [117, 32.5]]', "whole number"),
+    ('[[9, 57], [117]]', "same number"),
+])
+def test_chi_squared_bad_table_in_toml(capsys, tmp_path, toml_table, message):
+    toml = f'[[check]]\nkind = "chi-squared"\ntable = {toml_table}\np = ".5"\n'
+    code, _, err = run(capsys, "run", write(tmp_path, toml))
+    assert code == 2
+    assert message in err
+
+
+def test_chi_squared_bad_count_flag_exits_two(capsys):
+    code, _, err = run(capsys, "chi-squared", "--row", "9", "x", "--row", "117", "325", "--p", ".02")
+    assert code == 2
+    assert "whole number" in err
+
+
+def test_chi_squared_help(capsys):
+    code, out, _ = run(capsys, "chi-squared", "--help")
+    assert code == 0
+    flat = " ".join(out.split())
+    assert "§4.2.5" in flat and "EXPERIMENTAL" in flat
+    assert "--row N [N ...]" in flat
+    assert "Required inputs: table" in flat
+    assert "Optional inputs: chi2, p" in flat
+    assert "--percent" not in flat
