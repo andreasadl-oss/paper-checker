@@ -32,12 +32,19 @@ Trying t² costs power: a wrong statistic can happen to match some
 reading squared.
 
 **p.** p is the tail of the statistic: z (normal) and t, each two-sided
-(2 tail(|t|)) and one-sided (tail(|t|)). t uses the residual df when it
-is given. Tables often leave df out; then any df is possible, and since
+(2 tail(|t|)) and one-sided in either direction (tail(t), "greater", or
+tail(-t), "less"), unless an entered sidedness narrows them
+(`dtacheck.sidedness`). The direction is the sign of the coefficient
+(B > 0, or OR > 1): t has the sign of B, or of ln OR under the odds-ratio
+readings. Without a coefficient and SE, it is the sign of a statistic
+printed negative; one printed without a sign may be |t|, so both signs
+are honest. With nothing entered, a p that fits only one-sided (either
+direction, including the opposite tail, above .5) carries the note
+`one-sided-not-stated`. t uses the residual df when it is given. Tables often leave df out; then any df is possible, and since
 the t tail falls as df rises, p at a given |t| may be anywhere from the z
 tail to the t(1) tail ("t, df not given"). That is a wide span, so
 without df a p is flagged only when it is beyond both ends. When the
-statistic is printed, p is recomputed from the |t| values that both the
+statistic is printed, p is recomputed from the t values that both the
 coefficient and SE and the printed statistic allow (or from the
 coefficient and SE alone if those do not meet, which fails that variant
 on the statistic anyway), and each variant must fit both
@@ -73,12 +80,13 @@ from typing import Callable
 from scipy.stats import norm
 from scipy.stats import t as t_distribution
 
-from dtacheck.checks._t_tests import TAILS, Unsigned, narrowed
+from dtacheck.checks._t_tests import Unsigned, narrowed_signed
 from dtacheck.errors import InputError
 from dtacheck.recompute import Claim, Method, Range, Reading, RecomputationResult, compare_joint
 from dtacheck.registry import REGISTRY
 from dtacheck.reported import Interval, Reported, ReportedP
 from dtacheck.result import Tier
+from dtacheck.sidedness import SF, Tail, check_sidedness, fits_by_tail, one_sided_note, p_range, tails
 
 __all__ = ["RegressionResult", "check_regression"]
 
@@ -90,11 +98,6 @@ READ_DELTA = "coefficient = OR (delta-method SE)"
 # The coefficient term whose ratio to the SE is |t|: low and high ends
 # over an interval of coefficients.
 _Term = Callable[[Fraction, Fraction], tuple[float, float]]
-_Tail = Callable[[float], float]
-# A distribution's tails: the one that gives p's low end (at the largest
-# |t|) and the one that gives its high end (at the smallest |t|). The same
-# tail twice, except when df is not given.
-_Tails = tuple[_Tail, _Tail]
 DF_NOT_GIVEN = "t, df not given"
 SQUARED = "statistic = t² (Wald χ², F)"
 
@@ -210,42 +213,59 @@ def _ratio_method(term: _Term, coefficient: Reported, se: Reported) -> Method:
     return method
 
 
-def _p_method(t_values: Method, tail: _Tails, tails: int) -> Method:
-    """p over a |t| range: the tail falls as |t| rises."""
+_Pieces = Callable[[Reading], list[Range]]  # signed t values, in up to two pieces
 
-    def method(reading: Reading) -> Range:
-        t = t_values(reading)
-        return Range(tails * tail[0](t.hi), min(1.0, tails * tail[1](t.lo)))
 
-    return method
+def _p_method(t_values: _Pieces, tail: Tail, sfs: list[SF]) -> Method:
+    """p under one reading over signed t values and the distribution's
+    tails (one per end of the df range)."""
+    return lambda reading: p_range(tail, t_values(reading), sfs)
 
 
 def _z_tail(x: float) -> float:
     return float(norm.sf(x))
 
 
-def _t_tail(df: int) -> _Tail:
+def _t_tail(df: int) -> SF:
     return lambda x: float(t_distribution.sf(x, df))
 
 
-def _narrowed(ratio: Method, statistic: Reported, form: _Form) -> Method:
-    """The |t| values both the coefficient and SE and the printed statistic
-    allow; if they do not meet, all the coefficient and SE allow (that
-    variant then fails on the statistic anyway)."""
+def _signed_from_ratio(signed: Method, statistic: Reported | None, form: _Form) -> _Pieces:
+    """The signed t values the coefficient and SE allow, narrowed by the
+    printed statistic if any: with its sign if printed negative, else by
+    |t|. If they do not meet, all the coefficient and SE allow (that variant
+    then fails on the statistic anyway)."""
 
-    def method(reading: Reading) -> Range:
-        allowed = form.abs_t(reading(statistic))
-        return narrowed(ratio(reading), Interval(Fraction(allowed.lo), Fraction(allowed.hi)))
+    def method(reading: Reading) -> list[Range]:
+        t = signed(reading)
+        if statistic is None:
+            return [t]
+        printed = reading(statistic)
+        if statistic.is_negative:
+            lo, hi = max(t.lo, float(printed.lo)), min(t.hi, float(printed.hi))
+            return [Range(lo, hi)] if lo <= hi else [t]
+        allowed = form.abs_t(printed)
+        return narrowed_signed(t, Interval(Fraction(allowed.lo), Fraction(allowed.hi)))
+
+    return method
+
+
+def _signed_from_statistic(statistic: Reported, form: _Form) -> _Pieces:
+    """The signed t values a printed statistic allows on its own: its own
+    interval if printed negative, else |t| of either sign (it may be |t|)."""
+
+    def method(reading: Reading) -> list[Range]:
+        printed = reading(statistic)
+        if statistic.is_negative:
+            return [Range(float(printed.lo), float(printed.hi))]
+        a = form.abs_t(printed)
+        return [Range(a.lo, a.hi), Range(-a.hi, -a.lo)]
 
     return method
 
 
 def _statistic_method(ratio: Method, form: _Form) -> Method:
     return lambda reading: form.statistic(ratio(reading))
-
-
-def _from_statistic(statistic: Reported, form: _Form) -> Method:
-    return lambda reading: form.abs_t(reading(statistic))
 
 
 def _joined(*parts: str) -> str:
@@ -264,6 +284,7 @@ def check_regression(
     statistic: Reported | None = None,
     p: ReportedP | None = None,
     df: int | None = None,
+    sidedness: str | None = None,
 ) -> RegressionResult:
     """Do a regression row's `coefficient`, `se`, test `statistic` (t or z)
     and `p` agree?
@@ -272,8 +293,11 @@ def check_regression(
     ln OR, or the delta-method SE of the OR); the statistic as |t| and,
     unless printed negative, as t² (SPSS's Wald χ², F(1, df)); p as the z
     tail and the t tail (at `df` when given, else at any df), each one-
-    and two-sided. Every printed value is read as the interval it could
-    have been rounded from. A statistic printed negative must fit a
+    and two-sided in either direction, unless `sidedness` says which
+    ("two-sided", "one-sided", or "greater"/"less": the direction is the
+    sign of the coefficient, B > 0 or OR > 1); with nothing entered, a p
+    that fits only one-sided carries the note `one-sided-not-stated`. Every
+    printed value is read as the interval it could have been rounded from. A statistic printed negative must fit a
     reading that is negative there; one printed without a sign is compared
     as |t|. INFEASIBLE only if no variant fits
     every reported value under any accepted rounding; UNUSUAL_ROUNDING if
@@ -285,6 +309,7 @@ def check_regression(
     Implements Heathers (2025) §4.2.6, Checking regression statistics.
     """
     experimental = REGISTRY[NAME].experimental
+    sidedness = check_sidedness(sidedness)
     for name, value in (("coefficient", coefficient), ("se", se), ("statistic", statistic)):
         _not_percent(name, value)
     if se is not None and se.is_negative:
@@ -323,14 +348,16 @@ def check_regression(
             for name, term in _READINGS.items()
             if name == READ_B or or_possible
         }
-    # With df unknown, p at a given |t| lies between the z tail (df -> infinity)
-    # and the t(1) tail: the t tail falls as df rises.
-    t_tail = _t_tail(1 if df is None else df)
+    # With df unknown, p at a given t lies between the z tail (df -> infinity)
+    # and the t(1) tail: the t tail is monotone in df.
     t_name = DF_NOT_GIVEN if df is None else f"t({df})"
-    tails_of: dict[str, tuple[_Tails, int]] = {}
-    for name, tail in (("z", (_z_tail, _z_tail)), (t_name, (_z_tail if df is None else t_tail, t_tail))):
-        for side, tails in TAILS.items():
-            tails_of[f"{name} {side}"] = (tail, tails)
+    t_sfs: list[SF] = [_z_tail, _t_tail(1)] if df is None else [_t_tail(df)]
+    tails_of: dict[str, tuple[list[SF], Tail]] = {}
+    z_sfs: list[SF] = [_z_tail]
+    for name, sfs in (("z", z_sfs), (t_name, t_sfs)):
+        for tail in tails(sidedness):
+            tails_of[f"{name} {tail.value}"] = (sfs, tail)
+    tail_of: dict[str, Tail] = {}
 
     # A statistic printed without a minus sign may be t² (SPSS's Wald χ², an F(1, df)).
     forms = [_AS_T] + ([_AS_SQUARE] if statistic is not None and not statistic.is_negative else [])
@@ -346,15 +373,21 @@ def check_regression(
                 if p is None:
                     variants[_joined(reading, form.name)] = methods
                     continue
-                source = ratio if unsigned is None else _narrowed(ratio, unsigned, form)
-                for dist, (tail, tails) in tails_of.items():
-                    variants[_joined(reading, form.name, dist)] = {**methods, "p": _p_method(source, tail, tails)}
+                assert coefficient is not None and se is not None
+                signed = _signed_ratio_method(_SIGNED_READINGS[reading], coefficient, se)
+                source = _signed_from_ratio(signed, statistic, form)
+                for dist, (sfs, tail) in tails_of.items():
+                    name = _joined(reading, form.name, dist)
+                    variants[name] = {**methods, "p": _p_method(source, tail, sfs)}
+                    tail_of[name] = tail
     else:
-        assert unsigned is not None
+        assert statistic is not None
         claims.pop("statistic")
         for form in forms:
-            for dist, (tail, tails) in tails_of.items():
-                variants[_joined(form.name, dist)] = {"p": _p_method(_from_statistic(unsigned, form), tail, tails)}
+            for dist, (sfs, tail) in tails_of.items():
+                name = _joined(form.name, dist)
+                variants[name] = {"p": _p_method(_signed_from_statistic(statistic, form), tail, sfs)}
+                tail_of[name] = tail
     comparison = compare_joint(claims, variants)
 
     tested = (("coefficient", "se") if readings else ()) + (("statistic",) if statistic is not None else ())
@@ -362,7 +395,7 @@ def check_regression(
         tested += ("p",) + (("df",) if df is not None else ())
     names = ", ".join(m.method for m in comparison.methods_tried)
     source_text = (
-        "the coefficient and SE" + (" (p from the |t| they and the reported statistic both allow)" if unsigned is not None and p is not None else "")
+        "the coefficient and SE" + (" (p from the t they and the reported statistic both allow)" if unsigned is not None and p is not None else "")
         if readings
         else "the reported statistic"
     )
@@ -398,5 +431,6 @@ def check_regression(
         inputs_tested=tested,
         experimental=experimental,
         explanation=explanation,
+        notes=one_sided_note(sidedness, comparison.tier, **fits_by_tail(comparison.matched, tail_of)),
         **comparison.evidence(),
     )

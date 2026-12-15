@@ -9,19 +9,21 @@ and sizes. The book's R code (p. 12):
     p_value <- 2 * pt(-abs(t_stat), df)
 
 and its note (p. 13): a paper may use Student's or Welch's t-test without
-saying which, so test both. We also try one- and two-sided p. The four
-variants:
+saying which, so test both. We also try one- and two-sided p (one-sided
+in either direction of mean1 - mean2). The six variants:
 
     Student: se = sqrt(sp^2 (1/n1 + 1/n2)),
              sp^2 = ((n1-1) sd1^2 + (n2-1) sd2^2) / (n1 + n2 - 2),
              df = n1 + n2 - 2
     Welch:   se = sqrt(sd1^2/n1 + sd2^2/n2),
              df = (a + b)^2 / (a^2/(n1-1) + b^2/(n2-1)), a = sd1^2/n1, b = sd2^2/n2
-    t = (mean1 - mean2) / se;  two-sided p = 2 * tail(|t|, df);  one-sided p = tail(|t|, df)
+    t = (mean1 - mean2) / se;  two-sided p = 2 * tail(|t|, df);
+    one-sided p = tail(t, df) (greater: mean1 > mean2) or tail(-t, df) (less)
 
 Printed means and SDs stand for their rounding intervals, so t and p are
 ranges; a result is flagged only if no variant's range meets the reported
-values. The sign of t is ignored (which group comes first is arbitrary).
+values. The sign of a reported t is ignored (which group comes first is
+arbitrary); the direction of a one-sided test comes from the means.
 
 Tails were computed with SciPy (scipy.stats.t.sf, as R's pt(..., lower.tail
 = FALSE)) and are given to enough digits to verify each tier by eye.
@@ -39,10 +41,14 @@ from dtacheck.recompute import Fit
 from dtacheck.reported import Reported, ReportedP
 from dtacheck.result import Tier
 
-FOUR = ("Student two-sided", "Student one-sided", "Welch two-sided", "Welch one-sided")
+SIX = (
+    "Student two-sided", "Student one-sided (greater)", "Student one-sided (less)",
+    "Welch two-sided", "Welch one-sided (greater)", "Welch one-sided (less)",
+)
+NOTE = "one-sided-not-stated"
 
 
-def ttest(g1, g2, t=None, p=None):
+def ttest(g1, g2, t=None, p=None, sidedness=None):
     """g1, g2: (mean, sd, n) as printed, n a whole number."""
     (m1, s1, n1), (m2, s2, n2) = g1, g2
     return check_independent_t(
@@ -50,7 +56,12 @@ def ttest(g1, g2, t=None, p=None):
         mean2=Reported(m2), sd2=Reported(s2), n2=n2,
         t=None if t is None else Reported(t),
         p=None if p is None else ReportedP(p),
+        sidedness=sidedness,
     )
+
+
+def notes(r):
+    return [n.code for n in r.notes]
 
 
 # --- Book example, §4.2.1 (pp. 11-13) ----------------------------------------
@@ -62,10 +73,12 @@ def ttest(g1, g2, t=None, p=None):
 # make Student and Welch t identical:
 #     se = sqrt(411.40^2/30 + 457.96^2/30) = 112.395, t = -54.93/112.395 = -0.48872
 # Two-sided p is 0.62688 (Student) or 0.62690 (Welch, df 57.35); one-sided
-# p is half that, 0.31344 / 0.31345. Means and SDs are printed to 0.01, so
-# these ranges are only about ±0.0001 wide. "0.311" claims [.3105, .3115]
-# (truncated: [.311, .312)). The one-sided p comes close but does not meet:
-# no variant reproduces 0.311. Infeasible, as the book concludes.
+# p is half that, 0.31344 / 0.31345, in the direction of the data (mean1 <
+# mean2: "less"), or 1 - .31344 = .68656 in the other ("greater"). Means
+# and SDs are printed to 0.01, so these ranges are only about ±0.0001 wide.
+# "0.311" claims [.3105, .3115] (truncated: [.311, .312)). The one-sided p
+# comes close but does not meet: no variant reproduces 0.311. Infeasible,
+# as the book concludes.
 BOOK = (("2060.10", "411.40", 30), ("2115.03", "457.96", 30))
 
 
@@ -73,13 +86,15 @@ def test_book_example_afsharpour_is_infeasible():
     r = ttest(*BOOK, p="0.311")
     assert r.tier is Tier.INFEASIBLE
     assert r.matched == ()
-    assert tuple(m.method for m in r.methods_tried) == FOUR
+    assert tuple(m.method for m in r.methods_tried) == SIX
     assert all(m.fit is Fit.NONE for m in r.methods_tried)
     assert r.reported == "p: 0.311"
     assert r.reported_interval == "p: 0.3105 to 0.3115"
-    # Shown to 4 significant digits, rounded outwards: one-sided to two-sided.
-    assert r.recomputed == "p: 0.3134 to 0.6270"
-    assert "0.3134 to 0.6270" in r.explanation
+    # Shown to 4 significant digits, rounded outwards: one-sided in the
+    # data's direction to one-sided against it.
+    assert r.recomputed == "p: 0.3134 to 0.6866"
+    assert "0.3134 to 0.6866" in r.explanation
+    assert r.notes == ()
     assert r.inputs_tested == ("mean1", "sd1", "n1", "mean2", "sd2", "n2", "p")
 
 
@@ -87,12 +102,15 @@ def test_book_example_afsharpour_is_infeasible():
 @pytest.mark.parametrize("p, matched", [
     ("= .6269", ("Student two-sided", "Welch two-sided")),  # [.62685, .62695]
     ("0.627", ("Student two-sided", "Welch two-sided")),
-    (".313", ("Student one-sided", "Welch one-sided")),  # [.3125, .3135]
+    (".313", ("Student one-sided (less)", "Welch one-sided (less)")),  # [.3125, .3135]
+    (".687", ("Student one-sided (greater)", "Welch one-sided (greater)")),  # [.6865, .6875]
 ])
 def test_book_example_recomputed_p_fits(p, matched):
     r = ttest(*BOOK, p=p)
     assert r.tier is Tier.FEASIBLE
     assert r.matched == matched
+    # Only the two-sided p fits without the note.
+    assert notes(r) == ([] if "two-sided" in matched[0] else [NOTE])
 
 
 @pytest.mark.parametrize("t", ["0.4887", "-0.4887", "−0.489"])
@@ -115,13 +133,16 @@ def test_book_example_t_fits_either_sign(t):
 def test_rounded_means_cover_the_reported_p():
     r = ttest(("64", "11", 180), ("64", "10", 360), p="0.86")
     assert r.tier is Tier.FEASIBLE
-    assert set(FOUR[0::2]) <= set(r.matched)  # both two-sided variants
+    assert {"Student two-sided", "Welch two-sided"} <= set(r.matched)
+    assert r.notes == ()
 
 
 # With loose inputs, a reported t pins p down. The groups above allow |t|
 # from 0 to 1.11, so "p = .50" alone fits (|t| near 0.68). Reported with
 # "t = 0.18" ([0.175, 0.185]), p must be the two-sided tail there, df 538:
-# .8533 to .8611 (or half that, one-sided). ".86" fits, ".50" does not.
+# .8533 to .8611 (or half that, one-sided). ".86" fits, ".50" does not:
+# the means allow a difference of either sign, so a one-sided p is about
+# .43 or about .57 (t = -0.18 or 0.18), but never .50.
 @pytest.mark.parametrize("p, tier", [(".86", Tier.FEASIBLE), (".50", Tier.INFEASIBLE)])
 def test_reported_t_pins_p(p, tier):
     groups = (("64", "11", 180), ("64", "10", 360))
@@ -146,36 +167,108 @@ def test_large_difference_small_p_is_infeasible():
 def test_fits_only_one_sided():
     r = ttest(("58", "29", 180), ("55", "27", 360), p="0.06")
     assert r.tier is Tier.FEASIBLE
-    assert set(r.matched) <= {"Student one-sided", "Welch one-sided"}
-    assert "Welch one-sided" in r.matched
+    assert set(r.matched) <= {"Student one-sided (greater)", "Welch one-sided (greater)"}
+    assert "Welch one-sided (greater)" in r.matched
+    assert notes(r) == [NOTE]
 
 
 # --- One example per variant: only that variant matches ---------------------------
 # Group 1: 10.00 ± 2.00, n = 10. Group 2: 12.00 ± 6.00, n = 40. Unequal ns
 # and SDs pull Student and Welch apart:
 #   Student: sp^2 = (9*4 + 39*36)/48 = 30, se = sqrt(30 * (1/10 + 1/40)) = 1.93649,
-#            t = -2/1.93649 = -1.03280, df 48: two-sided .30688, one-sided .15344
+#            t = -2/1.93649 = -1.03280, df 48: two-sided .30688,
+#            one-sided less (tail(-t)) .15344, greater (tail(t)) .84656
 #   Welch:   se = sqrt(4/10 + 36/40) = 1.14018, t = -1.75412,
-#            df = 1.3^2 / (0.4^2/9 + 0.9^2/39) = 43.843: two-sided .08640, one-sided .04320
+#            df = 1.3^2 / (0.4^2/9 + 0.9^2/39) = 43.843: two-sided .08640,
+#            one-sided less .04320, greater .95680
 # Printed to 0.01, the inputs widen each p into a range (computed by the
-# check): Student two-sided .3040-.3097, one-sided .1520-.1549; Welch
-# two-sided .08446-.08836, one-sided .04223-.04418. They do not overlap,
-# so a p printed to three decimals inside one of them matches one variant.
+# check): Student two-sided .3040-.3097, less .1520-.1549, greater
+# .8451-.8480; Welch two-sided .08446-.08836, less .04223-.04418, greater
+# .9558-.9578. They do not overlap, so a p printed to three decimals
+# inside one of them matches one variant.
 SPLIT = (("10.00", "2.00", 10), ("12.00", "6.00", 40))
 
 
 @pytest.mark.parametrize("p, only", [
     (".307", "Student two-sided"),
-    (".153", "Student one-sided"),
+    (".153", "Student one-sided (less)"),
+    (".847", "Student one-sided (greater)"),
     (".086", "Welch two-sided"),
-    (".043", "Welch one-sided"),
+    (".043", "Welch one-sided (less)"),
+    (".957", "Welch one-sided (greater)"),
 ])
 def test_only_one_variant_matches(p, only):
     r = ttest(*SPLIT, p=p)
     assert r.tier is Tier.FEASIBLE
     assert r.matched == (only,)
     fits = {m.method: m.fit for m in r.methods_tried}
-    assert fits == {name: Fit.ROUNDED if name == only else Fit.NONE for name in FOUR}
+    assert fits == {name: Fit.ROUNDED if name == only else Fit.NONE for name in SIX}
+
+
+# --- Sidedness (ticket 23) -------------------------------------------------------
+# (a) Nothing entered, a two-sided reading fits: no note.
+# (b) Nothing entered, only a one-sided reading fits: the tier stands, with
+#     the note. (c) The same for the opposite tail (p above .5): not flagged.
+# (f) A p no reading fits: INFEASIBLE, no note (sidedness decided nothing).
+@pytest.mark.parametrize("p, tier, note", [
+    (".307", Tier.FEASIBLE, []),
+    (".153", Tier.FEASIBLE, [NOTE]),
+    (".847", Tier.FEASIBLE, [NOTE]),
+    (".600", Tier.INFEASIBLE, []),
+])
+def test_sidedness_not_given(p, tier, note):
+    r = ttest(*SPLIT, p=p)
+    assert r.tier is tier
+    assert notes(r) == note
+
+
+# (d) Declared two-sided: a p that fits only one-sided is flagged.
+@pytest.mark.parametrize("p, tier", [(".307", Tier.FEASIBLE), (".153", Tier.INFEASIBLE), (".847", Tier.INFEASIBLE)])
+def test_declared_two_sided(p, tier):
+    r = ttest(*SPLIT, p=p, sidedness="two-sided")
+    assert r.tier is tier
+    assert [m.method for m in r.methods_tried] == ["Student two-sided", "Welch two-sided"]
+    assert r.notes == ()
+
+
+# Declared one-sided, no direction: both tails, and a two-sided p no longer fits.
+@pytest.mark.parametrize("p, tier", [(".153", Tier.FEASIBLE), (".847", Tier.FEASIBLE), (".307", Tier.INFEASIBLE)])
+def test_declared_one_sided(p, tier):
+    r = ttest(*SPLIT, p=p, sidedness="one-sided")
+    assert r.tier is tier
+    assert r.notes == ()
+
+
+# (e) A stated direction, of mean1 - mean2. Here mean1 < mean2, so "less"
+# is the data's direction (.153) and "greater" gives the opposite tail
+# (.847): entering the direction against the paper's ordering flags.
+@pytest.mark.parametrize("sidedness, p, tier", [
+    ("less", ".153", Tier.FEASIBLE),
+    ("less", ".847", Tier.INFEASIBLE),
+    ("greater", ".847", Tier.FEASIBLE),
+    ("greater", ".153", Tier.INFEASIBLE),
+])
+def test_declared_direction(sidedness, p, tier):
+    r = ttest(*SPLIT, p=p, sidedness=sidedness)
+    assert r.tier is tier
+    assert [m.method for m in r.methods_tried] == [f"Student one-sided ({sidedness})", f"Welch one-sided ({sidedness})"]
+    assert r.notes == ()
+
+
+# When the printed means let the difference take either sign, both tails
+# are honest readings of a stated direction: 5 ± 1.0 vs 5 ± 1.0 (n = 20
+# each) allow t from about -3.3 to 3.3, so "greater" reaches p from .001
+# to .999.
+@pytest.mark.parametrize("p", ["= .30", "= .70"])
+def test_direction_open_when_means_allow_either_sign(p):
+    assert ttest(("5", "1.0", 20), ("5", "1.0", 20), p=p, sidedness="greater").tier is Tier.FEASIBLE
+
+
+# With t alone, sidedness is untested: entering one changes nothing.
+def test_sidedness_with_t_alone_changes_nothing():
+    r = ttest(*SPLIT, t="1.03", sidedness="greater")
+    assert r.matched == ("Student",)
+    assert r.notes == ()
 
 
 # A reported t alone tells Student from Welch, not one- from two-sided.
@@ -195,7 +288,7 @@ def test_t_and_p_must_fit_the_same_variant():
     assert r.matched == ()
     assert r.reported == "t: 1.03; p: .086"
     assert ttest(*SPLIT, t="1.75", p=".086").matched == ("Welch two-sided",)
-    assert ttest(*SPLIT, t="1.03", p=".153").matched == ("Student one-sided",)
+    assert ttest(*SPLIT, t="1.03", p=".153").matched == ("Student one-sided (less)",)
 
 
 # --- Fits only if truncated: tier 2 -------------------------------------------
@@ -215,7 +308,8 @@ def test_truncated_p_is_tier_two():
 
 # --- p-value forms ---------------------------------------------------------------
 # Welch two-sided .0864, one-sided .0432: "< .05" fits (one-sided), "n.s."
-# fits (Student, Welch two-sided), "< .01" fits nothing.
+# fits (Student, Welch two-sided, and both opposite tails), "< .01" fits
+# nothing.
 @pytest.mark.parametrize("p, tier", [
     ("< .05", Tier.FEASIBLE),
     ("n.s.", Tier.FEASIBLE),
@@ -265,6 +359,7 @@ def test_overlapping_means_allow_p_one():
     (dict(mean1=Reported("10%")), "percent"),
     (dict(sd2=Reported("6%")), "percent"),
     (dict(t=Reported("1.03%")), "percent"),
+    (dict(sidedness="right"), "sidedness must be one of"),
 ])
 def test_input_errors(change, message):
     kwargs = dict(
@@ -281,7 +376,10 @@ def test_experimental():
 
 
 # =============================================================================
-# Property: two samples, honest t and p, conventionally rounded, never flag
+# Property: two samples, honest t and p (two-sided or one-sided in either
+# direction, sidedness entered or not), conventionally rounded, never flag;
+# the note appears exactly when nothing was entered and no two-sided
+# reading fits
 # =============================================================================
 def _rounded(x: float, decimals: int, mode: str) -> str:
     return str(Decimal(x).quantize(Decimal(1).scaleb(-decimals), rounding=mode))
@@ -298,6 +396,14 @@ def _printed_p(p: float, decimals: int, mode: str, rng: np.random.Generator) -> 
     return forms[int(rng.integers(len(forms)))]
 
 
+def _sidedness(rng: np.random.Generator) -> tuple[str, str | None]:
+    """The test the authors ran (two-sided, greater or less) and what the
+    researcher enters: nothing, or a statement true of that test."""
+    truth = str(rng.choice(["two-sided", "greater", "less"]))
+    statements = [None, "two-sided"] if truth == "two-sided" else [None, "one-sided", truth]
+    return truth, statements[int(rng.integers(len(statements)))]
+
+
 def test_property_honest_t_and_p_never_flag():
     rng = np.random.default_rng(20261214)
     for _ in range(1500):
@@ -307,9 +413,9 @@ def test_property_honest_t_and_p_never_flag():
         g1 = rng.normal(0.0, scale, size=n1)
         g2 = rng.normal(effect * scale, scale * float(rng.choice([0.5, 1.0, 3.0])), size=n2)
         welch = bool(rng.integers(2))
-        two_sided = bool(rng.integers(2))
-        t_value, p_two = stats.ttest_ind(g1, g2, equal_var=not welch)
-        p_value = float(p_two) if two_sided else float(p_two) / 2
+        truth, entered = _sidedness(rng)
+        t_value, p_value = stats.ttest_ind(g1, g2, equal_var=not welch, alternative=truth)
+        p_value = float(p_value)
         mode = rng.choice([ROUND_HALF_UP, ROUND_HALF_EVEN])
         decimals = int(rng.integers(0, 4))
         groups = [
@@ -323,8 +429,13 @@ def test_property_honest_t_and_p_never_flag():
             *groups,
             t=t_text if give != 1 else None,
             p=p_text if give != 0 else None,
+            sidedness=entered,
         )
-        # "≤ 1.0" (a p near 1, rounded) allows every p: with no t, nothing is tested.
-        vacuous = give == 1 and p_text.startswith("≤") and float(p_text[1:]) == 1
-        expected = Tier.NOT_CHECKABLE if vacuous else Tier.FEASIBLE
-        assert r.tier is expected, (groups, t_text, p_text, give, welch, two_sided)
+        case = (groups, t_text, p_text, give, welch, truth, entered)
+        # A p claim that allows every p ("≤ 1.0", ">= 0.000") tests nothing: with no t, not checkable.
+        vacuous_p = ReportedP(p_text).conventional() == ReportedP("<= 1").conventional()
+        expected = Tier.NOT_CHECKABLE if give == 1 and vacuous_p else Tier.FEASIBLE
+        assert r.tier is expected, case
+        two_sided_fits = any(m.endswith("two-sided") for m in r.matched)
+        expect_note = give != 0 and not vacuous_p and entered is None and not two_sided_fits
+        assert notes(r) == ([NOTE] if expect_note else []), case

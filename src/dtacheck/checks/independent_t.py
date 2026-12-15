@@ -8,15 +8,17 @@ Implements Heathers (2025) §4.2.1, "Independent-sample t-tests": t is the
 difference in means over the standard error of the difference, and p
 follows from t and the degrees of freedom. A paper may use Student's or
 Welch's test without saying which (the book's note, p. 13), and may print
-a one- or two-sided p, so four variants are tried and the result is
-flagged only if none fits:
+a one- or two-sided p, so Student and Welch are each tried two-sided and
+one-sided in either direction, and the result is flagged only if none
+fits:
 
     Student: se^2 = sp^2 (1/n1 + 1/n2),
              sp^2 = ((n1 - 1) sd1^2 + (n2 - 1) sd2^2) / (n1 + n2 - 2),
              df = n1 + n2 - 2
     Welch:   se^2 = a + b,  a = sd1^2 / n1,  b = sd2^2 / n2,
              df = (a + b)^2 / (a^2 / (n1 - 1) + b^2 / (n2 - 1))
-    t = (mean1 - mean2) / se;  p = 2 tail(|t|, df) two-sided, tail(|t|, df) one-sided
+    t = (mean1 - mean2) / se;  p = 2 tail(|t|, df) two-sided,
+                               tail(t, df) one-sided (greater), tail(-t, df) one-sided (less)
 
 **Rounded inputs.** Every printed mean and SD stands for its rounding
 interval (`dtacheck.recompute`). The difference in means is an interval
@@ -27,16 +29,23 @@ n1 + n2 - 2 at r = (n1 - 1) / (n2 - 1), falling on either side, so its
 range is found from the ends of r's interval and that peak. The t tail
 falls as |t| rises and as df rises, so p ranges between the corners.
 
+**Sidedness** (`dtacheck.sidedness`). The direction is that of
+mean1 - mean2 ("greater": the alternative mean1 > mean2). With nothing
+entered, both directions are tried, including the opposite tail (p above
+.5), and a p that fits only one-sided carries the note
+`one-sided-not-stated`. An entered sidedness narrows the variants:
+`two-sided`, `one-sided` (both tails), `greater` or `less` (that tail
+only). If the printed means let the difference take both signs, both
+tails are honest readings of either direction, and the p range says so.
+
 **t and p together.** The sign of a reported t is ignored: which group
-comes first is arbitrary. When t is given, p is recomputed from the |t|
-values that both the inputs and the reported t allow (or from the inputs
-alone if those do not meet, which fails that variant on t anyway), and each
-variant must fit both values (`compare_joint`). With t alone, sidedness
-is untested and only Student and Welch are tried. A one-sided p is read
-as the tail in the direction of the data, so it is at most .5; a
-one-sided test in the opposite direction (p = 1 - tail, above .5) is not
-one of the four variants and is flagged. Treating df and |t| as
-independent ranges widens p slightly; that leans towards feasibility.
+comes first is arbitrary, and the direction comes from the means. When t
+is given, p is recomputed from the signed t values the inputs allow whose
+|t| the reported t also allows (or from the inputs alone if those do not
+meet, which fails that variant on t anyway), and each variant must fit
+both values (`compare_joint`). With t alone, sidedness is untested and
+only Student and Welch are tried. Treating df and t as independent ranges
+widens p slightly; that leans towards feasibility.
 
 This module is pure: no I/O, no LLM.
 """
@@ -48,12 +57,21 @@ from dataclasses import dataclass
 from fractions import Fraction
 from typing import Callable
 
-from dtacheck.checks._t_tests import TAILS, Unsigned, abs_difference, narrowed, p_range, t_range
+from dtacheck.checks._t_tests import (
+    Unsigned,
+    abs_difference,
+    difference,
+    narrowed_signed,
+    signed_t_range,
+    t_range,
+    t_tails,
+)
 from dtacheck.errors import InputError
 from dtacheck.recompute import Claim, Method, Range, Reading, RecomputationResult, compare_joint
 from dtacheck.registry import REGISTRY
 from dtacheck.reported import Interval, Reported, ReportedP
 from dtacheck.result import Tier
+from dtacheck.sidedness import Tail, check_sidedness, fits_by_tail, one_sided_note, p_range, tails
 
 __all__ = ["IndependentTResult", "check_independent_t"]
 
@@ -82,9 +100,11 @@ class _Group:
 
 @dataclass(frozen=True)
 class _TAndDf:
-    """|t| and df over the rounding intervals of the inputs."""
+    """|t|, signed t (mean1 - mean2 over se) and df over the rounding
+    intervals of the inputs."""
 
     t: Range
+    signed: Range
     df: Range
 
 
@@ -105,6 +125,16 @@ def _not_percent(name: str, value: Reported) -> Reported:
     return value
 
 
+def _t_and_df(
+    reading: Reading, one: _Group, two: _Group, se2: tuple[Fraction, Fraction], df: Range
+) -> _TAndDf:
+    return _TAndDf(
+        t_range(abs_difference(reading, one.mean, two.mean), se2),
+        signed_t_range(difference(reading, one.mean, two.mean), se2),
+        df,
+    )
+
+
 def _student(reading: Reading, one: _Group, two: _Group) -> _TAndDf:
     df = one.n + two.n - 2
     (a_lo, a_hi), (b_lo, b_hi) = one.sd_squared(reading), two.sd_squared(reading)
@@ -113,7 +143,7 @@ def _student(reading: Reading, one: _Group, two: _Group) -> _TAndDf:
         ((one.n - 1) * a_lo + (two.n - 1) * b_lo) / df * k,
         ((one.n - 1) * a_hi + (two.n - 1) * b_hi) / df * k,
     )
-    return _TAndDf(t_range(abs_difference(reading, one.mean, two.mean), se2), Range(df, df))
+    return _t_and_df(reading, one, two, se2, Range(df, df))
 
 
 def _welch_df(r: float, n1: int, n2: int) -> float:
@@ -133,7 +163,7 @@ def _welch(reading: Reading, one: _Group, two: _Group) -> _TAndDf:
     ends = (_welch_df(r_lo, one.n, two.n), _welch_df(r_hi, one.n, two.n))
     peak = (one.n - 1) / (two.n - 1)
     df_hi = float(one.n + two.n - 2) if r_lo <= peak <= r_hi else max(ends)
-    return _TAndDf(t_range(abs_difference(reading, one.mean, two.mean), se2), Range(min(ends), df_hi))
+    return _t_and_df(reading, one, two, se2, Range(min(ends), df_hi))
 
 
 _FAMILIES: dict[str, Callable[[Reading, _Group, _Group], _TAndDf]] = {"Student": _student, "Welch": _welch}
@@ -143,11 +173,11 @@ def _t_method(family: str, one: _Group, two: _Group) -> Method:
     return lambda reading: _FAMILIES[family](reading, one, two).t
 
 
-def _p_method(family: str, tails: int, one: _Group, two: _Group, t: Reported | None) -> Method:
+def _p_method(family: str, tail: Tail, one: _Group, two: _Group, t: Reported | None) -> Method:
     def method(reading: Reading) -> Range:
         test = _FAMILIES[family](reading, one, two)
-        t_values = test.t if t is None else narrowed(test.t, reading(t))
-        return p_range(t_values, test.df, tails)
+        t_values = [test.signed] if t is None else narrowed_signed(test.signed, reading(t))
+        return p_range(tail, t_values, t_tails(test.df))
 
     return method
 
@@ -162,10 +192,17 @@ def check_independent_t(
     n2: int,
     t: Reported | None = None,
     p: ReportedP | None = None,
+    sidedness: str | None = None,
 ) -> IndependentTResult:
     """Does any standard independent-samples t-test (Student or Welch, one-
     or two-sided) reproduce the reported `t` and/or `p` from each group's
     mean, SD and size?
+
+    `sidedness` is what the paper states: None (nothing: two-sided and
+    one-sided in either direction are tried, and a p that fits only
+    one-sided carries the note `one-sided-not-stated`), "two-sided",
+    "one-sided" (either direction), "greater" or "less" (the direction of
+    mean1 - mean2).
 
     Means, SDs and t are read as the intervals of true values they could
     have been rounded from; the sign of t is ignored. INFEASIBLE only if no
@@ -178,6 +215,7 @@ def check_independent_t(
     Implements Heathers (2025) §4.2.1, Independent-sample t-tests.
     """
     experimental = REGISTRY[NAME].experimental
+    sidedness = check_sidedness(sidedness)
     one = _Group(_not_percent("mean1", mean1), _not_percent("sd1", sd1), _n("n1", n1))
     two = _Group(_not_percent("mean2", mean2), _not_percent("sd2", sd2), _n("n2", n2))
     for name, sd in (("sd1", sd1), ("sd2", sd2)):
@@ -202,21 +240,23 @@ def check_independent_t(
     if p is not None:
         claims["p"] = p
     variants: dict[str, dict[str, Method]] = {}
+    tail_of: dict[str, Tail] = {}
     for family in _FAMILIES:
         if p is None:  # t alone: sidedness is untested
             variants[family] = {"t": _t_method(family, one, two)}
             continue
-        for side, tails in TAILS.items():
-            methods = {"p": _p_method(family, tails, one, two, unsigned_t)}
+        for tail in tails(sidedness):
+            methods = {"p": _p_method(family, tail, one, two, unsigned_t)}
             if unsigned_t is not None:
                 methods = {"t": _t_method(family, one, two), **methods}
-            variants[f"{family} {side}"] = methods
+            name = f"{family} {tail.value}"
+            variants[name], tail_of[name] = methods, tail
     comparison = compare_joint(claims, variants)
     tested = tuple(claims)
 
     what = " and ".join(tested)
     names = ", ".join(m.method for m in comparison.methods_tried)
-    source = "the group means, SDs and ns" + (" (p from the |t| they and the reported t both allow)" if t is not None and p is not None else "")
+    source = "the group means, SDs and ns" + (" (p from the t they and the reported t both allow)" if t is not None and p is not None else "")
     stated = (
         f"Recomputed from {source}, over all variants: {comparison.recomputed}; "
         f"the paper reports {comparison.reported}, which claims {comparison.reported_interval}"
@@ -238,5 +278,6 @@ def check_independent_t(
         inputs_tested=GROUP_INPUTS + tested,
         experimental=experimental,
         explanation=explanation,
+        notes=one_sided_note(sidedness, comparison.tier, **fits_by_tail(comparison.matched, tail_of)),
         **comparison.evidence(),
     )

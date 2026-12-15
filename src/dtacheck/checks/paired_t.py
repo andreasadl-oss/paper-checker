@@ -6,7 +6,7 @@ reported t and/or p?
 
 Implements Heathers (2025) §4.2.2, "Within-subjects t-tests", adapted from
 Jané et al. (2024). For n participants measured twice, the mean of the
-differences is the difference in means, d = mean2 - mean1, and
+differences is the difference in means, d = mean1 - mean2, and
 
     sd_diff^2 = sd1^2 + sd2^2 - 2 r sd1 sd2,   t = d / (sd_diff / sqrt(n)),   df = n - 1
 
@@ -17,10 +17,14 @@ print. A reported t (or the t a reported p implies) fixes r:
 
 and a correlation outside [-1, 1] is impossible.
 
-**Variants.** A p is read two-sided and one-sided; with t alone sidedness is
-untested and one variant ("paired t") is tried. As in independent-t, a
-one-sided p is the tail in the data's direction, so at most .5, and the
-sign of t is ignored.
+**Variants.** A p is read two-sided and one-sided in either direction of
+d = mean1 - mean2 ("greater": the alternative mean1 > mean2), unless an
+entered sidedness narrows them (`dtacheck.sidedness`); with t alone
+sidedness is untested and one variant ("paired t") is tried. With
+nothing entered, a p that fits only one-sided (including the opposite
+tail, p above .5) carries the note `one-sided-not-stated`. As in
+independent-t, the sign of a reported t is ignored: the direction comes
+from the means, and t has the sign of d, whatever r.
 
 **Tier.** Every printed value stands for its rounding interval
 (`dtacheck.recompute`). Over r in [-1, 1], sd_diff runs from |sd1 - sd2|
@@ -32,8 +36,12 @@ meet [-1, 1], so the result is INFEASIBLE only if, for every variant, the
 whole implied range lies outside [-1, 1].
 
 **Evidence.** For each variant, the range of r implied by the reported t
-and/or p and the inputs under conventional rounding. r falls as |d| rises
-and as |t| falls. Over the SDs it peaks at a corner of their box and
+and/or p and the inputs under conventional rounding. The variant fixes
+the signed t values the reported values allow (a one-sided p fixes t's
+sign: "greater" with p below .5 needs t > 0, above .5 t < 0); t and d
+share a sign, so each sign is taken with the part of d's interval of that
+sign, and r is computed from |t| and |d|. r falls as |d| rises and as |t|
+falls. Over the SDs it peaks at a corner of their box and
 bottoms out at a corner or where sd2^2 = sd1^2 - n d^2 / t^2 (or the same
 with the SDs swapped) on an edge: there are no interior critical points
 while n d^2 / t^2 > 0.
@@ -50,12 +58,21 @@ from itertools import product
 
 from scipy.stats import t as t_distribution
 
-from dtacheck.checks._t_tests import TAILS, Unsigned, abs_difference, narrowed, p_range, t_range
+from dtacheck.checks._t_tests import (
+    Unsigned,
+    abs_difference,
+    difference,
+    narrowed_signed,
+    signed_t_range,
+    t_range,
+    t_tails,
+)
 from dtacheck.errors import InputError
 from dtacheck.recompute import Claim, Method, Range, Reading, RecomputationResult, compare_joint
 from dtacheck.registry import REGISTRY
 from dtacheck.reported import Interval, Reported, ReportedP
 from dtacheck.result import Tier
+from dtacheck.sidedness import Tail, check_sidedness, fits_by_tail, one_sided_note, p_range, tails
 
 __all__ = ["ImpliedCorrelation", "PairedTResult", "check_paired_t"]
 
@@ -99,12 +116,19 @@ class _Pair:
 
         return one(self.sd1), one(self.sd2)
 
-    def t_values(self, reading: Reading) -> Range:
-        """|t| over the inputs' intervals and every r in [-1, 1]."""
+    def se2(self, reading: Reading) -> tuple[Fraction, Fraction]:
+        """The squared se of d over the inputs' intervals and every r in [-1, 1]."""
         (a1, b1), (a2, b2) = self.sds(reading)
         gap = max(Fraction(0), a1 - b2, a2 - b1)  # the smallest |sd1 - sd2|
-        se2 = (gap * gap / self.n, (b1 + b2) ** 2 / self.n)
-        return t_range(abs_difference(reading, self.mean1, self.mean2), se2)
+        return gap * gap / self.n, (b1 + b2) ** 2 / self.n
+
+    def t_values(self, reading: Reading) -> Range:
+        """|t| over the inputs' intervals and every r in [-1, 1]."""
+        return t_range(abs_difference(reading, self.mean1, self.mean2), self.se2(reading))
+
+    def signed_t(self, reading: Reading) -> Range:
+        """t = d / se, d = mean1 - mean2, over the same."""
+        return signed_t_range(difference(reading, self.mean1, self.mean2), self.se2(reading))
 
 
 def _n(value: int) -> int:
@@ -124,34 +148,46 @@ def _not_percent(name: str, value: Reported) -> Reported:
     return value
 
 
-def _p_method(pair: _Pair, tails: int, t: Reported | None) -> Method:
-    df = Range(pair.n - 1, pair.n - 1)
+def _p_method(pair: _Pair, tail: Tail, t: Reported | None) -> Method:
+    sfs = t_tails(Range(pair.n - 1, pair.n - 1))
 
     def method(reading: Reading) -> Range:
-        t_values = pair.t_values(reading)
-        if t is not None:
-            t_values = narrowed(t_values, reading(t))
-        return p_range(t_values, df, tails)
+        signed = pair.signed_t(reading)
+        t_values = [signed] if t is None else narrowed_signed(signed, reading(t))
+        return p_range(tail, t_values, sfs)
 
     return method
 
 
 # --- Implied correlation (evidence) -------------------------------------------------
-def _claimed_t(t: Reported | None, p: ReportedP | None, tails: int | None, df: int) -> Range | None:
-    """The |t| values the reported t and p allow together under one variant,
-    or None if there are none."""
-    lo, hi = 0.0, math.inf
+def _claimed_t(t: Reported | None, p: ReportedP | None, tail: Tail | None, df: int) -> list[Range]:
+    """The signed t values the reported t (read without its sign) and p
+    allow together under one variant: up to two pieces, one of each sign."""
+    pieces = [Range(-math.inf, math.inf)]
     if t is not None:
         i = t.conventional()
-        lo, hi = max(lo, float(i.lo)), float(i.hi)
-    if p is not None and tails is not None:
+        lo, hi = max(0.0, float(i.lo)), float(i.hi)
+        pieces = [Range(lo, hi), Range(-hi, -lo)]
+    if p is not None and tail is not None:
         i = p.conventional()
-        tail_lo, tail_hi = float(i.lo) / tails, min(float(i.hi) / tails, 0.5)
-        if tail_lo > tail_hi:
-            return None  # a one-sided p above .5
-        lo = max(lo, float(t_distribution.isf(tail_hi, df)))
-        hi = min(hi, float(t_distribution.isf(tail_lo, df)))  # isf(0) is infinity
-    return Range(lo, hi) if lo <= hi else None
+        p_lo, p_hi = float(i.lo), float(i.hi)
+
+        def isf(q: float) -> float:
+            return float(t_distribution.isf(q, df))  # isf(0) is infinity, isf(1) -infinity
+
+        if tail is Tail.TWO_SIDED:
+            lo, hi = isf(min(p_hi / 2, 0.5)), isf(p_lo / 2)
+            allowed = [Range(lo, hi), Range(-hi, -lo)]
+        elif tail is Tail.GREATER:  # p = tail(t)
+            allowed = [Range(isf(p_hi), isf(p_lo))]
+        else:  # p = tail(-t)
+            allowed = [Range(-isf(p_lo), -isf(p_hi))]
+        pieces = [
+            Range(max(a.lo, b.lo), min(a.hi, b.hi))
+            for a in pieces for b in allowed
+            if max(a.lo, b.lo) <= min(a.hi, b.hi)
+        ]
+    return pieces
 
 
 def _r(s1: float, s2: float, k: float, at_pole: float) -> float:
@@ -165,11 +201,12 @@ def _r(s1: float, s2: float, k: float, at_pole: float) -> float:
     return num / den
 
 
-def _implied_r(pair: _Pair, t: Range) -> Range:
-    """The correlations the |t| values imply over the inputs' conventional
-    rounding intervals (see the module docstring)."""
-    d = abs_difference(Reported.conventional, pair.mean1, pair.mean2)
-    d_lo, d_hi = float(d[0]), float(d[1])
+def _implied_r(pair: _Pair, t: Range, d: tuple[float, float]) -> Range:
+    """The correlations |t| values imply with |d| in [d_lo, d_hi], over the
+    SDs' conventional rounding intervals (see the module docstring)."""
+    d_lo, d_hi = d
+    if t.hi == 0:  # t = 0: only d = 0, and then any r
+        return Range(-math.inf, math.inf)
     (a1, b1), (a2, b2) = ((float(lo), float(hi)) for lo, hi in pair.sds(Reported.conventional))
     n = pair.n
     k_lo = 0.0 if math.isinf(t.hi) else n * d_lo * d_lo / (t.hi * t.hi)
@@ -186,6 +223,24 @@ def _implied_r(pair: _Pair, t: Range) -> Range:
     return Range(min(candidates), hi)
 
 
+def _implied_by_sign(pair: _Pair, pieces: list[Range]) -> Range | None:
+    """The correlations signed t values imply: t and d share a sign, so
+    each sign of t is taken with the part of d's interval of that sign.
+    None if no t pairs with a d."""
+    d_lo, d_hi = (float(x) for x in difference(Reported.conventional, pair.mean1, pair.mean2))
+    found: list[Range] = []
+    for piece in pieces:
+        for sign in (1, -1):
+            t_lo, t_hi = (piece.lo, piece.hi) if sign == 1 else (-piece.hi, -piece.lo)
+            m_lo, m_hi = (d_lo, d_hi) if sign == 1 else (-d_hi, -d_lo)
+            if t_hi < 0 or m_hi < 0:
+                continue  # no t, or no d, of this sign
+            found.append(_implied_r(pair, Range(max(t_lo, 0.0), t_hi), (max(m_lo, 0.0), m_hi)))
+    if not found:
+        return None
+    return Range(min(r.lo for r in found), max(r.hi for r in found))
+
+
 def _r_text(r: Range) -> str:
     """The range rounded outwards, with more digits where 4 would put an
     impossible bound on the possible side of -1 or 1 ("1.000" for 1.0004)."""
@@ -198,10 +253,10 @@ def _r_text(r: Range) -> str:
 
 
 def _implied(
-    pair: _Pair, variant: str, tails: int | None, t: Reported | None, p: ReportedP | None
+    pair: _Pair, variant: str, tail: Tail | None, t: Reported | None, p: ReportedP | None
 ) -> ImpliedCorrelation:
-    t_values = _claimed_t(t, p, tails, pair.n - 1)
-    return ImpliedCorrelation(variant, NO_T if t_values is None else _r_text(_implied_r(pair, t_values)))
+    r = _implied_by_sign(pair, _claimed_t(t, p, tail, pair.n - 1))
+    return ImpliedCorrelation(variant, NO_T if r is None else _r_text(r))
 
 
 def check_paired_t(
@@ -213,10 +268,17 @@ def check_paired_t(
     n: int,
     t: Reported | None = None,
     p: ReportedP | None = None,
+    sidedness: str | None = None,
 ) -> PairedTResult:
     """Is there a correlation between the two measurements, in [-1, 1],
     that makes a paired t-test on these means, SDs and n give the reported
     `t` and/or `p`, read one- or two-sided?
+
+    `sidedness` is what the paper states: None (nothing: two-sided and
+    one-sided in either direction are tried, and a p that fits only
+    one-sided carries the note `one-sided-not-stated`), "two-sided",
+    "one-sided" (either direction), "greater" or "less" (the direction of
+    mean1 - mean2).
 
     Means, SDs and t are read as the intervals of true values they could
     have been rounded from; the sign of t is ignored. INFEASIBLE only if
@@ -229,6 +291,7 @@ def check_paired_t(
     Implements Heathers (2025) §4.2.2, Within-subjects t-tests.
     """
     experimental = REGISTRY[NAME].experimental
+    sidedness = check_sidedness(sidedness)
     pair = _Pair(
         _not_percent("mean1", mean1), _not_percent("sd1", sd1),
         _not_percent("mean2", mean2), _not_percent("sd2", sd2), _n(n),
@@ -254,17 +317,21 @@ def check_paired_t(
         claims["t"] = Unsigned(t.text, unsigned_t)
     if p is not None:
         claims["p"] = p
-    sides: dict[str, int | None] = {T_ALONE: None} if p is None else dict(TAILS)  # t alone: sidedness untested
+    # t alone: sidedness untested
+    sides: dict[str, Tail | None] = (
+        {T_ALONE: None} if p is None else {tail.value: tail for tail in tails(sidedness)}
+    )
     variants: dict[str, dict[str, Method]] = {}
-    for side, tails in sides.items():
+    for side, tail in sides.items():
         methods: dict[str, Method] = {}
         if t is not None:
             methods["t"] = pair.t_values
-        if tails is not None:
-            methods["p"] = _p_method(pair, tails, unsigned_t)
+        if tail is not None:
+            methods["p"] = _p_method(pair, tail, unsigned_t)
         variants[side] = methods
     comparison = compare_joint(claims, variants)
-    implied = tuple(_implied(pair, side, tails, unsigned_t, p) for side, tails in sides.items())
+    implied = tuple(_implied(pair, side, tail, unsigned_t, p) for side, tail in sides.items())
+    tail_of = {side: tail for side, tail in sides.items() if tail is not None}
     tested = tuple(claims)
 
     what = " and ".join(tested)
@@ -294,6 +361,7 @@ def check_paired_t(
         inputs_tested=SUMMARY_INPUTS + tested,
         experimental=experimental,
         explanation=explanation,
+        notes=one_sided_note(sidedness, comparison.tier, **fits_by_tail(comparison.matched, tail_of)),
         implied_correlation=implied,
         **comparison.evidence(),
     )

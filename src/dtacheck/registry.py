@@ -85,7 +85,7 @@ def _sidedness(direction: str, choices: tuple[str, ...] = SIDEDNESS) -> Input:
         "two-sided; one-sided (direction not stated, or the paper prints |t| or |Z|); "
         "greater or less (one-sided in that direction)"
         if GREATER in choices
-        else "two-sided; one-sided"
+        else "two-sided; one-sided (a 2x2 table only). A chi-squared statistic has no sign, so no direction"
     )
     text = (
         f"what the paper states about sidedness: {values}. Leave it out if the paper states "
@@ -234,10 +234,12 @@ _SPECS = (
             Input("n2", "count", "group 2 size", required=True),
             Input(
                 "t", "reported",
-                "reported t statistic, as printed; its sign is ignored (group order is arbitrary)",
+                "reported t statistic, as printed; its sign is ignored (group order is arbitrary; "
+                "a one-sided test's direction comes from the means)",
                 percent_allowed=False,
             ),
             Input("p", "p", _P_HELP),
+            _sidedness("that of mean1 - mean2 (greater: the alternative mean1 > mean2)"),
         ),
         requires="both groups' mean, SD and n; a t or a p-value to test",
     ),
@@ -261,10 +263,12 @@ _SPECS = (
             Input("n", "count", "number of participants measured both times (pairs)", required=True),
             Input(
                 "t", "reported",
-                "reported paired t statistic, as printed; its sign is ignored",
+                "reported paired t statistic, as printed; its sign is ignored (a one-sided test's "
+                "direction comes from the means)",
                 percent_allowed=False,
             ),
             Input("p", "p", _P_HELP),
+            _sidedness("that of mean1 - mean2 (greater: the alternative mean1 > mean2)"),
         ),
         requires="both measurements' mean and SD, the number of pairs; a t or a p-value to test",
     ),
@@ -299,6 +303,7 @@ _SPECS = (
             ),
             Input("chi2", "reported", "reported chi-squared statistic, as printed", percent_allowed=False),
             Input("p", "p", _P_HELP),
+            _sidedness("", choices=(TWO_SIDED, ONE_SIDED)),
         ),
         requires="a table of counts, at least 2x2; a chi-squared or a p-value to test",
     ),
@@ -327,6 +332,10 @@ _SPECS = (
             Input(
                 "df", "count",
                 "residual degrees of freedom, if printed; without it, p is read from t with any df",
+            ),
+            _sidedness(
+                "the sign of the coefficient (greater: B > 0, or OR > 1); without a coefficient and SE, "
+                "the sign of a statistic printed negative (one printed without a sign leaves it open)"
             ),
         ),
         requires="the statistic and p, or the coefficient and SE with the statistic or p",

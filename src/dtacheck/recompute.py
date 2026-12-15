@@ -40,7 +40,7 @@ from dataclasses import dataclass, fields
 from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal
 from fractions import Fraction
 from enum import Enum
-from typing import Any, Callable, Mapping, Protocol
+from typing import Any, Callable, Mapping, Protocol, Sequence
 
 from dtacheck.reported import Interval, Reported, decimal_text
 from dtacheck.result import CheckResult, Tier
@@ -92,10 +92,29 @@ def _shown(x: float, rounding: str, digits: int = _SHOWN_DIGITS) -> str:
 
 @dataclass(frozen=True)
 class Range:
-    """Recomputed values, from lo to hi (both included)."""
+    """Recomputed values, from lo to hi (both included).
+
+    When the values are not one interval (a one-sided p when the sign of
+    the statistic is open but its size is not), `pieces` holds the
+    disjoint parts in order, and lo and hi span them; build it with
+    `Range.union`."""
 
     lo: float
     hi: float
+    pieces: tuple[Range, ...] = ()
+
+    @staticmethod
+    def union(ranges: Sequence[Range]) -> Range:
+        """The values in any of `ranges`, as one range when they overlap."""
+        merged: list[Range] = []
+        for r in sorted(ranges, key=lambda r: r.lo):
+            if merged and r.lo <= merged[-1].hi:
+                merged[-1] = Range(merged[-1].lo, max(merged[-1].hi, r.hi))
+            else:
+                merged.append(Range(r.lo, r.hi))
+        if len(merged) == 1:
+            return merged[0]
+        return Range(merged[0].lo, merged[-1].hi, tuple(merged))
 
     def __str__(self) -> str:
         """Shown to a few significant digits, rounded outwards, so the shown
@@ -104,6 +123,8 @@ class Range:
 
     def shown(self, digits: int = _SHOWN_DIGITS) -> str:
         """As `str`, to `digits` significant digits."""
+        if self.pieces:
+            return " or ".join(piece.shown(digits) for piece in self.pieces)
         return f"{_shown(self.lo, ROUND_FLOOR, digits)} to {_shown(self.hi, ROUND_CEILING, digits)}"
 
 
@@ -121,6 +142,8 @@ def _slack(bound: Fraction) -> float:
 def meets(recomputed: Range, claimed: Interval) -> bool:
     """Do the recomputed values and the claimed interval share a value, up
     to the floating-point tolerance (which leans towards yes)?"""
+    if recomputed.pieces:
+        return any(meets(piece, claimed) for piece in recomputed.pieces)
     return (
         recomputed.lo <= float(claimed.hi) + _slack(claimed.hi)
         and float(claimed.lo) - _slack(claimed.lo) <= recomputed.hi

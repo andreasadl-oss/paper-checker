@@ -528,8 +528,8 @@ def test_f_to_p_help_cites_the_book_and_reads_p_forms(capsys):
 
 # --- Independent-samples t ------------------------------------------------------------
 # Inputs are the book's §4.2.1 example from test_independent_t.py (Afsharpour
-# et al. 2019): no variant reproduces p = 0.311 (one-sided .3134, two-sided
-# .6269). The split example (10.00 ± 2.00, n 10 vs 12.00 ± 6.00, n 40)
+# et al. 2019): no variant reproduces p = 0.311 (one-sided .3134 or, the
+# opposite tail, .6866; two-sided .6269). The split example (10.00 ± 2.00, n 10 vs 12.00 ± 6.00, n 40)
 # fits t = -1.75, p = .086 only as Welch two-sided.
 BOOK_T = ["--mean1", "2060.10", "--sd1", "411.40", "--n1", "30",
           "--mean2", "2115.03", "--sd2", "457.96", "--n2", "30"]
@@ -540,8 +540,8 @@ def test_independent_t_from_flags_shows_variants(capsys):
     assert code == 1
     assert "independent-t [EXPERIMENTAL check]: INFEASIBLE" in out
     assert "reported: p: 0.311" in out
-    assert "recomputed: p: 0.3134 to 0.6270" in out
-    assert "Student one-sided: p: 0.3134 to 0.3135 (fits: no)" in out
+    assert "recomputed: p: 0.3134 to 0.6866" in out
+    assert "Student one-sided (less): p: 0.3134 to 0.3135 (fits: no)" in out
     assert "not evidence of misconduct" in out
 
 
@@ -566,7 +566,8 @@ def test_independent_t_from_toml_json(capsys, tmp_path):
     assert result["tier"] == "feasible"
     assert result["evidence"]["matched"] == ["Student two-sided", "Welch two-sided"]
     assert [m["method"] for m in result["evidence"]["methods_tried"]] == [
-        "Student two-sided", "Student one-sided", "Welch two-sided", "Welch one-sided"
+        "Student two-sided", "Student one-sided (greater)", "Student one-sided (less)",
+        "Welch two-sided", "Welch one-sided (greater)", "Welch one-sided (less)",
     ]
 
 
@@ -576,7 +577,8 @@ def test_independent_t_help(capsys):
     flat = " ".join(out.split())
     assert "§4.2.1" in flat and "EXPERIMENTAL" in flat
     assert "Required inputs: mean1, sd1, n1, mean2, sd2, n2" in flat
-    assert "Optional inputs: t, p" in flat
+    assert "Optional inputs: t, p, sidedness" in flat
+    assert "mean1 - mean2" in flat
     assert "--percent" not in flat
 
 
@@ -590,19 +592,28 @@ def test_independent_t_bad_n_exits_two(capsys):
 # --- Paired t ---------------------------------------------------------------------------
 # Inputs are the book's §4.2.2 example from test_paired_t.py (Afsharpour et
 # al. 2019, propolis group, Time 1 vs Time 2, n = 30): p = 0.604 needs a
-# correlation of 1.002 to 1.004 read two-sided, and cannot be one-sided.
+# correlation of 1.002 to 1.004 read two-sided. With nothing entered it fits
+# only as a one-sided test against the data's direction (r .53), with a note.
 BOOK_PAIRED = ["--mean1", "2060.10", "--sd1", "411.40", "--mean2", "2089.85", "--sd2", "724.97", "--n", "30"]
 
 
 def test_paired_t_from_flags_shows_implied_correlation(capsys):
-    code, out, _ = run(capsys, "paired-t", *BOOK_PAIRED, "--p", "0.604")
+    code, out, _ = run(capsys, "paired-t", *BOOK_PAIRED, "--p", "0.604", "--sidedness", "two-sided")
     assert code == 1
     assert "paired-t [EXPERIMENTAL check]: INFEASIBLE" in out
     assert "reported: p: 0.604" in out
     assert "two-sided: r 1.002 to 1.004" in out
-    assert "one-sided: r none" in out
     assert "outside [-1, 1]" in out
     assert "not evidence of misconduct" in out
+
+
+def test_paired_t_unstated_opposite_tail_note(capsys):
+    code, out, _ = run(capsys, "paired-t", *BOOK_PAIRED, "--p", "0.604")
+    assert code == 0
+    assert "paired-t [EXPERIMENTAL check]: FEASIBLE" in out
+    assert "one-sided (greater): r 0.5298 to 0.5431" in out
+    assert "one-sided (less): r none" in out
+    assert "[one-sided-not-stated]" in out
 
 
 def test_paired_t_from_toml_json(capsys, tmp_path):
@@ -624,7 +635,8 @@ def test_paired_t_help(capsys):
     flat = " ".join(out.split())
     assert "§4.2.2" in flat and "EXPERIMENTAL" in flat
     assert "Required inputs: mean1, sd1, mean2, sd2, n" in flat
-    assert "Optional inputs: t, p" in flat
+    assert "Optional inputs: t, p, sidedness" in flat
+    assert "mean1 - mean2" in flat
     assert "--percent" not in flat
 
 
@@ -751,7 +763,8 @@ def test_chi_squared_help(capsys):
     assert "§4.2.5" in flat and "EXPERIMENTAL" in flat
     assert "--row N [N ...]" in flat
     assert "Required inputs: table" in flat
-    assert "Optional inputs: chi2, p" in flat
+    assert "Optional inputs: chi2, p, sidedness" in flat
+    assert "--sidedness {two-sided,one-sided}" in flat
     assert "--percent" not in flat
 
 
@@ -788,7 +801,8 @@ def test_regression_help(capsys):
     assert code == 0
     flat = " ".join(out.split())
     assert "§4.2.6" in flat and "EXPERIMENTAL" in flat
-    assert "Optional inputs: coefficient, se, statistic, p, df" in flat
+    assert "Optional inputs: coefficient, se, statistic, p, df, sidedness" in flat
+    assert "greater: B > 0, or OR > 1" in flat
     assert "--percent" not in flat
 
 

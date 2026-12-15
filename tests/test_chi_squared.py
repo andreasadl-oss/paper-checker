@@ -41,17 +41,26 @@ PEARSON = "Pearson"
 YATES = "Yates (continuity-corrected)"
 FISHER_2 = "Fisher's exact, two-sided"
 FISHER_1 = "Fisher's exact, one-sided"
+FISHER_OTHER = "Fisher's exact, one-sided, opposite tail"
 PEARSON_1 = "Pearson, one-sided (half p)"
+PEARSON_OTHER = "Pearson, one-sided, opposite tail (1 - half p)"
 YATES_1 = "Yates (continuity-corrected), one-sided (half p)"
-P_METHODS = [PEARSON, PEARSON_1, YATES, YATES_1, FISHER_2, FISHER_1]
+YATES_OTHER = "Yates (continuity-corrected), one-sided, opposite tail (1 - half p)"
+P_METHODS = [PEARSON, PEARSON_1, PEARSON_OTHER, YATES, YATES_1, YATES_OTHER, FISHER_2, FISHER_1, FISHER_OTHER]
+NOTE = "one-sided-not-stated"
 
 
-def chi_squared(table, chi2=None, p=None):
+def chi_squared(table, chi2=None, p=None, sidedness=None):
     return check_chi_squared(
         table=table,
         chi2=None if chi2 is None else Reported(chi2),
         p=None if p is None else ReportedP(p),
+        sidedness=sidedness,
     )
+
+
+def notes(r):
+    return [n.code for n in r.notes]
 
 
 # --- Book example, §4.2.5 (pp. 18-19) ------------------------------------------
@@ -71,7 +80,7 @@ def chi_squared(table, chi2=None, p=None):
 #     Fisher  p = 0.02247   (one-sided, in the direction of the data: 0.01445)
 # "p = 0.02" claims [.015, .025]: Pearson (.0243) and Fisher (.0225) fit,
 # Yates (.0358) does not, but Yates halved for a one-sided test (.0179)
-# does. Feasible.
+# does. Feasible, and two-sided readings fit, so no note.
 BOOK = [[9, 57], [117, 325]]
 
 
@@ -82,6 +91,7 @@ def test_book_example_is_feasible():
     assert [m.method for m in r.methods_tried] == P_METHODS
     assert r.reported_interval == "p: 0.015 to 0.025"
     assert r.inputs_tested == ("table", "p")
+    assert r.notes == ()
 
 
 # --- For each method, a p that only it reproduces -------------------------------
@@ -92,18 +102,84 @@ def test_book_example_is_feasible():
 #   ".014" claims [.0135, .0145]: Fisher one-sided (.01445) only.
 #   ".012" claims [.0115, .0125]: Pearson halved (.02432 / 2 = .01216) only.
 #   ".018" claims [.0175, .0185]: Yates halved (.03580 / 2 = .01790) only.
+# The opposite tails, a one-sided test in the direction against the data:
+#   ".988" claims [.9875, .9885]: Pearson, 1 - .01216 = .98784, only.
+#   ".982" claims [.9815, .9825]: Yates, 1 - .01790 = .98210, only.
+#   ".994" claims [.9935, .9945]: Fisher's larger tail, P(X >= 9) = .99430
+#          (R: fisher.test(..., alternative = "greater")), only.
+# Every one-sided p, with nothing entered, carries the note.
 @pytest.mark.parametrize("p, method", [
     (".024", PEARSON),
     (".012", PEARSON_1),
+    (".988", PEARSON_OTHER),
     (".036", YATES),
     (".018", YATES_1),
+    (".982", YATES_OTHER),
     (".022", FISHER_2),
     (".014", FISHER_1),
+    (".994", FISHER_OTHER),
 ])
 def test_each_method_is_tried(p, method):
     r = chi_squared(BOOK, p=p)
     assert r.tier is Tier.FEASIBLE
     assert r.matched == (method,)
+    assert notes(r) == ([] if method in (PEARSON, YATES, FISHER_2) else [NOTE])
+
+
+# --- Sidedness (ticket 23) ---------------------------------------------------------
+# Declared two-sided: only Pearson, Yates and Fisher's two-sided p. A
+# one-sided p (".012", Pearson halved) is then flagged. Declared one-sided:
+# only the six one-sided readings, and ".024" (Pearson two-sided) is
+# flagged. No note either way.
+@pytest.mark.parametrize("sidedness, p, tier", [
+    ("two-sided", ".024", Tier.FEASIBLE),
+    ("two-sided", ".012", Tier.INFEASIBLE),
+    ("two-sided", ".994", Tier.INFEASIBLE),
+    ("one-sided", ".012", Tier.FEASIBLE),
+    ("one-sided", ".994", Tier.FEASIBLE),
+    ("one-sided", ".024", Tier.INFEASIBLE),
+])
+def test_declared_sidedness(sidedness, p, tier):
+    r = chi_squared(BOOK, p=p, sidedness=sidedness)
+    assert r.tier is tier
+    assert r.notes == ()
+    two_sided = [PEARSON, YATES, FISHER_2]
+    expected = two_sided if sidedness == "two-sided" else [m for m in P_METHODS if m not in two_sided]
+    assert [m.method for m in r.methods_tried] == expected
+
+
+# The note and the tier are independent. Yates halved is .017898: ".0178"
+# claims [.01775, .01785], which no reading meets; truncated, [.0178,
+# .0179), Yates halved meets it. Tier 2, with the note.
+def test_one_sided_truncated_is_tier_two_with_a_note():
+    r = chi_squared(BOOK, p="= .0178")
+    assert r.tier is Tier.UNUSUAL_ROUNDING
+    assert r.matched == (YATES_1,)
+    assert notes(r) == [NOTE]
+
+
+# A p no reading gives: flagged, no note (".05" fits none of the nine).
+# A χ² that fits nothing makes the result INFEASIBLE, even if the p fits
+# only one-sided: no note on a flag.
+def test_no_note_on_a_flag():
+    assert notes(chi_squared(BOOK, p=".05")) == []
+    r = chi_squared(BOOK, chi2="5.17", p=".012")
+    assert r.tier is Tier.INFEASIBLE
+    assert r.notes == ()
+
+
+# With a χ² that fits and a p that fits only one-sided, the note is set.
+def test_note_with_chi2_and_one_sided_p():
+    r = chi_squared(BOOK, chi2="5.07", p=".012")
+    assert r.tier is Tier.FEASIBLE
+    assert notes(r) == [NOTE]
+
+
+# A χ² alone: sidedness is untested; entering one changes nothing.
+def test_sidedness_with_chi2_alone_changes_nothing():
+    r = chi_squared(BOOK, chi2="5.07", sidedness="one-sided")
+    assert r.matched == (PEARSON,)
+    assert r.notes == ()
 
 
 # With a χ² alone, Pearson and Yates are tried (Fisher has no χ²):
@@ -206,6 +282,7 @@ def test_rxc_pearson():
     assert r.tier is Tier.FEASIBLE
     assert [m.method for m in r.methods_tried] == ["chi2: " + PEARSON, "p: " + PEARSON]
     assert "2×2 tables only" in r.explanation
+    assert chi_squared(RXC, chi2="12.53", p=".002", sidedness="two-sided").tier is Tier.FEASIBLE
 
 
 # A χ² that Pearson does not give is flagged: no other test is accepted
@@ -246,6 +323,20 @@ def test_rxc_p_not_from_pearson_is_set_aside():
 def test_input_errors(table, chi2, message):
     with pytest.raises(InputError, match=message):
         chi_squared(table, chi2=chi2, p=".02")
+
+
+# A χ² has no sign: no direction can be stated. And with more than one df
+# there is no one-sided reading at all.
+@pytest.mark.parametrize("table, sidedness, message", [
+    (BOOK, "greater", "no sign"),
+    (BOOK, "less", "no sign"),
+    (BOOK, "sideways", "sidedness must be one of"),
+    (RXC, "one-sided", "more than one df"),
+    (RXC, "greater", "more than one df"),
+])
+def test_sidedness_input_errors(table, sidedness, message):
+    with pytest.raises(InputError, match=message):
+        chi_squared(table, p=".02", sidedness=sidedness)
 
 
 def test_experimental():
@@ -299,27 +390,42 @@ def _table(rng: np.random.Generator) -> list[list[int]]:
             return table
 
 
-def _honest(table: list[list[int]], rng: np.random.Generator) -> tuple[float | None, float]:
+def _honest(table: list[list[int]], rng: np.random.Generator) -> tuple[float | None, float, bool]:
     """A χ² (or None, for Fisher) and p, computed independently with SciPy by
-    a randomly chosen method that applies to the table."""
+    a randomly chosen method that applies to the table, and whether that p
+    is two-sided. A one-sided p may be in either direction: the data's
+    (half p, Fisher's smaller tail) or the other (1 - half p, the larger)."""
     methods = ["pearson"]
     if np.shape(table) == (2, 2):
-        methods += ["pearson halved", "yates", "yates halved", "fisher two-sided", "fisher one-sided"]
+        methods += [
+            "pearson halved", "pearson opposite", "yates", "yates halved", "yates opposite",
+            "fisher two-sided", "fisher one-sided", "fisher opposite",
+        ]
     method = methods[int(rng.integers(len(methods)))]
+    two_sided = method in ("pearson", "yates", "fisher two-sided")
     if method.startswith(("pearson", "yates")):
         x2, p, _, _ = stats.chi2_contingency(table, correction=method.startswith("yates"))
-        return float(x2), float(p) / (2 if method.endswith("halved") else 1)
+        p = float(p)
+        if method.endswith("halved"):
+            p /= 2
+        elif method.endswith("opposite"):
+            p = 1 - p / 2
+        return float(x2), p, two_sided
     if method == "fisher two-sided":
-        return None, float(stats.fisher_exact(table).pvalue)
-    one = min(stats.fisher_exact(table, alternative=a).pvalue for a in ("less", "greater"))
-    return None, float(one)
+        return None, float(stats.fisher_exact(table).pvalue), two_sided
+    tails = [stats.fisher_exact(table, alternative=a).pvalue for a in ("less", "greater")]
+    return None, float(min(tails) if method == "fisher one-sided" else max(tails)), two_sided
 
 
+# Honest values, with the sidedness entered or not, never flag; the note
+# appears exactly when nothing was entered and no two-sided p method fits.
 def test_property_honest_tables_never_flag():
     rng = np.random.default_rng(20261215)
     for _ in range(1500):
         table = _table(rng)
-        x2, p = _honest(table, rng)
+        x2, p, two_sided = _honest(table, rng)
+        statements = [None, "two-sided" if two_sided else "one-sided"]
+        entered = statements[int(rng.integers(2))]
         mode = rng.choice([ROUND_HALF_UP, ROUND_HALF_EVEN])
         reported = rng.choice(["chi2", "p", "both"])
         if x2 is None or (np.shape(table) == (2, 2) and rng.random() < 0.3):
@@ -330,9 +436,14 @@ def test_property_honest_tables_never_flag():
             x2 = float(stats.chi2_contingency(table, correction=bool(rng.random() < 0.5))[0])
         chi2_text = _rounded(x2, int(rng.integers(0, 4)), mode) if reported != "p" else None
         p_text = _printed_p(p, rng) if reported != "chi2" else None
-        r = chi_squared(table, chi2=chi2_text, p=p_text)
+        r = chi_squared(table, chi2=chi2_text, p=p_text, sidedness=entered)
         # ">= 0.000" (a tiny p rounded to zero) or "≤ 1.0" (p = 1, common for
         # tables with no association) allows every p: nothing to test.
-        vacuous = chi2_text is None and ReportedP(p_text).conventional() == Interval(Fraction(0), Fraction(1))
-        expected = Tier.NOT_CHECKABLE if vacuous else Tier.FEASIBLE
-        assert r.tier is expected, (table, x2, p, chi2_text, p_text, r.explanation)
+        vacuous_p = p_text is not None and ReportedP(p_text).conventional() == Interval(Fraction(0), Fraction(1))
+        expected = Tier.NOT_CHECKABLE if vacuous_p and chi2_text is None else Tier.FEASIBLE
+        case = (table, x2, p, chi2_text, p_text, entered, r.explanation)
+        assert r.tier is expected, case
+        p_matched = [m.removeprefix("p: ") for m in r.matched if chi2_text is None or m.startswith("p: ")]
+        p_tested = p_text is not None and not vacuous_p
+        expect_note = p_tested and entered is None and not {PEARSON, YATES, FISHER_2} & set(p_matched)
+        assert notes(r) == ([NOTE] if expect_note else []), case

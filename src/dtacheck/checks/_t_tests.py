@@ -1,6 +1,7 @@
-"""Pieces shared by the t-test checks (independent-t, paired-t): a reported
-t compared without its sign, the |difference| of two printed means, and the
-p-value range of a t range. Pure: no I/O, no LLM."""
+"""Pieces shared by the t-test checks (independent-t, paired-t; regression
+uses some): a reported t compared without its sign, the signed and absolute
+difference of two printed means, t ranges, and the t tails over a df
+range. Pure: no I/O, no LLM."""
 
 from __future__ import annotations
 
@@ -12,10 +13,17 @@ from scipy.stats import t as t_distribution
 
 from dtacheck.recompute import Range, Reading
 from dtacheck.reported import Interval, Reported
+from dtacheck.sidedness import SF
 
-__all__ = ["TAILS", "Unsigned", "abs_difference", "narrowed", "p_range", "t_range"]
-
-TAILS = {"two-sided": 2, "one-sided": 1}  # p is this many times the upper tail at |t|
+__all__ = [
+    "Unsigned",
+    "abs_difference",
+    "difference",
+    "narrowed_signed",
+    "signed_t_range",
+    "t_range",
+    "t_tails",
+]
 
 
 @dataclass(frozen=True)
@@ -30,6 +38,12 @@ class Unsigned:
 
     def rounded_or_truncated(self) -> Interval:
         return self.value.rounded_or_truncated()
+
+
+def difference(reading: Reading, mean1: Reported, mean2: Reported) -> tuple[Fraction, Fraction]:
+    """The smallest and largest mean1 - mean2 the printed means allow."""
+    m1, m2 = reading(mean1), reading(mean2)
+    return m1.lo - m2.hi, m1.hi - m2.lo
 
 
 def abs_difference(reading: Reading, mean1: Reported, mean2: Reported) -> tuple[Fraction, Fraction]:
@@ -48,15 +62,38 @@ def t_range(d: tuple[Fraction, Fraction], se2: tuple[Fraction, Fraction]) -> Ran
     return Range(lo, hi)
 
 
-def narrowed(recomputed: Range, claimed: Interval) -> Range:
-    """The |t| values both the inputs and the reported t allow; if they do
-    not meet, all the inputs allow (that variant fails on t anyway)."""
-    lo, hi = max(recomputed.lo, float(claimed.lo)), min(recomputed.hi, float(claimed.hi))
-    return Range(lo, hi) if lo <= hi else recomputed
+def signed_t_range(d: tuple[Fraction, Fraction], se2: tuple[Fraction, Fraction]) -> Range:
+    """t = d / se over a signed difference range and a squared-se range:
+    each end divides by the se that takes it furthest from 0 (or nearest)."""
+    se_lo, se_hi = math.sqrt(float(se2[0])), math.sqrt(float(se2[1]))  # se_hi > 0, as in t_range
+
+    def over(x: Fraction, se: float) -> float:
+        if x == 0:
+            return 0.0
+        return math.copysign(math.inf, x) if se == 0 else float(x) / se
+
+    lo = over(d[0], se_hi if d[0] >= 0 else se_lo)
+    hi = over(d[1], se_lo if d[1] >= 0 else se_hi)
+    return Range(lo, hi)
 
 
-def p_range(t: Range, df: Range, tails: int) -> Range:
-    """p over |t| and df ranges: the tail falls as |t| and as df rise."""
-    lo = tails * float(t_distribution.sf(t.hi, df.hi))
-    hi = tails * float(t_distribution.sf(t.lo, df.lo))
-    return Range(lo, min(hi, 1.0))
+def narrowed_signed(recomputed: Range, claimed: Interval) -> list[Range]:
+    """The signed t values the inputs allow whose |t| the reported t (read
+    without its sign) also allows: up to two pieces, one of each sign. If
+    there are none, all the inputs allow (that variant fails on t anyway)."""
+    a_lo, a_hi = max(float(claimed.lo), 0.0), float(claimed.hi)
+    pieces = []
+    for lo, hi in ((a_lo, a_hi), (-a_hi, -a_lo)):
+        lo, hi = max(recomputed.lo, lo), min(recomputed.hi, hi)
+        if lo <= hi:
+            pieces.append(Range(lo, hi))
+    return pieces or [recomputed]
+
+
+def t_tails(df: Range) -> list[SF]:
+    """The t upper tail at each end of a df range."""
+
+    def tail(v: float) -> SF:
+        return lambda x: float(t_distribution.sf(x, v))
+
+    return [tail(v) for v in {df.lo, df.hi}]

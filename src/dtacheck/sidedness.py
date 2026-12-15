@@ -110,18 +110,20 @@ def abs_range(s: Range) -> Range:
 
 def p_range(tail: Tail, s: Sequence[Range] | Range, sfs: Sequence[SF]) -> Range:
     """p under one reading, over one or more signed ranges of the statistic
-    (the hull, if several) and every tail function in `sfs`."""
-    pieces = [s] if isinstance(s, Range) else list(s)
-    values: list[float] = []
-    for piece in pieces:
+    and every tail function in `sfs`. Several ranges (t of either sign, of
+    a size a reported |t| fixes) may give disjoint p ranges: the result
+    keeps them apart (`Range.union`)."""
+    out: list[Range] = []
+    for piece in [s] if isinstance(s, Range) else s:
         if tail is Tail.TWO_SIDED:
             a = abs_range(piece)
-            values += [2 * sf(x) for sf in sfs for x in (a.lo, a.hi)]
+            values = [2 * sf(x) for sf in sfs for x in (a.lo, a.hi)]
         elif tail is Tail.GREATER:
-            values += [sf(x) for sf in sfs for x in (piece.lo, piece.hi)]
+            values = [sf(x) for sf in sfs for x in (piece.lo, piece.hi)]
         else:
-            values += [sf(-x) for sf in sfs for x in (piece.lo, piece.hi)]
-    return Range(min(values), min(1.0, max(values)))
+            values = [sf(-x) for sf in sfs for x in (piece.lo, piece.hi)]
+        out.append(Range(min(values), min(1.0, max(values))))
+    return Range.union(out)
 
 
 def one_sided_note(
