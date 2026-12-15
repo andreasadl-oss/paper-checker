@@ -751,3 +751,73 @@ def test_chi_squared_help(capsys):
     assert "Required inputs: table" in flat
     assert "Optional inputs: chi2, p" in flat
     assert "--percent" not in flat
+
+
+# --- Regression statistics ------------------------------------------------------------
+# Inputs are the hand examples from test_regression.py: B = 0.52, SE = 0.21,
+# t = 2.48, df = 96, p = .015 fits (B / SE: 2.395 to 2.561); t = 3.48 fits
+# no reading. OR = 2.10, SE = 0.31, z = 2.39, p = .017 fits as an odds ratio
+# only (z, and t with df not given).
+def test_regression_from_flags(capsys):
+    code, out, _ = run(
+        capsys, "regression", "--coefficient", "0.52", "--se", "0.21",
+        "--statistic", "-3.48", "--p", "= .015", "--df", "96",
+    )
+    assert code == 1
+    assert "regression [EXPERIMENTAL check]: INFEASIBLE" in out
+    assert "coefficient = B, t(96) two-sided: statistic: 2.395 to 2.561" in out
+    assert "not evidence of misconduct" in out
+
+
+def test_regression_from_toml_json(capsys, tmp_path):
+    toml = (
+        '[[check]]\nlabel = "Table 3, age"\nkind = "regression"\n'
+        'coefficient = "2.10"\nse = "0.31"\nstatistic = "2.39"\np = "= .017"\n'
+    )
+    code, out, _ = run(capsys, "run", "--json", write(tmp_path, toml))
+    assert code == 0
+    [result] = json.loads(out)["results"]
+    assert result["tier"] == "feasible"
+    assert result["evidence"]["matched"][0] == "coefficient = OR (SE of ln OR), z two-sided"
+
+
+def test_regression_help(capsys):
+    code, out, _ = run(capsys, "regression", "--help")
+    assert code == 0
+    flat = " ".join(out.split())
+    assert "§4.2.6" in flat and "EXPERIMENTAL" in flat
+    assert "Optional inputs: coefficient, se, statistic, p, df" in flat
+    assert "--percent" not in flat
+
+
+# --- Odds-ratio CI symmetry -----------------------------------------------------------
+# From test_odds_ratio_ci.py: OR 2.10 (1.14 to 3.86) is a Wald CI (geometric
+# midpoint 2.0918 to 2.1037); OR 2.10 (1.50 to 3.86) fits neither reading.
+def test_odds_ratio_ci_from_flags(capsys):
+    code, out, _ = run(
+        capsys, "odds-ratio-ci", "--estimate", "2.10", "--lower", "1.50", "--upper", "3.86", "--wald",
+    )
+    assert code == 1
+    assert "odds-ratio-ci [EXPERIMENTAL check]: INFEASIBLE" in out
+    assert "Wald" in out
+
+
+def test_odds_ratio_ci_from_toml_json(capsys, tmp_path):
+    toml = (
+        '[[check]]\nlabel = "Table 3, age"\nkind = "odds-ratio-ci"\n'
+        'estimate = "2.10"\nlower = "1.14"\nupper = "3.86"\nwald = true\n'
+    )
+    code, out, _ = run(capsys, "run", "--json", write(tmp_path, toml))
+    assert code == 0
+    [result] = json.loads(out)["results"]
+    assert result["tier"] == "feasible"
+    assert result["evidence"]["matched"] == ["odds ratio: sqrt(lower × upper)"]
+
+
+def test_odds_ratio_ci_help(capsys):
+    code, out, _ = run(capsys, "odds-ratio-ci", "--help")
+    assert code == 0
+    flat = " ".join(out.split())
+    assert "§4.2.6" in flat and "EXPERIMENTAL" in flat
+    assert "--estimate TEXT" in flat
+    assert "--wald" in flat and "profile likelihood" in flat

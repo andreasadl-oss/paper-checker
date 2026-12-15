@@ -68,6 +68,12 @@ class CheckSpec:
         return fn
 
 
+_P_HELP = (
+    'reported p-value, as printed: "= .032", "< .001", "> .05", "= .000" '
+    '(below .0005), or "n.s." (read as p >= .05)'
+)
+
+
 def _metric(name: str, what: str) -> Input:
     return Input(name, "reported", f"reported {what}, as printed (e.g. 87, 87.0%, .87)")
 
@@ -205,11 +211,7 @@ _SPECS = (
                 "reported t statistic, as printed; its sign is ignored (group order is arbitrary)",
                 percent_allowed=False,
             ),
-            Input(
-                "p", "p",
-                'reported p-value, as printed: "= .032", "< .001", "> .05", "= .000" '
-                '(below .0005), or "n.s." (read as p >= .05)',
-            ),
+            Input("p", "p", _P_HELP),
         ),
         requires="both groups' mean, SD and n; a t or a p-value to test",
     ),
@@ -236,11 +238,7 @@ _SPECS = (
                 "reported paired t statistic, as printed; its sign is ignored",
                 percent_allowed=False,
             ),
-            Input(
-                "p", "p",
-                'reported p-value, as printed: "= .032", "< .001", "> .05", "= .000" '
-                '(below .0005), or "n.s." (read as p >= .05)',
-            ),
+            Input("p", "p", _P_HELP),
         ),
         requires="both measurements' mean and SD, the number of pairs; a t or a p-value to test",
     ),
@@ -257,11 +255,7 @@ _SPECS = (
                 required=True,
             ),
             Input("f", "reported", "reported F statistic, as printed", percent_allowed=False),
-            Input(
-                "p", "p",
-                'reported p-value, as printed: "= .032", "< .001", "> .05", "= .000" '
-                '(below .0005), or "n.s." (read as p >= .05)',
-            ),
+            Input("p", "p", _P_HELP),
         ),
         requires="two or more groups' mean, SD and n; an F or a p-value to test",
     ),
@@ -278,13 +272,64 @@ _SPECS = (
                 required=True,
             ),
             Input("chi2", "reported", "reported chi-squared statistic, as printed", percent_allowed=False),
-            Input(
-                "p", "p",
-                'reported p-value, as printed: "= .032", "< .001", "> .05", "= .000" '
-                '(below .0005), or "n.s." (read as p >= .05)',
-            ),
+            Input("p", "p", _P_HELP),
         ),
         requires="a table of counts, at least 2x2; a chi-squared or a p-value to test",
+    ),
+    CheckSpec(
+        name="regression",
+        description="Do a regression coefficient, its SE, the t or z statistic and p agree (B or odds ratio)?",
+        source="catalogue #14; Heathers (2025) §4.2.6, Checking regression statistics",
+        thesis_core=False,
+        function="dtacheck.checks.regression:check_regression",
+        inputs=(
+            Input(
+                "coefficient", "reported",
+                "the coefficient as printed: B (log-odds in a logistic model) or the odds ratio; "
+                "both readings are tried",
+                percent_allowed=False,
+            ),
+            Input("se", "reported", "its standard error, as printed", percent_allowed=False),
+            Input(
+                "statistic", "reported",
+                "the test statistic, as printed: t or z (B / SE), or its square (SPSS's 'Wald' column, "
+                "an F with 1 df); both readings are tried; printed negative, it must match the sign of B "
+                "(or of ln OR); printed without a sign, it is compared as |t|",
+                percent_allowed=False,
+            ),
+            Input("p", "p", _P_HELP),
+            Input(
+                "df", "count",
+                "residual degrees of freedom, if printed; without it, p is read from t with any df",
+            ),
+        ),
+        requires="the statistic and p, or the coefficient and SE with the statistic or p",
+    ),
+    CheckSpec(
+        name="odds-ratio-ci",
+        description="Is the confidence interval symmetric around the estimate, on the log scale for an odds ratio?",
+        source=(
+            "catalogue #14; Heathers (2025) §4.2.6, Checking regression statistics "
+            "(an extension: the book does not cover odds ratios)"
+        ),
+        thesis_core=False,
+        function="dtacheck.checks.odds_ratio_ci:check_odds_ratio_ci",
+        inputs=(
+            Input(
+                "estimate", "reported",
+                "the odds ratio, or B (log odds ratio), as printed; both readings are tried",
+                percent_allowed=False,
+            ),
+            Input("lower", "reported", "lower confidence limit, as printed", percent_allowed=False),
+            Input("upper", "reported", "upper confidence limit, as printed", percent_allowed=False),
+            Input(
+                "wald", "declaration",
+                "declare that the CI is a Wald CI (estimate ± z SE on the model's scale: Stata, SPSS, "
+                "R's confint.default); not profile likelihood (R's confint on a glm), exact or mid-p, "
+                "which are not symmetric; without it nothing is tested",
+            ),
+        ),
+        requires="the estimate, both confidence limits and the declaration that the CI is Wald",
     ),
 )
 
