@@ -178,6 +178,11 @@ def _evaluate(entry: Entry) -> Outcome:
             if not isinstance(raw, bool):
                 raise InputError(f"{name} must be true or false (got {raw!r})")
             kwargs[name] = raw
+        elif kind == "choice":
+            choices = known[name].choices
+            if raw not in choices:
+                raise InputError(f"{name} must be one of {', '.join(choices)} (got {raw!r})")
+            kwargs[name] = raw
         else:
             raise AssertionError(f"unknown input kind {kind!r}")
     return Outcome(entry, entry.spec.load()(**kwargs))
@@ -255,6 +260,7 @@ def _text(outcomes: Sequence[Outcome], paper: str | None) -> str:
         if r.inputs_tested:
             lines.append(f"  tested: {', '.join(r.inputs_tested)}")
         lines.append(f"  {r.explanation}")
+        lines += [f"  note: {note}" for note in r.notes]
         for key, value in r.evidence().items():
             if isinstance(value, (list, tuple)):
                 if not value:
@@ -297,6 +303,7 @@ def _json(outcomes: Sequence[Outcome], paper: str | None) -> str:
             "inputs_tested": list(o.result.inputs_tested),
             "experimental": o.result.experimental,
             "explanation": o.result.explanation,
+            "notes": _jsonable(o.result.notes),
             "evidence": _jsonable(o.result.evidence()),
         }
         for o in outcomes
@@ -341,7 +348,8 @@ def _parser(registry: Mapping[str, CheckSpec]) -> argparse.ArgumentParser:
             "optional percent = true, and the check's inputs. Write reported "
             "values as strings (\"87.0\") so printed precision is kept, "
             "lists of them as [\"40%\", \"60%\"], counts as whole numbers, "
-            "a table of counts as [[9, 57], [117, 325]] "
+            "a table of counts as [[9, 57], [117, 325]], "
+            "a choice as one of its texts (sidedness = \"two-sided\") "
             "and declarations as true or false."
         ),
     )
@@ -383,6 +391,9 @@ def _add_check_parser(sub: Any, spec: CheckSpec) -> None:
         help_ = (i.help + (" (required)" if i.required else "")).replace("%", "%%")
         if i.kind == "declaration":
             p.add_argument(flag, dest=i.name, action="store_const", const=True, help=help_)
+            continue
+        if i.kind == "choice":
+            p.add_argument(flag, dest=i.name, choices=i.choices, required=i.required, help=help_)
             continue
         if i.kind == "groups":
             p.add_argument(

@@ -17,6 +17,7 @@ from importlib import import_module
 from typing import Callable, Literal, Mapping
 
 from dtacheck.result import CheckResult
+from dtacheck.sidedness import GREATER, ONE_SIDED, SIDEDNESS, TWO_SIDED
 
 __all__ = ["Input", "CheckSpec", "REGISTRY"]
 
@@ -34,18 +35,21 @@ class Input:
     true whole number; "relations" is a list of relation texts ("a = b + c");
     "groups" is a list of group summaries, each a printed mean and SD and a
     true whole-number n; "table" is a table of true whole-number counts, a
-    list of rows.
+    list of rows; "choice" is one of the fixed texts in `choices` (a str,
+    default None: not given).
     `percent_allowed` is false for a printed value that is never a
     percentage (a test statistic); the CLI then offers no --percent for it.
     """
 
     name: str
     kind: Literal[
-        "count", "reported", "reported_list", "p", "declaration", "named-counts", "relations", "groups", "table"
+        "count", "reported", "reported_list", "p", "declaration", "named-counts", "relations", "groups", "table",
+        "choice",
     ]
     help: str
     required: bool = False
     percent_allowed: bool = True
+    choices: tuple[str, ...] = ()  # the values a "choice" input takes
 
 
 @dataclass(frozen=True)
@@ -72,6 +76,28 @@ _P_HELP = (
     'reported p-value, as printed: "= .032", "< .001", "> .05", "= .000" '
     '(below .0005), or "n.s." (read as p >= .05)'
 )
+
+
+def _sidedness(direction: str, choices: tuple[str, ...] = SIDEDNESS) -> Input:
+    """The sidedness the paper states. `direction` says what "greater"
+    refers to in this check."""
+    values = (
+        "two-sided; one-sided (direction not stated, or the paper prints |t| or |Z|); "
+        "greater or less (one-sided in that direction)"
+        if GREATER in choices
+        else "two-sided; one-sided"
+    )
+    text = (
+        f"what the paper states about sidedness: {values}. Leave it out if the paper states "
+        "nothing: two-sided is tried, and a p that fits only one-sided (either direction) is "
+        "accepted with a note"
+    )
+    if GREATER in choices:
+        text += (
+            f". The direction is {direction}; entering the direction against the paper's "
+            "ordering gives a false flag"
+        )
+    return Input("sidedness", "choice", text, choices=choices)
 
 
 def _metric(name: str, what: str) -> Input:
@@ -340,7 +366,8 @@ _SPECS = (
         inputs=(
             Input(
                 "z", "reported",
-                "reported Z statistic (e.g. a DeLong AUC comparison), as printed; its sign is ignored",
+                "reported Z statistic (e.g. a DeLong AUC comparison), as printed; its sign matters "
+                "only for a stated direction (sidedness greater or less)",
                 percent_allowed=False,
             ),
             Input(
@@ -353,6 +380,10 @@ _SPECS = (
                 "p", "p",
                 'reported p-value, as printed: "= .032", "< .001", "> .05", "= .000" '
                 '(below .0005), or "n.s." (read as p >= .05)',
+            ),
+            _sidedness(
+                "the sign of Z as printed (greater: Z > 0; a Z printed without a sign is positive); "
+                "with Q only two-sided applies"
             ),
         ),
         requires="either z, or q with df; a p-value to test",

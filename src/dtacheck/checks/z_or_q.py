@@ -16,13 +16,20 @@ the family; that is catalogue check A2 (see docs/book-errata.md, entry 10).
     Z: p = 2 tail(|Z|) two-sided, tail(|Z|) one-sided, tail = 1 - Phi
     Q: p = upper tail of chi-squared(df) at Q (one method)
 
-The sign of Z is ignored: it only says which AUC or group came first. A
-one-sided p is read as the tail in the direction of the data, so it is at
-most .5, as in the t-test checks. Both tails fall as the statistic rises,
-so the printed statistic's rounding interval [lo, hi] gives the p interval
-[tail(hi), tail(lo)], which is compared with the claim the printed p makes
-(`dtacheck.reported.ReportedP`, `dtacheck.recompute`). Z is flagged only if
-neither the two- nor the one-sided reading fits.
+**Sidedness** (`dtacheck.sidedness`). Z is read two-sided and one-sided
+in either direction; the direction is the sign of Z as printed (a Z
+printed without a sign is positive), so "greater" means the alternative
+Z > 0. When the paper states nothing and only a one-sided reading fits,
+the result keeps its tier and carries the note `one-sided-not-stated`.
+An entered sidedness narrows the readings: `two-sided`, `one-sided`
+(both tails), `greater` or `less` (that tail only, so p may be above .5).
+Q is an upper tail with no direction: only `two-sided` (which changes
+nothing) may be entered with it.
+
+Each tail is monotone in Z, so the printed statistic's rounding interval
+gives a p interval between its ends, which is compared with the claim the
+printed p makes (`dtacheck.reported.ReportedP`, `dtacheck.recompute`). Z
+is flagged only if no reading tried fits.
 
 This module is pure: no I/O, no LLM.
 """
@@ -41,11 +48,11 @@ from dtacheck.recompute import Method, Range, Reading, RecomputationResult, comp
 from dtacheck.registry import REGISTRY
 from dtacheck.reported import Interval, Reported, ReportedP
 from dtacheck.result import Tier
+from dtacheck.sidedness import SIDEDNESS, TWO_SIDED, Tail, check_sidedness, fits_by_tail, one_sided_note, p_range, tails
 
 __all__ = ["ZOrQResult", "check_z_or_q"]
 
 NAME = "z-or-q"
-Z_SIDES = {"two-sided": 2, "one-sided": 1}  # p is this many times the upper tail at |Z|
 Q_METHOD = "Q upper tail"
 
 
@@ -70,26 +77,34 @@ def _tail_range(value: Reported, tail: Callable[[float], float]) -> Method:
     return method
 
 
+def _normal_tail(x: float) -> float:
+    return float(norm.sf(x))
+
+
 def check_z_or_q(
     *,
     z: Reported | None = None,
     q: Reported | None = None,
     df: int | None = None,
     p: ReportedP | None = None,
+    sidedness: str | None = None,
 ) -> ZOrQResult:
     """Does the reported `p` follow from `z`, or from `q` with `df` degrees
     of freedom?
 
-    Give either `z` or `q` (with `df`), as printed. Z is tried two- and
-    one-sided, and its sign is ignored; Q is read as the upper tail of
+    Give either `z` or `q` (with `df`), as printed. Z is tried two-sided
+    and one-sided in either direction, unless `sidedness` ("two-sided",
+    "one-sided", "greater", "less": the direction is the sign of Z as
+    printed) says which; with nothing entered, a p that fits only one-sided
+    carries the note `one-sided-not-stated`. Q is read as the upper tail of
     chi-squared(df). Each printed value is read as the interval it could
     have been rounded from, and `p` as the claim it makes ("= .032",
     "< .001", "= .000", "n.s.", ...). INFEASIBLE only if no reading fits
     under any accepted rounding; UNUSUAL_ROUNDING if one fits only when a
     value was truncated; NOT_CHECKABLE when no statistic or no p is given,
     or the p claim allows every p. Both `z` and `q`, `q` without `df`,
-    `df` with `z`, a df below 1, a negative Q or a percent statistic is an
-    input error.
+    `df` with `z`, a df below 1, a negative Q, a percent statistic, or a
+    sidedness other than "two-sided" with `q` is an input error.
 
     Implements Heathers (2025) §4.2.7, Other recalculable statistics.
     """
@@ -100,6 +115,11 @@ def check_z_or_q(
         if df is not None:
             raise InputError("a Z statistic has no df; give df only with Q")
         _not_percent("Z", z)
+    sidedness = check_sidedness(
+        sidedness,
+        allowed=(TWO_SIDED,) if q is not None else SIDEDNESS,
+        why="Q is read as the upper tail of chi-squared, which has no direction",
+    )
     if q is not None:
         if df is None:
             raise InputError("a Q statistic needs its df (degrees of freedom)")
@@ -125,13 +145,19 @@ def check_z_or_q(
 
     methods: dict[str, Method]
     inputs: tuple[str, ...]
+    tail_of = {}
     if z is not None:
-        unsigned = z.unsigned()
+        printed = z
 
-        def z_tail(tails: int) -> Callable[[float], float]:
-            return lambda x: tails * float(norm.sf(x))
+        def z_method(tail: Tail) -> Method:
+            def method(reading: Reading) -> Range:
+                i = reading(printed)
+                return p_range(tail, Range(float(i.lo), float(i.hi)), [_normal_tail])
 
-        methods = {f"Z {side}": _tail_range(unsigned, z_tail(tails)) for side, tails in Z_SIDES.items()}
+            return method
+
+        tail_of = {f"Z {tail.value}": tail for tail in tails(sidedness)}
+        methods = {name: z_method(tail) for name, tail in tail_of.items()}
         statistic, inputs = f"Z = {z.text}", ("z", "p")
     else:
         assert q is not None and df is not None
@@ -142,7 +168,7 @@ def check_z_or_q(
     # Each reading's own range: the two Z ranges do not touch, so one span
     # over both would show p values that neither reading gives.
     if z is not None:
-        gives = ", ".join(f"{m.recomputed} {side}" for m, side in zip(comparison.methods_tried, Z_SIDES))
+        gives = ", ".join(f"{m.recomputed} {tail_of[m.method].value}" for m in comparison.methods_tried)
     else:
         gives = comparison.recomputed
     stated = (
@@ -159,5 +185,6 @@ def check_z_or_q(
         inputs_tested=inputs,
         experimental=experimental,
         explanation=explanation,
+        notes=one_sided_note(sidedness, comparison.tier, **fits_by_tail(comparison.matched, tail_of)),
         **comparison.evidence(),
     )
