@@ -45,14 +45,10 @@ Decisions made while implementing (please confirm or reopen):
   χ², the χ² alone is tested. Without this, a paper that used R's exact
   r×c `fisher.test` would be falsely flagged. An exact r×c Fisher
   (enumerating tables, with a size bound) would make these checkable;
-  not filed yet.
-- **Fisher's p with Pearson's χ².** Fisher's test has no χ². When a χ²
-  and a p are both reported, Fisher is tried with Pearson's χ², because
-  SPSS prints both in one table and papers copy one of each. Yates's χ²
-  with Pearson's p (or the reverse) is still flagged.
+  filed as ticket 20.
+- ~~Fisher's p with Pearson's χ²~~ (superseded, see the review entry below).
 - **One-sided Fisher** (the smaller tail, as SPSS prints it) is tried too,
-  per the spec's "plus one- and two-sided p where it applies". Pearson and
-  Yates have no one-sided reading.
+  per the spec's "plus one- and two-sided p where it applies".
 - **Fisher's tie tolerance:** R counts a table as "no more likely" up to a
   relative 1e-7, SciPy 1e-14. Both are computed; the two-sided p is the
   range between them.
@@ -64,3 +60,20 @@ Decisions made while implementing (please confirm or reopen):
 - Property test: 1,500 tables (2×2 to 4×4, small and large counts, cells
   of 0), honest values from SciPy by a random method. A further 21,000
   cases (14 seeds) flagged nothing.
+
+**2026-12-15 (review, decided with the user):** The spec review found two
+gaps, both fixed:
+- **Halved χ² p (2×2).** With one df, X² = z², so halving the p for a
+  one-sided test is legitimate, and the spec asks for one- and two-sided p
+  where it applies. Before the fix, an honest halved p (".012" and ".018"
+  on the book's table) was flagged INFEASIBLE. Pearson and Yates are now
+  also tried one-sided (half p) for 2×2 tables; each has a test where only
+  it matches, and the property test generates halved p.
+- **χ² and p matched separately.** SPSS prints Pearson, continuity
+  correction and Fisher in one table, so any pairing is a plausible copy,
+  not only Pearson's χ² with Fisher's p. The χ² is now matched by Pearson
+  or Yates and the p by any p method; the tier is the worse of the two.
+  Method names carry the value they were tried on ("p: Pearson") when both
+  are reported.
+Not changed: an undisclosed one-sided test is accepted silently, like in
+the t-test checks. Whether to surface it is ticket 21.

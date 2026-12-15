@@ -695,7 +695,7 @@ def test_one_way_anova_help(capsys):
 # --- Chi-squared ------------------------------------------------------------------------
 # Inputs are the book's §4.2.5 example from test_chi_squared.py: rows
 # [9, 57] and [117, 325]. Pearson p .02432, Yates .0358, Fisher .02247
-# (one-sided .01445); p = .05 is infeasible, p = 0.02 fits.
+# (one-sided .01445; Yates halved .0179); p = .05 is infeasible, p = 0.02 fits.
 BOOK_CHI2 = ["--row", "9", "57", "--row", "117", "325"]
 
 
@@ -704,7 +704,7 @@ def test_chi_squared_from_flags(capsys):
     assert code == 1
     assert "chi-squared [EXPERIMENTAL check]: INFEASIBLE" in out
     assert "entered: table=[[9, 57], [117, 325]], p== .05" in out
-    assert "Yates (continuity-corrected): p: 0.03579 to 0.03580 (fits: no)" in out
+    assert "Yates (continuity-corrected): 0.03579 to 0.03580 (fits: no)" in out
     assert "not evidence of misconduct" in out
 
 
@@ -718,7 +718,9 @@ def test_chi_squared_from_toml_json(capsys, tmp_path):
     [result] = json.loads(out)["results"]
     assert result["tier"] == "feasible"
     assert result["inputs"]["table"] == [[9, 57], [117, 325]]
-    assert result["evidence"]["matched"] == ["Pearson", "Fisher's exact, two-sided"]
+    assert result["evidence"]["matched"] == [
+        "Pearson", "Yates (continuity-corrected), one-sided (half p)", "Fisher's exact, two-sided",
+    ]
 
 
 @pytest.mark.parametrize("toml_table, message", [

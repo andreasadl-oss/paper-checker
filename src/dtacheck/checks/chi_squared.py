@@ -17,21 +17,24 @@ fits:
     Fisher's exact test (2×2 tables only): p from the hypergeometric
               distribution of the top-left cell, every margin fixed.
 
-**One- and two-sided Fisher.** Fisher's test is tried two-sided, as R's
-`fisher.test` (the total probability of the tables no more likely than
-the observed one), and one-sided in the direction of the data (the
-smaller tail), which SPSS prints next to it. A χ² p has one tail by
-construction, so Pearson and Yates have no one-sided reading. R counts a
-table as "no more likely" up to a relative 1e-7, SciPy up to 1e-14; both
-are computed and the two-sided p is the range between them, which leans
-towards feasibility.
+**One- and two-sided p (2×2 tables).** With one df, X² = z², so the
+χ² p is the two-sided p of a z test, and halving it gives the one-sided p
+in the direction of the data; Pearson and Yates are tried both ways.
+Fisher's test is tried two-sided, as R's `fisher.test` (the total
+probability of the tables no more likely than the observed one), and
+one-sided in the direction of the data (the smaller tail), which SPSS
+prints next to it. R counts a table as "no more likely" up to a relative
+1e-7, SciPy up to 1e-14; both are computed and the two-sided p is the
+range between them, which leans towards feasibility. With more than one
+df, a χ² test has no one-sided reading.
 
-**χ² and p together.** Each method must reproduce every reported value
-(`compare_joint`). Fisher's test has no χ² of its own; a paper that prints
-a χ² next to Fisher's p has taken the χ² from the Pearson row of the same
-software output (SPSS prints both in one table). So when a χ² is reported,
-the Fisher variants are tried with Pearson's χ². With a χ² alone, Fisher
-adds nothing and is not tried.
+**χ² and p are matched separately.** Software prints every test in one
+table (SPSS: Pearson, continuity correction, likelihood ratio, Fisher),
+and a paper may copy the χ² from one row and the p from another; Fisher's
+test has no χ² of its own at all. So a reported χ² is matched by Pearson
+or Yates, a reported p by any of the p methods, and the result is the
+worse of the two fits. A χ² that no test gives, or a p that no test
+gives, is still flagged.
 
 **Larger tables (r×c).** Yates's correction applies only to 2×2 tables.
 Fisher's exact test exists for r×c tables (R's `fisher.test` computes it),
@@ -60,7 +63,7 @@ from scipy.stats import chi2 as chi2_distribution
 from scipy.stats import hypergeom
 
 from dtacheck.errors import InputError
-from dtacheck.recompute import Claim, Comparison, Method, Range, RecomputationResult, compare_joint
+from dtacheck.recompute import Comparison, Method, MethodTried, Range, RecomputationResult, compare
 from dtacheck.registry import REGISTRY
 from dtacheck.reported import Interval, Reported, ReportedP
 from dtacheck.result import Tier
@@ -70,6 +73,7 @@ __all__ = ["ChiSquaredResult", "check_chi_squared"]
 NAME = "chi-squared"
 PEARSON = "Pearson"
 YATES = "Yates (continuity-corrected)"
+HALF_P = ", one-sided (half p)"
 FISHER_TWO_SIDED = "Fisher's exact, two-sided"
 FISHER_ONE_SIDED = "Fisher's exact, one-sided"
 # Relative tolerances for "no more likely than the observed table" in the
@@ -158,6 +162,35 @@ def _point(x: float) -> Method:
     return _fixed(Range(x, x))
 
 
+_TIER_ORDER = (Tier.INFEASIBLE, Tier.UNUSUAL_ROUNDING, Tier.FEASIBLE)
+
+
+def _combined(comparisons: dict[str, Comparison]) -> Comparison:
+    """One comparison per reported value ("chi2", "p"), each tried against
+    its own methods, joined: the tier is the worse of the two, the evidence
+    is labelled by value, and with both values each method is named after
+    the value it was tried on ("p: Pearson")."""
+    both = len(comparisons) > 1
+
+    def joined(field: str) -> str:
+        return "; ".join(f"{name}: {getattr(c, field)}" for name, c in comparisons.items())
+
+    def named(name: str, method: str) -> str:
+        return f"{name}: {method}" if both else method
+
+    return Comparison(
+        tier=min((c.tier for c in comparisons.values()), key=_TIER_ORDER.index),
+        reported=joined("reported"),
+        reported_interval=joined("reported_interval"),
+        recomputed=joined("recomputed"),
+        methods_tried=tuple(
+            MethodTried(named(name, m.method), m.recomputed, m.fit)
+            for name, c in comparisons.items() for m in c.methods_tried
+        ),
+        matched=tuple(named(name, m) for name, c in comparisons.items() for m in c.matched),
+    )
+
+
 def check_chi_squared(
     *,
     table: Sequence[Sequence[int]],
@@ -201,57 +234,48 @@ def check_chi_squared(
 
     two_by_two = len(counts) == 2 and len(counts[0]) == 2
     df = (len(counts) - 1) * (len(counts[0]) - 1)
-    pearson = _x2(counts, yates=False)
-    statistics = {PEARSON: pearson}
+    statistics = {PEARSON: _x2(counts, yates=False)}
     if two_by_two:
         statistics[YATES] = _x2(counts, yates=True)
 
-    def variants(with_p: bool) -> dict[str, dict[str, Method]]:
-        found: dict[str, dict[str, Method]] = {}
-        for name, x2 in statistics.items():
-            methods: dict[str, Method] = {}
-            if chi2 is not None:
-                methods["chi2"] = _point(float(x2))
-            if with_p:
-                methods["p"] = _point(_chi2_p(x2, df))
-            found[name] = methods
-        if two_by_two and with_p:
-            two_sided, one_sided = _fisher(counts)
-            for name, rng in ((FISHER_TWO_SIDED, two_sided), (FISHER_ONE_SIDED, one_sided)):
-                methods = {"p": _fixed(rng)}
-                if chi2 is not None:  # Fisher's p printed with Pearson's χ²
-                    methods = {"chi2": _point(float(pearson)), **methods}
-                found[name] = methods
-        return found
-
-    def claims(with_p: bool) -> dict[str, Claim]:
-        found: dict[str, Claim] = {}
-        if chi2 is not None:
-            found["chi2"] = chi2
-        if with_p and p is not None:
-            found["p"] = p
-        return found
-
-    comparison: Comparison = compare_joint(claims(p is not None), variants(p is not None))
+    comparisons: dict[str, Comparison] = {}
+    if chi2 is not None:
+        comparisons["chi2"] = compare(chi2, {name: _point(float(x2)) for name, x2 in statistics.items()})
     note = ""
-    if not two_by_two and p is not None and comparison.tier is Tier.INFEASIBLE:
-        if chi2 is None:
+    if p is not None:
+        p_methods: dict[str, Method] = {}
+        for name, x2 in statistics.items():
+            p_value = _chi2_p(x2, df)
+            p_methods[name] = _point(p_value)
+            if two_by_two:  # one df: X² = z², and half p is one-sided
+                p_methods[name + HALF_P] = _point(p_value / 2)
+        if two_by_two:
+            two_sided, one_sided = _fisher(counts)
+            p_methods[FISHER_TWO_SIDED] = _fixed(two_sided)
+            p_methods[FISHER_ONE_SIDED] = _fixed(one_sided)
+        by_p = compare(p, p_methods)
+        if two_by_two or by_p.tier is not Tier.INFEASIBLE:
+            comparisons["p"] = by_p
+        elif chi2 is None:
             return ChiSquaredResult(
                 tier=Tier.NOT_CHECKABLE,
                 inputs_tested=("table", "p"),
                 experimental=experimental,
                 explanation=(
-                    f"Pearson's chi-squared test gives p from {comparison.recomputed}; the reported p "
-                    f"{p.text!r} claims {comparison.reported_interval}. They do not meet, but "
+                    f"Pearson's chi-squared test gives p = {by_p.recomputed}; the reported p "
+                    f"{p.text!r} claims {by_p.reported_interval}. They do not meet, but "
                     f"{_RXC_FISHER_NOTE}."
                 ),
-                **comparison.evidence(),
+                **_combined({"p": by_p}).evidence(),
             )
-        comparison = compare_joint(claims(False), variants(False))
-        note = f" The reported p {p.text!r} is not reproduced by Pearson and is set aside: {_RXC_FISHER_NOTE}."
+        else:
+            note = f" The reported p {p.text!r} is not reproduced by Pearson and is set aside: {_RXC_FISHER_NOTE}."
+    comparison = _combined(comparisons)
 
-    tested = tuple(claims(p is not None and not note))
-    what = " and ".join("χ²" if name == "chi2" else name for name in tested)
+    tested = tuple(comparisons)
+    failed = " and ".join(
+        "χ²" if name == "chi2" else name for name, c in comparisons.items() if c.tier is Tier.INFEASIBLE
+    )
     names = ", ".join(m.method for m in comparison.methods_tried)
     shape = f"{len(counts)}×{len(counts[0])}"
     stated = (
@@ -265,7 +289,7 @@ def check_chi_squared(
             f"by: {', '.join(comparison.matched)}."
         ),
         Tier.INFEASIBLE: (
-            f"{stated}. No method tried ({names}) reproduces the reported {what} "
+            f"{stated}. No method tried ({names}) reproduces the reported {failed} "
             "under any conventional rounding or truncation."
         ),
     }[comparison.tier]

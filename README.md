@@ -126,11 +126,12 @@ ANOVA, and flagged only if neither reproduces the reported F and p. In a
 file, give the groups as a list:
 `groups = [{ mean = "1.52", sd = "2.5", n = 20 }, ...]`.
 A χ² test on a table of counts is tried as Pearson's, Yates-corrected
-(2×2 only) and Fisher's exact test (2×2 only; two- and one-sided), and
-flagged only if none reproduces the reported χ² and p. A χ² printed next
-to Fisher's p is read as Pearson's, as SPSS prints them. Fisher's test is
-not tried for larger tables, so there a p that Pearson does not reproduce
-is set aside, never flagged. In a file, give the table as a list of rows:
+(2×2 only) and Fisher's exact test (2×2 only), each two- and one-sided for
+a 2×2 table, and flagged only if none reproduces the reported χ² or p. The
+χ² and the p are matched separately, since software prints every test in
+one table and a paper may copy from two rows. Fisher's test is not tried
+for larger tables, so there a p that Pearson does not reproduce is set
+aside, never flagged. In a file, give the table as a list of rows:
 `table = [[9, 57], [117, 325]]`.
 
 A participant flow has many counts, so it is easiest in a file. Name the
