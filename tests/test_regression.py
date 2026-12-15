@@ -42,6 +42,7 @@ OR = "coefficient = OR (SE of ln OR)"
 DELTA = "coefficient = OR (delta-method SE)"
 READINGS = [B, OR, DELTA]
 NO_DF = "t, df not given"
+SQUARED = "statistic = t² (Wald χ², F)"
 
 
 def regression(coefficient=None, se=None, statistic=None, p=None, df=None):
@@ -69,17 +70,19 @@ def test_linear_row_is_feasible():
     assert r.matched == (f"{B}, t(96) two-sided",)
     assert r.inputs_tested == ("coefficient", "se", "statistic", "p", "df")
     assert r.reported == "statistic: 2.48; p: = .015"
-    assert len(r.methods_tried) == 3 * 4  # three readings, z and t(96), one- and two-sided
+    # three readings; statistic as |t| or t²; z and t(96); one- and two-sided
+    assert len(r.methods_tried) == 3 * 2 * 4
 
 
 # t = 3.48 is outside [2.395, 2.561] under every reading:
 #   B: [2.395, 2.561]; OR: |ln .52| / .21 = 3.11 (range [2.997, 3.237]);
 #   delta: .52 |ln .52| / .21 = 1.62. No t in [3.475, 3.485].
+#   Read as t², 3.48 needs |t| = 1.865: no reading gives that either
+#   (B: t² in [5.74, 6.56]; OR: [8.98, 10.48]; delta: [2.47, 2.78]).
 def test_statistic_that_b_over_se_does_not_give_is_infeasible():
     r = regression("0.52", "0.21", "3.48", "= .015", df=96)
     assert r.tier is Tier.INFEASIBLE
     assert r.matched == ()
-    assert r.recomputed.startswith("statistic: 1.573 to 3.238")  # over all three readings
     assert r.methods_tried[0].recomputed.startswith("statistic: 2.395 to 2.561")
 
 
@@ -123,9 +126,36 @@ def test_only_one_reading_fits(coefficient, se, reading):
 def test_statistic_alone_tells_the_readings_apart(coefficient, se, reading):
     r = regression(coefficient, se, "2.39")
     assert r.tier is Tier.FEASIBLE
-    assert [m.method for m in r.methods_tried] == READINGS
+    assert [m.method for m in r.methods_tried] == [x for b in READINGS for x in (b, f"{b}, {SQUARED}")]
     assert r.matched == (reading,)
     assert r.inputs_tested == ("coefficient", "se", "statistic")
+
+
+# --- A squared statistic: SPSS's "Wald" column, or F(1, df) ------------------
+# SPSS prints Wald = (B / SE)², a χ² with 1 df. B = 0.693, SE = 0.250:
+#   B / SE in [.6925 / .2505, .6935 / .2495] = [2.7645, 2.7796], squared
+#   [7.642, 7.726]: Wald = 7.684 fits only read as t². p = 2 tail_z(2.772)
+#   = .0056, printed .006.
+def test_spss_wald_chi_squared_is_read_as_t_squared():
+    r = regression("0.693", "0.250", "7.684", "= .006")
+    assert r.tier is Tier.FEASIBLE
+    assert r.matched[0] == f"{B}, {SQUARED}, z two-sided"
+    assert all(SQUARED in m for m in r.matched)
+
+
+# F(1, 96) = 6.25 is t² with |t| = 2.5 (range [2.4990, 2.5010]):
+# t(96) two-sided p = .0141 (range .01408 to .01415), printed .014.
+# z gives .0124; read as |t| = 6.25, p is below 1e-7. Only one variant fits.
+def test_f_with_one_df_is_read_as_t_squared():
+    r = regression(statistic="6.25", p="= .014", df=96)
+    assert r.matched == (f"{SQUARED}, t(96) two-sided",)
+
+
+# A statistic printed negative cannot be a square: only |t| is read.
+def test_negative_statistic_is_not_read_as_squared():
+    r = regression(statistic="-6.25", p="= .014", df=96)
+    assert r.tier is Tier.INFEASIBLE
+    assert all(SQUARED not in m.method for m in r.methods_tried)
 
 
 # A negative coefficient cannot be an odds ratio: only B is read.
@@ -171,13 +201,13 @@ def test_without_df_any_df_is_possible():
 
 
 # Without df, p below the z tail still fits nothing: |z| in [2.495, 2.505]
-# gives at least .0061 (z one-sided); "= .001" claims [.0005, .0015].
+# gives at least .0061 (z one-sided), and read as t², |t| = 1.58 gives
+# more; "= .001" claims [.0005, .0015].
 def test_without_df_p_below_z_is_infeasible():
     r = regression(statistic="2.50", p="= .001")
     assert r.tier is Tier.INFEASIBLE
-    assert [m.method for m in r.methods_tried] == [
-        "z two-sided", "z one-sided", f"{NO_DF} two-sided", f"{NO_DF} one-sided",
-    ]
+    distributions = ["z two-sided", "z one-sided", f"{NO_DF} two-sided", f"{NO_DF} one-sided"]
+    assert [m.method for m in r.methods_tried] == distributions + [f"{SQUARED}, {d}" for d in distributions]
 
 
 def test_statistic_and_p_that_disagree_is_infeasible():
@@ -210,11 +240,13 @@ def test_coefficient_se_and_p(p, tier):
 
 
 # --- Truncation -------------------------------------------------------------
-# t = 2.58 claims [2.575, 2.585]; B / SE reaches only 2.561 rounded. Truncated,
-# B in [.515, .53) and SE in [.205, .22), so B / SE reaches .53 / .205 = 2.585,
-# and "2.58" truncated claims [2.575, 2.59): they meet only if truncated.
+# t = -2.58 claims |t| in [2.575, 2.585]; B / SE reaches only 2.561 rounded.
+# Truncated, B in [.515, .53) and SE in [.205, .22), so B / SE reaches
+# .53 / .205 = 2.585, and "2.58" truncated claims [2.575, 2.59): they meet
+# only if truncated. (Printed negative, so it is not read as t²: "2.58" as
+# t² would fit the delta reading, whose t² is [2.47, 2.78].)
 def test_fits_only_if_truncated():
-    r = regression("0.52", "0.21", "2.58")
+    r = regression("0.52", "0.21", "-2.58")
     assert r.tier is Tier.UNUSUAL_ROUNDING
     assert r.matched == (B,)
 
@@ -300,7 +332,8 @@ def test_property_honest_rows_never_flag():
         printed = {
             "coefficient": _rounded(coefficient, int(rng.integers(1, 4)), mode),
             "se": _rounded(se, int(rng.integers(1, 4)), mode),
-            "statistic": _rounded(stat, int(rng.integers(1, 4)), mode),
+            # a quarter of rows print t² (SPSS's Wald χ², an F(1, df))
+            "statistic": _rounded(stat * stat if rng.integers(4) == 0 else stat, int(rng.integers(1, 4)), mode),
             "p": _printed_p(p_value, int(rng.integers(1, 5)), mode, rng),
         }
         given = [n for n in names if rng.integers(4)]  # each value printed 3 times in 4

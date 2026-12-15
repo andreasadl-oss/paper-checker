@@ -794,7 +794,9 @@ def test_regression_help(capsys):
 # From test_odds_ratio_ci.py: OR 2.10 (1.14 to 3.86) is a Wald CI (geometric
 # midpoint 2.0918 to 2.1037); OR 2.10 (1.50 to 3.86) fits neither reading.
 def test_odds_ratio_ci_from_flags(capsys):
-    code, out, _ = run(capsys, "odds-ratio-ci", "--estimate", "2.10", "--lower", "1.50", "--upper", "3.86")
+    code, out, _ = run(
+        capsys, "odds-ratio-ci", "--estimate", "2.10", "--lower", "1.50", "--upper", "3.86", "--wald",
+    )
     assert code == 1
     assert "odds-ratio-ci [EXPERIMENTAL check]: INFEASIBLE" in out
     assert "Wald" in out
@@ -803,7 +805,7 @@ def test_odds_ratio_ci_from_flags(capsys):
 def test_odds_ratio_ci_from_toml_json(capsys, tmp_path):
     toml = (
         '[[check]]\nlabel = "Table 3, age"\nkind = "odds-ratio-ci"\n'
-        'estimate = "2.10"\nlower = "1.14"\nupper = "3.86"\n'
+        'estimate = "2.10"\nlower = "1.14"\nupper = "3.86"\nwald = true\n'
     )
     code, out, _ = run(capsys, "run", "--json", write(tmp_path, toml))
     assert code == 0
@@ -818,3 +820,4 @@ def test_odds_ratio_ci_help(capsys):
     flat = " ".join(out.split())
     assert "§4.2.6" in flat and "EXPERIMENTAL" in flat
     assert "--estimate TEXT" in flat
+    assert "--wald" in flat and "profile likelihood" in flat

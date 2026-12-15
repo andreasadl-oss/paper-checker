@@ -21,10 +21,12 @@ prints the OR with a log-scale CI (or B with an exponentiated one) is
 flagged: its CI does not belong to its estimate. The odds-ratio reading
 is tried only when no value is printed negative.
 
-**Not every CI is Wald.** Profile-likelihood CIs (R's `confint` on a
-`glm`), exact CIs and mid-p CIs are not symmetric on the log scale, so a
-flag here can mean the CI is one of those rather than a wrong number; the
-explanation says so.
+**Only a declared Wald CI is checked.** Profile-likelihood CIs (R's
+`confint` on a `glm`), exact CIs and mid-p CIs
+are not symmetric on the log scale, and an honest one would be flagged. So
+the user declares the CI is Wald (`wald`), as the percentage-sum check
+asks for mutual exclusivity; without the declaration the check returns
+NOT_CHECKABLE. A flag says which declaration it rests on.
 
 **Rounded inputs.** Each printed value stands for its rounding interval
 (`dtacheck.recompute`). Both midpoints rise with each limit, so the
@@ -53,8 +55,8 @@ NAME = "odds-ratio-ci"
 OR_READING = "odds ratio: sqrt(lower × upper)"
 LOG_READING = "log scale: (lower + upper) / 2"
 _NOT_WALD = (
-    "A Wald CI is symmetric on the log scale; a profile-likelihood (R's confint on a glm), "
-    "exact or mid-p CI is not, so check which CI the paper reports."
+    "This rests on the declaration that the CI is Wald; a profile-likelihood "
+    "(R's confint on a glm), exact or mid-p CI is not symmetric, so check which CI the paper reports."
 )
 
 
@@ -88,15 +90,22 @@ def check_odds_ratio_ci(
     estimate: Reported | None = None,
     lower: Reported | None = None,
     upper: Reported | None = None,
+    wald: bool = False,
 ) -> OddsRatioCIResult:
     """Is the CI from `lower` to `upper` symmetric around `estimate`: on the
     log scale for an odds ratio, or on the printed scale for B (the log
     odds ratio)?
 
+    `wald` declares that the CI is a Wald CI (estimate ± z SE on the
+    model's scale). Only a Wald CI is symmetric, so without the declaration
+    the check returns NOT_CHECKABLE: it never guesses which CI a paper
+    used.
+
     Every value is read as the interval it could have been rounded from.
     INFEASIBLE only if neither reading fits under any accepted rounding;
     UNUSUAL_ROUNDING if one fits only when a value was truncated;
-    NOT_CHECKABLE unless the estimate and both limits are given. A lower
+    NOT_CHECKABLE unless the CI is declared Wald and the estimate and both
+    limits are given. A lower
     limit printed above the upper one, or a percent value, is an input
     error.
 
@@ -107,6 +116,17 @@ def check_odds_ratio_ci(
     for name, value in given.items():
         if value is not None and value.is_percent:
             raise InputError(f"{name} is not a percent here (got {value.text!r})")
+    if lower is not None and upper is not None and lower.exact().lo > upper.exact().lo:
+        raise InputError(f"the lower limit {lower.text!r} is above the upper limit {upper.text!r}")
+    if not wald:
+        return OddsRatioCIResult(
+            tier=Tier.NOT_CHECKABLE,
+            experimental=experimental,
+            explanation=(
+                "The CI was not declared a Wald CI. Only a Wald CI is symmetric; a profile-likelihood "
+                "(R's confint on a glm), exact or mid-p CI is not, so nothing is tested."
+            ),
+        )
     if estimate is None or lower is None or upper is None:
         missing = ", ".join(name for name, value in given.items() if value is None)
         return OddsRatioCIResult(
@@ -114,9 +134,6 @@ def check_odds_ratio_ci(
             experimental=experimental,
             explanation=f"The symmetry of a CI needs the estimate and both limits; missing: {missing}.",
         )
-    if lower.exact().lo > upper.exact().lo:
-        raise InputError(f"the lower limit {lower.text!r} is above the upper limit {upper.text!r}")
-
     methods: dict[str, Method] = {}
     if not any(v.is_negative for v in (estimate, lower, upper)):
         methods[OR_READING] = _geometric(lower, upper)
@@ -141,7 +158,7 @@ def check_odds_ratio_ci(
     }[comparison.tier]
     return OddsRatioCIResult(
         tier=comparison.tier,
-        inputs_tested=("estimate", "lower", "upper"),
+        inputs_tested=("estimate", "lower", "upper", "wald"),
         experimental=experimental,
         explanation=explanation,
         **comparison.evidence(),

@@ -94,3 +94,18 @@ Open, for the user to decide (not changed):
   It could be compared under the B reading when the statistic is printed
   negative.
 - The narrowed "at least two" rule and the delta-method reading (above).
+
+**2026-12-15 (decided with the user):**
+- **Wald declaration (done).** `odds-ratio-ci` takes a `wald` declaration
+  (`--wald`, `wald = true`); without it the check is NOT_CHECKABLE, as
+  the percentage-sum check does without `mutually_exclusive`. Getting the
+  coverage back is ticket 22 (needs-triage).
+- **Squared statistic (done).** A statistic printed without a minus sign
+  is also read as t² (SPSS's "Wald" χ², an F(1, df)); p then comes from
+  sqrt(statistic). The cost is power: a wrong statistic can match some
+  reading squared (e.g. "2.58" with B 0.52, SE 0.21 fits the
+  delta-method reading as t²). A quarter of the property test's rows print
+  t².
+- **Narrowed "at least two" rule and the delta-method reading:**
+  confirmed.
+- **Sign of the statistic:** still ignored; recommendation pending.

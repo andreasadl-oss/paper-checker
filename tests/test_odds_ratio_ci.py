@@ -18,6 +18,10 @@ with its CI instead, which is symmetric on the printed scale:
 
 Both readings are tried, so a paper that mixes OR and log-OR rows is never
 flagged for that. Every printed value stands for its rounding interval.
+
+Only a Wald CI is symmetric: a profile-likelihood CI (R's confint on a
+glm), an exact or a mid-p CI is not. So the check runs only when the user
+declares the CI is Wald, and is NOT_CHECKABLE otherwise.
 """
 
 from decimal import ROUND_HALF_EVEN, ROUND_HALF_UP, Decimal
@@ -36,11 +40,12 @@ OR = "odds ratio: sqrt(lower × upper)"
 LOG = "log scale: (lower + upper) / 2"
 
 
-def ci(estimate=None, lower=None, upper=None):
+def ci(estimate=None, lower=None, upper=None, wald=True):
     return check_odds_ratio_ci(
         estimate=None if estimate is None else Reported(estimate),
         lower=None if lower is None else Reported(lower),
         upper=None if upper is None else Reported(upper),
+        wald=wald,
     )
 
 
@@ -57,7 +62,7 @@ def test_wald_odds_ratio_ci_is_feasible():
     assert [m.method for m in r.methods_tried] == [OR, LOG]
     assert r.reported == "2.10"
     assert r.reported_interval == "2.095 to 2.105"
-    assert r.inputs_tested == ("estimate", "lower", "upper")
+    assert r.inputs_tested == ("estimate", "lower", "upper", "wald")
 
 
 # OR 2.10 (1.50 to 3.86): sqrt(1.495 × 3.855) = 2.4007 to sqrt(1.505 × 3.865)
@@ -104,6 +109,18 @@ def test_lower_limit_printed_zero():
     assert ci("0.05", "0.00", "0.90").tier is Tier.FEASIBLE  # sqrt(0.005 × 0.905) = .067 at most; 0 at least
 
 
+# --- Not declared Wald --------------------------------------------------------
+# A profile-likelihood CI for B = .7419 is skewed: e.g. OR 2.10 (1.18 to
+# 3.95), geometric midpoint sqrt(1.18 × 3.95) = 2.159, not 2.10. Honest, so
+# without the declaration nothing is tested, whatever the numbers.
+@pytest.mark.parametrize("values", [("2.10", "1.18", "3.95"), ("2.10", "1.14", "3.86")])
+def test_without_wald_declaration_is_not_checkable(values):
+    r = ci(*values, wald=False)
+    assert r.tier is Tier.NOT_CHECKABLE
+    assert r.inputs_tested == ()
+    assert "Wald" in r.explanation
+
+
 # --- Not checkable ----------------------------------------------------------
 @pytest.mark.parametrize("values", [
     {},
@@ -127,7 +144,7 @@ def test_input_errors(change, message):
     kwargs = dict(estimate=Reported("2.10"), lower=Reported("1.14"), upper=Reported("3.86"))
     kwargs.update(change)
     with pytest.raises(InputError, match=message):
-        check_odds_ratio_ci(**kwargs)
+        check_odds_ratio_ci(**kwargs, wald=True)
 
 
 def test_experimental():

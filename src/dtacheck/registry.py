@@ -292,8 +292,8 @@ _SPECS = (
             Input("se", "reported", "its standard error, as printed", percent_allowed=False),
             Input(
                 "statistic", "reported",
-                "the t or z statistic, as printed (B / SE; not SPSS's 'Wald' column, which is z squared); "
-                "its sign is ignored",
+                "the test statistic, as printed: t or z (B / SE), or its square (SPSS's 'Wald' column, "
+                "an F with 1 df); both readings are tried; its sign is ignored",
                 percent_allowed=False,
             ),
             Input("p", "p", _P_HELP),
@@ -321,8 +321,14 @@ _SPECS = (
             ),
             Input("lower", "reported", "lower confidence limit, as printed", percent_allowed=False),
             Input("upper", "reported", "upper confidence limit, as printed", percent_allowed=False),
+            Input(
+                "wald", "declaration",
+                "declare that the CI is a Wald CI (estimate ± z SE on the model's scale: Stata, SPSS, "
+                "R's confint.default); not profile likelihood (R's confint on a glm), exact or mid-p, "
+                "which are not symmetric; without it nothing is tested",
+            ),
         ),
-        requires="the estimate and both confidence limits",
+        requires="the estimate, both confidence limits and the declaration that the CI is Wald",
     ),
 )
 

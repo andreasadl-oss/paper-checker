@@ -23,6 +23,14 @@ The odds-ratio readings are tried only for a coefficient printed
 non-negative. A linear model's B is tried under them as well; that only
 ever removes a flag.
 
+**Readings of the statistic.** The printed statistic is read as |t| (or
+|z|), and, when printed without a minus sign, also as t²: SPSS's logistic
+table prints "Wald" = (B / SE)², a χ² with 1 df, and a single coefficient
+is sometimes tested with F(1, df) = t². Each t² variant is named with
+"statistic = t² (Wald χ², F)"; p is then read from |t| = sqrt(statistic).
+Trying t² costs power: a wrong statistic can happen to match some
+reading squared.
+
 **p.** p is the tail of the statistic: z (normal) and t, each two-sided
 (2 tail(|t|)) and one-sided (tail(|t|)). t uses the residual df when it
 is given. Tables often leave df out; then any df is possible, and since
@@ -82,6 +90,26 @@ _Tail = Callable[[float], float]
 # tail twice, except when df is not given.
 _Tails = tuple[_Tail, _Tail]
 DF_NOT_GIVEN = "t, df not given"
+SQUARED = "statistic = t² (Wald χ², F)"
+
+
+@dataclass(frozen=True)
+class _Form:
+    """How the printed statistic relates to |t|: as |t| itself, or as t²."""
+
+    name: str  # "" for |t|: the default, left out of variant names
+    from_abs_t: Callable[[float], float]  # increasing on [0, infinity)
+    to_abs_t: Callable[[float], float]
+
+    def statistic(self, abs_t: Range) -> Range:
+        return Range(self.from_abs_t(abs_t.lo), self.from_abs_t(abs_t.hi))
+
+    def abs_t(self, printed: Interval) -> Range:
+        return Range(self.to_abs_t(float(max(printed.lo, Fraction(0)))), self.to_abs_t(float(printed.hi)))
+
+
+_AS_T = _Form("", lambda x: x, lambda x: x)
+_AS_SQUARE = _Form(SQUARED, lambda x: x * x, math.sqrt)
 
 
 @dataclass(kw_only=True)
@@ -149,8 +177,28 @@ def _t_tail(df: int) -> _Tail:
     return lambda x: float(t_distribution.sf(x, df))
 
 
-def _narrowed(ratio: Method, statistic: Reported) -> Method:
-    return lambda reading: narrowed(ratio(reading), reading(statistic))
+def _narrowed(ratio: Method, statistic: Reported, form: _Form) -> Method:
+    """The |t| values both the coefficient and SE and the printed statistic
+    allow; if they do not meet, all the coefficient and SE allow (that
+    variant then fails on the statistic anyway)."""
+
+    def method(reading: Reading) -> Range:
+        allowed = form.abs_t(reading(statistic))
+        return narrowed(ratio(reading), Interval(Fraction(allowed.lo), Fraction(allowed.hi)))
+
+    return method
+
+
+def _statistic_method(ratio: Method, form: _Form) -> Method:
+    return lambda reading: form.statistic(ratio(reading))
+
+
+def _from_statistic(statistic: Reported, form: _Form) -> Method:
+    return lambda reading: form.abs_t(reading(statistic))
+
+
+def _joined(*parts: str) -> str:
+    return ", ".join(part for part in parts if part)
 
 
 def _not_percent(name: str, r: Reported | None) -> None:
@@ -170,10 +218,11 @@ def check_regression(
     and `p` agree?
 
     The coefficient is read as B and as an odds ratio (with the SE of
-    ln OR, or the delta-method SE of the OR); p as the z tail and, when
-    `df` is given, the t(df) tail, each one- and two-sided. Every printed
-    value is read as the interval it could have been rounded from; the
-    sign of the statistic is ignored. INFEASIBLE only if no variant fits
+    ln OR, or the delta-method SE of the OR); the statistic as |t| and,
+    unless printed negative, as t² (SPSS's Wald χ², F(1, df)); p as the z
+    tail and the t tail (at `df` when given, else at any df), each one-
+    and two-sided. Every printed value is read as the interval it could
+    have been rounded from; the sign of the statistic is ignored. INFEASIBLE only if no variant fits
     every reported value under any accepted rounding; UNUSUAL_ROUNDING if
     one fits only when a value was truncated; NOT_CHECKABLE unless the
     statistic and p, or the coefficient and SE with the statistic or p,
@@ -229,28 +278,27 @@ def check_regression(
         for side, tails in TAILS.items():
             tails_of[f"{name} {side}"] = (tail, tails)
 
+    # A statistic printed without a minus sign may be t² (SPSS's Wald χ², an F(1, df)).
+    forms = [_AS_T] + ([_AS_SQUARE] if statistic is not None and not statistic.is_negative else [])
     variants: dict[str, dict[str, Method]] = {}
     if readings:
         for reading, ratio in readings.items():
-            if p is None:
-                variants[reading] = {"statistic": ratio}
-                continue
-            source = ratio if unsigned is None else _narrowed(ratio, unsigned)
-            for dist, (tail, tails) in tails_of.items():
-                methods = {"p": _p_method(source, tail, tails)}
+            for form in forms if unsigned is not None else [_AS_T]:
+                methods: dict[str, Method] = {}
                 if unsigned is not None:
-                    methods = {"statistic": ratio, **methods}
-                variants[f"{reading}, {dist}"] = methods
+                    methods["statistic"] = _statistic_method(ratio, form)
+                if p is None:
+                    variants[_joined(reading, form.name)] = methods
+                    continue
+                source = ratio if unsigned is None else _narrowed(ratio, unsigned, form)
+                for dist, (tail, tails) in tails_of.items():
+                    variants[_joined(reading, form.name, dist)] = {**methods, "p": _p_method(source, tail, tails)}
     else:
         assert unsigned is not None
-
-        def printed(reading: Reading, stat: Reported = unsigned) -> Range:
-            i = reading(stat)
-            return Range(float(max(i.lo, Fraction(0))), float(i.hi))
-
         claims.pop("statistic")
-        for dist, (tail, tails) in tails_of.items():
-            variants[dist] = {"p": _p_method(printed, tail, tails)}
+        for form in forms:
+            for dist, (tail, tails) in tails_of.items():
+                variants[_joined(form.name, dist)] = {"p": _p_method(_from_statistic(unsigned, form), tail, tails)}
     comparison = compare_joint(claims, variants)
 
     tested = (("coefficient", "se") if readings else ()) + (("statistic",) if statistic is not None else ())

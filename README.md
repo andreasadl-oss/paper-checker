@@ -86,7 +86,7 @@ dtacheck one-way-anova --group 1.52 2.5 20 --group 1.86 2.1 21 \
 dtacheck chi-squared --row 9 57 --row 117 325 --p "= .02"
 dtacheck regression --coefficient 0.52 --se 0.21 --statistic 2.48 \
     --p "= .015" --df 96
-dtacheck odds-ratio-ci --estimate 2.10 --lower 1.14 --upper 3.86
+dtacheck odds-ratio-ci --estimate 2.10 --lower 1.14 --upper 3.86 --wald
 dtacheck run paper.toml          # many labelled entries for one paper
 dtacheck run --json paper.toml   # JSON with a schema_version
 ```
@@ -140,14 +140,18 @@ aside, never flagged. In a file, give the table as a list of rows:
 A regression row is checked as statistic = coefficient / SE and p from
 the statistic (z and t, one- and two-sided; t uses the residual df if
 given, and otherwise any df, so p may lie anywhere from the z tail to the
-t(1) tail). Enter t or z, not SPSS's "Wald" column, which is z². Any of coefficient, SE, statistic and p may be left out, as
-long as something is left to compare: the statistic and p, or the
-coefficient and SE with either. The coefficient is read as B and as an
-odds ratio (with the SE of ln OR, or Stata's delta-method SE of the OR),
-so a table that mixes the two is never flagged for it. A CI is checked
-for symmetry around its estimate: on the log scale for an odds ratio
-(OR = √(lower × upper)), on the printed scale for B. Only Wald CIs are
-symmetric; a profile-likelihood or exact CI may be flagged.
+t(1) tail). The statistic is read as t or z and, unless printed
+negative, as its square (SPSS's "Wald" column, an F with 1 df). Any of
+coefficient, SE, statistic and p may be left out, as long as something
+is left to compare: the statistic and p, or the coefficient and SE with
+either. The coefficient is read as B and as an odds ratio (with the SE
+of ln OR, or Stata's delta-method SE of the OR), so a table that mixes
+the two is never flagged for it. A CI is checked for symmetry around its
+estimate: on the log scale for an odds ratio (OR = √(lower × upper)), on
+the printed scale for B. Only a Wald CI is symmetric, so the CI check
+runs only when you declare it Wald (`--wald`, or `wald = true` in a
+file); a profile-likelihood CI (R's `confint` on a glm) or an exact CI is
+not.
 
 A participant flow has many counts, so it is easiest in a file. Name the
 counts, then declare which parts should add up to which total; relations
