@@ -16,8 +16,9 @@ order, within stated eligibility limits), participant-flow
 reconciliation, an SD bounded by the reported range, the F-to-p
 conversion (the first statistic-recomputation check), the
 independent-samples t-test, the paired t-test with its implied
-correlation, the one-way ANOVA from group summaries and the χ² tests on
-a table of counts (Pearson, Yates, Fisher). See
+correlation, the one-way ANOVA from group summaries, the χ² tests on
+a table of counts (Pearson, Yates, Fisher) and Z or Q statistics against
+their p. See
 [`docs/check-catalogue.md`](docs/check-catalogue.md) for the plan,
 [`docs/adr/`](docs/adr/) for the decisions, and
 [`GLOSSARY.md`](GLOSSARY.md) for the terms.
@@ -83,6 +84,8 @@ dtacheck paired-t --mean1 2060.10 --sd1 411.40 --mean2 2089.85 --sd2 724.97 \
 dtacheck one-way-anova --group 1.52 2.5 20 --group 1.86 2.1 21 \
     --group 1.33 0.94 19 --f 0.3716 --p "= .6913"
 dtacheck chi-squared --row 9 57 --row 117 325 --p "= .02"
+dtacheck z-or-q --z 2.10 --p "= .036"
+dtacheck z-or-q --q 6.00 --df 2 --p "= .050"
 dtacheck run paper.toml          # many labelled entries for one paper
 dtacheck run --json paper.toml   # JSON with a schema_version
 ```
@@ -133,6 +136,9 @@ one table and a paper may copy from two rows. Fisher's test is not tried
 for larger tables, so there a p that Pearson does not reproduce is set
 aside, never flagged. In a file, give the table as a list of rows:
 `table = [[9, 57], [117, 325]]`.
+A Z statistic (e.g. a DeLong AUC comparison) is tried two- and one-sided,
+its sign ignored; a Q statistic (e.g. Cochran's Q) is read as χ² with the
+given df.
 
 A participant flow has many counts, so it is easiest in a file. Name the
 counts, then declare which parts should add up to which total; relations

@@ -751,3 +751,42 @@ def test_chi_squared_help(capsys):
     assert "Required inputs: table" in flat
     assert "Optional inputs: chi2, p" in flat
     assert "--percent" not in flat
+
+
+# --- Z or Q against p ----------------------------------------------------------------
+# Inputs are the hand examples from test_z_or_q.py: Z = 2.10 gives two-sided
+# p .03529 to .03618, one-sided .01764 to .01809; p = .010 is infeasible.
+# Q(2) = 6.00 gives p .04966 to .04992 (exp(-Q/2)); p = .050 fits.
+def test_z_or_q_from_flags(capsys):
+    code, out, _ = run(capsys, "z-or-q", "--z", "-2.10", "--p", "= .010")
+    assert code == 1
+    assert "z-or-q [EXPERIMENTAL check]: INFEASIBLE" in out
+    assert "Z two-sided: 0.03529 to 0.03618 (fits: no)" in out
+    assert "Z one-sided: 0.01764 to 0.01809 (fits: no)" in out
+    assert "not evidence of misconduct" in out
+
+
+def test_z_or_q_from_toml_json(capsys, tmp_path):
+    toml = '[[check]]\nlabel = "Heterogeneity"\nkind = "z-or-q"\nq = "6.00"\ndf = 2\np = "= .050"\n'
+    code, out, _ = run(capsys, "run", "--json", write(tmp_path, toml))
+    assert code == 0
+    [result] = json.loads(out)["results"]
+    assert result["tier"] == "feasible"
+    assert result["evidence"]["matched"] == ["Q upper tail"]
+    assert result["evidence"]["recomputed"] == "0.04966 to 0.04992"
+
+
+def test_z_or_q_both_statistics_exits_two(capsys):
+    code, _, err = run(capsys, "z-or-q", "--z", "2.10", "--q", "6.00", "--df", "2", "--p", ".05")
+    assert code == 2
+    assert "either a Z or a Q" in err
+
+
+def test_z_or_q_help(capsys):
+    code, out, _ = run(capsys, "z-or-q", "--help")
+    assert code == 0
+    flat = " ".join(out.split())
+    assert "§4.2.7" in flat and "EXPERIMENTAL" in flat
+    assert "Optional inputs: z, q, df, p" in flat
+    assert "either z, or q with df" in flat
+    assert "--percent" not in flat
