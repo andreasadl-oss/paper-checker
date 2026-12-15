@@ -331,6 +331,32 @@ _SPECS = (
         ),
         requires="the estimate, both confidence limits and the declaration that the CI is Wald",
     ),
+    CheckSpec(
+        name="z-or-q",
+        description="Does the reported p follow from a Z statistic (two- or one-sided) or a Q statistic and its df?",
+        source="catalogue #12; Heathers (2025) §4.2.7, Other recalculable statistics",
+        thesis_core=False,
+        function="dtacheck.checks.z_or_q:check_z_or_q",
+        inputs=(
+            Input(
+                "z", "reported",
+                "reported Z statistic (e.g. a DeLong AUC comparison), as printed; its sign is ignored",
+                percent_allowed=False,
+            ),
+            Input(
+                "q", "reported",
+                "reported Q statistic (e.g. Cochran's Q), as printed; read as chi-squared with df",
+                percent_allowed=False,
+            ),
+            Input("df", "count", "degrees of freedom of Q (not given with Z)"),
+            Input(
+                "p", "p",
+                'reported p-value, as printed: "= .032", "< .001", "> .05", "= .000" '
+                '(below .0005), or "n.s." (read as p >= .05)',
+            ),
+        ),
+        requires="either z, or q with df; a p-value to test",
+    ),
 )
 
 REGISTRY: Mapping[str, CheckSpec] = {spec.name: spec for spec in _SPECS}

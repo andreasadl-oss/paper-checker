@@ -127,3 +127,22 @@ point to it from the test comment.
 - **Effect on us:** none. The paired-t check ignores the sign of t;
   `tests/test_paired_t.py` tests both 0.92 and -0.92.
 - **Status:** not reported.
+
+### 10. §4.2.7, p. 20: "Q-value (pFDR)" next to Z scores, but §4.3 means Q with df
+
+- **Book:** §4.2.7: "the most popular examples being the Q-value (pFDR) and
+  good old-fashioned Z scores". §4.3, on the same page: StatCheck
+  "recalculates t, F, χ2, Z and Q values relative to their presented
+  p-values and degrees of freedom".
+- **Why it looks wrong:** a q-value (Storey's positive false discovery
+  rate) is an adjusted p, not a test statistic. It has no degrees of
+  freedom and cannot be recomputed from one reported value: it needs every
+  p in the family. The Q that StatCheck checks, and the one that sits next
+  to Z, is a χ²-distributed test statistic with df, such as Cochran's Q for
+  heterogeneity. "(pFDR)" may be a gloss attached to the wrong Q. It may
+  also be intended, naming q-values as a second recalculable quantity.
+- **Effect on us:** `checks/z_or_q.py` reads Q as χ²(df), as StatCheck
+  does (ticket 11). q-value consistency (q ≥ p, BH recomputation) is the
+  multiple-testing check A2 (ticket 17). §4.2.7 has no worked example, so
+  `tests/test_z_or_q.py` uses hand-worked ones.
+- **Status:** not reported.

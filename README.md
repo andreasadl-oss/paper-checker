@@ -17,8 +17,9 @@ reconciliation, an SD bounded by the reported range, the F-to-p
 conversion (the first statistic-recomputation check), the
 independent-samples t-test, the paired t-test with its implied
 correlation, the one-way ANOVA from group summaries, the χ² tests on
-a table of counts (Pearson, Yates, Fisher), and regression statistics
-(coefficient, SE, t or z, p; and odds-ratio CI symmetry). See
+a table of counts (Pearson, Yates, Fisher), regression statistics
+(coefficient, SE, t or z, p; and odds-ratio CI symmetry) and Z or Q
+statistics against their p. See
 [`docs/check-catalogue.md`](docs/check-catalogue.md) for the plan,
 [`docs/adr/`](docs/adr/) for the decisions, and
 [`GLOSSARY.md`](GLOSSARY.md) for the terms.
@@ -87,6 +88,8 @@ dtacheck chi-squared --row 9 57 --row 117 325 --p "= .02"
 dtacheck regression --coefficient 0.52 --se 0.21 --statistic 2.48 \
     --p "= .015" --df 96
 dtacheck odds-ratio-ci --estimate 2.10 --lower 1.14 --upper 3.86 --wald
+dtacheck z-or-q --z 2.10 --p "= .036"
+dtacheck z-or-q --q 6.00 --df 2 --p "= .050"
 dtacheck run paper.toml          # many labelled entries for one paper
 dtacheck run --json paper.toml   # JSON with a schema_version
 ```
@@ -154,6 +157,9 @@ the printed scale for B. Only a Wald CI is symmetric, so the CI check
 runs only when you declare it Wald (`--wald`, or `wald = true` in a
 file); a profile-likelihood CI (R's `confint` on a glm) or an exact CI is
 not.
+A Z statistic (e.g. a DeLong AUC comparison) is tried two- and one-sided,
+its sign ignored; a Q statistic (e.g. Cochran's Q) is read as χ² with the
+given df.
 
 A participant flow has many counts, so it is easiest in a file. Name the
 counts, then declare which parts should add up to which total; relations
