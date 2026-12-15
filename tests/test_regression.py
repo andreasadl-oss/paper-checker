@@ -165,10 +165,37 @@ def test_negative_coefficient_is_read_as_b_only():
     assert r.tier is Tier.FEASIBLE
 
 
-# The sign of the statistic is not compared (some tables print |t|).
-@pytest.mark.parametrize("coefficient, statistic", [("0.52", "-2.48"), ("-0.52", "2.48"), ("-0.52", "−2.48")])
-def test_sign_of_statistic_is_ignored(coefficient, statistic):
-    assert regression(coefficient, "0.21", statistic).tier is Tier.FEASIBLE
+# --- The sign of the statistic: one way only ---------------------------------
+# t has the sign of B (SE > 0), and of ln OR under the OR readings. Some
+# tables print |t|, so a statistic printed without a minus sign is never
+# compared by sign. One printed negative must fit a reading that is
+# negative there: B < 0, or OR < 1.
+#   B = -0.52, t = 2.48: |t| compared only (a |t| table): fits.
+#   B = -0.52, t = -2.48: B / SE in [-2.561, -2.395]: fits.
+#   1.30 / .21 = 6.19 = t: fits; t = -6.19 needs a negative reading, but
+#   B = 1.30 > 0 and ln 1.30 > 0: none.
+@pytest.mark.parametrize("coefficient, statistic, tier", [
+    ("-0.52", "2.48", Tier.FEASIBLE),
+    ("-0.52", "−2.48", Tier.FEASIBLE),
+    ("1.30", "6.19", Tier.FEASIBLE),
+    ("1.30", "-6.19", Tier.INFEASIBLE),
+])
+def test_negative_statistic_is_compared_with_its_sign(coefficient, statistic, tier):
+    assert regression(coefficient, "0.21", statistic).tier is tier
+
+
+# B = 0.52, t = -2.48: B / SE is +2.48, so the sign does not fit B. Read as
+# an OR, .52 < 1 and the statistic is negative, but ln .52 / .21 is in
+# [-3.237, -2.997] and .52 ln .52 / .21 = -1.62: no reading gives -2.48.
+# Printed -3.11, the OR reading fits.
+@pytest.mark.parametrize("statistic, tier, matched", [
+    ("-2.48", Tier.INFEASIBLE, ()),
+    ("-3.11", Tier.FEASIBLE, (OR,)),
+])
+def test_negative_statistic_with_positive_b(statistic, tier, matched):
+    r = regression("0.52", "0.21", statistic)
+    assert r.tier is tier
+    assert r.matched == matched
 
 
 # --- Statistic and p without the coefficient --------------------------------
@@ -240,13 +267,13 @@ def test_coefficient_se_and_p(p, tier):
 
 
 # --- Truncation -------------------------------------------------------------
-# t = -2.58 claims |t| in [2.575, 2.585]; B / SE reaches only 2.561 rounded.
-# Truncated, B in [.515, .53) and SE in [.205, .22), so B / SE reaches
-# .53 / .205 = 2.585, and "2.58" truncated claims [2.575, 2.59): they meet
-# only if truncated. (Printed negative, so it is not read as t²: "2.58" as
-# t² would fit the delta reading, whose t² is [2.47, 2.78].)
+# B = -0.52, SE = 0.21, t = -2.58: B / SE is in [-2.561, -2.395] rounded,
+# and "-2.58" claims [-2.585, -2.575]. Truncated, B in (-.53, -.515] and SE
+# in [.205, .22), so B / SE reaches -.53 / .205 = -2.585, and "-2.58"
+# truncated claims (-2.59, -2.575]: they meet only if truncated. (Printed
+# negative, so it is not read as t²; B < 0, so no OR reading.)
 def test_fits_only_if_truncated():
-    r = regression("0.52", "0.21", "-2.58")
+    r = regression("-0.52", "0.21", "-2.58")
     assert r.tier is Tier.UNUSUAL_ROUNDING
     assert r.matched == (B,)
 
@@ -332,8 +359,10 @@ def test_property_honest_rows_never_flag():
         printed = {
             "coefficient": _rounded(coefficient, int(rng.integers(1, 4)), mode),
             "se": _rounded(se, int(rng.integers(1, 4)), mode),
-            # a quarter of rows print t² (SPSS's Wald χ², an F(1, df))
-            "statistic": _rounded(stat * stat if rng.integers(4) == 0 else stat, int(rng.integers(1, 4)), mode),
+            # a quarter print t² (SPSS's Wald χ², an F(1, df)), a quarter |t|
+            "statistic": _rounded(
+                [stat * stat, abs(stat), stat, stat][int(rng.integers(4))], int(rng.integers(1, 4)), mode
+            ),
             "p": _printed_p(p_value, int(rng.integers(1, 5)), mode, rng),
         }
         given = [n for n in names if rng.integers(4)]  # each value printed 3 times in 4

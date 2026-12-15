@@ -36,12 +36,18 @@ reading squared.
 is given. Tables often leave df out; then any df is possible, and since
 the t tail falls as df rises, p at a given |t| may be anywhere from the z
 tail to the t(1) tail ("t, df not given"). That is a wide span, so
-without df a p is flagged only when it is beyond both ends. When the statistic is printed, p is recomputed from the |t|
-values that both the coefficient and SE and the printed statistic allow
-(or from the coefficient and SE alone if those do not meet, which fails
-that variant on the statistic anyway), and each variant must fit both
-(`compare_joint`). The sign of the statistic is not compared: it follows
-the sign of B (or of ln OR), and some tables print |t|.
+without df a p is flagged only when it is beyond both ends. When the
+statistic is printed, p is recomputed from the |t| values that both the
+coefficient and SE and the printed statistic allow (or from the
+coefficient and SE alone if those do not meet, which fails that variant
+on the statistic anyway), and each variant must fit both
+(`compare_joint`).
+
+**The sign of the statistic, one way only.** t has the sign of B, or of
+ln OR under the odds-ratio readings. Some tables print |t|, so a
+statistic printed without a minus sign is compared as |t| and never by
+sign. One printed with a minus sign is compared with its sign: it fits
+only a reading that is negative there (B < 0, or OR < 1).
 
 **Which values are needed.** The values are related only in these ways:
 the statistic and p (p from the statistic), and the coefficient and SE
@@ -147,6 +153,51 @@ def _or_abs_ln(lo: Fraction, hi: Fraction) -> tuple[float, float]:
 _READINGS: dict[str, _Term] = {READ_B: _abs_b, READ_OR: _abs_ln, READ_DELTA: _or_abs_ln}
 
 
+def _signed_b(lo: Fraction, hi: Fraction) -> tuple[float, float]:
+    return float(lo), float(hi)
+
+
+def _ln(lo: Fraction, hi: Fraction) -> tuple[float, float]:
+    """ln OR over [lo, hi], OR > 0: rising."""
+    lo = max(lo, Fraction(0))
+    return (-math.inf if lo == 0 else math.log(lo)), math.log(hi)
+
+
+def _or_ln(lo: Fraction, hi: Fraction) -> tuple[float, float]:
+    """OR ln OR over [lo, hi], OR > 0: 0 at 0, lowest (-1/e) at 1/e, then rising."""
+    lo = max(lo, Fraction(0))
+
+    def g(x: Fraction) -> float:
+        return 0.0 if x == 0 else float(x) * math.log(x)
+
+    low = -1 / math.e if lo <= 1 / math.e <= hi else min(g(lo), g(hi))
+    return low, max(g(lo), g(hi))
+
+
+_SIGNED_READINGS: dict[str, _Term] = {READ_B: _signed_b, READ_OR: _ln, READ_DELTA: _or_ln}
+
+
+def _signed_ratio_method(term: _Term, coefficient: Reported, se: Reported) -> Method:
+    """t = term(coefficient) / SE, with its sign, over the inputs' intervals
+    (SE > 0, so t has the sign of the term)."""
+
+    def method(reading: Reading) -> Range:
+        c, s = reading(coefficient), reading(se)
+        lo, hi = term(c.lo, c.hi)
+        s_lo, s_hi = float(max(s.lo, Fraction(0))), float(s.hi)
+
+        def over(x: float, se: float) -> float:
+            if x == 0:
+                return 0.0
+            return math.copysign(math.inf, x) if se == 0 else x / se
+
+        # The smallest t divides the lowest term by the SE that makes it
+        # smallest: the largest SE if the term is positive, the smallest if negative.
+        return Range(over(lo, s_hi if lo >= 0 else s_lo), over(hi, s_lo if hi >= 0 else s_hi))
+
+    return method
+
+
 def _ratio_method(term: _Term, coefficient: Reported, se: Reported) -> Method:
     """|t| = term(coefficient) / SE over the inputs' intervals."""
 
@@ -222,7 +273,9 @@ def check_regression(
     unless printed negative, as t² (SPSS's Wald χ², F(1, df)); p as the z
     tail and the t tail (at `df` when given, else at any df), each one-
     and two-sided. Every printed value is read as the interval it could
-    have been rounded from; the sign of the statistic is ignored. INFEASIBLE only if no variant fits
+    have been rounded from. A statistic printed negative must fit a
+    reading that is negative there; one printed without a sign is compared
+    as |t|. INFEASIBLE only if no variant fits
     every reported value under any accepted rounding; UNUSUAL_ROUNDING if
     one fits only when a value was truncated; NOT_CHECKABLE unless the
     statistic and p, or the coefficient and SE with the statistic or p,
@@ -257,7 +310,8 @@ def check_regression(
     unsigned = None if statistic is None else statistic.unsigned()
     claims: dict[str, Claim] = {}
     if unsigned is not None and statistic is not None:
-        claims["statistic"] = Unsigned(statistic.text, unsigned)
+        # One way only: a statistic printed negative keeps its sign.
+        claims["statistic"] = statistic if statistic.is_negative else Unsigned(statistic.text, unsigned)
     if p is not None:
         claims["p"] = p
 
@@ -285,7 +339,9 @@ def check_regression(
         for reading, ratio in readings.items():
             for form in forms if unsigned is not None else [_AS_T]:
                 methods: dict[str, Method] = {}
-                if unsigned is not None:
+                if statistic is not None and statistic.is_negative and coefficient is not None and se is not None:
+                    methods["statistic"] = _signed_ratio_method(_SIGNED_READINGS[reading], coefficient, se)
+                elif unsigned is not None:
                     methods["statistic"] = _statistic_method(ratio, form)
                 if p is None:
                     variants[_joined(reading, form.name)] = methods
@@ -313,7 +369,13 @@ def check_regression(
     stated = (
         f"Recomputed from {source_text}, over all variants: {comparison.recomputed}; "
         f"the paper reports {comparison.reported}, which claims {comparison.reported_interval}"
-        + (" (statistic compared without its sign)" if readings and unsigned is not None else "")
+        + (
+            ""
+            if not readings or statistic is None
+            else " (statistic compared with its sign)"
+            if statistic.is_negative
+            else " (statistic compared without its sign)"
+        )
     )
     what = " and ".join(claims)
     explanation = {

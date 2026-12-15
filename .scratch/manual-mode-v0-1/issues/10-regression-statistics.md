@@ -108,4 +108,14 @@ Open, for the user to decide (not changed):
   t².
 - **Narrowed "at least two" rule and the delta-method reading:**
   confirmed.
-- **Sign of the statistic:** still ignored; recommendation pending.
+- **Sign of the statistic (done, one way).** A statistic printed negative
+  is compared with its sign: it fits only a reading that is negative there
+  (B < 0, or OR < 1). One printed without a sign is compared as |t|, since
+  tables may print |t|. B = 0.52, t = -2.48 is now flagged (the OR reading
+  gives -3.0 to -3.2, the delta reading -1.6). A quarter of the property
+  test's rows print |t|.
+- **Power cost of t² (measured, 3,000 corrupted rows each):** with the
+  coefficient and SE, a wrong p is flagged as often either way (46.5% vs
+  46.9% without the t² reading), since p is tied to B / SE; a wrong
+  statistic 85.0% vs 89.6%. With only the statistic and p, a wrong p
+  42.9% vs 46.4%.

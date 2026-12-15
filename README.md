@@ -141,7 +141,9 @@ A regression row is checked as statistic = coefficient / SE and p from
 the statistic (z and t, one- and two-sided; t uses the residual df if
 given, and otherwise any df, so p may lie anywhere from the z tail to the
 t(1) tail). The statistic is read as t or z and, unless printed
-negative, as its square (SPSS's "Wald" column, an F with 1 df). Any of
+negative, as its square (SPSS's "Wald" column, an F with 1 df). A
+statistic printed negative must have the sign of B (or of ln OR); one
+printed without a sign may be |t|, so its sign is not compared. Any of
 coefficient, SE, statistic and p may be left out, as long as something
 is left to compare: the statistic and p, or the coefficient and SE with
 either. The coefficient is read as B and as an odds ratio (with the SE

@@ -293,7 +293,8 @@ _SPECS = (
             Input(
                 "statistic", "reported",
                 "the test statistic, as printed: t or z (B / SE), or its square (SPSS's 'Wald' column, "
-                "an F with 1 df); both readings are tried; its sign is ignored",
+                "an F with 1 df); both readings are tried; printed negative, it must match the sign of B "
+                "(or of ln OR); printed without a sign, it is compared as |t|",
                 percent_allowed=False,
             ),
             Input("p", "p", _P_HELP),
