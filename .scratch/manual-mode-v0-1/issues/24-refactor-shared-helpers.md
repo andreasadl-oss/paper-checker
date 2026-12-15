@@ -1,8 +1,9 @@
 # 24: Refactor: shared helpers that each check copied
 
 **What to build:** No behaviour change. Each check copied the same small
-helpers, and the copies have started to drift (different messages, one
-validates the lower bound and another doesn't). Move each into one place,
+helpers. They still agree (each checks its own minimum, and the minimums
+differ on purpose: 2 for a t-test, 1 elsewhere), but every new check adds
+another copy. Move each into one place,
 and keep every test passing unchanged except where it imports a helper.
 Found in the review of ticket 12 (GRIM), then checked by grep over the
 whole tree.
