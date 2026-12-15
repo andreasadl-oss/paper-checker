@@ -100,6 +100,11 @@ class Reported:
             value, unit = value / 100, unit / 100
         return _Parsed(value, unit, negative)
 
+    @property
+    def is_negative(self) -> bool:
+        """Printed with a minus sign (also "-0.0", whose value is zero)."""
+        return self._parse().negative
+
     def unsigned(self) -> Reported:
         """The same printed number without its sign, at the same precision
         (for a statistic whose sign only reflects which group came first)."""
