@@ -6,7 +6,8 @@ turning its worked examples into tests. They are kept here so they can be
 reported to the author later if we choose to. None of them has been reported
 yet.
 
-Page numbers are the printed page numbers of the Zenodo PDF (they match
+Page numbers are the printed page numbers of the Zenodo PDF, kept in
+`docs/book/` (they match
 the PDF's page index). Every entry was checked against the rendered page,
 not only against extracted text.
 
@@ -15,6 +16,8 @@ Conventions:
 - **Confirmed**: the book contradicts itself or its own arithmetic.
 - **Possible**: it looks wrong, but it may be intended, or the cause may be
   the source paper or the PDF.
+- **Out of date**: right when the book was written, but no longer works
+  as printed (e.g. a package's interface changed). Not a slip.
 - A slip never changes what a test expects without a note saying so. Tests
   follow the book's numbers where they are consistent and say in a comment
   which reading they take where they are not.
@@ -146,3 +149,27 @@ point to it from the test comment.
   multiple-testing check A2 (ticket 17). §4.2.7 has no worked example, so
   `tests/test_z_or_q.py` uses hand-worked ones.
 - **Status:** not reported.
+
+## Out of date
+
+### 11. §4.4.1–4.4.2, pp. 21–24: `grim()` calls fail in scrutiny 1.0.0
+
+- **Book:** `grim("3.51", n=30)` (p. 21); `grim(x = "5.27", n = 43)` and
+  the calls after it (pp. 22–23); `grim(x = "0.491", n = 161)` and the
+  calls after it, and `sapply(1:161, function(x) grim("0.491",x))`
+  (pp. 23–24). Each passes the mean as a string and gives only n.
+- **Now:** scrutiny 1.0.0 stops every one of these calls with "Need to
+  specify `digits_x`". `x` must be a number, and `digits_x`,
+  `items_averaged` and `data_type` have no defaults: for example
+  `grim(x = 3.51, n = 30, digits_x = 2, items_averaged = 1,
+  data_type = "integer")`. For percentages, `percent = TRUE` is
+  deprecated in favour of `x_meaning = "percentage"`. The verdicts the
+  book prints are unchanged: the new call gives FALSE for 3.51 with n = 30.
+- **Effect on us:** none on the tests, which follow the book's numbers.
+  The scrutiny fixture script (`tests/fixtures/scrutiny/grim.R`) uses the
+  1.0.0 interface and asserts the version. Ticket 13 (GRIM on percentages,
+  the 0.491 example) and the GRIMMER and DEBIT fixtures will need the new
+  interface too.
+- **Status:** not reported. This is the package's change, not the book's
+  slip, so if it is passed on at all, it is passed on as a note for a
+  later edition.

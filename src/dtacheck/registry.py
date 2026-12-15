@@ -357,6 +357,28 @@ _SPECS = (
         ),
         requires="either z, or q with df; a p-value to test",
     ),
+    CheckSpec(
+        name="grim",
+        description="Can a mean of integer-scored data take the reported value, given n and the number of items?",
+        source="catalogue #7; Heathers (2025) §4.4.1, GRIM: assessing means",
+        thesis_core=False,
+        function="dtacheck.checks.grim:check_grim",
+        inputs=(
+            Input("mean", "reported", "reported mean, as printed", required=True, percent_allowed=False),
+            Input("n", "count", "number of participants the mean describes", required=True),
+            Input(
+                "items", "count",
+                "number of integer-scored items averaged into each participant's score "
+                "(default 1: a single item or a sum score)",
+            ),
+            Input(
+                "integer_data", "declaration",
+                "declare that every response is a whole number (e.g. a questionnaire item "
+                "scored 1 to 7); never true for age, BMI or lab values; without it nothing is tested",
+            ),
+        ),
+        requires="the mean, n and the declaration that the data are integer-valued",
+    ),
 )
 
 REGISTRY: Mapping[str, CheckSpec] = {spec.name: spec for spec in _SPECS}

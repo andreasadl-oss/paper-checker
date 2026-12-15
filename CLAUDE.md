@@ -12,6 +12,11 @@ arithmetic), record it in `docs/book-errata.md` and point to the entry from
 the test comment. Check against the rendered PDF page, not only extracted
 text.
 
+The book PDF is in the repo: `docs/book/` (see its README for the
+source and licence). Use `pdftotext -layout` to search it, and
+`pdftoppm -f N -l N -r 110 -png` to render page N. Printed page numbers
+match the PDF's page index.
+
 ## Agent skills
 
 ### Issue tracker
