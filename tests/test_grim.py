@@ -19,7 +19,8 @@ coarser than the printed precision and every printed mean is possible:
 GRIM can test nothing (NOT_CHECKABLE).
 
 Page numbers are the printed pages of the Zenodo PDF, checked against the
-rendered pages (no slips found in this section).
+rendered pages. No slips in this section, but the book's `grim()` calls
+no longer run in scrutiny 1.0.0 (docs/book-errata.md, entry 11).
 """
 
 import random
@@ -93,7 +94,8 @@ def test_bauer_and_francis_two_decimal_rows():
 # table reads them as 5.30 and says "Yes". Read as printed, "5.3" is
 # [5.25, 5.35], width u = .1, and the grain is 1/20 or 1/23, finer than .1
 # (N * u = 2 or 2.3 >= 1): every one-decimal mean is possible with these
-# n, so the "Yes" carries no information. Not checkable, not a pass.
+# n, so the "Yes" carries no information. Not checkable, not a pass
+# (ADR 0012).
 def test_bauer_and_francis_one_decimal_rows_cannot_be_tested():
     for n in (20, 23):
         r = grim("5.3", n)

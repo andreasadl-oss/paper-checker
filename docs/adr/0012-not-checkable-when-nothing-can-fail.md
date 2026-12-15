@@ -1,0 +1,30 @@
+# NOT_CHECKABLE when the inputs could not fail
+
+A check returns `NOT_CHECKABLE`, not `FEASIBLE`, when no value of the
+reported number could have failed it at the printed precision. FEASIBLE
+means "this was tested and it fits". It must not be used for "nothing was
+tested", because a reader, or a tally across papers, would count it as a
+pass (spec user story 45).
+
+The first case is GRIM (ticket 12). When n × items ≥ 10^decimals, the
+means step by no more than one unit of the printed precision, so every
+printed mean is possible. `scrutiny` returns TRUE there. The book's
+Bauer and Francis (2021) table (§4.4.1, p. 22) marks "5.3" with n = 20 and
+n = 23 as consistent, because it reads them as 5.30. Read as printed, both
+are NOT_CHECKABLE. The evidence still shows the nearest achievable means,
+and `inputs_tested` is empty.
+
+Later checks follow the same rule wherever their power can vanish:
+GRIM on percentages, GRIMMER and DEBIT at large n or coarse precision.
+Agreement tests against `scrutiny` read its TRUE as NOT_CHECKABLE in
+exactly those cases, and they test the condition itself, so a check that
+gives up too often fails the gate (docs/scrutiny-fixtures.md).
+
+## Considered Options
+
+- **FEASIBLE with a note in the explanation.** This matches `scrutiny` and
+  the book. Rejected: the tier is what gets tabulated, and the note would
+  be lost.
+- **A fifth tier ("uninformative").** Rejected: it is a case of "nothing
+  to test against", which `NOT_CHECKABLE` already means (ADR 0003, the
+  glossary).

@@ -13,7 +13,8 @@ mean is possible if some whole number k has k/N in that interval; it fits
 only if truncated (tier 2) if k/N lies in the truncation interval and in
 no conventional one. When the grain 1/N is no coarser than one unit of the
 printed precision, every printed mean is possible and GRIM can test
-nothing: NOT_CHECKABLE, so that such a mean is never mistaken for a pass.
+nothing: NOT_CHECKABLE, so that such a mean is never mistaken for a pass
+(docs/adr/0012).
 
 GRIM is valid only for integer data. Age, BMI and lab values are not, and
 on them GRIM flags honest means, so the check runs only when the user

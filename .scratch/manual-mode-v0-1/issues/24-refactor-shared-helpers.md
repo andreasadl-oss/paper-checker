@@ -1,0 +1,54 @@
+# 24: Refactor: shared helpers that each check copied
+
+**What to build:** No behaviour change. Each check copied the same small
+helpers, and the copies have started to drift (different messages, one
+validates the lower bound and another doesn't). Move each into one place,
+and keep every test passing unchanged except where it imports a helper.
+Found in the review of ticket 12 (GRIM), then checked by grep over the
+whole tree.
+
+**Blocked by:** none. Best done between tickets, not in the middle of one.
+
+**Status:** ready-for-agent
+
+- [ ] **Whole-number inputs.** "x must be a whole number" (rejecting bools
+      and floats), usually followed by "must be at least 1", is written out
+      separately in `checks/f_to_p.py` (`_df`), `checks/independent_t.py`
+      (`_n`), `checks/paired_t.py`, `checks/sd_range.py` (inline),
+      `checks/z_or_q.py`, `checks/regression.py`, `checks/grim.py`
+      (`_whole`), `checks/one_way_anova.py` and `checks/participant_flow.py`
+      (per count), plus `checks/chi_squared.py` (table cells). Make it one
+      helper that takes a name and a minimum, perhaps beside `InputError`
+      in `errors.py`. Keep each message's wording where a test matches it.
+      `cli.py`'s `_count` parses text, which is a different job, so leave
+      it.
+- [ ] **Printed decimals.** `checks/sd_range.py:135` works the decimals
+      out from the interval width (`len(str(unit.denominator)) - 1`).
+      `Reported.decimals` now exists (ticket 12); use it, minding that
+      sd-range shows percentages on the percent scale.
+- [ ] **Showing a bound past the printed precision.** `sd_range.py` and
+      `grim.py` each have an `_EXTRA_DECIMALS = 2` and their own way of
+      rounding a value for display. One shared display helper, if the two
+      can agree on rounding (sd-range rounds outwards on purpose; grim
+      rounds to nearest with "≈").
+- [ ] **Test rounding helpers.** The property tests' "round honestly"
+      helpers are written out 12 times: `_rounded(x: float, decimals,
+      mode)` in test_chi_squared, test_f_to_p, test_independent_t,
+      test_odds_ratio_ci, test_one_way_anova, test_paired_t,
+      test_regression and test_z_or_q; `_round_half_up(x: Fraction, ...)`
+      in test_contingency, test_sd_range and test_simple_errors; and
+      `_round` in test_grim. Move them into one test-support module (e.g.
+      `tests/rounding.py`), with a float and an exact Fraction version.
+      This touches no public seam: the spec's rule that tests call only
+      public functions concerns the checks, not test utilities.
+- [ ] Full suite and mypy pass, no expectations changed.
+
+## Not in this ticket, to decide
+
+- **CLI tests that repeat check results.** The spec (Testing Decisions,
+  seam 2) says CLI tests "do not test check logic again". Several assert a
+  check's evidence values (e.g. `test_sd_range_from_flags_...` asserts the
+  bounds, `test_grim_from_flags_...` the nearest means). That may be fine:
+  they show the evidence reaches the output. Either relax the spec's
+  wording or thin the asserts down to "the field is shown". This is a
+  call for the maintainer, so it is not ready for an agent.
