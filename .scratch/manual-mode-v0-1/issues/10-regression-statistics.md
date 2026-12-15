@@ -10,15 +10,61 @@ and as TOML entry kinds. Labelled experimental.
 
 **Blocked by:** 05 (F-to-p and p-value groundwork).
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] One module per check or one module with one public function per check, consistent with the registry; cites Heathers 2025 §4.2.6
-- [ ] Book's worked examples written first as tests, arithmetic in comments
-- [ ] Coefficient / SE / statistic / p: statistic = coef / SE checked over input intervals; p checked via the shared machinery (z and, when df is given, t)
-- [ ] OR CI: log-symmetry around the log OR checked over the rounding intervals of OR, lower and upper bound
-- [ ] Mixed reporting: examples where only the OR reading fits and where only the log-OR reading fits
-- [ ] Fewer than two related values supplied → `NOT_CHECKABLE`
-- [ ] At least one infeasible, feasible and not-checkable case for each check
-- [ ] Seeded property tests: honest estimates and CIs, conventional rounding, never `INFEASIBLE`
-- [ ] Registry entries (experimental), CLI subcommands with help, TOML entry kinds, one in-process CLI test each
-- [ ] Catalogue status for #14 updated
+- [x] One module per check or one module with one public function per check, consistent with the registry; cites Heathers 2025 §4.2.6
+- [x] Book's worked examples written first as tests, arithmetic in comments
+- [x] Coefficient / SE / statistic / p: statistic = coef / SE checked over input intervals; p checked via the shared machinery (z and, when df is given, t)
+- [x] OR CI: log-symmetry around the log OR checked over the rounding intervals of OR, lower and upper bound
+- [x] Mixed reporting: examples where only the OR reading fits and where only the log-OR reading fits
+- [x] Fewer than two related values supplied → `NOT_CHECKABLE`
+- [x] At least one infeasible, feasible and not-checkable case for each check
+- [x] Seeded property tests: honest estimates and CIs, conventional rounding, never `INFEASIBLE`
+- [x] Registry entries (experimental), CLI subcommands with help, TOML entry kinds, one in-process CLI test each
+- [x] Catalogue status for #14 updated
+
+## Comments
+
+**2026-12-15 (agent):** Implemented. Ready for human review.
+
+**No book example.** §4.2.6 (pp. 19-20, checked on the rendered Zenodo
+PDF) gives only the formula t = (B - B0) / SE and says p should follow
+from t. It has no worked example, and the book says nothing about odds
+ratios or CIs. So every test is hand-worked, with the arithmetic in the
+comments. No erratum.
+
+Two modules, one public function each (as the spec asks):
+`checks/regression.py` (`regression`) and `checks/odds_ratio_ci.py`
+(`odds-ratio-ci`, sourced as an extension of §4.2.6).
+
+Decisions made while implementing (please confirm or reopen):
+- **"Any subset of at least two" narrowed.** Only some pairs are related:
+  the statistic and p, or the coefficient and SE with the statistic or p.
+  A coefficient and SE alone, or a coefficient and p without the SE, rule
+  nothing out, so they are `NOT_CHECKABLE`. A coefficient given without
+  its SE is set aside, and the explanation says so.
+- **Three coefficient readings, not two.** B, OR with the SE of ln OR,
+  and OR with the delta-method SE of the OR (SE(OR) = OR SE(B)), which is
+  what Stata's `logistic` prints. Without the third, honest Stata rows
+  would be flagged. Each reading has a test where only it fits. They are
+  also tried for linear models; that only ever removes a flag.
+- **Sign of the statistic is ignored**, as in the t-test checks. Some
+  tables print |t|, and under the OR reading the sign follows ln OR, not
+  the printed value. So a sign mismatch between B and t is not caught.
+- **p readings:** z, plus t(df) when df is given, each one- and two-sided
+  (as the other checks do). A one-sided reading is accepted silently
+  (ticket 21).
+- **OR CI readings:** OR = sqrt(lower × upper), or B = (lower + upper) / 2
+  for a CI printed on the log scale. A row with an OR and a log-scale CI
+  (or B and an exponentiated CI) is flagged, since its CI does not belong
+  to its estimate. The CI check needs the estimate and both limits; with
+  fewer it is `NOT_CHECKABLE`. A lower limit above the upper is an input
+  error.
+- **Open risk: non-Wald CIs.** Profile-likelihood CIs (R's `confint` on
+  a `glm`), exact and mid-p CIs are not symmetric on the log scale, so an
+  honest one can be flagged. The INFEASIBLE explanation says so. A
+  declaration guard (like `mutually_exclusive`) would remove the risk;
+  not added, because the ticket asks for the check as specified.
+- Property tests: 2,000 honest rows each, every subset of values, all
+  three readings, z and t, one- and two-sided p; honest Wald CIs at 90,
+  95 and 99%, OR or B. A further 40,000 cases (10 seeds) flagged nothing.

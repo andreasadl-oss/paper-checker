@@ -68,6 +68,12 @@ class CheckSpec:
         return fn
 
 
+_P_HELP = (
+    'reported p-value, as printed: "= .032", "< .001", "> .05", "= .000" '
+    '(below .0005), or "n.s." (read as p >= .05)'
+)
+
+
 def _metric(name: str, what: str) -> Input:
     return Input(name, "reported", f"reported {what}, as printed (e.g. 87, 87.0%, .87)")
 
@@ -285,6 +291,53 @@ _SPECS = (
             ),
         ),
         requires="a table of counts, at least 2x2; a chi-squared or a p-value to test",
+    ),
+    CheckSpec(
+        name="regression",
+        description="Do a regression coefficient, its SE, the t or z statistic and p agree (B or odds ratio)?",
+        source="catalogue #14; Heathers (2025) §4.2.6, Checking regression statistics",
+        thesis_core=False,
+        function="dtacheck.checks.regression:check_regression",
+        inputs=(
+            Input(
+                "coefficient", "reported",
+                "the coefficient as printed: B (log-odds in a logistic model) or the odds ratio; "
+                "both readings are tried",
+                percent_allowed=False,
+            ),
+            Input("se", "reported", "its standard error, as printed", percent_allowed=False),
+            Input(
+                "statistic", "reported",
+                "the t or z statistic (Wald), as printed; its sign is ignored",
+                percent_allowed=False,
+            ),
+            Input("p", "p", _P_HELP),
+            Input(
+                "df", "count",
+                "residual degrees of freedom, if printed; then p is also read from t(df), not only z",
+            ),
+        ),
+        requires="the statistic and p, or the coefficient and SE with the statistic or p",
+    ),
+    CheckSpec(
+        name="odds-ratio-ci",
+        description="Is the confidence interval symmetric around the estimate, on the log scale for an odds ratio?",
+        source=(
+            "catalogue #14; Heathers (2025) §4.2.6, Checking regression statistics "
+            "(an extension: the book does not cover odds ratios)"
+        ),
+        thesis_core=False,
+        function="dtacheck.checks.odds_ratio_ci:check_odds_ratio_ci",
+        inputs=(
+            Input(
+                "estimate", "reported",
+                "the odds ratio, or B (log odds ratio), as printed; both readings are tried",
+                percent_allowed=False,
+            ),
+            Input("lower", "reported", "lower confidence limit, as printed", percent_allowed=False),
+            Input("upper", "reported", "upper confidence limit, as printed", percent_allowed=False),
+        ),
+        requires="the estimate and both confidence limits",
     ),
 )
 

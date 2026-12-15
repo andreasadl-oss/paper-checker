@@ -1,0 +1,288 @@
+"""Regression statistics (catalogue check #14, first part).
+
+Question answered: do a regression row's coefficient, standard error,
+test statistic and p-value agree with one another?
+
+Implements Heathers (2025) §4.2.6, "Checking regression statistics": "the
+unstandardised regression coefficient (B) divided by the standard error
+(SE) equals the t-value, (t) and the p-value shown should be congruent
+with that t-value". The null value B0 is taken as 0, as in every regression
+table.
+
+**Readings of the coefficient.** A logistic model's row is often printed
+with the odds ratio exp(B) in the coefficient column, next to the SE of
+B, or next to the delta-method SE of the odds ratio (Stata's `logistic`
+prints SE(OR) = OR SE(B)); papers mix these, even within one table. So
+three readings are tried, and the row is flagged only if none fits:
+
+    coefficient = B:                     |t| = |B| / SE
+    coefficient = OR, SE of ln OR:       |t| = |ln OR| / SE
+    coefficient = OR, delta-method SE:   |t| = OR |ln OR| / SE
+
+The odds-ratio readings are tried only for a coefficient printed
+non-negative. A linear model's B is tried under them as well; that only
+ever removes a flag.
+
+**p.** p is the tail of the statistic: z (normal), and t(df) when the
+residual df is given, each two-sided (2 tail(|t|)) and one-sided
+(tail(|t|)). When the statistic is printed, p is recomputed from the |t|
+values that both the coefficient and SE and the printed statistic allow
+(or from the coefficient and SE alone if those do not meet, which fails
+that variant on the statistic anyway), and each variant must fit both
+(`compare_joint`). The sign of the statistic is not compared: it follows
+the sign of B (or of ln OR), and some tables print |t|.
+
+**Which values are needed.** The values are related only in these ways:
+the statistic and p (p from the statistic), and the coefficient and SE
+with the statistic or p. Any other set (a coefficient and SE alone; a
+coefficient without its SE) rules nothing out: NOT_CHECKABLE.
+
+**Rounded inputs.** Every printed value stands for its rounding interval
+(`dtacheck.recompute`). |t| ranges from the smallest |coefficient| term
+over the largest SE to the largest over the smallest; an SE that rounds to
+0 allows any |t|. The tail falls as |t| rises, so p ranges between the
+ends.
+
+This module is pure: no I/O, no LLM.
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+from fractions import Fraction
+from typing import Callable
+
+from scipy.stats import norm
+from scipy.stats import t as t_distribution
+
+from dtacheck.checks._t_tests import TAILS, Unsigned, narrowed
+from dtacheck.errors import InputError
+from dtacheck.recompute import Claim, Method, Range, Reading, RecomputationResult, compare_joint
+from dtacheck.registry import REGISTRY
+from dtacheck.reported import Interval, Reported, ReportedP
+from dtacheck.result import Tier
+
+__all__ = ["RegressionResult", "check_regression"]
+
+NAME = "regression"
+READ_B = "coefficient = B"
+READ_OR = "coefficient = OR (SE of ln OR)"
+READ_DELTA = "coefficient = OR (delta-method SE)"
+
+# The coefficient term whose ratio to the SE is |t|: low and high ends
+# over an interval of coefficients.
+_Term = Callable[[Fraction, Fraction], tuple[float, float]]
+_Tail = Callable[[float], float]
+
+
+@dataclass(kw_only=True)
+class RegressionResult(RecomputationResult):
+    pass
+
+
+def _abs_b(lo: Fraction, hi: Fraction) -> tuple[float, float]:
+    if lo <= 0 <= hi:
+        return 0.0, float(max(-lo, hi))
+    return float(min(abs(lo), abs(hi))), float(max(abs(lo), abs(hi)))
+
+
+def _abs_ln(lo: Fraction, hi: Fraction) -> tuple[float, float]:
+    """|ln OR| over [lo, hi], OR > 0: zero at 1, rising on either side."""
+    lo = max(lo, Fraction(0))
+    at = [math.inf if lo == 0 else abs(math.log(lo)), abs(math.log(hi))]
+    return (0.0 if lo <= 1 <= hi else min(at)), max(at)
+
+
+def _or_abs_ln(lo: Fraction, hi: Fraction) -> tuple[float, float]:
+    """OR |ln OR| over [lo, hi], OR > 0: 0 at 0 and 1, peak 1/e at 1/e,
+    rising above 1."""
+    lo = max(lo, Fraction(0))
+
+    def g(x: Fraction) -> float:
+        return 0.0 if x == 0 else float(x) * abs(math.log(x))
+
+    at = [g(lo), g(hi)]
+    low = 0.0 if lo <= 1 <= hi else min(at)
+    high = max(at + ([1 / math.e] if lo <= 1 / math.e <= hi else []))
+    return low, high
+
+
+_READINGS: dict[str, _Term] = {READ_B: _abs_b, READ_OR: _abs_ln, READ_DELTA: _or_abs_ln}
+
+
+def _ratio_method(term: _Term, coefficient: Reported, se: Reported) -> Method:
+    """|t| = term(coefficient) / SE over the inputs' intervals."""
+
+    def method(reading: Reading) -> Range:
+        c, s = reading(coefficient), reading(se)
+        lo, hi = term(c.lo, c.hi)
+        s_lo, s_hi = float(max(s.lo, Fraction(0))), float(s.hi)  # s.hi > 0: checked on input
+        return Range(lo / s_hi, math.inf if s_lo == 0 or math.isinf(hi) else hi / s_lo)
+
+    return method
+
+
+def _p_method(t_values: Method, tail: _Tail, tails: int) -> Method:
+    """p over a |t| range: the tail falls as |t| rises."""
+
+    def method(reading: Reading) -> Range:
+        t = t_values(reading)
+        return Range(tails * tail(t.hi), min(1.0, tails * tail(t.lo)))
+
+    return method
+
+
+def _z_tail(x: float) -> float:
+    return float(norm.sf(x))
+
+
+def _t_tail(df: int) -> _Tail:
+    return lambda x: float(t_distribution.sf(x, df))
+
+
+def _narrowed(ratio: Method, statistic: Reported) -> Method:
+    return lambda reading: narrowed(ratio(reading), reading(statistic))
+
+
+def _signed_negative(r: Reported) -> bool:
+    """Printed with a minus sign (also "-0.0")."""
+    return r.unsigned().truncated() != r.truncated()
+
+
+def _not_percent(name: str, r: Reported | None) -> None:
+    if r is not None and r.is_percent:
+        raise InputError(f"{name} is not a percent (got {r.text!r})")
+
+
+def check_regression(
+    *,
+    coefficient: Reported | None = None,
+    se: Reported | None = None,
+    statistic: Reported | None = None,
+    p: ReportedP | None = None,
+    df: int | None = None,
+) -> RegressionResult:
+    """Do a regression row's `coefficient`, `se`, test `statistic` (t or z)
+    and `p` agree?
+
+    The coefficient is read as B and as an odds ratio (with the SE of
+    ln OR, or the delta-method SE of the OR); p as the z tail and, when
+    `df` is given, the t(df) tail, each one- and two-sided. Every printed
+    value is read as the interval it could have been rounded from; the
+    sign of the statistic is ignored. INFEASIBLE only if no variant fits
+    every reported value under any accepted rounding; UNUSUAL_ROUNDING if
+    one fits only when a value was truncated; NOT_CHECKABLE unless the
+    statistic and p, or the coefficient and SE with the statistic or p,
+    are given. A negative SE, a percent value or a df below 1 is an input
+    error.
+
+    Implements Heathers (2025) §4.2.6, Checking regression statistics.
+    """
+    experimental = REGISTRY[NAME].experimental
+    for name, value in (("coefficient", coefficient), ("se", se), ("statistic", statistic)):
+        _not_percent(name, value)
+    if se is not None and _signed_negative(se):
+        raise InputError(f"an SE cannot be negative (got {se.text!r})")
+    if df is not None and (isinstance(df, bool) or not isinstance(df, int)):
+        raise InputError(f"df must be a whole number, got {df!r}")
+    if df is not None and df < 1:
+        raise InputError(f"df is a degrees-of-freedom count and must be at least 1, got {df}")
+    if p is not None and p.conventional() == Interval(Fraction(0), Fraction(1)):
+        p = None  # a claim every p meets tests nothing
+
+    has_ratio = coefficient is not None and se is not None
+    if not ((has_ratio and (statistic is not None or p is not None)) or (statistic is not None and p is not None)):
+        return RegressionResult(
+            tier=Tier.NOT_CHECKABLE,
+            experimental=experimental,
+            explanation=(
+                "Nothing to test: the values agree or disagree only as the statistic and p, "
+                "or the coefficient and SE with the statistic or p (a p claim that allows every p tests nothing)."
+            ),
+        )
+
+    unsigned = None if statistic is None else statistic.unsigned()
+    claims: dict[str, Claim] = {}
+    if unsigned is not None and statistic is not None:
+        claims["statistic"] = Unsigned(statistic.text, unsigned)
+    if p is not None:
+        claims["p"] = p
+
+    readings: dict[str, Method] = {}
+    if has_ratio and coefficient is not None and se is not None:
+        or_possible = coefficient.conventional().hi > 0 and not _signed_negative(coefficient)
+        readings = {
+            name: _ratio_method(term, coefficient, se)
+            for name, term in _READINGS.items()
+            if name == READ_B or or_possible
+        }
+    tails_of: dict[str, tuple[_Tail, int]] = {}
+    for side, tails in TAILS.items():
+        tails_of[f"z {side}"] = (_z_tail, tails)
+    if df is not None:
+        t_tail = _t_tail(df)
+        for side, tails in TAILS.items():
+            tails_of[f"t({df}) {side}"] = (t_tail, tails)
+
+    variants: dict[str, dict[str, Method]] = {}
+    if readings:
+        for reading, ratio in readings.items():
+            if p is None:
+                variants[reading] = {"statistic": ratio}
+                continue
+            source = ratio if unsigned is None else _narrowed(ratio, unsigned)
+            for dist, (tail, tails) in tails_of.items():
+                methods = {"p": _p_method(source, tail, tails)}
+                if unsigned is not None:
+                    methods = {"statistic": ratio, **methods}
+                variants[f"{reading}, {dist}"] = methods
+    else:
+        assert unsigned is not None
+
+        def printed(reading: Reading, stat: Reported = unsigned) -> Range:
+            i = reading(stat)
+            return Range(float(max(i.lo, Fraction(0))), float(i.hi))
+
+        claims.pop("statistic")
+        for dist, (tail, tails) in tails_of.items():
+            variants[dist] = {"p": _p_method(printed, tail, tails)}
+    comparison = compare_joint(claims, variants)
+
+    tested = (("coefficient", "se") if readings else ()) + (("statistic",) if statistic is not None else ())
+    if p is not None:
+        tested += ("p",) + (("df",) if df is not None else ())
+    names = ", ".join(m.method for m in comparison.methods_tried)
+    source_text = (
+        "the coefficient and SE" + (" (p from the |t| they and the reported statistic both allow)" if unsigned is not None and p is not None else "")
+        if readings
+        else "the reported statistic"
+    )
+    stated = (
+        f"Recomputed from {source_text}, over all variants: {comparison.recomputed}; "
+        f"the paper reports {comparison.reported}, which claims {comparison.reported_interval}"
+        + (" (statistic compared without its sign)" if readings and unsigned is not None else "")
+    )
+    what = " and ".join(claims)
+    explanation = {
+        Tier.FEASIBLE: f"{stated}. Reproduced by: {', '.join(comparison.matched)}.",
+        Tier.UNUSUAL_ROUNDING: (
+            f"{stated}. Reproduced only if a value was truncated instead of rounded, "
+            f"by: {', '.join(comparison.matched)}."
+        ),
+        Tier.INFEASIBLE: (
+            f"{stated}. No variant tried ({names}) reproduces the reported {what} "
+            "under any conventional rounding or truncation."
+        ),
+    }[comparison.tier]
+    if not readings and (coefficient is not None or se is not None):
+        given = "coefficient" if coefficient is not None else "SE"
+        missing = "its SE" if coefficient is not None else "its coefficient"
+        explanation += f" The {given} was given without {missing}, so it is not tested."
+    return RegressionResult(
+        tier=comparison.tier,
+        inputs_tested=tested,
+        experimental=experimental,
+        explanation=explanation,
+        **comparison.evidence(),
+    )
