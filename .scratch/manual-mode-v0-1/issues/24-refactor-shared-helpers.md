@@ -10,7 +10,7 @@ whole tree.
 
 **Blocked by:** none. Best done between tickets, not in the middle of one.
 
-**Status:** ready-for-agent
+**Status:** needs-triage
 
 - [ ] **Whole-number inputs.** "x must be a whole number" (rejecting bools
       and floats), usually followed by "must be at least 1", is written out

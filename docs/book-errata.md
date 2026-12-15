@@ -6,7 +6,8 @@ turning its worked examples into tests. They are kept here so they can be
 reported to the author later if we choose to. None of them has been reported
 yet.
 
-Page numbers are the printed page numbers of the Zenodo PDF (they match
+Page numbers are the printed page numbers of the Zenodo PDF, kept in
+`docs/book/` (they match
 the PDF's page index). Every entry was checked against the rendered page,
 not only against extracted text.
 
