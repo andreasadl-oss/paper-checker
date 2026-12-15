@@ -138,8 +138,9 @@ for larger tables, so there a p that Pearson does not reproduce is set
 aside, never flagged. In a file, give the table as a list of rows:
 `table = [[9, 57], [117, 325]]`.
 A regression row is checked as statistic = coefficient / SE and p from
-the statistic (z, and t when the residual df is given; one- and
-two-sided). Any of coefficient, SE, statistic and p may be left out, as
+the statistic (z and t, one- and two-sided; t uses the residual df if
+given, and otherwise any df, so p may lie anywhere from the z tail to the
+t(1) tail). Enter t or z, not SPSS's "Wald" column, which is z². Any of coefficient, SE, statistic and p may be left out, as
 long as something is left to compare: the statistic and p, or the
 coefficient and SE with either. The coefficient is read as B and as an
 odds ratio (with the SE of ln OR, or Stata's delta-method SE of the OR),

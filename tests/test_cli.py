@@ -756,7 +756,8 @@ def test_chi_squared_help(capsys):
 # --- Regression statistics ------------------------------------------------------------
 # Inputs are the hand examples from test_regression.py: B = 0.52, SE = 0.21,
 # t = 2.48, df = 96, p = .015 fits (B / SE: 2.395 to 2.561); t = 3.48 fits
-# no reading. OR = 2.10, SE = 0.31, z = 2.39, p = .017 fits as an odds ratio only.
+# no reading. OR = 2.10, SE = 0.31, z = 2.39, p = .017 fits as an odds ratio
+# only (z, and t with df not given).
 def test_regression_from_flags(capsys):
     code, out, _ = run(
         capsys, "regression", "--coefficient", "0.52", "--se", "0.21",
@@ -777,7 +778,7 @@ def test_regression_from_toml_json(capsys, tmp_path):
     assert code == 0
     [result] = json.loads(out)["results"]
     assert result["tier"] == "feasible"
-    assert result["evidence"]["matched"] == ["coefficient = OR (SE of ln OR), z two-sided"]
+    assert result["evidence"]["matched"][0] == "coefficient = OR (SE of ln OR), z two-sided"
 
 
 def test_regression_help(capsys):

@@ -23,9 +23,12 @@ The odds-ratio readings are tried only for a coefficient printed
 non-negative. A linear model's B is tried under them as well; that only
 ever removes a flag.
 
-**p.** p is the tail of the statistic: z (normal), and t(df) when the
-residual df is given, each two-sided (2 tail(|t|)) and one-sided
-(tail(|t|)). When the statistic is printed, p is recomputed from the |t|
+**p.** p is the tail of the statistic: z (normal) and t, each two-sided
+(2 tail(|t|)) and one-sided (tail(|t|)). t uses the residual df when it
+is given. Tables often leave df out; then any df is possible, and since
+the t tail falls as df rises, p at a given |t| may be anywhere from the z
+tail to the t(1) tail ("t, df not given"). That is a wide span, so
+without df a p is flagged only when it is beyond both ends. When the statistic is printed, p is recomputed from the |t|
 values that both the coefficient and SE and the printed statistic allow
 (or from the coefficient and SE alone if those do not meet, which fails
 that variant on the statistic anyway), and each variant must fit both
@@ -74,6 +77,11 @@ READ_DELTA = "coefficient = OR (delta-method SE)"
 # over an interval of coefficients.
 _Term = Callable[[Fraction, Fraction], tuple[float, float]]
 _Tail = Callable[[float], float]
+# A distribution's tails: the one that gives p's low end (at the largest
+# |t|) and the one that gives its high end (at the smallest |t|). The same
+# tail twice, except when df is not given.
+_Tails = tuple[_Tail, _Tail]
+DF_NOT_GIVEN = "t, df not given"
 
 
 @dataclass(kw_only=True)
@@ -117,18 +125,18 @@ def _ratio_method(term: _Term, coefficient: Reported, se: Reported) -> Method:
     def method(reading: Reading) -> Range:
         c, s = reading(coefficient), reading(se)
         lo, hi = term(c.lo, c.hi)
-        s_lo, s_hi = float(max(s.lo, Fraction(0))), float(s.hi)  # s.hi > 0: checked on input
+        s_lo, s_hi = float(max(s.lo, Fraction(0))), float(s.hi)  # s.hi > 0: an SE printed without a minus sign rounds from above 0
         return Range(lo / s_hi, math.inf if s_lo == 0 or math.isinf(hi) else hi / s_lo)
 
     return method
 
 
-def _p_method(t_values: Method, tail: _Tail, tails: int) -> Method:
+def _p_method(t_values: Method, tail: _Tails, tails: int) -> Method:
     """p over a |t| range: the tail falls as |t| rises."""
 
     def method(reading: Reading) -> Range:
         t = t_values(reading)
-        return Range(tails * tail(t.hi), min(1.0, tails * tail(t.lo)))
+        return Range(tails * tail[0](t.hi), min(1.0, tails * tail[1](t.lo)))
 
     return method
 
@@ -143,11 +151,6 @@ def _t_tail(df: int) -> _Tail:
 
 def _narrowed(ratio: Method, statistic: Reported) -> Method:
     return lambda reading: narrowed(ratio(reading), reading(statistic))
-
-
-def _signed_negative(r: Reported) -> bool:
-    """Printed with a minus sign (also "-0.0")."""
-    return r.unsigned().truncated() != r.truncated()
 
 
 def _not_percent(name: str, r: Reported | None) -> None:
@@ -182,7 +185,7 @@ def check_regression(
     experimental = REGISTRY[NAME].experimental
     for name, value in (("coefficient", coefficient), ("se", se), ("statistic", statistic)):
         _not_percent(name, value)
-    if se is not None and _signed_negative(se):
+    if se is not None and se.is_negative:
         raise InputError(f"an SE cannot be negative (got {se.text!r})")
     if df is not None and (isinstance(df, bool) or not isinstance(df, int)):
         raise InputError(f"df must be a whole number, got {df!r}")
@@ -211,19 +214,20 @@ def check_regression(
 
     readings: dict[str, Method] = {}
     if has_ratio and coefficient is not None and se is not None:
-        or_possible = coefficient.conventional().hi > 0 and not _signed_negative(coefficient)
+        or_possible = coefficient.conventional().hi > 0 and not coefficient.is_negative
         readings = {
             name: _ratio_method(term, coefficient, se)
             for name, term in _READINGS.items()
             if name == READ_B or or_possible
         }
-    tails_of: dict[str, tuple[_Tail, int]] = {}
-    for side, tails in TAILS.items():
-        tails_of[f"z {side}"] = (_z_tail, tails)
-    if df is not None:
-        t_tail = _t_tail(df)
+    # With df unknown, p at a given |t| lies between the z tail (df -> infinity)
+    # and the t(1) tail: the t tail falls as df rises.
+    t_tail = _t_tail(1 if df is None else df)
+    t_name = DF_NOT_GIVEN if df is None else f"t({df})"
+    tails_of: dict[str, tuple[_Tails, int]] = {}
+    for name, tail in (("z", (_z_tail, _z_tail)), (t_name, (_z_tail if df is None else t_tail, t_tail))):
         for side, tails in TAILS.items():
-            tails_of[f"t({df}) {side}"] = (t_tail, tails)
+            tails_of[f"{name} {side}"] = (tail, tails)
 
     variants: dict[str, dict[str, Method]] = {}
     if readings:

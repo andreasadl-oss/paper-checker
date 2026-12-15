@@ -211,11 +211,7 @@ _SPECS = (
                 "reported t statistic, as printed; its sign is ignored (group order is arbitrary)",
                 percent_allowed=False,
             ),
-            Input(
-                "p", "p",
-                'reported p-value, as printed: "= .032", "< .001", "> .05", "= .000" '
-                '(below .0005), or "n.s." (read as p >= .05)',
-            ),
+            Input("p", "p", _P_HELP),
         ),
         requires="both groups' mean, SD and n; a t or a p-value to test",
     ),
@@ -242,11 +238,7 @@ _SPECS = (
                 "reported paired t statistic, as printed; its sign is ignored",
                 percent_allowed=False,
             ),
-            Input(
-                "p", "p",
-                'reported p-value, as printed: "= .032", "< .001", "> .05", "= .000" '
-                '(below .0005), or "n.s." (read as p >= .05)',
-            ),
+            Input("p", "p", _P_HELP),
         ),
         requires="both measurements' mean and SD, the number of pairs; a t or a p-value to test",
     ),
@@ -263,11 +255,7 @@ _SPECS = (
                 required=True,
             ),
             Input("f", "reported", "reported F statistic, as printed", percent_allowed=False),
-            Input(
-                "p", "p",
-                'reported p-value, as printed: "= .032", "< .001", "> .05", "= .000" '
-                '(below .0005), or "n.s." (read as p >= .05)',
-            ),
+            Input("p", "p", _P_HELP),
         ),
         requires="two or more groups' mean, SD and n; an F or a p-value to test",
     ),
@@ -284,11 +272,7 @@ _SPECS = (
                 required=True,
             ),
             Input("chi2", "reported", "reported chi-squared statistic, as printed", percent_allowed=False),
-            Input(
-                "p", "p",
-                'reported p-value, as printed: "= .032", "< .001", "> .05", "= .000" '
-                '(below .0005), or "n.s." (read as p >= .05)',
-            ),
+            Input("p", "p", _P_HELP),
         ),
         requires="a table of counts, at least 2x2; a chi-squared or a p-value to test",
     ),
@@ -308,13 +292,14 @@ _SPECS = (
             Input("se", "reported", "its standard error, as printed", percent_allowed=False),
             Input(
                 "statistic", "reported",
-                "the t or z statistic (Wald), as printed; its sign is ignored",
+                "the t or z statistic, as printed (B / SE; not SPSS's 'Wald' column, which is z squared); "
+                "its sign is ignored",
                 percent_allowed=False,
             ),
             Input("p", "p", _P_HELP),
             Input(
                 "df", "count",
-                "residual degrees of freedom, if printed; then p is also read from t(df), not only z",
+                "residual degrees of freedom, if printed; without it, p is read from t with any df",
             ),
         ),
         requires="the statistic and p, or the coefficient and SE with the statistic or p",

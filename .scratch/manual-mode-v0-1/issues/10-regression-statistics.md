@@ -68,3 +68,29 @@ Decisions made while implementing (please confirm or reopen):
 - Property tests: 2,000 honest rows each, every subset of values, all
   three readings, z and t, one- and two-sided p; honest Wald CIs at 90,
   95 and 99%, OR or B. A further 40,000 cases (10 seeds) flagged nothing.
+
+**2026-12-15 (code review, agent):** Standards and spec reviews ran on the
+first commit. Fixed:
+- **No df meant z only, so honest rows were flagged.** Regression tables
+  often leave df out; t = 2.50, p = .027 (t(13)) was INFEASIBLE. Without
+  df, p is now read from t with any df: from the z tail to the t(1) tail
+  ("t, df not given"). This is wide (t = 1.96 two-sided allows .049 to
+  .30), so without df only a p beyond both ends is flagged. The property
+  test now leaves df out whatever distribution made p.
+- The statistic's help no longer says "Wald": SPSS's "Wald" column is z²,
+  and entering it as the statistic flags an honest row. The help and
+  README now say to enter t or z.
+- `Reported.is_negative` replaces a helper duplicated in both modules;
+  the shared p help text is used in every registry entry that had it.
+
+Open, for the user to decide (not changed):
+- **SPSS Wald χ² (z²) and F = t² as a statistic reading.** Not tried, so
+  such an input is flagged; only the help warns against it.
+- **Non-Wald CIs** (profile likelihood, R's default `confint` on a glm):
+  an honest one such as OR 2.10 (1.18 to 3.95) is flagged. Options: a
+  declaration that the CI is Wald (NOT_CHECKABLE without it), or leave as
+  is with the caveat in the explanation.
+- **Sign of the statistic** is ignored, so B = -0.52 with t = 2.48 passes.
+  It could be compared under the B reading when the statistic is printed
+  negative.
+- The narrowed "at least two" rule and the delta-method reading (above).

@@ -63,11 +63,6 @@ class OddsRatioCIResult(RecomputationResult):
     pass
 
 
-def _signed_negative(r: Reported) -> bool:
-    """Printed with a minus sign (also "-0.0")."""
-    return r.unsigned().truncated() != r.truncated()
-
-
 def _geometric(lower: Reported, upper: Reported) -> Method:
     def method(reading: Reading) -> Range:
         lo, hi = reading(lower), reading(upper)
@@ -123,7 +118,7 @@ def check_odds_ratio_ci(
         raise InputError(f"the lower limit {lower.text!r} is above the upper limit {upper.text!r}")
 
     methods: dict[str, Method] = {}
-    if not any(_signed_negative(v) for v in (estimate, lower, upper)):
+    if not any(v.is_negative for v in (estimate, lower, upper)):
         methods[OR_READING] = _geometric(lower, upper)
     methods[LOG_READING] = _arithmetic(lower, upper)
     comparison = compare(estimate, methods)

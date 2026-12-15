@@ -19,8 +19,9 @@ be, so three readings of the printed coefficient are tried:
     coefficient = OR, delta-method SE       |t| = OR |ln OR| / SE
       (Stata's `logistic`: SE(OR) = OR SE(ln OR))
 
-and p is read from z (normal) and, when df is given, from t(df), each one-
-and two-sided. The sign of the statistic is ignored. Every printed value
+and p is read from z (normal) and from t, each one- and two-sided. t uses
+df when it is given; without df any df is possible, so p may be anywhere
+between the z tail and the t(1) tail ("t, df not given"). The sign of the statistic is ignored. Every printed value
 stands for its rounding interval.
 """
 
@@ -40,6 +41,7 @@ B = "coefficient = B"
 OR = "coefficient = OR (SE of ln OR)"
 DELTA = "coefficient = OR (delta-method SE)"
 READINGS = [B, OR, DELTA]
+NO_DF = "t, df not given"
 
 
 def regression(coefficient=None, se=None, statistic=None, p=None, df=None):
@@ -98,6 +100,8 @@ def test_p_that_the_statistic_does_not_give_is_infeasible():
 # OR = 2.10, SE = 0.65 (= 2.10 * .31, Stata's delta-method SE of the OR), z = 2.39:
 #   2.10 * .7419 / .65 = 2.397 (range [2.365, 2.429]): fits
 #   ln 2.10 / .65 = 1.14, 2.10 / .65 = 3.23: no
+# No df is given, so "t, df not given" (z up to t(1)) fits too, two- and
+# one-sided; the readings are still told apart.
 @pytest.mark.parametrize("coefficient, se, reading", [
     ("2.10", "0.31", OR),
     ("0.74", "0.31", B),
@@ -106,7 +110,8 @@ def test_p_that_the_statistic_does_not_give_is_infeasible():
 def test_only_one_reading_fits(coefficient, se, reading):
     r = regression(coefficient, se, "2.39", "= .017")
     assert r.tier is Tier.FEASIBLE
-    assert r.matched == (f"{reading}, z two-sided",)
+    assert r.matched[0] == f"{reading}, z two-sided"
+    assert all(m.startswith(reading + ",") for m in r.matched)
 
 
 # Same rows, statistic only (no p): the readings alone are tried.
@@ -140,17 +145,39 @@ def test_sign_of_statistic_is_ignored(coefficient, statistic):
 # z = 1.96: |z| in [1.955, 1.965]
 #   z two-sided [.0494, .0506]; z one-sided [.0247, .0253]
 #   t(10) two-sided .0784 (range .0780 to .0789); t(10) one-sided .0392
-@pytest.mark.parametrize("p, df, only", [
-    ("= .05", None, "z two-sided"),
-    ("= .025", None, "z one-sided"),
-    ("= .078", 10, "t(10) two-sided"),
-    ("= .039", 10, "t(10) one-sided"),
+@pytest.mark.parametrize("p, only", [
+    ("= .05", "z two-sided"),
+    ("= .025", "z one-sided"),
+    ("= .078", "t(10) two-sided"),
+    ("= .039", "t(10) one-sided"),
 ])
-def test_statistic_and_p_each_distribution(p, df, only):
-    r = regression(statistic="1.96", p=p, df=df)
+def test_statistic_and_p_each_distribution(p, only):
+    r = regression(statistic="1.96", p=p, df=10)
     assert r.tier is Tier.FEASIBLE
     assert r.matched == (only,)
-    assert r.inputs_tested == ("statistic", "p") + (("df",) if df else ())
+    assert r.inputs_tested == ("statistic", "p", "df")
+
+
+# Without df, any df is possible. t = 2.50 from a model with 13 residual df:
+# two-sided p = 2 tail_t(13)(2.50) = .0266, printed .027. z alone gives
+# .0124 two-sided, .0062 one-sided: no. "t, df not given", two-sided, spans
+# z's 2 tail(2.505) = .0122 to t(1)'s 2 tail(2.495) = .2428: fits.
+# One-sided it spans .0061 to .1214: fits too.
+def test_without_df_any_df_is_possible():
+    r = regression("1.00", "0.40", "2.50", "= .027")
+    assert r.tier is Tier.FEASIBLE
+    assert r.matched == (f"{B}, {NO_DF} two-sided", f"{B}, {NO_DF} one-sided")
+    assert regression(statistic="2.50", p="= .027").tier is Tier.FEASIBLE
+
+
+# Without df, p below the z tail still fits nothing: |z| in [2.495, 2.505]
+# gives at least .0061 (z one-sided); "= .001" claims [.0005, .0015].
+def test_without_df_p_below_z_is_infeasible():
+    r = regression(statistic="2.50", p="= .001")
+    assert r.tier is Tier.INFEASIBLE
+    assert [m.method for m in r.methods_tried] == [
+        "z two-sided", "z one-sided", f"{NO_DF} two-sided", f"{NO_DF} one-sided",
+    ]
 
 
 def test_statistic_and_p_that_disagree_is_infeasible():
@@ -278,5 +305,5 @@ def test_property_honest_rows_never_flag():
         }
         given = [n for n in names if rng.integers(4)]  # each value printed 3 times in 4
         values = {n: printed[n] for n in given}
-        r = regression(**values, df=df if dist is not stats.norm or rng.integers(2) else None)
+        r = regression(**values, df=df if rng.integers(2) else None)  # df often left out
         assert r.tier is not Tier.INFEASIBLE, (values, df, reading, tails, b, se_b)
