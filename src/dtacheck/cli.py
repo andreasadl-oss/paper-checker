@@ -117,6 +117,17 @@ def _groups(name: str, raw: object) -> list[Group]:
     return groups
 
 
+def _table(name: str, raw: object) -> list[list[int]]:
+    if not isinstance(raw, list):
+        raise InputError(f"{name} must be a list of rows of counts, e.g. [[9, 57], [117, 325]] (got {raw!r})")
+    rows = []
+    for i, row in enumerate(raw, start=1):
+        if not isinstance(row, list):
+            raise InputError(f"row {i} of the {name} must be a list of counts, got {row!r}")
+        rows.append([_count(f"each count in row {i}", x) for x in row])
+    return rows
+
+
 def _pairs(name: str, items: Sequence[str]) -> dict[str, str]:
     """Read NAME=N flag values into a mapping, as typed."""
     pairs: dict[str, str] = {}
@@ -157,6 +168,8 @@ def _evaluate(entry: Entry) -> Outcome:
             kwargs[name] = _reported_p(name, raw)
         elif kind == "groups":
             kwargs[name] = _groups(name, raw)
+        elif kind == "table":
+            kwargs[name] = _table(name, raw)
         elif kind == "reported_list":
             if not isinstance(raw, list):
                 raise InputError(f"{name} must be a list of values, e.g. [\"40%\", \"60%\"] (got {raw!r})")
@@ -327,7 +340,8 @@ def _parser(registry: Mapping[str, CheckSpec]) -> argparse.ArgumentParser:
             "(a check name from `dtacheck list`), an optional label, an "
             "optional percent = true, and the check's inputs. Write reported "
             "values as strings (\"87.0\") so printed precision is kept, "
-            "lists of them as [\"40%\", \"60%\"], counts as whole numbers "
+            "lists of them as [\"40%\", \"60%\"], counts as whole numbers, "
+            "a table of counts as [[9, 57], [117, 325]] "
             "and declarations as true or false."
         ),
     )
@@ -374,6 +388,12 @@ def _add_check_parser(sub: Any, spec: CheckSpec) -> None:
             p.add_argument(
                 "--group", dest=i.name, nargs=3, action="append", metavar=("MEAN", "SD", "N"),
                 required=i.required, help=help_ + "; give --group once per group",
+            )
+            continue
+        if i.kind == "table":
+            p.add_argument(
+                "--row", dest=i.name, nargs="+", action="append", metavar="N",
+                required=i.required, help=help_ + "; give --row once per row",
             )
             continue
         many: dict[str, Any] = {}

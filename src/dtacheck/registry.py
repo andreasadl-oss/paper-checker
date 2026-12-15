@@ -33,14 +33,15 @@ class Input:
     False); "named-counts" is a mapping from a name the user chooses to a
     true whole number; "relations" is a list of relation texts ("a = b + c");
     "groups" is a list of group summaries, each a printed mean and SD and a
-    true whole-number n.
+    true whole-number n; "table" is a table of true whole-number counts, a
+    list of rows.
     `percent_allowed` is false for a printed value that is never a
     percentage (a test statistic); the CLI then offers no --percent for it.
     """
 
     name: str
     kind: Literal[
-        "count", "reported", "reported_list", "p", "declaration", "named-counts", "relations", "groups"
+        "count", "reported", "reported_list", "p", "declaration", "named-counts", "relations", "groups", "table"
     ]
     help: str
     required: bool = False
@@ -263,6 +264,27 @@ _SPECS = (
             ),
         ),
         requires="two or more groups' mean, SD and n; an F or a p-value to test",
+    ),
+    CheckSpec(
+        name="chi-squared",
+        description="Does a Pearson, Yates-corrected or Fisher's exact test on the table of counts reproduce the reported chi-squared and p?",
+        source="catalogue #5; Heathers (2025) §4.2.5, Chi-squared",
+        thesis_core=False,
+        function="dtacheck.checks.chi_squared:check_chi_squared",
+        inputs=(
+            Input(
+                "table", "table",
+                "the table of counts, one row at a time (at least 2 rows of at least 2 counts)",
+                required=True,
+            ),
+            Input("chi2", "reported", "reported chi-squared statistic, as printed", percent_allowed=False),
+            Input(
+                "p", "p",
+                'reported p-value, as printed: "= .032", "< .001", "> .05", "= .000" '
+                '(below .0005), or "n.s." (read as p >= .05)',
+            ),
+        ),
+        requires="a table of counts, at least 2x2; a chi-squared or a p-value to test",
     ),
 )
 

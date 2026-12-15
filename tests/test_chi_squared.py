@@ -1,0 +1,338 @@
+"""Tests for the chi-squared check (catalogue check #5).
+
+Implements Heathers (2025) §4.2.5, "Chi-squared": a test of a table of
+counts described only as "chi squared" (or not described at all) is
+usually one of three, and a paper may not say which:
+
+    Pearson:  X² = sum (O - E)² / E,             E = row total * column total / N
+    Yates:    X² = sum (|O - E| - 1/2)² / E      (2×2 only; as R and SciPy, the
+              correction is never more than |O - E|)
+    p = upper tail of chi-squared with (r - 1)(c - 1) df at X²
+              (2×2 only: also halved, for a one-sided test, as χ² = z²
+              with one df)
+    Fisher's exact test (2×2): p from the hypergeometric distribution of
+              the top-left cell with every margin fixed; two-sided as R's
+              fisher.test (tables no more likely than the observed one),
+              or one-sided in the direction of the data.
+
+Counts are whole numbers, so X² is computed exactly; only the printed
+X² and p stand for intervals. A result is flagged only if no method
+reproduces the reported values. A reported χ² and p are matched
+separately: software prints every test in one table (SPSS: Pearson,
+continuity correction, Fisher), and a paper may copy a χ² from one row and
+a p from another. The values below were computed with R's
+chisq.test and fisher.test (as printed by the book) or SciPy
+(chi2_contingency, fisher_exact), which agree.
+"""
+
+from decimal import ROUND_HALF_EVEN, ROUND_HALF_UP, Decimal
+from fractions import Fraction
+
+import numpy as np
+import pytest
+from scipy import stats
+
+from dtacheck.checks.chi_squared import check_chi_squared
+from dtacheck.errors import InputError
+from dtacheck.reported import Interval, Reported, ReportedP
+from dtacheck.result import Tier
+
+PEARSON = "Pearson"
+YATES = "Yates (continuity-corrected)"
+FISHER_2 = "Fisher's exact, two-sided"
+FISHER_1 = "Fisher's exact, one-sided"
+PEARSON_1 = "Pearson, one-sided (half p)"
+YATES_1 = "Yates (continuity-corrected), one-sided (half p)"
+P_METHODS = [PEARSON, PEARSON_1, YATES, YATES_1, FISHER_2, FISHER_1]
+
+
+def chi_squared(table, chi2=None, p=None):
+    return check_chi_squared(
+        table=table,
+        chi2=None if chi2 is None else Reported(chi2),
+        p=None if p is None else ReportedP(p),
+    )
+
+
+# --- Book example, §4.2.5 (pp. 18-19) ------------------------------------------
+# "a catchment of n=382 people were identified drinking from Water Source A,
+# n=57 of which showed symptoms ... Only n=9 citizens who drank bottled
+# water became ill (n=126) ... The difference was significant (p=0.02)."
+# The book's matrix(c(9,117,57,325), nrow = 2) fills by column, so the
+# rows are [9, 57] (ill) and [117, 325] (well); N = 508.
+# By hand (Pearson): row totals 66, 442; column totals 126, 382.
+#     E = 66*126/508 = 16.370, 66*382/508 = 49.630,
+#         442*126/508 = 109.630, 442*382/508 = 332.370
+#     |O - E| = 7.370 in every cell, so
+#     X² = 7.370² (1/16.370 + 1/49.630 + 1/109.630 + 1/332.370) = 5.0715
+# Yates: (7.370 - 0.5)² (same sum) = 4.4067. The book's R output:
+#     Yates   X² = 4.4067, p = 0.0358
+#     Pearson X² = 5.0715, p = 0.02432
+#     Fisher  p = 0.02247   (one-sided, in the direction of the data: 0.01445)
+# "p = 0.02" claims [.015, .025]: Pearson (.0243) and Fisher (.0225) fit,
+# Yates (.0358) does not, but Yates halved for a one-sided test (.0179)
+# does. Feasible.
+BOOK = [[9, 57], [117, 325]]
+
+
+def test_book_example_is_feasible():
+    r = chi_squared(BOOK, p="0.02")
+    assert r.tier is Tier.FEASIBLE
+    assert r.matched == (PEARSON, YATES_1, FISHER_2)
+    assert [m.method for m in r.methods_tried] == P_METHODS
+    assert r.reported_interval == "p: 0.015 to 0.025"
+    assert r.inputs_tested == ("table", "p")
+
+
+# --- For each method, a p that only it reproduces -------------------------------
+# The book's table again, with p printed to three decimals:
+#   ".024" claims [.0235, .0245]: Pearson (.02432) only.
+#   ".036" claims [.0355, .0365]: Yates (.03580) only.
+#   ".022" claims [.0215, .0225]: Fisher two-sided (.02247) only.
+#   ".014" claims [.0135, .0145]: Fisher one-sided (.01445) only.
+#   ".012" claims [.0115, .0125]: Pearson halved (.02432 / 2 = .01216) only.
+#   ".018" claims [.0175, .0185]: Yates halved (.03580 / 2 = .01790) only.
+@pytest.mark.parametrize("p, method", [
+    (".024", PEARSON),
+    (".012", PEARSON_1),
+    (".036", YATES),
+    (".018", YATES_1),
+    (".022", FISHER_2),
+    (".014", FISHER_1),
+])
+def test_each_method_is_tried(p, method):
+    r = chi_squared(BOOK, p=p)
+    assert r.tier is Tier.FEASIBLE
+    assert r.matched == (method,)
+
+
+# With a χ² alone, Pearson and Yates are tried (Fisher has no χ²):
+#   "5.07" claims [5.065, 5.075]: Pearson (5.0715) only.
+#   "4.41" claims [4.405, 4.415]: Yates (4.4067) only.
+@pytest.mark.parametrize("chi2, method", [("5.07", PEARSON), ("4.41", YATES)])
+def test_chi2_alone(chi2, method):
+    r = chi_squared(BOOK, chi2=chi2)
+    assert r.tier is Tier.FEASIBLE
+    assert r.matched == (method,)
+    assert [m.method for m in r.methods_tried] == [PEARSON, YATES]
+    assert r.inputs_tested == ("table", "chi2")
+
+
+# --- χ² and p together ------------------------------------------------------------
+# The χ² and the p are each matched by any method; the result is the worse
+# of the two fits.
+# "χ² = 4.41, p = .036": both Yates. Feasible.
+# "χ² = 5.07, p = .022": Pearson's χ² with Fisher's two-sided p. Feasible.
+# "χ² = 4.41, p = .024": Yates's χ² with Pearson's p, copied from two rows
+# of one output table. Feasible.
+# "χ² = 5.07, p = .05": the χ² fits (Pearson), no p method gives .05 (above).
+# Infeasible. "χ² = 5.17, p = .024": the p fits, but neither 5.0715 nor
+# 4.4067 is in [5.165, 5.175]. Infeasible.
+def test_chi2_and_p_are_matched_separately():
+    yates = chi_squared(BOOK, chi2="4.41", p=".036")
+    assert yates.tier is Tier.FEASIBLE
+    assert yates.matched == ("chi2: " + YATES, "p: " + YATES)
+    assert yates.reported == "chi2: 4.41; p: .036"
+    fisher = chi_squared(BOOK, chi2="5.07", p=".022")
+    assert fisher.matched == ("chi2: " + PEARSON, "p: " + FISHER_2)
+    mixed = chi_squared(BOOK, chi2="4.41", p=".024")
+    assert mixed.tier is Tier.FEASIBLE
+    assert mixed.matched == ("chi2: " + YATES, "p: " + PEARSON)
+    wrong_p = chi_squared(BOOK, chi2="5.07", p=".05")
+    assert wrong_p.tier is Tier.INFEASIBLE
+    assert wrong_p.matched == ("chi2: " + PEARSON,)
+    assert "the reported p" in wrong_p.explanation
+    wrong_chi2 = chi_squared(BOOK, chi2="5.17", p=".024")
+    assert wrong_chi2.tier is Tier.INFEASIBLE
+    assert "the reported χ²" in wrong_chi2.explanation
+
+
+# --- Book example, §4.4.3 (p. 24) ---------------------------------------------------
+# "(χ2(1,179) = 6.407*, p=0.011)" for the reconstructed table (p. 25)
+#     SICK [58, 40], WELL [33, 49]; N = 180.
+# Pearson: X² = 6.4066 (rounds to 6.407), p = 0.01137 (rounds to .011).
+# Yates 5.6714, p .01724; Fisher two-sided .01640, one-sided .00850.
+# Feasible, by Pearson only. The quote's N = 179 does not match the table's
+# 180 (docs/book-errata.md, entry 6); this check takes no N, so the
+# slip does not affect it.
+def test_book_contingency_example_is_pearson():
+    r = chi_squared([[58, 40], [33, 49]], chi2="6.407", p="0.011")
+    assert r.tier is Tier.FEASIBLE
+    assert r.matched == ("chi2: " + PEARSON, "p: " + PEARSON)
+    assert [str(m) for m in r.methods_tried[:3]] == [
+        "chi2: Pearson: 6.406 to 6.407 (fits: rounded)",
+        "chi2: Yates (continuity-corrected): 5.671 to 5.672 (fits: no)",
+        "p: Pearson: 0.01136 to 0.01137 (fits: rounded)",
+    ]
+
+
+# --- Infeasible and fits only if truncated -----------------------------------------
+# The book's table with "p = .05" ([.045, .055]): Pearson .0243, Yates .0358,
+# Fisher .0225 and .0145, halved Pearson .0122 and Yates .0179 all miss;
+# truncated ([.05, .06)) too. Infeasible.
+# "p = .03" claims [.025, .035]: every method misses (.0243 and .0358 are
+# just outside; the halved and Fisher p are lower still). Truncated, [.03, .04): Yates's .0358 fits. Tier 2.
+def test_infeasible_and_unusual_rounding():
+    r = chi_squared(BOOK, p="= .05")
+    assert r.tier is Tier.INFEASIBLE
+    assert r.matched == ()
+    assert "No method tried" in r.explanation
+    truncated = chi_squared(BOOK, p="= .03")
+    assert truncated.tier is Tier.UNUSUAL_ROUNDING
+    assert truncated.matched == (YATES,)
+
+
+# --- Not checkable --------------------------------------------------------------
+@pytest.mark.parametrize("p", [None, "> 0", "<= 1"])
+def test_nothing_to_test_is_not_checkable(p):
+    r = chi_squared(BOOK, p=p)
+    assert r.tier is Tier.NOT_CHECKABLE
+    assert r.inputs_tested == ()
+
+
+# --- Larger tables (r×c) -------------------------------------------------------------
+# Invented 2×3 table: [10, 20, 30] and [20, 20, 10]. Row totals 60, 50;
+# column totals 30, 40, 40; N = 110.
+#     E = 16.364, 21.818, 21.818 / 13.636, 18.182, 18.182
+#     X² = 6.364²/16.364 + 1.818²/21.818 + 8.182²/21.818
+#        + 6.364²/13.636 + 1.818²/18.182 + 8.182²/18.182 = 12.528
+#     df = (2 - 1)(3 - 1) = 2,  p = exp(-12.528/2) = 0.001904
+# Only Pearson is tried, two-sided (with 2 df, no one-sided reading).
+RXC = [[10, 20, 30], [20, 20, 10]]
+
+
+def test_rxc_pearson():
+    r = chi_squared(RXC, chi2="12.53", p=".002")
+    assert r.tier is Tier.FEASIBLE
+    assert [m.method for m in r.methods_tried] == ["chi2: " + PEARSON, "p: " + PEARSON]
+    assert "2×2 tables only" in r.explanation
+
+
+# A χ² that Pearson does not give is flagged: no other test is accepted
+# for a χ² ("12.35" claims [12.345, 12.355]).
+def test_rxc_wrong_chi2_is_infeasible():
+    assert chi_squared(RXC, chi2="12.35").tier is Tier.INFEASIBLE
+
+
+# A p that Pearson does not give may be Fisher's exact p, which is not
+# tried for an r×c table, so it is never flagged: with no χ² there is
+# nothing left to test; with a χ², the χ² alone is tested.
+def test_rxc_p_not_from_pearson_is_set_aside():
+    alone = chi_squared(RXC, p=".03")
+    assert alone.tier is Tier.NOT_CHECKABLE
+    assert "Fisher" in alone.explanation
+    with_chi2 = chi_squared(RXC, chi2="12.53", p=".03")
+    assert with_chi2.tier is Tier.FEASIBLE
+    assert with_chi2.inputs_tested == ("table", "chi2")
+    assert "set aside" in with_chi2.explanation
+    both_wrong = chi_squared(RXC, chi2="12.35", p=".03")
+    assert both_wrong.tier is Tier.INFEASIBLE
+
+
+# --- Input errors ---------------------------------------------------------------------
+@pytest.mark.parametrize("table, chi2, message", [
+    ([[1, 2]], None, "at least 2 rows"),
+    ([[1], [2]], None, "at least 2 rows"),
+    ([[1, 2], [3]], None, "same number"),
+    ([[1, -2], [3, 4]], None, "negative"),
+    ([[1, 2.0], [3, 4]], None, "whole number"),
+    ([[1, True], [3, 4]], None, "whole number"),
+    ([[0, 0], [3, 4]], None, "row 1 has no counts"),
+    ([[0, 2], [0, 4]], None, "column 1 has no counts"),
+    ("1 2 3 4", None, "list of rows"),
+    (BOOK, "-1.2", "negative"),
+    (BOOK, "5%", "percent"),
+])
+def test_input_errors(table, chi2, message):
+    with pytest.raises(InputError, match=message):
+        chi_squared(table, chi2=chi2, p=".02")
+
+
+def test_experimental():
+    assert chi_squared(BOOK, p=".02").experimental is True
+
+
+# --- Yates's correction is capped at |O - E| ---------------------------------------
+# [5, 5] / [5, 6]: row and column totals 10, 11; N = 21; E = 100/21 = 4.762
+# in the top-left cell, so |O - E| = 5/21 = 0.238 in every cell, below 1/2.
+# R and SciPy then subtract only 0.238, so Yates's X² = 0 exactly (p = 1).
+# Pearson: X² = 0.0434. An uncapped correction would give
+# (1/2 - 5/21)² * sum(1/E) = 0.0525. So "0.00" ([0, .005]) is Yates only.
+def test_yates_correction_is_capped():
+    r = chi_squared([[5, 5], [5, 6]], chi2="0.00")
+    assert r.tier is Tier.FEASIBLE
+    assert r.matched == (YATES,)
+
+
+# =============================================================================
+# Property: honest tables, any method, conventionally rounded, never flag
+# =============================================================================
+def _rounded(x: float, decimals: int, mode: str) -> str:
+    return str(Decimal(x).quantize(Decimal(1).scaleb(-decimals), rounding=mode))
+
+
+def _printed_p(p: float, rng: np.random.Generator) -> str:
+    """p as a paper might print it, honestly, in one of the accepted forms."""
+    rounded = _rounded(p, int(rng.integers(1, 5)), rng.choice([ROUND_HALF_UP, ROUND_HALF_EVEN]))
+    forms = [f"= {rounded}", f"p = {rounded}", f"≤ {rounded}", f">= {rounded}"]
+    below = [t for t in ("0.001", "0.01", "0.05") if p < float(t)]
+    if below:
+        forms.append(f"< {below[0]}")
+    if p >= 0.05:
+        forms += ["n.s.", "> .05"]
+    return forms[int(rng.integers(len(forms)))]
+
+
+def _table(rng: np.random.Generator) -> list[list[int]]:
+    """Counts from two to four groups over two to four categories, some
+    small (cells of 0 and expected counts below 5 included), with no empty
+    row or column."""
+    while True:
+        rows, cols = (2, 2) if rng.random() < 0.6 else tuple(rng.integers(2, 5, size=2))
+        sizes = rng.integers(1, rng.choice([8, 40, 400]), size=rows)
+        shift = rng.choice([0.0, 0.5, 2.0])
+        table = []
+        for i, n in enumerate(sizes):
+            weights = np.exp(shift * i * np.arange(cols) / cols + rng.normal(0, 0.3, size=cols))
+            table.append([int(x) for x in rng.multinomial(n, weights / weights.sum())])
+        if all(sum(r) for r in table) and all(sum(c) for c in zip(*table)):
+            return table
+
+
+def _honest(table: list[list[int]], rng: np.random.Generator) -> tuple[float | None, float]:
+    """A χ² (or None, for Fisher) and p, computed independently with SciPy by
+    a randomly chosen method that applies to the table."""
+    methods = ["pearson"]
+    if np.shape(table) == (2, 2):
+        methods += ["pearson halved", "yates", "yates halved", "fisher two-sided", "fisher one-sided"]
+    method = methods[int(rng.integers(len(methods)))]
+    if method.startswith(("pearson", "yates")):
+        x2, p, _, _ = stats.chi2_contingency(table, correction=method.startswith("yates"))
+        return float(x2), float(p) / (2 if method.endswith("halved") else 1)
+    if method == "fisher two-sided":
+        return None, float(stats.fisher_exact(table).pvalue)
+    one = min(stats.fisher_exact(table, alternative=a).pvalue for a in ("less", "greater"))
+    return None, float(one)
+
+
+def test_property_honest_tables_never_flag():
+    rng = np.random.default_rng(20261215)
+    for _ in range(1500):
+        table = _table(rng)
+        x2, p = _honest(table, rng)
+        mode = rng.choice([ROUND_HALF_UP, ROUND_HALF_EVEN])
+        reported = rng.choice(["chi2", "p", "both"])
+        if x2 is None or (np.shape(table) == (2, 2) and rng.random() < 0.3):
+            # Fisher's p, printed alone or next to a χ² copied from another
+            # row of the same output (Pearson's or Yates's).
+            if x2 is None:
+                reported = rng.choice(["p", "both"])
+            x2 = float(stats.chi2_contingency(table, correction=bool(rng.random() < 0.5))[0])
+        chi2_text = _rounded(x2, int(rng.integers(0, 4)), mode) if reported != "p" else None
+        p_text = _printed_p(p, rng) if reported != "chi2" else None
+        r = chi_squared(table, chi2=chi2_text, p=p_text)
+        # ">= 0.000" (a tiny p rounded to zero) or "≤ 1.0" (p = 1, common for
+        # tables with no association) allows every p: nothing to test.
+        vacuous = chi2_text is None and ReportedP(p_text).conventional() == Interval(Fraction(0), Fraction(1))
+        expected = Tier.NOT_CHECKABLE if vacuous else Tier.FEASIBLE
+        assert r.tier is expected, (table, x2, p, chi2_text, p_text, r.explanation)
