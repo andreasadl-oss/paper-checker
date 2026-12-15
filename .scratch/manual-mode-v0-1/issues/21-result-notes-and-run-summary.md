@@ -21,7 +21,7 @@ ticket 09:
 
 **Blocked by:** none.
 
-**Status:** needs-triage
+**Status:** needs-triage (unblocked: 23 is done)
 
 Questions to settle (this touches ADR 0003, and ticket 19's decision of
 "no separate warnings field"):
@@ -56,3 +56,11 @@ groups, `p-set-aside` for r×c chi-squared) on top of ticket 23's field,
 and the run summary.
 
 **Blocked by:** 23.
+
+**2026-12-15 (ticket 23 done):** The shape is in place: `CheckResult.notes`,
+a tuple of `Note(code, text)` (`dtacheck.result`), shown as "note: …" lines
+under the explanation and as `notes` (a list of `{code, text}`) in JSON;
+no schema-version bump. The first code is `one-sided-not-stated`, set
+through `dtacheck.sidedness.one_sided_note`. What is left here:
+`bound-not-exact` (one-way-anova above 12 groups), `p-set-aside` (r×c
+chi-squared), and the run summary (which can count notes by code).

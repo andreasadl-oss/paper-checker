@@ -928,7 +928,10 @@ def test_sidedness_help_names_values_and_direction(capsys):
 
 
 # Checks whose p is an upper tail (F) or that read no p have no sidedness input.
-@pytest.mark.parametrize("check", ["f-to-p", "one-way-anova", "odds-ratio-ci", "two-by-two", "sd-range"])
+@pytest.mark.parametrize("check", [
+    "f-to-p", "one-way-anova", "odds-ratio-ci", "two-by-two", "sd-range",
+    "percentage-sum", "summary-order", "participant-flow",
+])
 def test_no_sidedness_where_it_does_not_apply(capsys, check):
     code, out, _ = run(capsys, check, "--help")
     assert code == 0

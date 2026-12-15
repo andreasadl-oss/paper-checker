@@ -364,17 +364,17 @@ def check_regression(
     variants: dict[str, dict[str, Method]] = {}
     if readings:
         for reading, ratio in readings.items():
+            assert coefficient is not None and se is not None
+            signed = _signed_ratio_method(_SIGNED_READINGS[reading], coefficient, se)
             for form in forms if unsigned is not None else [_AS_T]:
                 methods: dict[str, Method] = {}
-                if statistic is not None and statistic.is_negative and coefficient is not None and se is not None:
-                    methods["statistic"] = _signed_ratio_method(_SIGNED_READINGS[reading], coefficient, se)
+                if statistic is not None and statistic.is_negative:
+                    methods["statistic"] = signed
                 elif unsigned is not None:
                     methods["statistic"] = _statistic_method(ratio, form)
                 if p is None:
                     variants[_joined(reading, form.name)] = methods
                     continue
-                assert coefficient is not None and se is not None
-                signed = _signed_ratio_method(_SIGNED_READINGS[reading], coefficient, se)
                 source = _signed_from_ratio(signed, statistic, form)
                 for dist, (sfs, tail) in tails_of.items():
                     name = _joined(reading, form.name, dist)

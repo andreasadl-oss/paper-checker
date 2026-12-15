@@ -24,6 +24,13 @@ decisions, see `README.md` and `docs/adr/`.
 - **Tier**: 1 `INFEASIBLE` (no table fits under any rounding; the only
   tier that counts as a flag), 2 `UNUSUAL_ROUNDING` (fits only if a value
   was truncated), 3 `FEASIBLE`, plus `NOT_CHECKABLE`.
+- **Sidedness**: what a paper states about a test whose p can be one- or
+  two-sided: nothing (the default), two-sided, one-sided (no direction),
+  or one-sided in a direction (`greater` / `less`, of the statistic as
+  each check defines it). Entered by the researcher; never guessed.
+- **Note**: a caveat on a result (a code and a text), e.g.
+  `one-sided-not-stated`: the numbers fit only as a one-sided test the
+  paper does not state. Not a tier, never a flag.
 - **Signal**: the output of a probabilistic check: a probability or
   score, with its assumptions stated. Never a tier, never a flag.
 - **Witness**: a whole-number table that reproduces all reported values.
