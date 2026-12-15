@@ -45,7 +45,7 @@ from dtacheck.result import Tier
 __all__ = ["ZOrQResult", "check_z_or_q"]
 
 NAME = "z-or-q"
-Z_METHODS = {"Z two-sided": 2, "Z one-sided": 1}  # p is this many times the upper tail at |Z|
+Z_SIDES = {"two-sided": 2, "one-sided": 1}  # p is this many times the upper tail at |Z|
 Q_METHOD = "Q upper tail"
 
 
@@ -54,7 +54,7 @@ class ZOrQResult(RecomputationResult):
     pass
 
 
-def _statistic(name: str, value: Reported) -> None:
+def _not_percent(name: str, value: Reported) -> None:
     if value.is_percent:
         raise InputError(f"a {name} statistic is not a percent (got {value.text!r})")
 
@@ -99,11 +99,11 @@ def check_z_or_q(
     if z is not None:
         if df is not None:
             raise InputError("a Z statistic has no df; give df only with Q")
-        _statistic("Z", z)
+        _not_percent("Z", z)
     if q is not None:
         if df is None:
             raise InputError("a Q statistic needs its df (degrees of freedom)")
-        _statistic("Q", q)
+        _not_percent("Q", q)
         if q.conventional().hi < 0:
             raise InputError(f"a Q statistic cannot be negative (got {q.text!r})")
     if df is not None:
@@ -131,7 +131,7 @@ def check_z_or_q(
         def z_tail(tails: int) -> Callable[[float], float]:
             return lambda x: tails * float(norm.sf(x))
 
-        methods = {name: _tail_range(unsigned, z_tail(tails)) for name, tails in Z_METHODS.items()}
+        methods = {f"Z {side}": _tail_range(unsigned, z_tail(tails)) for side, tails in Z_SIDES.items()}
         statistic, inputs = f"Z = {z.text}", ("z", "p")
     else:
         assert q is not None and df is not None
@@ -141,10 +141,10 @@ def check_z_or_q(
     comparison = compare(p, methods)
     # Each reading's own range: the two Z ranges do not touch, so one span
     # over both would show p values that neither reading gives.
-    gives = ", ".join(
-        f"{m.recomputed} {m.method.removeprefix('Z ')}" if z is not None else m.recomputed
-        for m in comparison.methods_tried
-    )
+    if z is not None:
+        gives = ", ".join(f"{m.recomputed} {side}" for m, side in zip(comparison.methods_tried, Z_SIDES))
+    else:
+        gives = comparison.recomputed
     stated = (
         f"{statistic} gives p from {gives}; "
         f"the reported p {p.text!r} claims {comparison.reported_interval}"

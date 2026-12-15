@@ -56,3 +56,20 @@ Other decisions (please confirm or reopen):
   correctly `NOT_CHECKABLE`.
 - Built before ticket 10 (§4.2.6), out of the book's order: 11 is blocked
   only by 05.
+
+**2026-12-15 (review):** Two-axis review. Fixed: the percent guard is
+renamed `_not_percent`, as in `independent_t.py`, and the sides are no
+longer parsed back out of method labels. Open for the user:
+- **Opposite-direction one-sided p** (e.g. Z = -2.10, p = .982) is flagged,
+  as in the t-test checks. For a DeLong Z the sign may be arbitrary, so
+  the predicted direction is unknown. Options: try the other tail too, or
+  leave it consistent with the t checks and settle it for all of them
+  (ticket 21 is the nearest place).
+- **The top-level `recomputed` field** spans every method (0.01764 to
+  0.03618 for Z = 2.10), including p values no method gives. This comes
+  from the shared `recompute.Comparison`, so the t and χ² checks do the
+  same. The explanation now names each reading's range; the field itself
+  is unchanged.
+Not changed: the duplication with `f_to_p.py` (df guard, tail range,
+explanation map) and the sixth copy of `_rounded`/`_printed_p` in the
+tests. Worth a shared-helpers refactor across the p checks, separately.
