@@ -1,0 +1,75 @@
+# 23: Declared sidedness, and a note when only an unstated one-sided p fits
+
+**What to build:** A researcher can say what the paper states about
+sidedness: nothing (the default), two-sided, one-sided without a direction,
+or one-sided in a stated direction. The checks follow that statement.
+When the paper states nothing and the reported p fits only as a one-sided
+test, the result keeps its tier and carries a **note** ("fits only as a
+one-sided test, and no sidedness was entered: check the paper's methods").
+A p that no reading reproduces is still flagged, whatever was entered.
+
+Covers **every check implemented so far** that reads a p with a
+sidedness (see the inventory below), not only `z-or-q`. Decided with the
+user while reviewing ticket 11.
+
+**Blocked by:** none. Takes over the "notes" shape and the one-sided part
+of ticket 21.
+
+**Status:** ready-for-agent
+
+## Decisions (settled with the user)
+
+- **A note, not a tier.** An unstated one-sided test is a reporting issue,
+  not an impossibility, so it does not count as a flag or towards
+  prevalence (ADR 0003 unchanged). Add a structured `notes` field to
+  `CheckResult`: a tuple of (code, text), first code `one-sided-not-stated`.
+  Shown in text output and in JSON (an added field: no schema-version bump).
+- **Note and tier are independent.** The tier still comes from rounding:
+  one-sided and rounded fine → `FEASIBLE` + note; one-sided and only if
+  truncated → `UNUSUAL_ROUNDING` + note.
+- **The note is the "sidedness not entered" warning.** When nothing is
+  entered, sidedness matters only if no two-sided reading fits and a
+  one-sided one does; that is exactly when the note appears. No note when
+  a two-sided reading fits, and none on an `INFEASIBLE` result (no reading
+  fits, so sidedness did not decide it).
+- **One input, four values**, a new registry input kind ("choice"):
+  - not given (default): try two-sided; if only a one-sided reading fits,
+    in **either** direction (including the opposite tail, p > .5), add the
+    note.
+  - `two-sided`: only two-sided readings are tried. A p that fits only
+    one-sided is `INFEASIBLE`: it is not the stated test's p.
+  - `one-sided` (stated, direction not given, or the paper prints |Z|/|t|):
+    both tails tried, no note.
+  - `greater` / `less`: only that tail, so p may be above .5 (data against
+    the hypothesis). The direction refers to the statistic **as the check
+    defines it** (below). The help text must say this plainly: entering
+    the direction against the paper's ordering gives a false flag.
+- Entering a sidedness when no p is given (t alone, χ² alone) changes
+  nothing and is not an error.
+
+## Inventory: every implemented check
+
+| Check | Reads p with sidedness? | What this ticket does |
+|---|---|---|
+| `z-or-q` (Z) | yes | all four values; direction = sign of Z as printed |
+| `z-or-q` (Q) | no: upper tail of χ²(df) | `greater`/`less`/`one-sided` with Q is an input error; note never set |
+| `independent-t` | yes (Student, Welch) | all four; direction = mean1 − mean2 (if the means' rounding lets the difference take both signs, both tails are honest) |
+| `paired-t` | yes (via the implied correlation) | all four; direction = mean1 − mean2; the opposite tail extends the implied-correlation reasoning, so this is the largest piece |
+| `chi-squared` | yes, 2×2 only (halved Pearson/Yates, Fisher one-sided) | not given / `two-sided` / `one-sided` only; `greater`/`less` is an input error (χ² has no sign). Add Fisher's other tail for "either direction". r×c: one-sided does not apply |
+| `regression` | yes (z and t, one- and two-sided) | all four; direction = sign of the coefficient (B > 0, or OR > 1) |
+| `f-to-p` | no: F is an upper tail | no input; documented as not applicable |
+| `one-way-anova` | no: F is an upper tail | no input; documented |
+| `odds-ratio-ci` | no p | no input |
+| `two-by-two`, `percentage-sum`, `summary-order`, `participant-flow`, `sd-range` | no p | no input |
+
+Any check added after this ticket that reads a one- or two-sided p must
+take the same input and set the same note.
+
+## Acceptance
+
+- [ ] `notes` field on `CheckResult`, shown in text and JSON; CLI test
+- [ ] "choice" input kind in the registry and CLI (flag with fixed values; TOML string), with help naming the values and the direction rule
+- [ ] Each check in the inventory marked "yes": tests through the public function for (a) not given + two-sided fits → no note; (b) not given + only one-sided fits → note, tier unchanged; (c) not given + opposite tail (p > .5) → note, not flagged; (d) `two-sided` + only one-sided fits → `INFEASIBLE`; (e) `greater`/`less` each with an example where only that tail fits; (f) a p no reading fits → `INFEASIBLE` without a note
+- [ ] `z-or-q` with Q and `chi-squared` refuse `greater`/`less`; checks marked "no" have no sidedness input
+- [ ] Property tests extended: honest p generated with a random sidedness and direction, entered or not; never `INFEASIBLE`, and the note appears only when no two-sided reading fits
+- [ ] README, catalogue and module docstrings updated; ticket 21 updated (shape decided here)

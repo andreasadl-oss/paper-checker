@@ -44,3 +44,15 @@ Questions to settle (this touches ADR 0003, and ticket 19's decision of
 - [ ] Run summary in text and JSON
 - [ ] Tests: one per note code, through the public functions; CLI test
       for the summary
+
+## Comments
+
+**2026-12-15 (decided with the user, ticket 11 review):** The shape is
+settled: a `notes` field, not a tier. That field and the one-sided caveat
+(with a user-declared sidedness: not given, two-sided, one-sided,
+greater/less) move to ticket 23, for every implemented check. What stays
+here: the other notes (`bound-not-exact` for one-way-anova above 12
+groups, `p-set-aside` for r×c chi-squared) on top of ticket 23's field,
+and the run summary.
+
+**Blocked by:** 23.

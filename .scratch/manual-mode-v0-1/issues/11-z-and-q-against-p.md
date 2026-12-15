@@ -73,3 +73,8 @@ longer parsed back out of method labels. Open for the user:
 Not changed: the duplication with `f_to_p.py` (df guard, tail range,
 explanation map) and the sixth copy of `_rounded`/`_printed_p` in the
 tests. Worth a shared-helpers refactor across the p checks, separately.
+
+**2026-12-15 (user decision):** The opposite-direction one-sided p is
+settled in ticket 23: sidedness becomes a declared input for every check
+that reads a one- or two-sided p, and an unstated one-sided fit gives a
+note instead of a flag.
