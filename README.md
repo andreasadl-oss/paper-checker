@@ -89,6 +89,7 @@ dtacheck regression --coefficient 0.52 --se 0.21 --statistic 2.48 \
     --p "= .015" --df 96
 dtacheck odds-ratio-ci --estimate 2.10 --lower 1.14 --upper 3.86 --wald
 dtacheck z-or-q --z 2.10 --p "= .036"
+dtacheck z-or-q --z 2.10 --p "= .018" --sidedness greater
 dtacheck z-or-q --q 6.00 --df 2 --p "= .050"
 dtacheck run paper.toml          # many labelled entries for one paper
 dtacheck run --json paper.toml   # JSON with a schema_version
@@ -122,9 +123,23 @@ After `≤` or `≥` the number is read as rounded (`"≤ .001"` allows up to
 .0015); after `<` or `>` it is read exactly.
 A rounded statistic stands for its whole rounding interval, so it is
 flagged only if no value in that interval gives the reported p.
-An independent-samples t-test is tried as Student and Welch, one- and
-two-sided, and flagged only if no variant reproduces the reported t and
-p together; the output lists every variant with its recomputed range.
+A p from a test that can be one- or two-sided (Z, t, a 2×2 χ², a
+regression statistic) is read as the paper states: enter `--sidedness`
+(`sidedness = "..."` in a file) as `two-sided`, `one-sided` (direction not
+stated, or the paper prints |t| or |Z|), or `greater` / `less` (one-sided
+in that direction, so p may be above .5). The direction is that of the
+statistic as each check defines it (mean1 − mean2; the sign of Z, or of
+B, or OR > 1): entering it against the paper's ordering gives a false
+flag. Left out (the paper states nothing), two-sided is tried, and so is
+one-sided in either direction; if only a one-sided reading fits, the
+result keeps its tier and carries a **note**, `one-sided-not-stated`:
+a reporting issue to check in the paper's methods, not a flag. Notes are
+shown under the explanation and in JSON as `notes`, a list of `code` and
+`text`. A χ² has no sign, so it takes only `two-sided` or `one-sided`;
+an F has one tail and takes none.
+An independent-samples t-test is tried as Student and Welch, two-sided
+and one-sided, and flagged only if no variant reproduces the reported t
+and p together; the output lists every variant with its recomputed range.
 A paired t-test is checked through the correlation between the two
 measurements that its t or p implies: flagged only if every reading
 (two- or one-sided) needs a correlation outside [-1, 1].
@@ -158,8 +173,8 @@ runs only when you declare it Wald (`--wald`, or `wald = true` in a
 file); a profile-likelihood CI (R's `confint` on a glm) or an exact CI is
 not.
 A Z statistic (e.g. a DeLong AUC comparison) is tried two- and one-sided,
-its sign ignored; a Q statistic (e.g. Cochran's Q) is read as χ² with the
-given df.
+its sign used only for a stated direction; a Q statistic (e.g.
+Cochran's Q) is read as χ² with the given df.
 
 A participant flow has many counts, so it is easiest in a file. Name the
 counts, then declare which parts should add up to which total; relations

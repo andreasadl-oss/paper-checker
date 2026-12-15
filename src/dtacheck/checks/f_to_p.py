@@ -13,7 +13,8 @@ gives the p interval [tail(F_hi), tail(F_lo)], which is compared with the
 interval the printed p claims (see `dtacheck.reported.ReportedP` for how
 "< .001", "= .000" and "n.s." are read, and `dtacheck.recompute` for the
 comparison and its tolerance). An F test has one tail, so there is one
-method; one- and two-sided p do not apply.
+method; one- and two-sided p do not apply, and the check takes no
+sidedness (`dtacheck.sidedness`).
 
 This module is pure: no I/O, no LLM.
 """

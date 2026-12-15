@@ -54,6 +54,9 @@ that both the inputs and the reported F allow (or from the inputs alone
 if those do not meet, which fails on F anyway), and each variant must fit
 both (`compare_joint`).
 
+An F test has one tail, so one- and two-sided p do not apply, and the
+check takes no sidedness (`dtacheck.sidedness`).
+
 This module is pure: no I/O, no LLM.
 """
 
