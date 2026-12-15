@@ -313,6 +313,15 @@ def test_many_groups():
     assert anova(MANY, p="< .001").tier is Tier.INFEASIBLE
 
 
+# Above 12 groups the explanation warns that the check is weaker: a value
+# that is really too large may pass. At 12 or fewer it says nothing.
+def test_many_groups_warn_that_the_check_is_weaker():
+    warning = "more than 12 groups"
+    assert warning in anova(MANY, p="0.937").explanation
+    assert warning in anova(MANY, p="< .001").explanation
+    assert warning not in anova(MANY[:12], p="0.937").explanation
+
+
 # --- Input errors -------------------------------------------------------------------
 @pytest.mark.parametrize("change, message", [
     (dict(n=1), "at least 2"),

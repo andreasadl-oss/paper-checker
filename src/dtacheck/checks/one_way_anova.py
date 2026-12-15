@@ -375,6 +375,12 @@ def check_one_way_anova(
             "under any conventional rounding or truncation."
         ),
     }[comparison.tier]
+    if k > EXACT_GROUPS:
+        explanation += (
+            f" Note: with more than {EXACT_GROUPS} groups the largest F is bounded, not found exactly, "
+            "so the check is weaker: an F that is too large (or a p too small) may pass unflagged. "
+            "A flag still holds."
+        )
     return OneWayAnovaResult(
         tier=comparison.tier,
         inputs_tested=("groups", *(name.lower() for name in claims)),

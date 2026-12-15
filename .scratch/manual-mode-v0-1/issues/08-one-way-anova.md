@@ -138,3 +138,9 @@ mean1/sd1/n1 rather than the new `Group`.
 - Dev extra now requires SciPy 1.15+ (for the property test only; the
   runtime still needs SciPy 1.10+).
 
+**2026-12-15 (decision, with the user):** The >12-group bound is accepted
+(ticket 19 closed as wontfix). Above 12 groups, the explanation now carries
+a note that the check is weaker there. There is no separate warnings field
+in the result shape; the note is part of the explanation, so it shows in
+both text and JSON output.
+

@@ -12,7 +12,7 @@ it for now (ticket 08), pending triage.
 
 **Blocked by:** 08 (one-way ANOVA).
 
-**Status:** needs-triage
+**Status:** wontfix
 
 Options to weigh:
 - Accept and document as is (ANOVAs with more than 12 groups are rare in
@@ -28,3 +28,12 @@ Options to weigh:
 
 - [ ] Decide which option
 - [ ] If changed: tests where the bound is loose (heavily overlapping means, > 12 groups) and the exact answer flags
+
+## Comments
+
+**2026-12-15 (decision, with the user):** Accepted as is. ANOVAs with more
+than 12 groups are rare in DTA papers. Instead, the explanation now warns
+above 12 groups that the check is weaker: a value that is really too large
+may pass, but a flag still holds. Reopen if such ANOVAs turn up; the
+exact-sweep option above is the first to try.
+
