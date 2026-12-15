@@ -860,3 +860,62 @@ def test_z_or_q_help(capsys):
     assert "Optional inputs: z, q, df, p" in flat
     assert "either z, or q with df" in flat
     assert "--percent" not in flat
+
+
+# --- GRIM ------------------------------------------------------------------------------
+# Inputs are the book's §4.4.1 example from test_grim.py: 3.51 with n = 30
+# is impossible (105/30 = 3.5, 106/30 = 3.5333); with a two-item scale
+# averaged per participant, 2.45 with n = 10 is possible (49/20).
+def test_grim_from_flags_shows_nearest_means(capsys):
+    code, out, _ = run(capsys, "grim", "--mean", "3.51", "--n", "30", "--integer-data")
+    assert code == 1
+    assert "grim [EXPERIMENTAL check]: INFEASIBLE" in out
+    assert "nearest_below: 105/30 = 3.5" in out
+    assert "nearest_above: 106/30 ≈ 3.5333" in out
+    assert "not evidence of misconduct" in out
+
+
+def test_grim_without_declaration_is_not_checkable(capsys):
+    code, out, _ = run(capsys, "grim", "--mean", "3.51", "--n", "30")
+    assert code == 0
+    assert "grim [EXPERIMENTAL check]: NOT_CHECKABLE" in out
+    assert "never for age, BMI or lab values" in out
+
+
+def test_grim_from_toml_json(capsys, tmp_path):
+    toml = (
+        '[[check]]\nlabel = "Table 2, mood"\nkind = "grim"\n'
+        'mean = "2.45"\nn = 10\nitems = 2\ninteger_data = true\n'
+    )
+    code, out, _ = run(capsys, "run", "--json", write(tmp_path, toml))
+    assert code == 0
+    [result] = json.loads(out)["results"]
+    assert result["tier"] == "feasible"
+    assert result["experimental"] is True
+    assert result["evidence"]["granularity"] == "1/20"
+
+
+@pytest.mark.parametrize(
+    "argv, message",
+    [
+        (["--mean", "3.51", "--integer-data"], "--n"),
+        (["--mean", "3.51", "--n", "30", "--items", "0", "--integer-data"], "at least 1"),
+        (["--mean", "3.51", "--n", "3.5"], "whole number"),
+    ],
+)
+def test_grim_bad_input_exits_two(capsys, argv, message):
+    code, out, err = run(capsys, "grim", *argv)
+    assert code == 2
+    assert message in err
+    assert "Traceback" not in out + err
+
+
+def test_grim_help(capsys):
+    code, out, _ = run(capsys, "grim", "--help")
+    assert code == 0
+    flat = " ".join(out.split())
+    assert "§4.4.1" in flat and "EXPERIMENTAL" in flat
+    assert "Required inputs: mean, n" in flat
+    assert "Optional inputs: items, integer_data" in flat
+    assert "--integer-data" in flat
+    assert "--percent" not in flat

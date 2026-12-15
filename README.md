@@ -18,8 +18,8 @@ conversion (the first statistic-recomputation check), the
 independent-samples t-test, the paired t-test with its implied
 correlation, the one-way ANOVA from group summaries, the χ² tests on
 a table of counts (Pearson, Yates, Fisher), regression statistics
-(coefficient, SE, t or z, p; and odds-ratio CI symmetry) and Z or Q
-statistics against their p. See
+(coefficient, SE, t or z, p; and odds-ratio CI symmetry), Z or Q
+statistics against their p, and GRIM (means of integer data). See
 [`docs/check-catalogue.md`](docs/check-catalogue.md) for the plan,
 [`docs/adr/`](docs/adr/) for the decisions, and
 [`GLOSSARY.md`](GLOSSARY.md) for the terms.
@@ -90,6 +90,7 @@ dtacheck regression --coefficient 0.52 --se 0.21 --statistic 2.48 \
 dtacheck odds-ratio-ci --estimate 2.10 --lower 1.14 --upper 3.86 --wald
 dtacheck z-or-q --z 2.10 --p "= .036"
 dtacheck z-or-q --q 6.00 --df 2 --p "= .050"
+dtacheck grim --mean 3.51 --n 30 --integer-data
 dtacheck run paper.toml          # many labelled entries for one paper
 dtacheck run --json paper.toml   # JSON with a schema_version
 ```
@@ -160,6 +161,12 @@ not.
 A Z statistic (e.g. a DeLong AUC comparison) is tried two- and one-sided,
 its sign ignored; a Q statistic (e.g. Cochran's Q) is read as χ² with the
 given df.
+GRIM runs only when you declare the data integer-valued (`--integer-data`,
+or `integer_data = true` in a file): never on age, BMI or lab values. Give
+`items` when each participant's score averages several integer items (the
+default, 1, is a single item or a sum score). When n × items is large
+enough that every printed mean is possible, the result is NOT_CHECKABLE,
+not a pass.
 
 A participant flow has many counts, so it is easiest in a file. Name the
 counts, then declare which parts should add up to which total; relations
