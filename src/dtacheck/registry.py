@@ -31,13 +31,17 @@ class Input:
     ("= .032", "< .001", "n.s.": a `ReportedP`); "declaration" is a yes/no
     statement by the user that guards a check's scope (a bool, default
     False); "named-counts" is a mapping from a name the user chooses to a
-    true whole number; "relations" is a list of relation texts ("a = b + c").
+    true whole number; "relations" is a list of relation texts ("a = b + c");
+    "groups" is a list of group summaries, each a printed mean and SD and a
+    true whole-number n.
     `percent_allowed` is false for a printed value that is never a
     percentage (a test statistic); the CLI then offers no --percent for it.
     """
 
     name: str
-    kind: Literal["count", "reported", "reported_list", "p", "declaration", "named-counts", "relations"]
+    kind: Literal[
+        "count", "reported", "reported_list", "p", "declaration", "named-counts", "relations", "groups"
+    ]
     help: str
     required: bool = False
     percent_allowed: bool = True
@@ -238,6 +242,27 @@ _SPECS = (
             ),
         ),
         requires="both measurements' mean and SD, the number of pairs; a t or a p-value to test",
+    ),
+    CheckSpec(
+        name="one-way-anova",
+        description="Does a classic or Welch one-way ANOVA from group means, SDs and ns reproduce the reported F and p?",
+        source="catalogue #13; Heathers (2025) §4.2.3, One-way ANOVA",
+        thesis_core=False,
+        function="dtacheck.checks.one_way_anova:check_one_way_anova",
+        inputs=(
+            Input(
+                "groups", "groups",
+                "each group's mean, SD and n, as printed (at least two groups)",
+                required=True,
+            ),
+            Input("f", "reported", "reported F statistic, as printed", percent_allowed=False),
+            Input(
+                "p", "p",
+                'reported p-value, as printed: "= .032", "< .001", "> .05", "= .000" '
+                '(below .0005), or "n.s." (read as p >= .05)',
+            ),
+        ),
+        requires="two or more groups' mean, SD and n; an F or a p-value to test",
     ),
 )
 

@@ -15,8 +15,8 @@ simple numerical error checks (percentage sums; five-number-summary
 order, within stated eligibility limits), participant-flow
 reconciliation, an SD bounded by the reported range, the F-to-p
 conversion (the first statistic-recomputation check), the
-independent-samples t-test and the paired t-test with its implied
-correlation. See
+independent-samples t-test, the paired t-test with its implied
+correlation and the one-way ANOVA from group summaries. See
 [`docs/check-catalogue.md`](docs/check-catalogue.md) for the plan,
 [`docs/adr/`](docs/adr/) for the decisions, and
 [`GLOSSARY.md`](GLOSSARY.md) for the terms.
@@ -79,6 +79,8 @@ dtacheck independent-t --mean1 2060.10 --sd1 411.40 --n1 30 \
     --mean2 2115.03 --sd2 457.96 --n2 30 --p "= .311"
 dtacheck paired-t --mean1 2060.10 --sd1 411.40 --mean2 2089.85 --sd2 724.97 \
     --n 30 --p "= .604"
+dtacheck one-way-anova --group 1.52 2.5 20 --group 1.86 2.1 21 \
+    --group 1.33 0.94 19 --f 0.3716 --p "= .6913"
 dtacheck run paper.toml          # many labelled entries for one paper
 dtacheck run --json paper.toml   # JSON with a schema_version
 ```
@@ -117,6 +119,10 @@ p together; the output lists every variant with its recomputed range.
 A paired t-test is checked through the correlation between the two
 measurements that its t or p implies: flagged only if every reading
 (two- or one-sided) needs a correlation outside [-1, 1].
+A one-way ANOVA is tried as the classic (pooled-variance) and as Welch's
+ANOVA, and flagged only if neither reproduces the reported F and p. In a
+file, give the groups as a list:
+`groups = [{ mean = "1.52", sd = "2.5", n = 20 }, ...]`.
 
 A participant flow has many counts, so it is easiest in a file. Name the
 counts, then declare which parts should add up to which total; relations

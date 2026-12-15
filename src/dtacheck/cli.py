@@ -22,7 +22,7 @@ from typing import Any, Mapping, Sequence
 
 from dtacheck.errors import InputError
 from dtacheck.registry import REGISTRY, CheckSpec
-from dtacheck.reported import Reported, ReportedP
+from dtacheck.reported import Group, Reported, ReportedP
 from dtacheck.result import CheckResult, Tier
 
 __all__ = ["main"]
@@ -97,6 +97,26 @@ def _relations(name: str, raw: object) -> list[str]:
     return raw
 
 
+_GROUP_KEYS = ("mean", "sd", "n")
+
+
+def _groups(name: str, raw: object) -> list[Group]:
+    if not isinstance(raw, list):
+        raise InputError(
+            f'{name} must be a list of groups, e.g. [{{ mean = "1.52", sd = "2.5", n = 20 }}] (got {raw!r})'
+        )
+    groups = []
+    for i, item in enumerate(raw, start=1):
+        if not isinstance(item, Mapping) or set(item) != set(_GROUP_KEYS):
+            raise InputError(f"group {i} must give exactly mean, sd and n, got {item!r}")
+        groups.append(Group(
+            mean=_reported(f"group {i} mean", item["mean"], percent=False),
+            sd=_reported(f"group {i} sd", item["sd"], percent=False),
+            n=_count(f"group {i} n", item["n"]),
+        ))
+    return groups
+
+
 def _pairs(name: str, items: Sequence[str]) -> dict[str, str]:
     """Read NAME=N flag values into a mapping, as typed."""
     pairs: dict[str, str] = {}
@@ -135,6 +155,8 @@ def _evaluate(entry: Entry) -> Outcome:
             kwargs[name] = _reported(name, raw, entry.percent)
         elif kind == "p":
             kwargs[name] = _reported_p(name, raw)
+        elif kind == "groups":
+            kwargs[name] = _groups(name, raw)
         elif kind == "reported_list":
             if not isinstance(raw, list):
                 raise InputError(f"{name} must be a list of values, e.g. [\"40%\", \"60%\"] (got {raw!r})")
@@ -149,8 +171,10 @@ def _evaluate(entry: Entry) -> Outcome:
 
 
 def _shown(value: object) -> str:
+    if isinstance(value, Mapping):
+        return " ".join(f"{k}={v}" for k, v in value.items())
     if isinstance(value, list):
-        return "[" + ", ".join(map(str, value)) + "]"
+        return "[" + ", ".join(map(_shown, value)) + "]"
     own_str = type(value).__str__ is not object.__str__
     if dataclasses.is_dataclass(value) and not isinstance(value, type) and not own_str:
         return " ".join(f"{f.name.upper()}={getattr(value, f.name)}" for f in dataclasses.fields(value))
@@ -346,6 +370,12 @@ def _add_check_parser(sub: Any, spec: CheckSpec) -> None:
         if i.kind == "declaration":
             p.add_argument(flag, dest=i.name, action="store_const", const=True, help=help_)
             continue
+        if i.kind == "groups":
+            p.add_argument(
+                "--group", dest=i.name, nargs=3, action="append", metavar=("MEAN", "SD", "N"),
+                required=i.required, help=help_ + "; give --group once per group",
+            )
+            continue
         many: dict[str, Any] = {}
         if i.kind == "reported_list":
             many = {"nargs": "+"}
@@ -384,6 +414,8 @@ def main(
         for i in spec.inputs:
             if i.kind == "named-counts" and i.name in values:
                 values[i.name] = _pairs(i.name, values[i.name])
+            if i.kind == "groups" and i.name in values:
+                values[i.name] = [dict(zip(_GROUP_KEYS, triple)) for triple in values[i.name]]
         percent = getattr(args, "percent", False)
         outcomes = _evaluate_all([Entry(args.label, spec, values, percent)])
         return _report(outcomes, as_json=args.json)
