@@ -39,7 +39,9 @@ Done. `checks/grim.py` (`grim`), tests in `tests/test_grim.py`, the
   `items_averaged` and `data_type` have no defaults (the book's
   `grim("3.51", n = 30)` no longer runs). The fixture asks for
   `rounding = "up_or_down"` and `"trunc"`, so all three tiers are
-  cross-validated. All 610 rows agree; no exceptions were needed.
+  cross-validated. All 610 rows agree; no exceptions were needed. The
+  test also pins NOT_CHECKABLE to exactly n × items ≥ 10^decimals, and
+  nine in ten fixture rows are drawn so that GRIM can test something.
 - Decision taken here: when n × items ≥ 10^decimals, every printed mean is
   possible, so the result is NOT_CHECKABLE (nothing was tested), not
   FEASIBLE. `scrutiny` says TRUE there. This applies to the book's two

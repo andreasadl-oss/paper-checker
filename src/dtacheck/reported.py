@@ -101,6 +101,12 @@ class Reported:
         return _Parsed(value, unit, negative)
 
     @property
+    def decimals(self) -> int:
+        """Decimals as printed, trailing zeros included ("1.40" has 2)."""
+        s = self.text.strip().rstrip("%")
+        return len(s.split(".")[1]) if "." in s else 0
+
+    @property
     def is_negative(self) -> bool:
         """Printed with a minus sign (also "-0.0", whose value is zero)."""
         return self._parse().negative

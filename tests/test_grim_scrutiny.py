@@ -8,13 +8,16 @@ scrutiny is asked twice per row, with `data_type = "integer"`:
 `rounding = "up_or_down"` (its default: a tie rounded either way) and
 `rounding = "trunc"`. Our tiers map onto the pair:
 
-    FEASIBLE or NOT_CHECKABLE  <=>  up_or_down TRUE
+    FEASIBLE                   <=>  up_or_down TRUE (and testable, below)
     UNUSUAL_ROUNDING           <=>  up_or_down FALSE, trunc TRUE
     INFEASIBLE                 <=>  up_or_down FALSE, trunc FALSE
 
-NOT_CHECKABLE here is only ever the "every printed mean is possible" case
-(n * items at least 10^decimals), where scrutiny says TRUE: consistent,
-but untested. There are no documented exceptions: every row agrees.
+NOT_CHECKABLE is the one place we read a row differently from scrutiny:
+when n * items is at least 10^decimals, every printed mean is possible, so
+scrutiny's TRUE is consistent but untested and we say NOT_CHECKABLE. Those
+rows are not exceptions to the mapping, and the test pins them down
+exactly: NOT_CHECKABLE if and only if n * items >= 10^decimals. Apart from
+that, no row needs an exception.
 """
 
 import csv
@@ -37,17 +40,27 @@ def _rows() -> list[dict[str, str]]:
 ROWS = _rows()
 
 
-def _expected(row: dict[str, str]) -> set[Tier]:
+def _untestable(row: dict[str, str]) -> bool:
+    return int(row["n"]) * int(row["items"]) >= 10 ** int(row["digits_x"])
+
+
+def _expected(row: dict[str, str]) -> Tier:
+    if _untestable(row):
+        assert row["up_or_down"] == "TRUE", row  # every mean is possible
+        return Tier.NOT_CHECKABLE
     if row["up_or_down"] == "TRUE":
-        return {Tier.FEASIBLE, Tier.NOT_CHECKABLE}
+        return Tier.FEASIBLE
     if row["trunc"] == "TRUE":
-        return {Tier.UNUSUAL_ROUNDING}
-    return {Tier.INFEASIBLE}
+        return Tier.UNUSUAL_ROUNDING
+    return Tier.INFEASIBLE
 
 
 def test_fixture_covers_every_tier_and_the_book():
-    seen = {frozenset(_expected(r)) for r in ROWS}
-    assert len(seen) == 3
+    # Most rows must actually test something; each tier needs real coverage.
+    tiers = [_expected(r) for r in ROWS]
+    assert tiers.count(Tier.NOT_CHECKABLE) < len(ROWS) / 4
+    for tier in (Tier.FEASIBLE, Tier.UNUSUAL_ROUNDING, Tier.INFEASIBLE):
+        assert tiers.count(tier) >= 20, tier
     assert sum(r["source"].startswith("Heathers 2025") for r in ROWS) == 10
     assert len(ROWS) >= 600
 
@@ -59,4 +72,4 @@ def test_agrees_with_scrutiny(row):
     decimals = len(x.split(".")[1]) if "." in x else 0
     assert decimals == int(row["digits_x"])
     r = check_grim(mean=Reported(x), n=int(row["n"]), items=int(row["items"]), integer_data=True)
-    assert r.tier in _expected(row), row
+    assert r.tier is _expected(row), row

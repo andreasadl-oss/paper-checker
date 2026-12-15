@@ -58,23 +58,23 @@ def _whole(name: str, x: object) -> int:
     return x
 
 
-def _has_multiple(i: Interval, big_n: int) -> bool:
-    """Is some k/big_n (k whole) in `i`?"""
-    lo, hi = i.lo * big_n, i.hi * big_n
+def _has_multiple(i: Interval, n_values: int) -> bool:
+    """Is some k/n_values (k whole) in `i`?"""
+    lo, hi = i.lo * n_values, i.hi * n_values
     k = ceil(lo)
     if k == lo and not i.lo_closed:
         k += 1
     return k < hi or (k == hi and i.hi_closed)
 
 
-def _shown(k: int, big_n: int, decimals: int) -> str:
-    x = Fraction(k, big_n)
+def _shown(k: int, n_values: int, decimals: int) -> str:
+    x = Fraction(k, n_values)
     scaled = x * 10**decimals
     if scaled.denominator == 1:
-        return f"{k}/{big_n} = {decimal_text(x)}"
+        return f"{k}/{n_values} = {decimal_text(x)}"
     # Rounded half away from zero, for display only.
     q = floor(abs(scaled) + Fraction(1, 2))
-    return f"{k}/{big_n} ≈ {decimal_text(Fraction(q if x > 0 else -q, 10**decimals))}"
+    return f"{k}/{n_values} ≈ {decimal_text(Fraction(q if x > 0 else -q, 10**decimals))}"
 
 
 def check_grim(*, mean: Reported, n: int, items: int = 1, integer_data: bool = False) -> GrimResult:
@@ -113,12 +113,12 @@ def check_grim(*, mean: Reported, n: int, items: int = 1, integer_data: bool = F
             ),
         )
 
-    big_n = n * items
+    n_values = n * items
     conv = mean.conventional()
     unit = conv.hi - conv.lo
-    printed_decimals = len(str(unit.denominator)) - 1
+    printed_decimals = mean.decimals
     value = (conv.lo + conv.hi) / 2
-    k_below, k_above = floor(value * big_n), ceil(value * big_n)
+    k_below, k_above = floor(value * n_values), ceil(value * n_values)
     shown_decimals = printed_decimals + _EXTRA_DECIMALS
 
     def result(tier: Tier, explanation: str, tested: tuple[str, ...] = ("mean", "n", "items")) -> GrimResult:
@@ -128,26 +128,26 @@ def check_grim(*, mean: Reported, n: int, items: int = 1, integer_data: bool = F
             experimental=experimental,
             explanation=explanation,
             reported_mean=mean.text,
-            granularity=f"1/{big_n}",
-            nearest_below=_shown(k_below, big_n, shown_decimals),
-            nearest_above=_shown(k_above, big_n, shown_decimals),
+            granularity=f"1/{n_values}",
+            nearest_below=_shown(k_below, n_values, shown_decimals),
+            nearest_above=_shown(k_above, n_values, shown_decimals),
         )
 
-    grain = f"n × items = {n} × {items} = {big_n}" if items > 1 else f"n = {n}"
-    if big_n * unit >= 1:
+    grain = f"n × items = {n} × {items} = {n_values}" if items > 1 else f"n = {n}"
+    if n_values * unit >= 1:
         return result(
             Tier.NOT_CHECKABLE,
-            f"With {grain}, means step by 1/{big_n}, no coarser than the printed "
+            f"With {grain}, means step by 1/{n_values}, no coarser than the printed "
             f"precision ({decimal_text(unit)}), so every mean printed to "
             f"{printed_decimals} decimal(s) is possible. Nothing was tested.",
             tested=(),
         )
-    if _has_multiple(conv, big_n):
+    if _has_multiple(conv, n_values):
         return result(
             Tier.FEASIBLE,
             f"With {grain}, a whole-number sum gives a mean that rounds to {mean.text}.",
         )
-    if _has_multiple(mean.rounded_or_truncated(), big_n):
+    if _has_multiple(mean.rounded_or_truncated(), n_values):
         return result(
             Tier.UNUSUAL_ROUNDING,
             f"With {grain}, no whole-number sum gives a mean that rounds to {mean.text}; "

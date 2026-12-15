@@ -34,28 +34,37 @@ book <- data.frame(
 )
 
 set.seed(20261215)
+draw_design <- function(d) {
+  # n and items; nine rows in ten are drawn so that GRIM can test something
+  # (n * items < 10^d), the rest unconstrained (every mean possible).
+  repeat {
+    n <- sample(1:60, 1)
+    items <- sample(c(1, 1, 1, 2, 3, 5), 1)
+    if (runif(1) < 0.1 || n * items < 10^d) return(c(n, items))
+  }
+}
 rows <- list()
 for (i in 1:300) {
-  # Invented means drawn at random: mostly not GRIM-consistent for small N.
-  d <- sample(0:3, 1)
+  # Invented means drawn at random: mostly not GRIM-consistent.
+  d <- sample(c(0, 1, 2, 2, 3), 1)
   m <- sample((-5 * 10^d):(10 * 10^d), 1)
+  design <- draw_design(d)
   rows[[length(rows) + 1]] <- data.frame(
-    x = text_of(m, d), n = sample(1:120, 1), items = sample(c(1, 1, 1, 2, 3, 5), 1),
-    source = "invented: random mean"
+    x = text_of(m, d), n = design[1], items = design[2], source = "invented: random mean"
   )
 }
 for (i in 1:300) {
   # Invented honest means k / (n * items), rounded half up, so ties occur.
-  d <- sample(1:3, 1)
-  n <- sample(1:120, 1)
-  items <- sample(c(1, 1, 1, 2, 3, 5), 1)
-  big_n <- n * items
+  d <- sample(c(1, 2, 2, 3), 1)
+  design <- draw_design(d)
+  big_n <- design[1] * design[2]
   k <- sample(0:(7 * big_n), 1)
   m <- (2 * k * 10^d + big_n) %/% (2 * big_n)
   # Nudge a third of them off by one unit, to make near misses.
   if (i %% 3 == 0) m <- m + sample(c(-1, 1), 1)
   rows[[length(rows) + 1]] <- data.frame(
-    x = text_of(m, d), n = n, items = items, source = "invented: honest mean, maybe nudged"
+    x = text_of(m, d), n = design[1], items = design[2],
+    source = "invented: honest mean, maybe nudged"
   )
 }
 cases <- rbind(book, do.call(rbind, rows))
