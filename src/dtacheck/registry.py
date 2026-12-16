@@ -391,8 +391,8 @@ _SPECS = (
                 '(below .0005), or "n.s." (read as p >= .05)',
             ),
             _sidedness(
-                "the sign of Z as printed (greater: Z > 0; a Z printed without a sign is positive); "
-                "with Q only two-sided applies"
+                "the sign of Z as printed (greater: Z > 0); a Z printed without a minus sign may be |Z|, "
+                "so it leaves the direction open; with Q only two-sided applies"
             ),
         ),
         requires="either z, or q with df; a p-value to test",

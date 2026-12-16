@@ -118,5 +118,14 @@ in `dtacheck.sidedness`; variant names with nothing entered are back to
 Fisher's larger tail) likewise only with `one-sided`. Property tests: an
 honest test whose data went against it is always entered as stated.
 r×c chi-squared with `one-sided` stays an input error (user agreed).
-Open: whether a Z printed without a sign should leave the direction
-open, as regression does (recommended; awaiting the user).
+
+**2026-12-16 (user decision):** A Z printed without a minus sign leaves
+the direction open (it may be |Z|: a DeLong Z's sign depends on which AUC
+came first), as an unsigned statistic does in regression. Only a minus
+sign sets the direction. A flag must be a proof, and treating an unsigned
+Z as positive could flag a true negative Z under a stated direction. This
+refines the inventory line "direction = sign of Z as printed".
+
+Closed: all acceptance items met; the follow-ups (shared note wiring and
+|t| ± split, noted above) go with the shared-helpers refactor from
+ticket 11.

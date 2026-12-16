@@ -138,15 +138,12 @@ def test_z_declared_one_sided(p, tier):
     assert r.notes == ()
 
 
-# A stated direction: only that tail. The direction is the sign of Z as
-# printed. Z = 2.10 tested for "greater" gives p = .018; tested for "less"
-# it gives .982, so ".018" is then infeasible. Z = -2.10 is the mirror.
+# A stated direction: only that tail. A Z printed with a minus sign gives
+# the direction: Z = -2.10 tested for "less" gives p = .018, for "greater"
+# .982, so ".018" is then infeasible.
 @pytest.mark.parametrize("z, sidedness, p, tier", [
-    ("2.10", "greater", "= .018", Tier.FEASIBLE),
-    ("2.10", "greater", "= .982", Tier.INFEASIBLE),
-    ("2.10", "less", "= .982", Tier.FEASIBLE),
-    ("2.10", "less", "= .018", Tier.INFEASIBLE),
     ("-2.10", "less", "= .018", Tier.FEASIBLE),
+    ("-2.10", "less", "= .982", Tier.INFEASIBLE),
     ("-2.10", "greater", "= .982", Tier.FEASIBLE),
     ("-2.10", "greater", "= .018", Tier.INFEASIBLE),
 ])
@@ -155,6 +152,20 @@ def test_z_declared_direction(z, sidedness, p, tier):
     assert r.tier is tier
     assert len(r.methods_tried) == 1
     assert r.notes == ()
+
+
+# A Z printed without a sign may be |Z| (a DeLong Z's sign depends on which
+# AUC came first, and software often prints |Z|), so it does not give the
+# direction: each stated tail holds both the small p and the opposite one,
+# p = .018 or .982 (never a value between). Only a minus sign sets it.
+@pytest.mark.parametrize("z", ["2.10", "+2.10"])
+@pytest.mark.parametrize("sidedness", ["greater", "less"])
+def test_z_without_a_minus_leaves_the_direction_open(z, sidedness):
+    for p in ("= .018", "= .982"):
+        assert z_or_q(z=z, p=p, sidedness=sidedness).tier is Tier.FEASIBLE
+    r = z_or_q(z=z, p="= .500", sidedness=sidedness)
+    assert r.tier is Tier.INFEASIBLE
+    assert r.methods_tried[0].recomputed == "0.01764 to 0.01809 or 0.9819 to 0.9824"
 
 
 # The sign of Z matters only for a stated direction: two-sided, or with

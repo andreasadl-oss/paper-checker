@@ -175,7 +175,8 @@ runs only when you declare it Wald (`--wald`, or `wald = true` in a
 file); a profile-likelihood CI (R's `confint` on a glm) or an exact CI is
 not.
 A Z statistic (e.g. a DeLong AUC comparison) is tried two- and one-sided,
-its sign used only for a stated direction; a Q statistic (e.g.
+its sign used only for a stated direction (a Z printed without a minus
+sign may be |Z| and leaves the direction open); a Q statistic (e.g.
 Cochran's Q) is read as χ² with the given df.
 
 A participant flow has many counts, so it is easiest in a file. Name the

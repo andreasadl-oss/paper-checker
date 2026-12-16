@@ -21,9 +21,11 @@ two-sided and one-sided in the data's direction (tail(|Z|), at most .5);
 when only the one-sided reading fits, the result keeps its tier and
 carries the note `one-sided-not-stated`. An entered sidedness sets the
 readings: `two-sided`, `one-sided` (both tails), `greater` or `less`
-(that tail only, so p may be above .5). The direction is the sign of Z
-as printed (a Z printed without a sign is positive), so "greater" means
-the alternative Z > 0.
+(that tail only, so p may be above .5; "greater" means the alternative
+Z > 0). Only a Z printed with a minus sign gives the direction: one
+printed without may be |Z| (a DeLong Z's sign depends on which AUC came
+first, and software often prints |Z|), so then both tails are honest
+readings of a stated direction, as in `regression`.
 Q is an upper tail with no direction: only `two-sided` (which changes
 nothing) may be entered with it.
 
@@ -49,7 +51,7 @@ from dtacheck.recompute import Method, Range, Reading, RecomputationResult, comp
 from dtacheck.registry import REGISTRY
 from dtacheck.reported import Interval, Reported, ReportedP
 from dtacheck.result import Tier
-from dtacheck.sidedness import SIDEDNESS, TWO_SIDED, Tail, check_sidedness, fits_by_tail, one_sided_note, p_range, tails
+from dtacheck.sidedness import SIDEDNESS, TWO_SIDED, Tail, abs_range, check_sidedness, fits_by_tail, one_sided_note, p_range, tails
 
 __all__ = ["ZOrQResult", "check_z_or_q"]
 
@@ -95,8 +97,8 @@ def check_z_or_q(
 
     Give either `z` or `q` (with `df`), as printed. Z is tried two-sided
     and one-sided in the data's direction, unless `sidedness` ("two-sided",
-    "one-sided", "greater", "less": the direction is the sign of Z as
-    printed) says which; with nothing entered, a p that fits only one-sided
+    "one-sided", "greater", "less": the direction is set only by a Z
+    printed with a minus sign) says which; with nothing entered, a p that fits only one-sided
     carries the note `one-sided-not-stated`. Q is read as the upper tail of
     chi-squared(df). Each printed value is read as the interval it could
     have been rounded from, and `p` as the claim it makes ("= .032",
@@ -153,7 +155,12 @@ def check_z_or_q(
         def z_method(tail: Tail) -> Method:
             def method(reading: Reading) -> Range:
                 i = reading(printed)
-                return p_range(tail, Range(float(i.lo), float(i.hi)), [_normal_tail])
+                signed = Range(float(i.lo), float(i.hi))
+                if printed.is_negative:  # a minus sign gives the direction
+                    return p_range(tail, signed, [_normal_tail])
+                # Without one, Z may be printed as |Z|: either sign.
+                a = abs_range(signed)
+                return p_range(tail, [a, Range(-a.hi, -a.lo)], [_normal_tail])
 
             return method
 
