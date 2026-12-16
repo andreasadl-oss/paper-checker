@@ -1088,3 +1088,38 @@ def test_grim_percentage_help(capsys):
     assert "--binary-data" in flat
     assert "n or max_n (not both)" in flat
     assert "--max-n" in flat and "--percent" in flat
+
+
+# Inputs are the hand examples from test_sens_spec_ci.py: 80% of 50 is
+# 40/50, whose Wald CI prints as 68.9% to 91.1%; 60.0% to 95.0% is no
+# method's CI for it.
+def test_sens_spec_ci_from_flags(capsys):
+    code, out, _ = run(
+        capsys, "sens-spec-ci", "--metric", "sensitivity", "--lower", "68.9%", "--upper", "91.1%",
+        "--n-pos", "50", "--n-neg", "40", "--sensitivity", "80%",
+    )
+    assert code == 0
+    assert "sens-spec-ci [EXPERIMENTAL check]: FEASIBLE" in out
+    assert "Wald, 40/50" in out
+
+
+def test_sens_spec_ci_from_toml_json_infeasible(capsys, tmp_path):
+    toml = (
+        '[[check]]\nlabel = "Table 3, sensitivity"\nkind = "sens-spec-ci"\nmetric = "sensitivity"\n'
+        'lower = "60.0%"\nupper = "95.0%"\nn_pos = 50\nn_neg = 40\nsensitivity = "80%"\n'
+    )
+    code, out, _ = run(capsys, "run", "--json", write(tmp_path, toml))
+    assert code == 1
+    [result] = json.loads(out)["results"]
+    assert result["tier"] == "infeasible"
+    assert result["evidence"]["counts"] == ["40/50"]
+    assert len(result["evidence"]["methods_tried"]) == 4
+
+
+def test_sens_spec_ci_help(capsys):
+    code, out, _ = run(capsys, "sens-spec-ci", "--help")
+    assert code == 0
+    flat = " ".join(out.split())
+    assert "§4.4.3" in flat and "EXPERIMENTAL" in flat
+    assert "Required inputs: metric" in flat
+    assert "--metric {sensitivity,specificity}" in flat

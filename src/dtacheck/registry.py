@@ -125,6 +125,40 @@ _SPECS = (
         requires="n_pos and n_neg, or n_total; at least one metric to test",
     ),
     CheckSpec(
+        name="sens-spec-ci",
+        description=(
+            "Does a Wald, Wilson (with or without continuity correction) or Clopper-Pearson 95% CI from a "
+            "fitting 2x2 table give the reported CI for sensitivity or specificity?"
+        ),
+        source=(
+            "catalogue A1; builds on Heathers (2025) §4.4.3, Reconstructing contingency tables "
+            "(a DTA addition: the book does not cover CIs)"
+        ),
+        thesis_core=False,
+        function="dtacheck.checks.sens_spec_ci:check_sens_spec_ci",
+        inputs=(
+            Input(
+                "metric", "choice", "the metric the CI is for: sensitivity or specificity",
+                required=True, choices=("sensitivity", "specificity"),
+            ),
+            Input("lower", "reported", "lower limit of the 95% CI, as printed (e.g. 66.3%, .663)"),
+            Input("upper", "reported", "upper limit of the 95% CI, as printed (e.g. 90.0%, .900)"),
+            Input("n_pos", "count", "participants with the target condition (reference standard)"),
+            Input("n_neg", "count", "participants without the target condition"),
+            Input("n_total", "count", "total participants; if group sizes are unknown, every split is tried"),
+            _metric("sensitivity", "sensitivity"),
+            _metric("specificity", "specificity"),
+            _metric("ppv", "positive predictive value"),
+            _metric("npv", "negative predictive value"),
+            _metric("accuracy", "accuracy"),
+            _metric("prevalence", "prevalence"),
+        ),
+        requires=(
+            "the metric, both CI limits and the reported value of that metric; n_pos and n_neg, or n_total; "
+            "any other reported metrics narrow the tables"
+        ),
+    ),
+    CheckSpec(
         name="percentage-sum",
         description="Can the percentages of mutually exclusive categories sum to 100%?",
         source="catalogue #3; Heathers (2025) §4.1.1, Simple numerical errors: summation",
