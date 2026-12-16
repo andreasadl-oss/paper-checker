@@ -19,7 +19,8 @@ independent-samples t-test, the paired t-test with its implied
 correlation, the one-way ANOVA from group summaries, the χ² tests on
 a table of counts (Pearson, Yates, Fisher), regression statistics
 (coefficient, SE, t or z, p; and odds-ratio CI symmetry), Z or Q
-statistics against their p, and GRIM (means of integer data). See
+statistics against their p, GRIM (means of integer data) and GRIM on
+percentages (whole counts out of n, or which n could give a share). See
 [`docs/check-catalogue.md`](docs/check-catalogue.md) for the plan,
 [`docs/adr/`](docs/adr/) for the decisions, and
 [`GLOSSARY.md`](GLOSSARY.md) for the terms.
@@ -92,6 +93,8 @@ dtacheck z-or-q --z 2.10 --p "= .036"
 dtacheck z-or-q --z 2.10 --p "= .018" --sidedness greater
 dtacheck z-or-q --q 6.00 --df 2 --p "= .050"
 dtacheck grim --mean 3.51 --n 30 --integer-data
+dtacheck grim-percentage --percentage 49.1% --n 160 --binary-data
+dtacheck grim-percentage --percentage 49.1% --max-n 161 --binary-data
 dtacheck run paper.toml          # many labelled entries for one paper
 dtacheck run --json paper.toml   # JSON with a schema_version
 ```
@@ -187,6 +190,16 @@ or `integer_data = true` in a file): never on age, BMI or lab values. Give
 default, 1, is a single item or a sum score). When n × items is large
 enough that every printed mean is possible, the result is NOT_CHECKABLE,
 not a pass.
+GRIM on percentages reads a share of n participants as a whole count out
+of n (`"49.1%"`, or the proportion `".491"`). Give n, or, when n is not
+reported, `max_n` (at most 100,000): the result then lists every n up to
+it that some count fits, and apart, those that fit only if the share was
+truncated. Once n (or `max_n`) reaches 1/unit of the printed precision
+(100 for `"49%"`, 1,000 for `"49.1%"`), every value is possible and the
+result is NOT_CHECKABLE; the n are still listed. Like GRIM, it runs only
+when you declare the data binary (`--binary-data`, or `binary_data = true`
+in a file): the percentage is a count out of n, never a mean percentage,
+a percent change, or a weighted or imputed share.
 
 A participant flow has many counts, so it is easiest in a file. Name the
 counts, then declare which parts should add up to which total; relations

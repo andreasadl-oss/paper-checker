@@ -50,6 +50,20 @@ whole tree.
       (`_t_tests.narrowed_signed`, `regression._p_method`,
       `z_or_q`). Fold these into `sidedness.py` if one shape fits all
       five. See ticket 23's comments.
+- [ ] **One GRIM core (from ticket 13).** `checks/grim.py` and
+      `checks/grim_percentage.py` repeat the same arithmetic: the whole k
+      with k/N in an `Interval` (`_has_multiple`, `_fitting`) and the tier
+      order (NOT_CHECKABLE when N × unit ≥ 1, then rounded, truncated,
+      infeasible). Move it into one private core that takes the printed
+      value and N and returns the tier, the fitting counts, the counts that
+      fit only truncated and the nearest counts, as numbers, no text. Both
+      public checks keep their own inputs, declaration and display
+      (`check_grim` with N = n × items, `check_grim_percentage` with N = n,
+      or once per candidate n). Not `check_grim` calling the other:
+      different inputs, declaration and evidence. GRIMMER and DEBIT
+      (tickets 15, 16) should build on the core. Both `scrutiny` fixtures
+      must pass unchanged. Decided with the maintainer: do it later, not
+      inside ticket 13.
 - [ ] Full suite and mypy pass, no expectations changed.
 
 ## Not in this ticket, to decide

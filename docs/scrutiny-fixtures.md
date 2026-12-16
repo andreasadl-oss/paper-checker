@@ -13,6 +13,8 @@ tests/test_<check>_scrutiny.py       compares dtacheck with the .csv
 ```
 
 The first one is GRIM (`grim.R`, `grim.csv`, `tests/test_grim_scrutiny.py`).
+GRIM on percentages follows it (`grim_percentage.R`,
+`grim_percentage.csv`, `tests/test_grim_percentage_scrutiny.py`).
 
 ## Regenerating a fixture
 
@@ -25,6 +27,7 @@ Rscript -e 'install.packages("scrutiny", repos = "https://cloud.r-project.org")'
 
 ```bash
 Rscript tests/fixtures/scrutiny/grim.R
+Rscript tests/fixtures/scrutiny/grim_percentage.R
 ```
 
 The script overwrites the `.csv`. Its first line records the `scrutiny` and
@@ -52,5 +55,8 @@ versions give the same file; review the diff before committing.
   where the two **legitimately** differ (a different rounding assumption)
   is listed in the test with the reason. An unexplained disagreement is a
   bug in one of them: find out which before committing.
+- Put rows **on both sides of every boundary** the tiers depend on, such
+  as n = 10^decimals and n = 10^decimals − 1 for NOT_CHECKABLE. Random
+  draws rarely land exactly on one.
 - Check that the test can fail: break the check on purpose and see rows
-  fail.
+  fail. Move each boundary by one (`>=` to `>`) as well.
