@@ -268,7 +268,7 @@ def test_declared_direction(sidedness, p, tier):
     r = ttest(*SPLIT, p=p, sidedness=sidedness)
     assert r.tier is tier
     assert [m.method for m in r.methods_tried] == [f"Student one-sided ({sidedness})", f"Welch one-sided ({sidedness})"]
-    assert r.notes == ()
+    assert notes(r) == (["fits-opposite-direction"] if tier is Tier.INFEASIBLE and sidedness in ("greater", "less") else [])
 
 
 # When the printed means let the difference take either sign, both tails
@@ -458,3 +458,26 @@ def test_property_honest_t_and_p_never_flag():
         two_sided_fits = any(m.endswith("two-sided") for m in r.matched)
         expect_note = give != 0 and not vacuous_p and entered is None and not two_sided_fits
         assert notes(r) == ([NOTE] if expect_note else []), case
+        # Entered the wrong way round: flagged only with the note
+        # that the other direction fits.
+        if truth != "two-sided":
+            wrong = "less" if truth == "greater" else "greater"
+            flipped = ttest(*groups, t=t_text if give != 1 else None, p=p_text if give != 0 else None, sidedness=wrong)
+            assert flipped.tier is not Tier.INFEASIBLE or notes(flipped) == ["fits-opposite-direction"], case
+
+
+# --- A stated direction against the data -----------------------------------
+# SPLIT has mean1 < mean2, so t < 0. "p = .043" fits Welch one-sided (less)
+# ([.04223, .04418]); entered as "greater" (the tail is .956) it is flagged,
+# with a note that the groups the other way round fit. "p = .05" fits
+# neither direction: flagged, no note.
+@pytest.mark.parametrize("p, sidedness, note", [
+    (".043", "greater", ["fits-opposite-direction"]),
+    (".043", "less", []),
+    (".05", "greater", []),
+    (".05", "less", []),
+])
+def test_stated_direction_against_the_data(p, sidedness, note):
+    r = ttest(*SPLIT, p=p, sidedness=sidedness)
+    assert r.tier is (Tier.FEASIBLE if (p, sidedness) == (".043", "less") else Tier.INFEASIBLE)
+    assert notes(r) == note

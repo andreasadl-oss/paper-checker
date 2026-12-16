@@ -36,7 +36,10 @@ which checks are built (see the last section).
   as the book reads it: two-sided, or one-sided in the data's direction
   (at most .5), and when only the one-sided reading fits the note
   `one-sided-not-stated` is set. The opposite tail (p above .5) is tried
-  only when a one-sided test is stated. A
+  only when a one-sided test is stated. When a stated `greater` /
+  `less` is INFEASIBLE and the opposite direction fits, the flag stays
+  and the note `fits-opposite-direction` is set
+  (`sidedness.notes_opposite_direction`). A
   note is not a tier and never counts as a flag (ADR-0003). A check added
   later that reads such a p must do the same. Checks whose p is an upper
   tail (F, Q) or that read no p take no sidedness.

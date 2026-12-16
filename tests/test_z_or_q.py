@@ -151,7 +151,7 @@ def test_z_declared_direction(z, sidedness, p, tier):
     r = z_or_q(z=z, p=p, sidedness=sidedness)
     assert r.tier is tier
     assert len(r.methods_tried) == 1
-    assert r.notes == ()
+    assert notes(r) == (["fits-opposite-direction"] if tier is Tier.INFEASIBLE and sidedness in ("greater", "less") else [])
 
 
 # A Z printed without a sign may be |Z| (a DeLong Z's sign depends on which
@@ -396,6 +396,12 @@ def test_property_honest_z_and_p_never_flag():
         assert r.tier is Tier.FEASIBLE, case
         expect_note = entered is None and "Z two-sided" not in r.matched
         assert notes(r) == ([NOTE] if expect_note else []), case
+        # Entered the wrong way round: flagged only with the note
+        # that the other direction fits.
+        if truth != "two-sided":
+            wrong = "less" if truth == "greater" else "greater"
+            flipped = check_z_or_q(z=Reported(z_text), p=ReportedP(p_text), sidedness=wrong)
+            assert flipped.tier is not Tier.INFEASIBLE or notes(flipped) == ["fits-opposite-direction"], case
 
 
 def test_property_honest_q_and_p_never_flag():
@@ -416,3 +422,26 @@ def test_property_honest_q_and_p_never_flag():
         r = check_z_or_q(q=Reported(q_text), df=k - 1, p=ReportedP(p_text))
         expected = Tier.NOT_CHECKABLE if _vacuous(p_text) else Tier.FEASIBLE
         assert r.tier is expected, (q, p, q_text, p_text, k)
+
+
+# --- A stated direction against the data -----------------------------------
+# Z = -2.10 with "p = .018" fits one-sided less ([.01764, .01809]). Entered
+# as "greater", the tail is .982: flagged, as it should be (the stated
+# direction is contradicted). The flag stays, but a note says that the
+# other direction fits: the likely cause is a reversed ordering. (An
+# unsigned Z leaves the direction open, so there both directions fit.)
+def test_stated_direction_against_the_data_keeps_the_flag_with_a_note():
+    r = z_or_q(z="-2.10", p="= .018", sidedness="greater")
+    assert r.tier is Tier.INFEASIBLE
+    assert notes(r) == ["fits-opposite-direction"]
+    assert "other way round" in r.notes[0].text
+
+
+# No note when the other direction does not fit either ("p = .30"), nor when
+# the stated direction fits, nor for a direction that was not stated.
+@pytest.mark.parametrize("p, sidedness", [
+    ("= .30", "less"), ("= .30", "greater"), ("= .018", "less"),
+    ("= .30", None), ("= .30", "one-sided"), ("= .30", "two-sided"),
+])
+def test_no_opposite_direction_note(p, sidedness):
+    assert "fits-opposite-direction" not in notes(z_or_q(z="-2.10", p=p, sidedness=sidedness))

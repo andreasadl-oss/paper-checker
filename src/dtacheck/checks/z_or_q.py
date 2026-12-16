@@ -25,7 +25,8 @@ readings: `two-sided`, `one-sided` (both tails), `greater` or `less`
 Z > 0). Only a Z printed with a minus sign gives the direction: one
 printed without may be |Z| (a DeLong Z's sign depends on which AUC came
 first, and software often prints |Z|), so then both tails are honest
-readings of a stated direction, as in `regression`.
+readings of a stated direction, as in `regression`. A stated direction that is flagged while the other one fits keeps
+the flag and carries the note `fits-opposite-direction`.
 Q is an upper tail with no direction: only `two-sided` (which changes
 nothing) may be entered with it.
 
@@ -51,7 +52,7 @@ from dtacheck.recompute import Method, Range, Reading, RecomputationResult, comp
 from dtacheck.registry import REGISTRY
 from dtacheck.reported import Interval, Reported, ReportedP
 from dtacheck.result import Tier
-from dtacheck.sidedness import SIDEDNESS, TWO_SIDED, Tail, abs_range, check_sidedness, fits_by_tail, one_sided_note, p_range, tails
+from dtacheck.sidedness import notes_opposite_direction, SIDEDNESS, TWO_SIDED, Tail, abs_range, check_sidedness, fits_by_tail, one_sided_note, p_range, tails
 
 __all__ = ["ZOrQResult", "check_z_or_q"]
 
@@ -84,6 +85,7 @@ def _normal_tail(x: float) -> float:
     return float(norm.sf(x))
 
 
+@notes_opposite_direction
 def check_z_or_q(
     *,
     z: Reported | None = None,

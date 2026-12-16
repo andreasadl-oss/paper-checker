@@ -130,8 +130,10 @@ regression statistic) is read as the paper states: enter `--sidedness`
 stated, or the paper prints |t| or |Z|), or `greater` / `less` (one-sided
 in that direction, so p may be above .5). The direction is that of the
 statistic as each check defines it (mean1 − mean2; the sign of Z, or of
-B, or OR > 1): entering it against the paper's ordering gives a false
-flag. Left out (the paper states nothing), two-sided is tried, and so is
+B, or OR > 1). Entered against the paper's ordering, a correct paper is
+flagged; when the other direction fits, the flag carries the note
+`fits-opposite-direction`, so check the group order before reading it as
+an error. Left out (the paper states nothing), two-sided is tried, and so is
 one-sided in the direction of the data (p at most .5), as the book reads
 a p; if only the one-sided reading fits, the result keeps its tier and
 carries a **note**, `one-sided-not-stated`: a reporting issue to check in

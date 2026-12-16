@@ -94,8 +94,8 @@ def _sidedness(direction: str, choices: tuple[str, ...] = SIDEDNESS) -> Input:
     )
     if GREATER in choices:
         text += (
-            f". The direction is {direction}; entering the direction against the paper's "
-            "ordering gives a false flag"
+            f". The direction is {direction}; entered against the paper's ordering, a "
+            "correct paper is flagged, with the note fits-opposite-direction"
         )
     return Input("sidedness", "choice", text, choices=choices)
 

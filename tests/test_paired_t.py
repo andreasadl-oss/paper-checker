@@ -211,7 +211,7 @@ def test_opposite_tail_only_when_stated():
 def test_declared_sidedness(p, sidedness, tier):
     r = paired(*BOOK, p=p, sidedness=sidedness)
     assert r.tier is tier
-    assert r.notes == ()
+    assert notes(r) == (["fits-opposite-direction"] if tier is Tier.INFEASIBLE and sidedness in ("greater", "less") else [])
 
 
 # (f) A p no reading fits: "< .001" needs |t| beyond what the inputs allow
@@ -402,6 +402,12 @@ def test_property_honest_paired_t_never_flags():
         p_tested = give != 0 and not vacuous_p
         expect_note = p_tested and entered is None and "two-sided" not in r.matched
         assert notes(r) == ([NOTE] if expect_note else []), case
+        # Entered the wrong way round: flagged only with the note
+        # that the other direction fits.
+        if truth != "two-sided":
+            wrong = "less" if truth == "greater" else "greater"
+            flipped = paired(*summaries, n, t=t_text if give != 1 else None, p=p_text if give != 0 else None, sidedness=wrong)
+            assert flipped.tier is not Tier.INFEASIBLE or notes(flipped) == ["fits-opposite-direction"], case
         # The sample correlation lies in the implied range of the reading that was run.
         sample_r = float(np.corrcoef(x1, x2)[0, 1])
         ranges = implied(r)
@@ -413,3 +419,14 @@ def test_property_honest_paired_t_never_flags():
         )
         lo, hi = _range(ranges[side])
         assert lo - 1e-9 <= sample_r <= hi + 1e-9, (case, sample_r, ranges)
+
+
+# --- A stated direction against the data -----------------------------------
+# The book's example has mean1 > mean2: "greater" reaches p from .0618 to
+# .346 (r unknown), "less" from .654 to .938. "p = .191" entered as "less"
+# is flagged, with a note that the other direction fits.
+def test_stated_direction_against_the_data():
+    r = paired(*BOOK, p=".191", sidedness="less")
+    assert r.tier is Tier.INFEASIBLE
+    assert notes(r) == ["fits-opposite-direction"]
+    assert paired(*BOOK, p=".191", sidedness="greater").notes == ()

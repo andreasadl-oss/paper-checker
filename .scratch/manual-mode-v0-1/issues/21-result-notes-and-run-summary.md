@@ -42,6 +42,10 @@ Questions to settle (this touches ADR 0003, and ticket 19's decision of
 - [ ] `notes` on the result, set by chi-squared, independent-t, paired-t
       (one-sided only), one-way-anova (> 12 groups), chi-squared (p set aside)
 - [ ] Run summary in text and JSON
+- [ ] The run summary counts results by note code, at least
+      `one-sided-not-stated` and `fits-opposite-direction`, so a FEASIBLE
+      result that carries a note is not lost among the rest (see the
+      2026-12-16 comment)
 - [ ] Tests: one per note code, through the public functions; CLI test
       for the summary
 
@@ -64,3 +68,13 @@ no schema-version bump. The first code is `one-sided-not-stated`, set
 through `dtacheck.sidedness.one_sided_note`. What is left here:
 `bound-not-exact` (one-way-anova above 12 groups), `p-set-aside` (r×c
 chi-squared), and the run summary (which can count notes by code).
+
+**2026-12-16 (blind spot, decided with the user):** With no sidedness
+entered, a p printed at half its two-sided value fits the one-sided
+reading. It passes as FEASIBLE with only the `one-sided-not-stated` note,
+so a reader who looks only at flags, or a thesis count of flags, misses
+a real reporting error that makes the result look stronger. (A doubled p
+fits neither reading and is still flagged.) Reading p as two-sided by
+default would catch it, but would undo ticket 23's choice to follow the
+book. Decided: keep the book's reading and have the run summary count
+notes by code, as in the item above.

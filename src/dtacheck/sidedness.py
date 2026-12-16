@@ -19,8 +19,12 @@ A researcher enters one of four values, or nothing:
 - `greater` / `less`: one-sided in a stated direction, so only that tail,
   and p may be above .5 (data against the hypothesis). The direction is
   that of the statistic **as each check defines it** (mean1 - mean2,
-  the sign of Z, of B, ...); entered against the paper's ordering, it
-  gives a false flag.
+  the sign of Z, of B, ...). Entered against the paper's ordering, a
+  correct paper is flagged; so when a stated direction is flagged and the
+  opposite one fits, the flag stays (the data may truly contradict the
+  stated direction) and the result carries the note
+  `fits-opposite-direction`, pointing at the likely cause
+  (`notes_opposite_direction`).
 
 **Tails over a signed statistic.** A check computes the range of its
 signed statistic s (t, z, ...) over the rounding intervals of the inputs,
@@ -42,17 +46,20 @@ Pure: no I/O, no LLM.
 
 from __future__ import annotations
 
+import dataclasses
+import functools
 from enum import Enum
-from typing import Callable, Iterable, Sequence
+from typing import Callable, Iterable, ParamSpec, Sequence, TypeVar
 
 from dtacheck.errors import InputError
 from dtacheck.recompute import Range
-from dtacheck.result import Note, Tier
+from dtacheck.result import CheckResult, Note, Tier
 
 __all__ = [
     "GREATER",
     "LESS",
     "ONE_SIDED",
+    "FITS_OPPOSITE_DIRECTION",
     "ONE_SIDED_NOT_STATED",
     "SIDEDNESS",
     "TWO_SIDED",
@@ -60,6 +67,7 @@ __all__ = [
     "abs_range",
     "check_sidedness",
     "fits_by_tail",
+    "notes_opposite_direction",
     "one_sided_note",
     "p_range",
     "tails",
@@ -71,8 +79,14 @@ ONE_SIDED_NOT_STATED = Note(
     "one-sided-not-stated",
     "fits only as a one-sided test, and no sidedness was entered: check the paper's methods",
 )
+FITS_OPPOSITE_DIRECTION = Note(
+    "fits-opposite-direction",
+    "fits only in the other direction: check that the groups or the sign are not the other way round",
+)
 
 SF = Callable[[float], float]
+P = ParamSpec("P")
+R = TypeVar("R", bound=CheckResult)
 
 
 class Tail(Enum):
@@ -152,3 +166,24 @@ def fits_by_tail(matched: Iterable[str], tail_of: dict[str, Tail]) -> dict[str, 
         "two_sided_fits": Tail.TWO_SIDED in found,
         "one_sided_fits": bool(found - {Tail.TWO_SIDED}),
     }
+
+
+def notes_opposite_direction(check: Callable[P, R]) -> Callable[P, R]:
+    """Wrap a check that takes `sidedness` as a keyword: when a stated
+    direction (greater or less) is flagged and the opposite one fits, keep
+    the flag and add the `fits-opposite-direction` note."""
+    opposite = {GREATER: LESS, LESS: GREATER}
+
+    @functools.wraps(check)
+    def wrapped(*args: P.args, **kwargs: P.kwargs) -> R:
+        result = check(*args, **kwargs)
+        stated = kwargs.get("sidedness")
+        if result.tier is not Tier.INFEASIBLE or stated not in opposite:
+            return result
+        flipped = {**kwargs, "sidedness": opposite[stated]}
+        other = check(*args, **flipped)  # type: ignore[arg-type]  # same keywords, one value changed
+        if other.tier in (Tier.INFEASIBLE, Tier.NOT_CHECKABLE):
+            return result
+        return dataclasses.replace(result, notes=result.notes + (FITS_OPPOSITE_DIRECTION,))
+
+    return wrapped

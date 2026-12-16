@@ -39,7 +39,8 @@ above .5. The direction is the sign of the coefficient
 (B > 0, or OR > 1): t has the sign of B, or of ln OR under the odds-ratio
 readings. Without a coefficient and SE, it is the sign of a statistic
 printed negative; one printed without a sign may be |t|, so both signs
-are honest. With nothing entered, a p that fits only one-sided carries
+are honest. A stated direction that is flagged while the other one fits keeps
+the flag and carries the note `fits-opposite-direction`. With nothing entered, a p that fits only one-sided carries
 the note `one-sided-not-stated`. t uses the residual df when it is given. Tables often leave df out; then any df is possible, and since
 the t tail falls as df rises, p at a given |t| may be anywhere from the z
 tail to the t(1) tail ("t, df not given"). That is a wide span, so
@@ -86,7 +87,7 @@ from dtacheck.recompute import Claim, Method, Range, Reading, RecomputationResul
 from dtacheck.registry import REGISTRY
 from dtacheck.reported import Interval, Reported, ReportedP
 from dtacheck.result import Tier
-from dtacheck.sidedness import SF, Tail, check_sidedness, fits_by_tail, one_sided_note, p_range, tails
+from dtacheck.sidedness import notes_opposite_direction, SF, Tail, check_sidedness, fits_by_tail, one_sided_note, p_range, tails
 
 __all__ = ["RegressionResult", "check_regression"]
 
@@ -277,6 +278,7 @@ def _not_percent(name: str, r: Reported | None) -> None:
         raise InputError(f"{name} is not a percent (got {r.text!r})")
 
 
+@notes_opposite_direction
 def check_regression(
     *,
     coefficient: Reported | None = None,

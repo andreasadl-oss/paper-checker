@@ -922,7 +922,7 @@ def test_sidedness_help_names_values_and_direction(capsys):
     flat = " ".join(out.split())
     assert "--sidedness {two-sided,one-sided,greater,less}" in flat
     assert "the sign of Z as printed" in flat
-    assert "against the paper's ordering gives a false flag" in flat
+    assert "a correct paper is flagged, with the note fits-opposite-" in flat  # argparse breaks at the hyphen
 
 
 # Checks whose p is an upper tail (F) or that read no p have no sidedness input.

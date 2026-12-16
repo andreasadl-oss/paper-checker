@@ -36,6 +36,8 @@ as the book does, and a p that fits only one-sided carries the note
 `two-sided`, `one-sided` (both tails, the opposite one included),
 `greater` or `less` (that tail only, so p may be above .5). If the printed means let the difference take both signs, both
 tails are honest readings of either direction, and the p range says so.
+A stated direction that is flagged while the other one fits keeps
+the flag and carries the note `fits-opposite-direction`.
 
 **t and p together.** The sign of a reported t is ignored: which group
 comes first is arbitrary, and the direction comes from the means. When t
@@ -70,7 +72,7 @@ from dtacheck.recompute import Claim, Method, Range, Reading, RecomputationResul
 from dtacheck.registry import REGISTRY
 from dtacheck.reported import Interval, Reported, ReportedP
 from dtacheck.result import Tier
-from dtacheck.sidedness import Tail, check_sidedness, fits_by_tail, one_sided_note, p_range, tails
+from dtacheck.sidedness import notes_opposite_direction, Tail, check_sidedness, fits_by_tail, one_sided_note, p_range, tails
 
 __all__ = ["IndependentTResult", "check_independent_t"]
 
@@ -181,6 +183,7 @@ def _p_method(family: str, tail: Tail, one: _Group, two: _Group, t: Reported | N
     return method
 
 
+@notes_opposite_direction
 def check_independent_t(
     *,
     mean1: Reported,

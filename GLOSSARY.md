@@ -32,7 +32,9 @@ decisions, see `README.md` and `docs/adr/`.
   each check defines it). Entered by the researcher; never guessed.
 - **Note**: a caveat on a result (a code and a text), e.g.
   `one-sided-not-stated`: the numbers fit only as a one-sided test the
-  paper does not state. Not a tier, never a flag.
+  paper does not state; `fits-opposite-direction`: a stated direction
+  is flagged but the other one fits (often groups entered the other way
+  round). Not a tier: it neither makes nor clears a flag.
 - **Signal**: the output of a probabilistic check: a probability or
   score, with its assumptions stated. Never a tier, never a flag.
 - **Witness**: a whole-number table that reproduces all reported values.

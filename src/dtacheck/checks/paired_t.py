@@ -25,7 +25,8 @@ sidedness sets the variants (`dtacheck.sidedness`): `two-sided`,
 greater: the alternative mean1 > mean2; p may then be above .5). With t
 alone sidedness is untested and one variant ("paired t") is tried. As in
 independent-t, the sign of a reported t is ignored: the direction comes
-from the means, and t has the sign of d, whatever r.
+from the means, and t has the sign of d, whatever r. A stated direction that is flagged while the other one fits keeps
+the flag and carries the note `fits-opposite-direction`.
 
 **Tier.** Every printed value stands for its rounding interval
 (`dtacheck.recompute`). Over r in [-1, 1], sd_diff runs from |sd1 - sd2|
@@ -73,7 +74,7 @@ from dtacheck.recompute import Claim, Method, Range, Reading, RecomputationResul
 from dtacheck.registry import REGISTRY
 from dtacheck.reported import Interval, Reported, ReportedP
 from dtacheck.result import Tier
-from dtacheck.sidedness import Tail, check_sidedness, fits_by_tail, one_sided_note, p_range, tails
+from dtacheck.sidedness import notes_opposite_direction, Tail, check_sidedness, fits_by_tail, one_sided_note, p_range, tails
 
 __all__ = ["ImpliedCorrelation", "PairedTResult", "check_paired_t"]
 
@@ -263,6 +264,7 @@ def _implied(
     return ImpliedCorrelation(variant, NO_T if r is None else _r_text(r))
 
 
+@notes_opposite_direction
 def check_paired_t(
     *,
     mean1: Reported,

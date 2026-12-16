@@ -255,7 +255,7 @@ def test_unsigned_statistic_leaves_the_direction_open(p):
 def test_negative_statistic_gives_the_direction(sidedness, p, tier):
     r = regression(statistic="-1.96", p=p, sidedness=sidedness)
     assert r.tier is tier
-    assert r.notes == ()
+    assert notes(r) == (["fits-opposite-direction"] if tier is Tier.INFEASIBLE and sidedness in ("greater", "less") else [])
 
 
 # Without df, any df is possible. t = 2.50 from a model with 13 residual df:
@@ -356,7 +356,7 @@ def test_sidedness_not_given(p, tier, note):
 def test_declared_sidedness(sidedness, p, tier):
     r = regression(*ROW, p=p, df=96, sidedness=sidedness)
     assert r.tier is tier
-    assert r.notes == ()
+    assert notes(r) == (["fits-opposite-direction"] if tier is Tier.INFEASIBLE and sidedness in ("greater", "less") else [])
 
 
 # For an odds ratio the direction is OR > 1 (ln OR > 0): OR = 0.48 with
@@ -485,7 +485,8 @@ def test_property_honest_rows_never_flag():
         }
         given = [n for n in names if rng.integers(4)]  # each value printed 3 times in 4
         values = {n: printed[n] for n in given}
-        r = regression(**values, df=df if rng.integers(2) else None, sidedness=entered)  # df often left out
+        df_given = df if rng.integers(2) else None  # df often left out
+        r = regression(**values, df=df_given, sidedness=entered)
         case = (values, df, reading, truth, entered, b, se_b)
         assert r.tier is not Tier.INFEASIBLE, case
         two_sided_fits = any(m.endswith("two-sided") for m in r.matched)
@@ -493,3 +494,19 @@ def test_property_honest_rows_never_flag():
             "p" in r.inputs_tested and entered is None and r.tier is not Tier.NOT_CHECKABLE and not two_sided_fits
         )
         assert notes(r) == ([NOTE] if expect_note else []), case
+        # Entered the wrong way round: flagged only with the note
+        # that the other direction fits.
+        if truth != "two-sided":
+            wrong = "less" if truth == "greater" else "greater"
+            flipped = regression(**values, df=df_given, sidedness=wrong)
+            assert flipped.tier is not Tier.INFEASIBLE or notes(flipped) == ["fits-opposite-direction"], case
+
+
+# --- A stated direction against the data -----------------------------------
+# The odds-ratio case above: OR = 0.48 points to "less". "p < .001" entered
+# as "greater" is flagged, with a note that the other direction fits.
+def test_stated_direction_against_the_data():
+    r = regression("0.48", "0.21", p="< .001", sidedness="greater")
+    assert r.tier is Tier.INFEASIBLE
+    assert notes(r) == ["fits-opposite-direction"]
+    assert regression("0.48", "0.21", p="< .001", sidedness="less").notes == ()
