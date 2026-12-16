@@ -10,7 +10,8 @@ A flag means the reported numbers are arithmetically impossible. That's
 a reason to look closer, not evidence of misconduct. Typos and wrong
 denominators produce exactly the same signal.
 
-Status: early. Implemented and tested: 2×2 table reconstruction, two
+Status: early. Implemented and tested: 2×2 table reconstruction, the
+95% CI of sensitivity or specificity recomputed from its tables, two
 simple numerical error checks (percentage sums; five-number-summary
 order, within stated eligibility limits), participant-flow
 reconciliation, an SD bounded by the reported range, the F-to-p
@@ -75,6 +76,8 @@ From the command line:
 ```bash
 dtacheck list
 dtacheck two-by-two --n-pos 50 --n-neg 40 --sensitivity 87% --specificity 91%
+dtacheck sens-spec-ci --metric sensitivity --lower 68.9% --upper 91.1% \
+    --n-pos 50 --n-neg 40 --sensitivity 80%
 dtacheck percentage-sum --percentages 40% 40% 25% --mutually-exclusive
 dtacheck summary-order --lower-bound 30 --minimum 23.0 --median 34.0 --maximum 45.0
 dtacheck sd-range --sd 6.5 --minimum 10 --maximum 20 --n 20
@@ -119,6 +122,17 @@ kind = "percentage-sum"
 mutually_exclusive = true
 percentages = ["33.3%", "33.3%", "33.3%"]
 ```
+
+A 95% CI for sensitivity or specificity (`sens-spec-ci`) is entered with
+`metric`, its limits `lower` and `upper`, and the 2×2 inputs, which must
+include that metric. From every 2×2 table that fits the reported metrics,
+the CI is recomputed as Wald, Wilson, Wilson with continuity correction
+(R's `prop.test`) and Clopper–Pearson, and flagged only if no table and
+method give both printed limits. Other methods (Agresti–Coull, Jeffreys,
+mid-p, bootstrap) are not tried, so a flag says which methods it rests
+on. Only 95% CIs are checked: enter no other level (a 90% CI is narrower
+and would be flagged). If no table fits the metrics at all, the CI is NOT_CHECKABLE and the
+flag belongs to `two-by-two`.
 
 A p-value is entered as printed and read as the claim it makes:
 `"= .032"`, `"< .001"`, `"> .05"`, `"= .000"` (below .0005) or `"n.s."`

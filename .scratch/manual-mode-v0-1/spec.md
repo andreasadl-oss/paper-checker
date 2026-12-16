@@ -53,7 +53,7 @@ Checks outside the thesis core are labelled experimental in every output.
 7. As a metascience researcher, I want to supply only the total sample size when the group sizes are unknown, so that every possible split is tried before anything is flagged.
 8. As a metascience researcher, I want to see one or more witness tables when the numbers are feasible, so that I can see how the reported values could have come about.
 9. As a metascience researcher, I want to see how many tables fit, so that I can judge how strongly the reported values constrain the data.
-10. As a metascience researcher, I want a reported 95% CI for sensitivity or specificity checked against Wald, Wilson and Clopper–Pearson intervals from every feasible table, so that I learn whether any standard method reproduces it.
+10. As a metascience researcher, I want a reported 95% CI for sensitivity or specificity checked against Wald, Wilson and Clopper–Pearson intervals from every feasible table, so that I learn whether any standard method reproduces it. (Ticket 14 added a fourth method, Wilson with continuity correction, as R's `prop.test` and VassarStats print it; agreed with the maintainer.)
 11. As a metascience researcher, I want a CI flagged only if no standard method reproduces it, so that a paper using an unusual but valid method isn't flagged.
 12. As a metascience researcher, I want to enter a percentage and a sample size and learn whether any whole count produces that percentage (GRIM on percentages), so that I can check demographics tables.
 13. As a metascience researcher, I want to enter a percentage without a sample size and get the set of sample sizes (up to a limit I set) that could produce it, so that I can infer the denominator.
