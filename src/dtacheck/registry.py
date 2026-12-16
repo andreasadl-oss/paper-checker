@@ -419,6 +419,28 @@ _SPECS = (
         ),
         requires="the mean, n and the declaration that the data are integer-valued",
     ),
+    CheckSpec(
+        name="grim-percentage",
+        description="Can a whole count out of n give the reported percentage, or which n up to a bound can?",
+        source="catalogue #4; Heathers (2025) §4.4.2, Reconstructing prevalence (GRIM on percentages)",
+        thesis_core=False,
+        function="dtacheck.checks.grim_percentage:check_grim_percentage",
+        inputs=(
+            Input(
+                "percentage", "reported",
+                "the share of participants, as printed (e.g. 49.1%, or a proportion such as .491); "
+                "a count out of n, not a mean percentage or a percent change",
+                required=True,
+            ),
+            Input("n", "count", "number of participants the percentage is of"),
+            Input(
+                "max_n", "count",
+                "when n is unknown: the largest n to try (at most 100000); every n from 1 up "
+                "that could give the percentage is listed",
+            ),
+        ),
+        requires="the percentage, and n or max_n (not both)",
+    ),
 )
 
 REGISTRY: Mapping[str, CheckSpec] = {spec.name: spec for spec in _SPECS}

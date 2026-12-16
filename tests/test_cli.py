@@ -1019,3 +1019,63 @@ def test_grim_help(capsys):
     assert "Optional inputs: items, integer_data" in flat
     assert "--integer-data" in flat
     assert "--percent" not in flat
+
+
+# Inputs are the book's §4.4.2 example from test_grim_percentage.py:
+# Ballot et al.'s 49.1% cannot be a share of 160 (78/160 = 48.75%,
+# 79/160 = 49.375%), and up to n = 161 eleven n fit, from 53 to 161.
+def test_grim_percentage_from_flags_known_n(capsys):
+    code, out, _ = run(capsys, "grim-percentage", "--percentage", "49.1%", "--n", "160")
+    assert code == 1
+    assert "grim-percentage [EXPERIMENTAL check]: INFEASIBLE" in out
+    assert "nearest_below: 78/160 = 48.75%" in out
+    assert "not evidence of misconduct" in out
+
+
+def test_grim_percentage_from_flags_unknown_n_lists_ns(capsys):
+    code, out, _ = run(capsys, "grim-percentage", "--percentage", "49.1", "--percent", "--max-n", "161")
+    assert code == 0
+    assert "grim-percentage [EXPERIMENTAL check]: FEASIBLE" in out
+    assert "ns:" in out and "... and 6 more" in out
+    # Evidence that only applies with n known is empty here, and not shown.
+    assert "nearest_below" not in out
+
+
+def test_grim_percentage_from_toml_json(capsys, tmp_path):
+    toml = (
+        '[[check]]\nlabel = "Table 2, females control, normal"\nkind = "grim-percentage"\n'
+        'percentage = "49.1%"\nmax_n = 161\n'
+    )
+    code, out, _ = run(capsys, "run", "--json", write(tmp_path, toml))
+    assert code == 0
+    [result] = json.loads(out)["results"]
+    assert result["tier"] == "feasible"
+    assert result["experimental"] is True
+    assert result["evidence"]["ns"] == [53, 55, 57, 106, 108, 110, 112, 114, 116, 159, 161]
+
+
+@pytest.mark.parametrize(
+    "argv, message",
+    [
+        (["--percentage", "49.1%"], "n or max_n"),
+        (["--percentage", "49.1%", "--n", "161", "--max-n", "200"], "not both"),
+        (["--percentage", "49.1", "--n", "161"], "49.1%"),
+        (["--n", "161"], "--percentage"),
+    ],
+)
+def test_grim_percentage_bad_input_exits_two(capsys, argv, message):
+    code, out, err = run(capsys, "grim-percentage", *argv)
+    assert code == 2
+    assert message in err
+    assert "Traceback" not in out + err
+
+
+def test_grim_percentage_help(capsys):
+    code, out, _ = run(capsys, "grim-percentage", "--help")
+    assert code == 0
+    flat = " ".join(out.split())
+    assert "§4.4.2" in flat and "EXPERIMENTAL" in flat
+    assert "Required inputs: percentage" in flat
+    assert "Optional inputs: n, max_n" in flat
+    assert "n or max_n (not both)" in flat
+    assert "--max-n" in flat and "--percent" in flat
