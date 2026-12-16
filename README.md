@@ -130,7 +130,8 @@ the CI is recomputed as Wald, Wilson, Wilson with continuity correction
 (R's `prop.test`) and Clopper–Pearson, and flagged only if no table and
 method give both printed limits. Other methods (Agresti–Coull, Jeffreys,
 mid-p, bootstrap) are not tried, so a flag says which methods it rests
-on. If no table fits the metrics at all, the CI is NOT_CHECKABLE and the
+on. Only 95% CIs are checked: enter no other level (a 90% CI is narrower
+and would be flagged). If no table fits the metrics at all, the CI is NOT_CHECKABLE and the
 flag belongs to `two-by-two`.
 
 A p-value is entered as printed and read as the claim it makes:
