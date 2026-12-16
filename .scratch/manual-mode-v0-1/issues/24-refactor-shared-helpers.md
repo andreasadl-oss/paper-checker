@@ -50,6 +50,11 @@ whole tree.
       (`_t_tests.narrowed_signed`, `regression._p_method`,
       `z_or_q`). Fold these into `sidedness.py` if one shape fits all
       five. See ticket 23's comments.
+- [ ] **Multiples of 1/N in an interval (from ticket 13).**
+      `checks/grim.py` (`_has_multiple`) and `checks/grim_percentage.py`
+      (`_fitting`) both find the whole k with k/N in an `Interval`,
+      minding open ends. One helper returning the range of k (empty = no
+      fit), perhaps a method on `Interval`.
 - [ ] Full suite and mypy pass, no expectations changed.
 
 ## Not in this ticket, to decide
