@@ -60,7 +60,7 @@ __all__ = ["GrimmerResult", "check_grimmer"]
 
 NAME = "grimmer"
 _WITNESSES_KEPT = 10
-_ALL_SUMS_OF_SQUARES = 5  # from this n on, the least Q and its parity decide
+_N_WITHOUT_GAPS = 5  # from this n on, the least Q and its parity decide
 
 
 @dataclass(kw_only=True)
@@ -122,7 +122,7 @@ def check_grimmer(
             ),
         )
 
-    data = _Data(n, items)
+    data = _Scores(n, items)
     grain = PrintedGrain.of(mean)
     rounded_sums = grain.fitting(grain.conventional, data.n_values)
     either_sums = grain.fitting(grain.rounded_or_truncated, data.n_values)
@@ -134,7 +134,7 @@ def check_grimmer(
     else:
         fits = data.fits(either_sums, _non_negative(sd.rounded_or_truncated()))
         tier = Tier.UNUSUAL_ROUNDING if fits else Tier.INFEASIBLE
-    mean_testable = data.n_values * grain.unit < 1
+    mean_testable = grain.fit(data.n_values).tier is not Tier.NOT_CHECKABLE
     sd_testable = not data.sd_cannot_fail(rounded_sums, sd_rounded)
     if not mean_testable and not sd_testable:
         tier = Tier.NOT_CHECKABLE
@@ -196,8 +196,9 @@ def check_grimmer(
 
 
 @dataclass(frozen=True)
-class _Data:
-    """n participants' whole-number scores s_i (sums of `items` items)."""
+class _Scores:
+    """The layout of the data: n participants' whole-number scores s_i,
+    each the sum of `items` items."""
 
     n: int
     items: int
@@ -222,11 +223,11 @@ class _Data:
     def reachable(self, s: int, q: int) -> bool:
         """Can n whole numbers with sum s have sum of squares q? (q at
         least `least(s)`, with the parity of s.)"""
-        if self.n >= _ALL_SUMS_OF_SQUARES:
+        if self.n >= _N_WITHOUT_GAPS:
             return True
         # Shift to deviations d from floor(s/n): sum r, sum of squares q'.
         base, r = divmod(s, self.n)
-        return _reach(self.n, r, q - 2 * base * s + self.n * base * base)
+        return _reachable(self.n, r, q - 2 * base * s + self.n * base * base)
 
     def sums_of_squares(self, s: int, sd: Interval) -> Iterator[int]:
         """Every Q, ascending, that n whole numbers with sum s can have and
@@ -264,7 +265,7 @@ class _Data:
         """True if the SD would fit whatever S the mean allows, and so would
         every SD printed above it: n >= 5, a Q interval at least 2 long,
         and above the least Q for every S."""
-        if self.n < _ALL_SUMS_OF_SQUARES or not sums:
+        if self.n < _N_WITHOUT_GAPS or not sums:
             return False
         if self.scale * (sd.hi**2 - sd.lo**2) < 2:
             return False
@@ -293,7 +294,7 @@ class _Data:
         return below, above
 
 
-def _reach(n: int, r: int, q: int) -> bool:
+def _reachable(n: int, r: int, q: int) -> bool:
     """Do n whole numbers with sum r and sum of squares q exist? Exact
     search; meant for n <= 4, where sums of squares have gaps."""
     if q < 0:
@@ -304,7 +305,7 @@ def _reach(n: int, r: int, q: int) -> bool:
         t = 2 * q - r * r
         return t >= 0 and isqrt(t) ** 2 == t
     bound = isqrt(q)
-    return any(_reach(n - 1, r - a, q - a * a) for a in range(-bound, bound + 1))
+    return any(_reachable(n - 1, r - a, q - a * a) for a in range(-bound, bound + 1))
 
 
 def _non_negative(i: Interval) -> Interval:

@@ -106,6 +106,20 @@ def test_sd_that_fits_only_truncated_is_unusual_rounding():
     assert r.witnesses == ("sum 27, sum of squares 133: SD ≈ 1.9360",)
 
 
+# The other path to tier 2: the mean fits only truncated. The book's GRIM
+# example "3.51" with n = 29 (§4.4.1, p. 21): no whole S rounds to it
+# ([101.645, 101.935]), but S = 102 truncates to it (102/29 = 3.5172;
+# [3.505, 3.52) × 29 = [101.645, 102.08)). S²/n = 10404/29 = 358.7586; the
+# least Q (fifteen 4s and fourteen 3s): 15 × 16 + 14 × 9 = 366.
+# SD "1.21", rounded: [1.205, 1.215]: 28 × 1.452025 = 40.6567,
+# 28 × 1.476225 = 41.3343; Q in [399.4153, 400.0929]: 400, even like 102.
+# SD² = (400 - 358.7586) / 28 = 1.472906, SD = 1.213633.
+def test_mean_that_fits_only_truncated_is_unusual_rounding():
+    r = grimmer("3.51", "1.21", 29)
+    assert r.tier is Tier.UNUSUAL_ROUNDING
+    assert r.witnesses == ("sum 102, sum of squares 400: SD ≈ 1.2136",)
+
+
 # --- Hand examples: the mean fails GRIM first --------------------------------------
 # The book's GRIM example (§4.4.1, p. 21): 3.51 with n = 30 has no whole sum
 # ([105.15, 105.45], truncated [105.15, 105.6)), so no SD can fit.
@@ -199,6 +213,9 @@ def test_exact_halves_never_flag():
 # is 29 × (10.305² - 10.295²) = 29 × .01 × 20.6 = 5.974 long, at least 2, and
 # far above the least Q, so a Q of either parity always fits: every SD from
 # 10.30 up is possible. Only the mean was tested.
+# (The book, p. 27, calls an SD of about 10.3 for these word counts "clearly
+# impossible". That rests on how many words the task allows, which GRIMMER
+# does not know: it knows no scale limits. Not a slip; SPRITE territory.)
 def test_large_sd_tests_only_the_mean():
     r = grimmer(".90", "10.30", 30)
     assert r.tier is Tier.FEASIBLE
