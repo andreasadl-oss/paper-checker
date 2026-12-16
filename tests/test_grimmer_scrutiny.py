@@ -23,11 +23,14 @@ Our tiers map onto them:
 NOT_CHECKABLE is the one place we read a row differently from scrutiny
 (ADR 0012): when neither value could have failed, scrutiny's TRUE is
 consistent but untested. The test pins that condition down exactly: the
-mean cannot fail when n × items >= 10^digits_x; the SD cannot when n >= 5
-and its interval [lo, hi] (lo at least 0) gives sums of squares a range
-(n - 1) k² (hi² - lo²) at least 2 long that starts at or above the least
-for every sum S the mean allows, (n - 1) k² lo² >= r (n - r) / n with
-r = S mod n. Apart from that, no row needs an exception.
+mean cannot fail when n × items >= 10^digits_x; the SD cannot when its
+interval [lo, hi] (lo at least 0) starts at or above the least sum of
+squares for every sum S the mean allows, (n - 1) k² lo² >= r (n - r) / n
+with r = S mod n, and is wide enough: a sum-of-squares range
+(n - 1) k² (hi² - lo²) at least 2 long for n >= 5 and 4 long for n = 4;
+for n = 2, hi - lo at least √2/k, or half that when the mean allows sums
+of both parities; never for n = 3. Apart from that, no row needs an
+exception.
 """
 
 import csv
@@ -60,10 +63,15 @@ def _untestable(row: dict[str, str]) -> bool:
         return False  # the mean can fail
     sd, u_sd = Fraction(row["sd"]), Fraction(1, 10 ** int(row["digits_sd"]))
     lo, hi = max(sd - u_sd / 2, Fraction(0)), sd + u_sd / 2
-    if n < 5 or scale * (hi * hi - lo * lo) < 2:
-        return False
     sums = range(ceil((x - u_x / 2) * n_values), floor((x + u_x / 2) * n_values) + 1)
-    return all(scale * lo * lo >= Fraction((s % n) * (n - s % n), n) for s in sums)
+    if any(scale * lo * lo < Fraction((s % n) * (n - s % n), n) for s in sums):
+        return False  # below the least sum of squares, the SD can fail
+    if n == 2:  # achievable SDs step by √2/k, or half that with sums of both parities
+        step_squared = Fraction(1, 2 * items * items) if len(sums) > 1 else Fraction(2, items * items)
+        return (hi - lo) ** 2 >= step_squared
+    if n == 3:
+        return False
+    return scale * (hi * hi - lo * lo) >= (4 if n == 4 else 2)
 
 
 def _expected(row: dict[str, str]) -> Tier:

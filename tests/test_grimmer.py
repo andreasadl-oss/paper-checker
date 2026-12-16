@@ -233,6 +233,26 @@ def test_neither_value_can_fail_is_not_checkable():
     assert "Nothing was tested" in r.explanation
 
 
+# Few values at coarse precision (the spec review's example). n = 2 with two
+# items: mean "3" allows S in [2.5 × 4, 3.5 × 4] = [10, 14], both parities.
+# Two scores a, b give SD |a - b| / (√2 k) = t / (2√2): .3536, .7071, 1.0607,
+# ..., one every .3536, so any SD interval of width 1 ([4.5, 5.5] for "5")
+# holds one, from the least up. Nothing could fail: NOT_CHECKABLE.
+# The same mean and SD with n = 3 stay tested: three numbers reach only some
+# sums of squares, with gaps that keep growing, so no width guarantees a fit.
+# With n = 4, mean "3", items 1: S in [10, 14]; SD "5": Q range
+# 3 × (5.5² - 4.5²) = 30 long, at least 4 (reachable Q of one parity for four
+# numbers are never more than 4 apart): NOT_CHECKABLE. SD "5.0": 3 × (5.05² -
+# 4.95²) = 3: tested.
+def test_few_values_at_coarse_precision():
+    r = grimmer("3", "5", 2, items=2)
+    assert r.tier is Tier.NOT_CHECKABLE
+    assert r.inputs_tested == ()
+    assert grimmer("3", "5", 3, items=2).inputs_tested == ("mean", "sd", "n", "items")
+    assert grimmer("3", "5", 4).tier is Tier.NOT_CHECKABLE
+    assert grimmer("3", "5.0", 4).inputs_tested == ("mean", "sd", "n", "items")
+
+
 # The same untestable mean still constrains a small SD. "5.3", n = 20 allows
 # S = 105, 106, 107 ([105, 107]). The least Q: 105 = 20 × 5 + 5: 20 × 25 +
 # 2 × 5 × 5 + 5 = 555; 106: 566; 107: 577. Least SDs: √((555 - 551.25)/19) =

@@ -17,8 +17,9 @@ so the printed mean and SD are possible only if
 4. n whole numbers with sum S can have that Q: at least the least one,
    from numbers as equal as possible, and for n <= 4 one they actually
    reach (two numbers with sum S have Q exactly when 2Q - S² is a square;
-   from five numbers on, every Q at or above the least with the parity of
-   S occurs).
+   three are searched exactly; four have it unless 4Q - S² is
+   4^a (8b + 7), by Legendre's three-square theorem; from five numbers on,
+   every Q at or above the least with the parity of S occurs).
 
 1-3 are the book's and Allard's tests; 4 follows R `scrutiny` 1.0.0, which
 added it. Every S the printed mean allows is tried (whether one admits the
@@ -30,11 +31,12 @@ rounded; UNUSUAL_ROUNDING if they fit only when the mean or the SD (or
 both) was truncated; else INFEASIBLE.
 
 What can fail (ADR 0012): the mean, unless n × items >= 10^decimals (as in
-GRIM); the SD, unless its interval for Q, of length (n - 1) k² (hi² - lo²)
-for every S, is at least 2 long, lies above the least Q for every S the
-mean allows, and n >= 5: then a reachable Q of either parity always fits.
-If neither can fail, the result is NOT_CHECKABLE; if only the SD cannot,
-only the mean is tested.
+GRIM); the SD, unless it and every SD printed to the same decimals above it
+fit whatever sum the mean allows. That holds when the SD's interval for Q
+lies above the least Q for every S and is long enough to hold a reachable
+Q: 2 for n >= 5, 4 for n = 4; for n = 2 in SD terms; never for n = 3 (see
+`_Scores.sd_cannot_fail`). If neither can fail, the result is
+NOT_CHECKABLE; if only the SD cannot, only the mean is tested.
 
 GRIMMER is valid only for integer data, so, like GRIM, it runs only when
 the user declares the data integer-valued.
@@ -217,8 +219,7 @@ class _Scores:
 
     def least(self, s: int) -> int:
         """The least Q of n whole numbers with sum s: as equal as possible."""
-        base, r = divmod(s, self.n)
-        return self.n * base * base + 2 * base * r + r
+        return _least(self.n, s)
 
     def reachable(self, s: int, q: int) -> bool:
         """Can n whole numbers with sum s have sum of squares q? (q at
@@ -263,15 +264,33 @@ class _Scores:
 
     def sd_cannot_fail(self, sums: range, sd: Interval) -> bool:
         """True if the SD would fit whatever S the mean allows, and so would
-        every SD printed above it: n >= 5, a Q interval at least 2 long,
-        and above the least Q for every S."""
-        if self.n < _N_WITHOUT_GAPS or not sums:
-            return False
-        if self.scale * (sd.hi**2 - sd.lo**2) < 2:
+        every SD printed to the same decimals above it. The SD's interval
+        must start at or above the least Q for every S, and be wide enough
+        to hold a reachable Q wherever it lies:
+        - n >= 5: a Q interval at least 2 long (Q steps by 2);
+        - n = 4: at least 4 long (reachable Q of one parity are never more
+          than 4 apart; checked by search up to 6,400 above the least);
+        - n = 2: the SDs two numbers reach, t / (√2 k) with t of the
+          parity of S, step by √2 / k, or half that when the mean allows
+          sums of both parities; the SD interval must be at least that wide;
+        - n = 3: never (the gaps between reachable Q keep growing).
+        """
+        if not sums:
             return False
         remainders = {s % self.n for s in sums[: self.n]}
         # least(s) - s²/n = r (n - r) / n for s = n·base + r
-        return all(self.scale * sd.lo**2 >= Fraction(r * (self.n - r), self.n) for r in remainders)
+        if any(self.scale * sd.lo**2 < Fraction(r * (self.n - r), self.n) for r in remainders):
+            return False
+        q_length = self.scale * (sd.hi**2 - sd.lo**2)
+        if self.n >= _N_WITHOUT_GAPS:
+            return q_length >= 2
+        if self.n == 4:
+            return q_length >= 4
+        if self.n == 2:
+            both_parities = len({s % 2 for s in sums[:2]}) == 2
+            step_squared = Fraction(1 if both_parities else 4, 2 * self.items**2)
+            return (sd.hi - sd.lo) ** 2 >= step_squared
+        return False
 
     def nearest(self, sums: range, v: Fraction) -> tuple[tuple[int, int] | None, tuple[int, int] | None]:
         """The (S, Q) whose SD is nearest at or below, and at or above, `v`."""
@@ -294,6 +313,12 @@ class _Scores:
         return below, above
 
 
+def _least(n: int, s: int) -> int:
+    """The least sum of squares of n whole numbers with sum s: as equal as possible."""
+    base, r = divmod(s, n)
+    return n * base * base + 2 * base * r + r
+
+
 def _reachable(n: int, r: int, q: int) -> bool:
     """Do n whole numbers with sum r and sum of squares q exist? Exact
     search; meant for n <= 4, where sums of squares have gaps."""
@@ -304,8 +329,26 @@ def _reachable(n: int, r: int, q: int) -> bool:
     if n == 2:  # (a - b)² = 2q - r²
         t = 2 * q - r * r
         return t >= 0 and isqrt(t) ** 2 == t
-    bound = isqrt(q)
-    return any(_reachable(n - 1, r - a, q - a * a) for a in range(-bound, bound + 1))
+    if n == 4 and q >= _least(4, r) and (q - r) % 2 == 0:
+        # 4q - r² is then a sum of three squares (the pairwise differences,
+        # Helmert-transformed), so Legendre's three-square theorem rules out
+        # exactly 4^a (8b + 7). Checked against exhaustive search for sums
+        # -9..12 and sums of squares up to 4,700.
+        m = 4 * q - r * r
+        while m and m % 4 == 0:
+            m //= 4
+        return m % 8 != 7
+    # One number a, the other n - 1 with sum r - a and sum of squares q - a².
+    # Those need (n - 1)(q - a²) >= (r - a)² (Cauchy-Schwarz), which holds
+    # only for a within (r ± D) / n, D² = (n - 1)(n q - r²). Try those a from
+    # the centre outwards, where a reachable split usually is.
+    d_squared = (n - 1) * (n * q - r * r)
+    if d_squared < 0:
+        return False
+    d = isqrt(d_squared) + 1  # D rounded up
+    candidates = [a for a in range((r - d) // n, (r + d) // n + 1) if (n - 1) * (q - a * a) >= (r - a) ** 2]
+    candidates.sort(key=lambda a: abs(n * a - r))
+    return any(_reachable(n - 1, r - a, q - a * a) for a in candidates)
 
 
 def _non_negative(i: Interval) -> Interval:

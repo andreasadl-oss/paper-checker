@@ -20,6 +20,14 @@ Agreement tests against `scrutiny` read its TRUE as NOT_CHECKABLE in
 exactly those cases, and they test the condition itself, so a check that
 gives up too often fails the gate (docs/scrutiny-fixtures.md).
 
+For GRIMMER's SD (ticket 15), "could not have failed" is read per printed
+value, upwards: the SD cannot fail when it and every SD printed to the same
+decimals above it fit whatever sum the mean allows. Read strictly per
+precision, an SD could almost never be untestable, because SDs below the
+least that whole numbers with the mean can have always fail. When only
+the SD cannot fail, the mean was still tested, so the tier stands and
+`inputs_tested` leaves out `sd`; when neither can fail, NOT_CHECKABLE.
+
 ## Considered Options
 
 - **FEASIBLE with a note in the explanation.** This matches `scrutiny` and
