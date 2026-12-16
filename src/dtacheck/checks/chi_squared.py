@@ -76,7 +76,7 @@ from dtacheck.recompute import Comparison, Method, MethodTried, Range, Recomputa
 from dtacheck.registry import REGISTRY
 from dtacheck.reported import Interval, Reported, ReportedP
 from dtacheck.result import Tier
-from dtacheck.sidedness import ONE_SIDED, TWO_SIDED, Tail, check_sidedness, fits_by_tail, one_sided_note
+from dtacheck.sidedness import ONE_SIDED, TWO_SIDED, Tail, check_sidedness, one_sided_note
 
 __all__ = ["ChiSquaredResult", "check_chi_squared"]
 
@@ -338,12 +338,11 @@ def check_chi_squared(
     }[comparison.tier]
     if not two_by_two and not note:
         explanation += " Yates's correction and Fisher's exact test apply to 2×2 tables only and are not tried."
-    p_fits = fits_by_tail(comparisons["p"].matched, tail_of) if "p" in comparisons else {}
     return ChiSquaredResult(
         tier=comparison.tier,
         inputs_tested=("table",) + tested,
         experimental=experimental,
         explanation=explanation + note,
-        notes=one_sided_note(sidedness, comparison.tier, **p_fits) if p_fits else (),
+        notes=one_sided_note(sidedness, comparison.tier, comparisons["p"].matched, tail_of) if "p" in comparisons else (),
         **comparison.evidence(),
     )

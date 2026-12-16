@@ -52,7 +52,7 @@ from dtacheck.recompute import Method, Range, Reading, RecomputationResult, comp
 from dtacheck.registry import REGISTRY
 from dtacheck.reported import Interval, Reported, ReportedP
 from dtacheck.result import Tier
-from dtacheck.sidedness import notes_opposite_direction, SIDEDNESS, TWO_SIDED, Tail, abs_range, check_sidedness, fits_by_tail, one_sided_note, p_range, tails
+from dtacheck.sidedness import notes_opposite_direction, SIDEDNESS, TWO_SIDED, Tail, abs_range, check_sidedness, either_sign, one_sided_note, p_range, tails
 
 __all__ = ["ZOrQResult", "check_z_or_q"]
 
@@ -158,8 +158,7 @@ def check_z_or_q(
                 if printed.is_negative:  # a minus sign gives the direction
                     return p_range(tail, signed, [_normal_tail])
                 # Without one, Z may be printed as |Z|: either sign.
-                a = abs_range(signed)
-                return p_range(tail, [a, Range(-a.hi, -a.lo)], [_normal_tail])
+                return p_range(tail, either_sign(abs_range(signed)), [_normal_tail])
 
             return method
 
@@ -192,6 +191,6 @@ def check_z_or_q(
         inputs_tested=inputs,
         experimental=experimental,
         explanation=explanation,
-        notes=one_sided_note(sidedness, comparison.tier, **fits_by_tail(comparison.matched, tail_of)),
+        notes=one_sided_note(sidedness, comparison.tier, comparison.matched, tail_of),
         **comparison.evidence(),
     )

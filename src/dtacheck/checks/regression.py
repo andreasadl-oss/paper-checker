@@ -81,13 +81,13 @@ from typing import Callable
 from scipy.stats import norm
 from scipy.stats import t as t_distribution
 
-from dtacheck.checks._t_tests import Unsigned, narrowed_signed
+from dtacheck.checks._t_tests import Unsigned
 from dtacheck.errors import InputError, whole_number
 from dtacheck.recompute import Claim, Method, Range, Reading, RecomputationResult, compare_joint
 from dtacheck.registry import REGISTRY
 from dtacheck.reported import Interval, Reported, ReportedP
 from dtacheck.result import Tier
-from dtacheck.sidedness import notes_opposite_direction, SF, Tail, check_sidedness, fits_by_tail, one_sided_note, p_range, tails
+from dtacheck.sidedness import notes_opposite_direction, SF, Tail, check_sidedness, either_sign, narrowed, one_sided_note, p_range, tails
 
 __all__ = ["RegressionResult", "check_regression"]
 
@@ -245,8 +245,7 @@ def _signed_from_ratio(signed: Method, statistic: Reported | None, form: _Form) 
         if statistic.is_negative:
             lo, hi = max(t.lo, float(printed.lo)), min(t.hi, float(printed.hi))
             return [Range(lo, hi)] if lo <= hi else [t]
-        allowed = form.abs_t(printed)
-        return narrowed_signed(t, Interval(Fraction(allowed.lo), Fraction(allowed.hi)))
+        return narrowed(t, form.abs_t(printed))
 
     return method
 
@@ -259,8 +258,7 @@ def _signed_from_statistic(statistic: Reported, form: _Form) -> _Pieces:
         printed = reading(statistic)
         if statistic.is_negative:
             return [Range(float(printed.lo), float(printed.hi))]
-        a = form.abs_t(printed)
-        return [Range(a.lo, a.hi), Range(-a.hi, -a.lo)]
+        return either_sign(form.abs_t(printed))
 
     return method
 
@@ -431,6 +429,6 @@ def check_regression(
         inputs_tested=tested,
         experimental=experimental,
         explanation=explanation,
-        notes=one_sided_note(sidedness, comparison.tier, **fits_by_tail(comparison.matched, tail_of)),
+        notes=one_sided_note(sidedness, comparison.tier, comparison.matched, tail_of),
         **comparison.evidence(),
     )

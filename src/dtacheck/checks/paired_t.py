@@ -64,7 +64,7 @@ from dtacheck.checks._t_tests import (
     Unsigned,
     abs_difference,
     difference,
-    narrowed_signed,
+    printed_size,
     signed_t_range,
     t_range,
     t_tails,
@@ -74,7 +74,7 @@ from dtacheck.recompute import Claim, Method, Range, Reading, RecomputationResul
 from dtacheck.registry import REGISTRY
 from dtacheck.reported import Interval, Reported, ReportedP
 from dtacheck.result import Tier
-from dtacheck.sidedness import notes_opposite_direction, Tail, check_sidedness, fits_by_tail, one_sided_note, p_range, tails
+from dtacheck.sidedness import notes_opposite_direction, Tail, check_sidedness, either_sign, narrowed, one_sided_note, p_range, tails
 
 __all__ = ["ImpliedCorrelation", "PairedTResult", "check_paired_t"]
 
@@ -151,7 +151,7 @@ def _p_method(pair: _Pair, tail: Tail, t: Reported | None) -> Method:
 
     def method(reading: Reading) -> Range:
         signed = pair.signed_t(reading)
-        t_values = [signed] if t is None else narrowed_signed(signed, reading(t))
+        t_values = [signed] if t is None else narrowed(signed, printed_size(reading(t)))
         return p_range(tail, t_values, sfs)
 
     return method
@@ -163,9 +163,7 @@ def _claimed_t(t: Reported | None, p: ReportedP | None, tail: Tail | None, df: i
     allow together under one variant: up to two pieces, one of each sign."""
     pieces = [Range(-math.inf, math.inf)]
     if t is not None:
-        i = t.conventional()
-        lo, hi = max(0.0, float(i.lo)), float(i.hi)
-        pieces = [Range(lo, hi), Range(-hi, -lo)]
+        pieces = either_sign(printed_size(t.conventional()))
     if p is not None and tail is not None:
         i = p.conventional()
         p_lo, p_hi = float(i.lo), float(i.hi)
@@ -177,8 +175,7 @@ def _claimed_t(t: Reported | None, p: ReportedP | None, tail: Tail | None, df: i
             k = 2 if tail is Tail.TWO_SIDED else 1
             if p_lo / k > 0.5:
                 return []  # a one-sided p above .5 is not in the data's direction
-            lo, hi = isf(min(p_hi / k, 0.5)), isf(p_lo / k)
-            allowed = [Range(lo, hi), Range(-hi, -lo)]
+            allowed = either_sign(Range(isf(min(p_hi / k, 0.5)), isf(p_lo / k)))
         elif tail is Tail.GREATER:  # p = tail(t)
             allowed = [Range(isf(p_hi), isf(p_lo))]
         else:  # p = tail(-t)
@@ -363,7 +360,7 @@ def check_paired_t(
         inputs_tested=SUMMARY_INPUTS + tested,
         experimental=experimental,
         explanation=explanation,
-        notes=one_sided_note(sidedness, comparison.tier, **fits_by_tail(comparison.matched, tail_of)),
+        notes=one_sided_note(sidedness, comparison.tier, comparison.matched, tail_of),
         implied_correlation=implied,
         **comparison.evidence(),
     )

@@ -41,6 +41,15 @@ each monotone in s, so p ranges between the corners. When s can take
 both signs, both tails are honest readings of "greater", and the range
 says so (it holds .5).
 
+**A statistic printed without its sign** may be |s|: its size is known,
+not its sign, so it stands for two pieces, one of each sign
+(`either_sign`), and narrows a recomputed s to those pieces
+(`narrowed`).
+
+**The note.** Each check names its p readings (variants) and maps each
+name to its `Tail`; `one_sided_note` turns the names that matched into
+the `one-sided-not-stated` note.
+
 Pure: no I/O, no LLM.
 """
 
@@ -49,7 +58,7 @@ from __future__ import annotations
 import dataclasses
 import functools
 from enum import Enum
-from typing import Callable, Iterable, ParamSpec, Sequence, TypeVar
+from typing import Callable, Iterable, Mapping, ParamSpec, Sequence, TypeVar
 
 from dtacheck.errors import InputError
 from dtacheck.recompute import Range
@@ -66,7 +75,8 @@ __all__ = [
     "Tail",
     "abs_range",
     "check_sidedness",
-    "fits_by_tail",
+    "either_sign",
+    "narrowed",
     "notes_opposite_direction",
     "one_sided_note",
     "p_range",
@@ -129,6 +139,26 @@ def abs_range(s: Range) -> Range:
     return Range(min(abs(s.lo), abs(s.hi)), max(abs(s.lo), abs(s.hi)))
 
 
+def either_sign(size: Range) -> list[Range]:
+    """The signed values whose size lies in `size` (read from 0 up): a
+    piece of each sign, positive first."""
+    lo, hi = max(size.lo, 0.0), size.hi
+    return [Range(lo, hi), Range(-hi, -lo)]
+
+
+def narrowed(recomputed: Range, size: Range) -> list[Range]:
+    """The signed values in `recomputed` whose size lies in `size` (a
+    statistic printed without its sign): up to two pieces, one of each
+    sign. If there are none, all of `recomputed` (that variant fails on the
+    statistic anyway)."""
+    pieces = []
+    for piece in either_sign(size):
+        lo, hi = max(recomputed.lo, piece.lo), min(recomputed.hi, piece.hi)
+        if lo <= hi:
+            pieces.append(Range(lo, hi))
+    return pieces or [recomputed]
+
+
 def p_range(tail: Tail, s: Sequence[Range] | Range, sfs: Sequence[SF]) -> Range:
     """p under one reading, over one or more signed ranges of the statistic
     and every tail function in `sfs`. Several ranges (t of either sign, of
@@ -149,23 +179,17 @@ def p_range(tail: Tail, s: Sequence[Range] | Range, sfs: Sequence[SF]) -> Range:
 
 
 def one_sided_note(
-    sidedness: str | None, tier: Tier, *, two_sided_fits: bool, one_sided_fits: bool
+    sidedness: str | None, tier: Tier, matched: Iterable[str], tail_of: Mapping[str, Tail]
 ) -> tuple[Note, ...]:
     """The `one-sided-not-stated` note, when nothing was entered, the result
-    is not a flag, and only a one-sided reading fits (rounded or truncated)."""
+    is not a flag, and of the p variants that fit (rounded or truncated:
+    `matched`, by name; `tail_of` gives each p variant's reading) only
+    one-sided ones do. Names not in `tail_of` (variants without a p) are
+    ignored."""
     if sidedness is not None or tier in (Tier.INFEASIBLE, Tier.NOT_CHECKABLE):
         return ()
-    return (ONE_SIDED_NOT_STATED,) if one_sided_fits and not two_sided_fits else ()
-
-
-def fits_by_tail(matched: Iterable[str], tail_of: dict[str, Tail]) -> dict[str, bool]:
-    """Keyword arguments for `one_sided_note` from a comparison's matched
-    variants and each variant's tail."""
     found = {tail_of[name] for name in matched if name in tail_of}
-    return {
-        "two_sided_fits": Tail.TWO_SIDED in found,
-        "one_sided_fits": bool(found - {Tail.TWO_SIDED}),
-    }
+    return (ONE_SIDED_NOT_STATED,) if found and Tail.TWO_SIDED not in found else ()
 
 
 def notes_opposite_direction(check: Callable[P, R]) -> Callable[P, R]:
