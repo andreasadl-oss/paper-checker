@@ -47,7 +47,7 @@ from typing import Callable
 from scipy.stats import chi2 as chi2_distribution
 from scipy.stats import norm
 
-from dtacheck.errors import InputError
+from dtacheck.errors import InputError, whole_number
 from dtacheck.recompute import Method, Range, Reading, RecomputationResult, compare, monotone_range
 from dtacheck.registry import REGISTRY
 from dtacheck.reported import Interval, Reported, ReportedP
@@ -132,10 +132,7 @@ def check_z_or_q(
         if q.conventional().hi < 0:
             raise InputError(f"a Q statistic cannot be negative (got {q.text!r})")
     if df is not None:
-        if isinstance(df, bool) or not isinstance(df, int):
-            raise InputError(f"df must be a whole number, got {df!r}")
-        if df < 1:
-            raise InputError(f"df is a degrees-of-freedom count and must be at least 1, got {df}")
+        whole_number(df, "df", minimum=1, what="a degrees-of-freedom count")
 
     missing = None
     if z is None and q is None:

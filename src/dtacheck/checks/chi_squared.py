@@ -71,7 +71,7 @@ import numpy as np
 from scipy.stats import chi2 as chi2_distribution
 from scipy.stats import hypergeom
 
-from dtacheck.errors import InputError
+from dtacheck.errors import InputError, whole_number
 from dtacheck.recompute import Comparison, Method, MethodTried, Range, RecomputationResult, compare
 from dtacheck.registry import REGISTRY
 from dtacheck.reported import Interval, Reported, ReportedP
@@ -114,10 +114,7 @@ def _table(table: Sequence[Sequence[int]]) -> tuple[tuple[int, ...], ...]:
         if isinstance(row, (str, bytes)) or not isinstance(row, Sequence):
             raise InputError(f"row {i} of the table must be a list of whole-number counts, got {row!r}")
         for x in row:
-            if isinstance(x, bool) or not isinstance(x, int):
-                raise InputError(f"every count in the table must be a whole number, got {x!r} in row {i}")
-            if x < 0:
-                raise InputError(f"a count cannot be negative, got {x} in row {i}")
+            whole_number(x, f"a count in row {i} of the table", minimum=0)
         rows.append(tuple(row))
     if len(rows) < 2 or len(rows[0]) < 2:
         raise InputError("a chi-squared test needs a table of at least 2 rows and 2 columns")

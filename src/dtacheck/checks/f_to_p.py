@@ -26,7 +26,7 @@ from fractions import Fraction
 
 from scipy.stats import f as f_distribution
 
-from dtacheck.errors import InputError
+from dtacheck.errors import InputError, whole_number
 from dtacheck.recompute import Range, Reading, RecomputationResult, compare, monotone_range
 from dtacheck.registry import REGISTRY
 from dtacheck.reported import Interval, Reported, ReportedP
@@ -44,11 +44,7 @@ class FToPResult(RecomputationResult):
 
 
 def _df(name: str, value: int) -> int:
-    if isinstance(value, bool) or not isinstance(value, int):
-        raise InputError(f"{name} must be a whole number, got {value!r}")
-    if value < 1:
-        raise InputError(f"{name} is a degrees-of-freedom count and must be at least 1, got {value}")
-    return value
+    return whole_number(value, name, minimum=1, what="a degrees-of-freedom count")
 
 
 def check_f_to_p(

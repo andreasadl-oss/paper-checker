@@ -82,7 +82,7 @@ from scipy.stats import norm
 from scipy.stats import t as t_distribution
 
 from dtacheck.checks._t_tests import Unsigned, narrowed_signed
-from dtacheck.errors import InputError
+from dtacheck.errors import InputError, whole_number
 from dtacheck.recompute import Claim, Method, Range, Reading, RecomputationResult, compare_joint
 from dtacheck.registry import REGISTRY
 from dtacheck.reported import Interval, Reported, ReportedP
@@ -316,10 +316,8 @@ def check_regression(
         _not_percent(name, value)
     if se is not None and se.is_negative:
         raise InputError(f"an SE cannot be negative (got {se.text!r})")
-    if df is not None and (isinstance(df, bool) or not isinstance(df, int)):
-        raise InputError(f"df must be a whole number, got {df!r}")
-    if df is not None and df < 1:
-        raise InputError(f"df is a degrees-of-freedom count and must be at least 1, got {df}")
+    if df is not None:
+        whole_number(df, "df", minimum=1, what="a degrees-of-freedom count")
     if p is not None and p.conventional() == Interval(Fraction(0), Fraction(1)):
         p = None  # a claim every p meets tests nothing
 

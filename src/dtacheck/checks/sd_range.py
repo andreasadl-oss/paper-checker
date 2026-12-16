@@ -32,7 +32,8 @@ from dataclasses import dataclass
 from fractions import Fraction
 from math import isqrt
 
-from dtacheck.errors import InputError
+from dtacheck.display import shown_decimals
+from dtacheck.errors import InputError, whole_number
 from dtacheck.registry import REGISTRY
 from dtacheck.reported import Interval, Reported, decimal_text
 from dtacheck.result import CheckResult, Tier
@@ -40,7 +41,6 @@ from dtacheck.result import CheckResult, Tier
 __all__ = ["SdRangeResult", "check_sd_range"]
 
 NAME = "sd-range"
-_EXTRA_DECIMALS = 2  # the bound is shown this many decimals past the SD's
 
 
 @dataclass(kw_only=True)
@@ -97,10 +97,7 @@ def check_sd_range(*, sd: Reported, minimum: Reported, maximum: Reported, n: int
     bound in place of "half the range".
     """
     experimental = REGISTRY[NAME].experimental
-    if isinstance(n, bool) or not isinstance(n, int):
-        raise InputError(f"n must be a whole number, got {n!r}")
-    if n < 1:
-        raise InputError(f"n is a sample size and must be at least 1, got {n}")
+    whole_number(n, "n", minimum=1, what="a sample size")
     if len({rep.is_percent for rep in (sd, minimum, maximum)}) > 1:
         raise InputError(
             "sd, minimum and maximum must be on the same scale: give all three "
@@ -131,8 +128,7 @@ def check_sd_range(*, sd: Reported, minimum: Reported, maximum: Reported, n: int
 
     # Show values on the scale they were printed on.
     scale = 100 if sd.is_percent else 1
-    unit = (sd.conventional().hi - sd.conventional().lo) * scale
-    decimals = len(str(unit.denominator)) - 1 + _EXTRA_DECIMALS
+    decimals = shown_decimals(sd)  # on the printed scale, percent or not
     suffix = "%" if sd.is_percent else ""
 
     def shown(x: Fraction) -> str:

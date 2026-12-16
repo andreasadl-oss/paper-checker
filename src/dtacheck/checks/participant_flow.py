@@ -25,7 +25,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Mapping, Sequence
 
-from dtacheck.errors import InputError
+from dtacheck.errors import InputError, whole_number
 from dtacheck.registry import REGISTRY
 from dtacheck.result import CheckResult, Tier
 
@@ -91,10 +91,7 @@ def _check_counts(counts: Mapping[str, int]) -> None:
                 f"{name!r} cannot be used as a count name: it must be non-empty "
                 "text without '=' or '+' and without leading or trailing spaces"
             )
-        if isinstance(value, bool) or not isinstance(value, int):
-            raise InputError(f"count {name} must be a whole number, got {value!r}")
-        if value < 0:
-            raise InputError(f"count {name} must not be negative (got {value})")
+        whole_number(value, f"count {name}", minimum=0)
 
 
 def _read_relations(

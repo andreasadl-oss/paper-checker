@@ -69,7 +69,7 @@ from dtacheck.checks._t_tests import (
     t_range,
     t_tails,
 )
-from dtacheck.errors import InputError
+from dtacheck.errors import InputError, whole_number
 from dtacheck.recompute import Claim, Method, Range, Reading, RecomputationResult, compare_joint
 from dtacheck.registry import REGISTRY
 from dtacheck.reported import Interval, Reported, ReportedP
@@ -134,11 +134,7 @@ class _Pair:
 
 
 def _n(value: int) -> int:
-    if isinstance(value, bool) or not isinstance(value, int):
-        raise InputError(f"n must be a whole number, got {value!r}")
-    if value < 2:
-        raise InputError(f"n is the number of pairs and must be at least 2 for a t-test, got {value}")
-    return value
+    return whole_number(value, "n", minimum=2, what="the number of pairs", why="for a t-test")
 
 
 def _not_percent(name: str, value: Reported) -> Reported:
