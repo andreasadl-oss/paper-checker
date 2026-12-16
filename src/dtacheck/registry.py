@@ -89,8 +89,8 @@ def _sidedness(direction: str, choices: tuple[str, ...] = SIDEDNESS) -> Input:
     )
     text = (
         f"what the paper states about sidedness: {values}. Leave it out if the paper states "
-        "nothing: two-sided is tried, and a p that fits only one-sided (either direction) is "
-        "accepted with a note"
+        "nothing: two-sided is tried, and so is one-sided in the direction of the data (as the "
+        "book reads p); a p that fits only that way is accepted with a note"
     )
     if GREATER in choices:
         text += (

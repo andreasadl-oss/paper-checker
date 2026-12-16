@@ -34,8 +34,9 @@ of ticket 21.
   fits, so sidedness did not decide it).
 - **One input, four values**, a new registry input kind ("choice"):
   - not given (default): try two-sided; if only a one-sided reading fits,
-    in **either** direction (including the opposite tail, p > .5), add the
-    note.
+    in the direction of the data (p at most .5, as the book reads it), add
+    the note. *(Changed 2026-12-16, see Comments: originally "in either
+    direction, including the opposite tail".)*
   - `two-sided`: only two-sided readings are tried. A p that fits only
     one-sided is `INFEASIBLE`: it is not the stated test's p.
   - `one-sided` (stated, direction not given, or the paper prints |Z|/|t|):
@@ -69,7 +70,7 @@ take the same input and set the same note.
 
 - [x] `notes` field on `CheckResult`, shown in text and JSON; CLI test
 - [x] "choice" input kind in the registry and CLI (flag with fixed values; TOML string), with help naming the values and the direction rule
-- [x] Each check in the inventory marked "yes": tests through the public function for (a) not given + two-sided fits → no note; (b) not given + only one-sided fits → note, tier unchanged; (c) not given + opposite tail (p > .5) → note, not flagged; (d) `two-sided` + only one-sided fits → `INFEASIBLE`; (e) `greater`/`less` each with an example where only that tail fits; (f) a p no reading fits → `INFEASIBLE` without a note
+- [x] Each check in the inventory marked "yes": tests through the public function for (a) not given + two-sided fits → no note; (b) not given + only one-sided fits → note, tier unchanged; (c) not given + opposite tail (p > .5) → flagged, no note (changed 2026-12-16; was "note, not flagged"); (d) `two-sided` + only one-sided fits → `INFEASIBLE`; (e) `greater`/`less` each with an example where only that tail fits; (f) a p no reading fits → `INFEASIBLE` without a note
 - [x] `z-or-q` with Q and `chi-squared` refuse `greater`/`less`; checks marked "no" have no sidedness input
 - [x] Property tests extended: honest p generated with a random sidedness and direction, entered or not; never `INFEASIBLE`, and the note appears only when no two-sided reading fits
 - [x] README, catalogue and module docstrings updated; ticket 21 updated (shape decided here)
@@ -104,3 +105,18 @@ take the same input and set the same note.
   entered sidedness is a str while readings are a `Tail` enum, and
   chi-squared uses `Tail.GREATER` for "either one-sided tail". Candidates
   for the shared-helpers refactor noted in ticket 11.
+
+**2026-12-16 (user decision):** With nothing entered, the opposite tail
+is **not** tried: a p is read as the book reads it (two-sided, or
+one-sided in the data's direction, at most .5). Reason: keep to the book
+and keep coverage high; trying the opposite tail by default cleared the
+book's paired-t example (Afsharpour, p = .604), which is INFEASIBLE again
+by default. The opposite tail is tried only when a one-sided test is
+stated (`one-sided`, `greater`, `less`). New `Tail.DATA` ("one-sided")
+in `dtacheck.sidedness`; variant names with nothing entered are back to
+"two-sided" / "one-sided". Chi-squared's opposite tails (1 - half p,
+Fisher's larger tail) likewise only with `one-sided`. Property tests: an
+honest test whose data went against it is always entered as stated.
+r×c chi-squared with `one-sided` stays an input error (user agreed).
+Open: whether a Z printed without a sign should leave the direction
+open, as regression does (recommended; awaiting the user).

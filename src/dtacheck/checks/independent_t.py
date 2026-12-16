@@ -9,8 +9,7 @@ difference in means over the standard error of the difference, and p
 follows from t and the degrees of freedom. A paper may use Student's or
 Welch's test without saying which (the book's note, p. 13), and may print
 a one- or two-sided p, so Student and Welch are each tried two-sided and
-one-sided in either direction, and the result is flagged only if none
-fits:
+one-sided, and the result is flagged only if none fits:
 
     Student: se^2 = sp^2 (1/n1 + 1/n2),
              sp^2 = ((n1 - 1) sd1^2 + (n2 - 1) sd2^2) / (n1 + n2 - 2),
@@ -31,11 +30,11 @@ falls as |t| rises and as df rises, so p ranges between the corners.
 
 **Sidedness** (`dtacheck.sidedness`). The direction is that of
 mean1 - mean2 ("greater": the alternative mean1 > mean2). With nothing
-entered, both directions are tried, including the opposite tail (p above
-.5), and a p that fits only one-sided carries the note
-`one-sided-not-stated`. An entered sidedness narrows the variants:
-`two-sided`, `one-sided` (both tails), `greater` or `less` (that tail
-only). If the printed means let the difference take both signs, both
+entered, a one-sided p is read in the direction of the data (at most .5),
+as the book does, and a p that fits only one-sided carries the note
+`one-sided-not-stated`. An entered sidedness sets the variants:
+`two-sided`, `one-sided` (both tails, the opposite one included),
+`greater` or `less` (that tail only, so p may be above .5). If the printed means let the difference take both signs, both
 tails are honest readings of either direction, and the p range says so.
 
 **t and p together.** The sign of a reported t is ignored: which group
@@ -199,7 +198,7 @@ def check_independent_t(
     mean, SD and size?
 
     `sidedness` is what the paper states: None (nothing: two-sided and
-    one-sided in either direction are tried, and a p that fits only
+    one-sided in the data's direction are tried, and a p that fits only
     one-sided carries the note `one-sided-not-stated`), "two-sided",
     "one-sided" (either direction), "greater" or "less" (the direction of
     mean1 - mean2).

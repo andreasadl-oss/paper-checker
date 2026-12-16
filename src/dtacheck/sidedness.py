@@ -3,14 +3,19 @@
 A researcher enters one of four values, or nothing:
 
 - nothing (the default): the paper does not say. Two-sided is tried, and
-  so is a one-sided test in either direction, including the opposite tail
-  (p above .5). When only a one-sided reading fits, the result keeps its
-  tier and carries the note `one-sided-not-stated`: an unstated one-sided
-  test is a reporting issue, not an impossibility (docs/adr/0003).
+  so is one-sided in the direction of the data (the tail at |s|, so at
+  most .5), as the book reads a p (Heathers 2025, §4.2.1-4.2.2). When only
+  that one-sided reading fits, the result keeps its tier and carries the
+  note `one-sided-not-stated`: an unstated one-sided test is a reporting
+  issue, not an impossibility (docs/adr/0003). The opposite tail (p above
+  .5, data against the hypothesis) is not tried: a paper that ran such a
+  test would have to say it was one-sided, and trying it by default would
+  clear real flags (the book's paired-t example among them).
 - `two-sided`: only the two-sided reading is tried. A p that fits only
   one-sided is not the stated test's p, and is flagged.
 - `one-sided`: the paper says one-sided but not in which direction (or
-  prints |t| or |Z|): both tails are tried, no note.
+  prints |t| or |Z|): both tails are tried, the opposite one included,
+  no note.
 - `greater` / `less`: one-sided in a stated direction, so only that tail,
   and p may be above .5 (data against the hypothesis). The direction is
   that of the statistic **as each check defines it** (mean1 - mean2,
@@ -24,6 +29,7 @@ tail is monotone in df at any fixed s, so its extremes over a box of s
 and df lie at the corners). Then
 
     two-sided:            p = 2 sf(|s|)
+    one-sided (the data's direction): p = sf(|s|)
     one-sided, greater:   p = sf(s)
     one-sided, less:      p = sf(-s)
 
@@ -73,6 +79,7 @@ class Tail(Enum):
     """One p reading of a signed statistic; the value names the variant."""
 
     TWO_SIDED = "two-sided"
+    DATA = "one-sided"  # in the direction of the data: tail(|s|), at most .5
     GREATER = "one-sided (greater)"
     LESS = "one-sided (less)"
 
@@ -93,7 +100,7 @@ def check_sidedness(value: object, *, allowed: Sequence[str] = SIDEDNESS, why: s
 def tails(sidedness: str | None) -> tuple[Tail, ...]:
     """The readings to try for an entered sidedness (None: not given)."""
     return {
-        None: (Tail.TWO_SIDED, Tail.GREATER, Tail.LESS),
+        None: (Tail.TWO_SIDED, Tail.DATA),
         TWO_SIDED: (Tail.TWO_SIDED,),
         ONE_SIDED: (Tail.GREATER, Tail.LESS),
         GREATER: (Tail.GREATER,),
@@ -115,9 +122,10 @@ def p_range(tail: Tail, s: Sequence[Range] | Range, sfs: Sequence[SF]) -> Range:
     keeps them apart (`Range.union`)."""
     out: list[Range] = []
     for piece in [s] if isinstance(s, Range) else s:
-        if tail is Tail.TWO_SIDED:
+        if tail in (Tail.TWO_SIDED, Tail.DATA):
             a = abs_range(piece)
-            values = [2 * sf(x) for sf in sfs for x in (a.lo, a.hi)]
+            k = 2 if tail is Tail.TWO_SIDED else 1
+            values = [k * sf(x) for sf in sfs for x in (a.lo, a.hi)]
         elif tail is Tail.GREATER:
             values = [sf(x) for sf in sfs for x in (piece.lo, piece.hi)]
         else:

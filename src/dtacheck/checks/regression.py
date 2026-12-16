@@ -32,15 +32,15 @@ Trying t² costs power: a wrong statistic can happen to match some
 reading squared.
 
 **p.** p is the tail of the statistic: z (normal) and t, each two-sided
-(2 tail(|t|)) and one-sided in either direction (tail(t), "greater", or
-tail(-t), "less"), unless an entered sidedness narrows them
-(`dtacheck.sidedness`). The direction is the sign of the coefficient
+(2 tail(|t|)) and one-sided in the data's direction (tail(|t|)), unless
+an entered sidedness says otherwise (`dtacheck.sidedness`): `one-sided`
+tries both tails, `greater` tail(t) and `less` tail(-t), so p may then be
+above .5. The direction is the sign of the coefficient
 (B > 0, or OR > 1): t has the sign of B, or of ln OR under the odds-ratio
 readings. Without a coefficient and SE, it is the sign of a statistic
 printed negative; one printed without a sign may be |t|, so both signs
-are honest. With nothing entered, a p that fits only one-sided (either
-direction, including the opposite tail, above .5) carries the note
-`one-sided-not-stated`. t uses the residual df when it is given. Tables often leave df out; then any df is possible, and since
+are honest. With nothing entered, a p that fits only one-sided carries
+the note `one-sided-not-stated`. t uses the residual df when it is given. Tables often leave df out; then any df is possible, and since
 the t tail falls as df rises, p at a given |t| may be anywhere from the z
 tail to the t(1) tail ("t, df not given"). That is a wide span, so
 without df a p is flagged only when it is beyond both ends. When the
@@ -293,7 +293,7 @@ def check_regression(
     ln OR, or the delta-method SE of the OR); the statistic as |t| and,
     unless printed negative, as t² (SPSS's Wald χ², F(1, df)); p as the z
     tail and the t tail (at `df` when given, else at any df), each one-
-    and two-sided in either direction, unless `sidedness` says which
+    and two-sided (one-sided in the data's direction), unless `sidedness` says which
     ("two-sided", "one-sided", or "greater"/"less": the direction is the
     sign of the coefficient, B > 0 or OR > 1); with nothing entered, a p
     that fits only one-sided carries the note `one-sided-not-stated`. Every

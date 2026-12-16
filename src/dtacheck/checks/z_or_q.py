@@ -16,13 +16,14 @@ the family; that is catalogue check A2 (see docs/book-errata.md, entry 10).
     Z: p = 2 tail(|Z|) two-sided, tail(|Z|) one-sided, tail = 1 - Phi
     Q: p = upper tail of chi-squared(df) at Q (one method)
 
-**Sidedness** (`dtacheck.sidedness`). Z is read two-sided and one-sided
-in either direction; the direction is the sign of Z as printed (a Z
-printed without a sign is positive), so "greater" means the alternative
-Z > 0. When the paper states nothing and only a one-sided reading fits,
-the result keeps its tier and carries the note `one-sided-not-stated`.
-An entered sidedness narrows the readings: `two-sided`, `one-sided`
-(both tails), `greater` or `less` (that tail only, so p may be above .5).
+**Sidedness** (`dtacheck.sidedness`). With nothing entered, Z is read
+two-sided and one-sided in the data's direction (tail(|Z|), at most .5);
+when only the one-sided reading fits, the result keeps its tier and
+carries the note `one-sided-not-stated`. An entered sidedness sets the
+readings: `two-sided`, `one-sided` (both tails), `greater` or `less`
+(that tail only, so p may be above .5). The direction is the sign of Z
+as printed (a Z printed without a sign is positive), so "greater" means
+the alternative Z > 0.
 Q is an upper tail with no direction: only `two-sided` (which changes
 nothing) may be entered with it.
 
@@ -93,7 +94,7 @@ def check_z_or_q(
     of freedom?
 
     Give either `z` or `q` (with `df`), as printed. Z is tried two-sided
-    and one-sided in either direction, unless `sidedness` ("two-sided",
+    and one-sided in the data's direction, unless `sidedness` ("two-sided",
     "one-sided", "greater", "less": the direction is the sign of Z as
     printed) says which; with nothing entered, a p that fits only one-sided
     carries the note `one-sided-not-stated`. Q is read as the upper tail of

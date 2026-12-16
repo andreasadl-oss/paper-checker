@@ -17,12 +17,13 @@ print. A reported t (or the t a reported p implies) fixes r:
 
 and a correlation outside [-1, 1] is impossible.
 
-**Variants.** A p is read two-sided and one-sided in either direction of
-d = mean1 - mean2 ("greater": the alternative mean1 > mean2), unless an
-entered sidedness narrows them (`dtacheck.sidedness`); with t alone
-sidedness is untested and one variant ("paired t") is tried. With
-nothing entered, a p that fits only one-sided (including the opposite
-tail, p above .5) carries the note `one-sided-not-stated`. As in
+**Variants.** With nothing entered, a p is read two-sided and one-sided
+in the data's direction (at most .5), as the book does, and a p that
+fits only one-sided carries the note `one-sided-not-stated`. An entered
+sidedness sets the variants (`dtacheck.sidedness`): `two-sided`,
+`one-sided` (both tails), `greater` or `less` (of d = mean1 - mean2;
+greater: the alternative mean1 > mean2; p may then be above .5). With t
+alone sidedness is untested and one variant ("paired t") is tried. As in
 independent-t, the sign of a reported t is ignored: the direction comes
 from the means, and t has the sign of d, whatever r.
 
@@ -175,8 +176,11 @@ def _claimed_t(t: Reported | None, p: ReportedP | None, tail: Tail | None, df: i
         def isf(q: float) -> float:
             return float(t_distribution.isf(q, df))  # isf(0) is infinity, isf(1) -infinity
 
-        if tail is Tail.TWO_SIDED:
-            lo, hi = isf(min(p_hi / 2, 0.5)), isf(p_lo / 2)
+        if tail in (Tail.TWO_SIDED, Tail.DATA):  # p = k tail(|t|), k = 2 or 1
+            k = 2 if tail is Tail.TWO_SIDED else 1
+            if p_lo / k > 0.5:
+                return []  # a one-sided p above .5 is not in the data's direction
+            lo, hi = isf(min(p_hi / k, 0.5)), isf(p_lo / k)
             allowed = [Range(lo, hi), Range(-hi, -lo)]
         elif tail is Tail.GREATER:  # p = tail(t)
             allowed = [Range(isf(p_hi), isf(p_lo))]
@@ -275,7 +279,7 @@ def check_paired_t(
     `t` and/or `p`, read one- or two-sided?
 
     `sidedness` is what the paper states: None (nothing: two-sided and
-    one-sided in either direction are tried, and a p that fits only
+    one-sided in the data's direction are tried, and a p that fits only
     one-sided carries the note `one-sided-not-stated`), "two-sided",
     "one-sided" (either direction), "greater" or "less" (the direction of
     mean1 - mean2).

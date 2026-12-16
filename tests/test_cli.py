@@ -528,8 +528,8 @@ def test_f_to_p_help_cites_the_book_and_reads_p_forms(capsys):
 
 # --- Independent-samples t ------------------------------------------------------------
 # Inputs are the book's §4.2.1 example from test_independent_t.py (Afsharpour
-# et al. 2019): no variant reproduces p = 0.311 (one-sided .3134 or, the
-# opposite tail, .6866; two-sided .6269). The split example (10.00 ± 2.00, n 10 vs 12.00 ± 6.00, n 40)
+# et al. 2019): no variant reproduces p = 0.311 (one-sided .3134, two-sided
+# .6269). The split example (10.00 ± 2.00, n 10 vs 12.00 ± 6.00, n 40)
 # fits t = -1.75, p = .086 only as Welch two-sided.
 BOOK_T = ["--mean1", "2060.10", "--sd1", "411.40", "--n1", "30",
           "--mean2", "2115.03", "--sd2", "457.96", "--n2", "30"]
@@ -540,8 +540,8 @@ def test_independent_t_from_flags_shows_variants(capsys):
     assert code == 1
     assert "independent-t [EXPERIMENTAL check]: INFEASIBLE" in out
     assert "reported: p: 0.311" in out
-    assert "recomputed: p: 0.3134 to 0.6866" in out
-    assert "Student one-sided (less): p: 0.3134 to 0.3135 (fits: no)" in out
+    assert "recomputed: p: 0.3134 to 0.6270" in out
+    assert "Student one-sided: p: 0.3134 to 0.3135 (fits: no)" in out
     assert "not evidence of misconduct" in out
 
 
@@ -566,8 +566,7 @@ def test_independent_t_from_toml_json(capsys, tmp_path):
     assert result["tier"] == "feasible"
     assert result["evidence"]["matched"] == ["Student two-sided", "Welch two-sided"]
     assert [m["method"] for m in result["evidence"]["methods_tried"]] == [
-        "Student two-sided", "Student one-sided (greater)", "Student one-sided (less)",
-        "Welch two-sided", "Welch one-sided (greater)", "Welch one-sided (less)",
+        "Student two-sided", "Student one-sided", "Welch two-sided", "Welch one-sided"
     ]
 
 
@@ -592,28 +591,28 @@ def test_independent_t_bad_n_exits_two(capsys):
 # --- Paired t ---------------------------------------------------------------------------
 # Inputs are the book's §4.2.2 example from test_paired_t.py (Afsharpour et
 # al. 2019, propolis group, Time 1 vs Time 2, n = 30): p = 0.604 needs a
-# correlation of 1.002 to 1.004 read two-sided. With nothing entered it fits
-# only as a one-sided test against the data's direction (r .53), with a note.
+# correlation of 1.002 to 1.004 read two-sided, and cannot be one-sided in
+# the data's direction. Only a test stated one-sided the other way fits (r .53).
 BOOK_PAIRED = ["--mean1", "2060.10", "--sd1", "411.40", "--mean2", "2089.85", "--sd2", "724.97", "--n", "30"]
 
 
 def test_paired_t_from_flags_shows_implied_correlation(capsys):
-    code, out, _ = run(capsys, "paired-t", *BOOK_PAIRED, "--p", "0.604", "--sidedness", "two-sided")
+    code, out, _ = run(capsys, "paired-t", *BOOK_PAIRED, "--p", "0.604")
     assert code == 1
     assert "paired-t [EXPERIMENTAL check]: INFEASIBLE" in out
     assert "reported: p: 0.604" in out
     assert "two-sided: r 1.002 to 1.004" in out
+    assert "one-sided: r none" in out
     assert "outside [-1, 1]" in out
     assert "not evidence of misconduct" in out
 
 
-def test_paired_t_unstated_opposite_tail_note(capsys):
-    code, out, _ = run(capsys, "paired-t", *BOOK_PAIRED, "--p", "0.604")
+def test_paired_t_stated_opposite_direction(capsys):
+    code, out, _ = run(capsys, "paired-t", *BOOK_PAIRED, "--p", "0.604", "--sidedness", "greater")
     assert code == 0
     assert "paired-t [EXPERIMENTAL check]: FEASIBLE" in out
     assert "one-sided (greater): r 0.5298 to 0.5431" in out
-    assert "one-sided (less): r none" in out
-    assert "[one-sided-not-stated]" in out
+    assert "note:" not in out
 
 
 def test_paired_t_from_toml_json(capsys, tmp_path):
@@ -841,7 +840,7 @@ def test_odds_ratio_ci_help(capsys):
 
 # --- Z or Q against p ----------------------------------------------------------------
 # Inputs are the hand examples from test_z_or_q.py: Z = 2.10 gives two-sided
-# p .03529 to .03618, one-sided .01764 to .01809 (in the direction of Z);
+# p .03529 to .03618, one-sided .01764 to .01809 (in the data's direction);
 # p = .010 is infeasible.
 # Q(2) = 6.00 gives p .04966 to .04992 (exp(-Q/2)); p = .050 fits.
 def test_z_or_q_from_flags(capsys):
@@ -849,8 +848,7 @@ def test_z_or_q_from_flags(capsys):
     assert code == 1
     assert "z-or-q [EXPERIMENTAL check]: INFEASIBLE" in out
     assert "Z two-sided: 0.03529 to 0.03618 (fits: no)" in out
-    # Z is printed negative, so the small one-sided p is the "less" tail.
-    assert "Z one-sided (less): 0.01764 to 0.01809 (fits: no)" in out
+    assert "Z one-sided: 0.01764 to 0.01809 (fits: no)" in out
     assert "not evidence of misconduct" in out
     assert "note:" not in out
 

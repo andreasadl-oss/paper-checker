@@ -46,7 +46,8 @@ PEARSON_1 = "Pearson, one-sided (half p)"
 PEARSON_OTHER = "Pearson, one-sided, opposite tail (1 - half p)"
 YATES_1 = "Yates (continuity-corrected), one-sided (half p)"
 YATES_OTHER = "Yates (continuity-corrected), one-sided, opposite tail (1 - half p)"
-P_METHODS = [PEARSON, PEARSON_1, PEARSON_OTHER, YATES, YATES_1, YATES_OTHER, FISHER_2, FISHER_1, FISHER_OTHER]
+P_METHODS = [PEARSON, PEARSON_1, YATES, YATES_1, FISHER_2, FISHER_1]  # nothing entered
+ALL_P_METHODS = [PEARSON, PEARSON_1, PEARSON_OTHER, YATES, YATES_1, YATES_OTHER, FISHER_2, FISHER_1, FISHER_OTHER]
 NOTE = "one-sided-not-stated"
 
 
@@ -102,28 +103,36 @@ def test_book_example_is_feasible():
 #   ".014" claims [.0135, .0145]: Fisher one-sided (.01445) only.
 #   ".012" claims [.0115, .0125]: Pearson halved (.02432 / 2 = .01216) only.
 #   ".018" claims [.0175, .0185]: Yates halved (.03580 / 2 = .01790) only.
-# The opposite tails, a one-sided test in the direction against the data:
-#   ".988" claims [.9875, .9885]: Pearson, 1 - .01216 = .98784, only.
-#   ".982" claims [.9815, .9825]: Yates, 1 - .01790 = .98210, only.
-#   ".994" claims [.9935, .9945]: Fisher's larger tail, P(X >= 9) = .99430
-#          (R: fisher.test(..., alternative = "greater")), only.
 # Every one-sided p, with nothing entered, carries the note.
 @pytest.mark.parametrize("p, method", [
     (".024", PEARSON),
     (".012", PEARSON_1),
-    (".988", PEARSON_OTHER),
     (".036", YATES),
     (".018", YATES_1),
-    (".982", YATES_OTHER),
     (".022", FISHER_2),
     (".014", FISHER_1),
-    (".994", FISHER_OTHER),
 ])
 def test_each_method_is_tried(p, method):
     r = chi_squared(BOOK, p=p)
     assert r.tier is Tier.FEASIBLE
     assert r.matched == (method,)
     assert notes(r) == ([] if method in (PEARSON, YATES, FISHER_2) else [NOTE])
+
+
+# The opposite tails, a one-sided test in the direction against the data,
+# are tried only when a one-sided test is stated (with nothing entered a
+# p is read as the book reads it: they are flagged):
+#   ".988" claims [.9875, .9885]: Pearson, 1 - .01216 = .98784, only.
+#   ".982" claims [.9815, .9825]: Yates, 1 - .01790 = .98210, only.
+#   ".994" claims [.9935, .9945]: Fisher's larger tail, P(X >= 9) = .99430
+#          (R: fisher.test(..., alternative = "greater")), only.
+@pytest.mark.parametrize("p, method", [(".988", PEARSON_OTHER), (".982", YATES_OTHER), (".994", FISHER_OTHER)])
+def test_opposite_tails_only_when_one_sided_is_stated(p, method):
+    assert chi_squared(BOOK, p=p).tier is Tier.INFEASIBLE
+    r = chi_squared(BOOK, p=p, sidedness="one-sided")
+    assert r.tier is Tier.FEASIBLE
+    assert r.matched == (method,)
+    assert r.notes == ()
 
 
 # --- Sidedness (ticket 23) ---------------------------------------------------------
@@ -144,7 +153,7 @@ def test_declared_sidedness(sidedness, p, tier):
     assert r.tier is tier
     assert r.notes == ()
     two_sided = [PEARSON, YATES, FISHER_2]
-    expected = two_sided if sidedness == "two-sided" else [m for m in P_METHODS if m not in two_sided]
+    expected = two_sided if sidedness == "two-sided" else [m for m in ALL_P_METHODS if m not in two_sided]
     assert [m.method for m in r.methods_tried] == expected
 
 
@@ -390,11 +399,12 @@ def _table(rng: np.random.Generator) -> list[list[int]]:
             return table
 
 
-def _honest(table: list[list[int]], rng: np.random.Generator) -> tuple[float | None, float, bool]:
+def _honest(table: list[list[int]], rng: np.random.Generator) -> tuple[float | None, float, bool, bool]:
     """A χ² (or None, for Fisher) and p, computed independently with SciPy by
     a randomly chosen method that applies to the table, and whether that p
-    is two-sided. A one-sided p may be in either direction: the data's
-    (half p, Fisher's smaller tail) or the other (1 - half p, the larger)."""
+    is two-sided and whether it is an opposite tail. A one-sided p may be in
+    either direction: the data's (half p, Fisher's smaller tail) or the
+    other (1 - half p, the larger)."""
     methods = ["pearson"]
     if np.shape(table) == (2, 2):
         methods += [
@@ -403,6 +413,7 @@ def _honest(table: list[list[int]], rng: np.random.Generator) -> tuple[float | N
         ]
     method = methods[int(rng.integers(len(methods)))]
     two_sided = method in ("pearson", "yates", "fisher two-sided")
+    opposite = method.endswith("opposite")
     if method.startswith(("pearson", "yates")):
         x2, p, _, _ = stats.chi2_contingency(table, correction=method.startswith("yates"))
         p = float(p)
@@ -410,11 +421,11 @@ def _honest(table: list[list[int]], rng: np.random.Generator) -> tuple[float | N
             p /= 2
         elif method.endswith("opposite"):
             p = 1 - p / 2
-        return float(x2), p, two_sided
+        return float(x2), p, two_sided, opposite
     if method == "fisher two-sided":
-        return None, float(stats.fisher_exact(table).pvalue), two_sided
+        return None, float(stats.fisher_exact(table).pvalue), two_sided, opposite
     tails = [stats.fisher_exact(table, alternative=a).pvalue for a in ("less", "greater")]
-    return None, float(min(tails) if method == "fisher one-sided" else max(tails)), two_sided
+    return None, float(min(tails) if method == "fisher one-sided" else max(tails)), two_sided, opposite
 
 
 # Honest values, with the sidedness entered or not, never flag; the note
@@ -423,9 +434,11 @@ def test_property_honest_tables_never_flag():
     rng = np.random.default_rng(20261215)
     for _ in range(1500):
         table = _table(rng)
-        x2, p, two_sided = _honest(table, rng)
+        x2, p, two_sided, opposite = _honest(table, rng)
         statements = [None, "two-sided" if two_sided else "one-sided"]
         entered = statements[int(rng.integers(2))]
+        if entered is None and opposite:
+            entered = "one-sided"  # a test against the data is tried only when stated (an honest paper says)
         mode = rng.choice([ROUND_HALF_UP, ROUND_HALF_EVEN])
         reported = rng.choice(["chi2", "p", "both"])
         if x2 is None or (np.shape(table) == (2, 2) and rng.random() < 0.3):

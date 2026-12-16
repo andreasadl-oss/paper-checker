@@ -83,8 +83,8 @@ def test_linear_row_is_feasible():
     assert r.inputs_tested == ("coefficient", "se", "statistic", "p", "df")
     assert r.reported == "statistic: 2.48; p: = .015"
     # three readings; statistic as |t| or t²; z and t(96); two-sided and
-    # one-sided in either direction
-    assert len(r.methods_tried) == 3 * 2 * 2 * 3
+    # one-sided (in the data's direction: nothing was entered)
+    assert len(r.methods_tried) == 3 * 2 * 2 * 2
     assert r.notes == ()
 
 
@@ -216,16 +216,13 @@ def test_negative_statistic_with_positive_b(statistic, tier, matched):
 # z = 1.96: |z| in [1.955, 1.965]
 #   z two-sided [.0494, .0506]; z one-sided [.0247, .0253]
 #   t(10) two-sided .0784 (range .0780 to .0789); t(10) one-sided .0392
-# Printed without a sign and with no coefficient, the statistic may be |t|:
-# its sign, and so the direction, is open, and each one-sided reading
-# ("greater" and "less") holds both the small tail and the opposite one
-# (1 - .025 = .975). A one-sided p fits both, with the note.
+# A one-sided p fits with the note. (With nothing entered the one-sided p
+# is read in the data's direction, so 1 - .025 = .975 is not tried.)
 @pytest.mark.parametrize("p, only", [
     ("= .05", ("z two-sided",)),
-    ("= .025", (f"z {GREATER}", f"z {LESS}")),
-    ("= .975", (f"z {GREATER}", f"z {LESS}")),
+    ("= .025", ("z one-sided",)),
     ("= .078", ("t(10) two-sided",)),
-    ("= .039", (f"t(10) {GREATER}", f"t(10) {LESS}")),
+    ("= .039", ("t(10) one-sided",)),
 ])
 def test_statistic_and_p_each_distribution(p, only):
     r = regression(statistic="1.96", p=p, df=10)
@@ -233,6 +230,17 @@ def test_statistic_and_p_each_distribution(p, only):
     assert r.matched == only
     assert r.inputs_tested == ("statistic", "p", "df")
     assert notes(r) == ([] if "two-sided" in only[0] else [NOTE])
+
+
+# Printed without a sign and with no coefficient, the statistic may be |t|:
+# its sign, and so the direction, is open. Stated one-sided, each tail
+# ("greater" and "less") holds both the small p and the opposite one
+# (1 - .025 = .975), so either fits both.
+@pytest.mark.parametrize("p", ["= .025", "= .975"])
+def test_unsigned_statistic_leaves_the_direction_open(p):
+    r = regression(statistic="1.96", p=p, df=10, sidedness="one-sided")
+    assert r.matched == (f"z {GREATER}", f"z {LESS}")
+    assert regression(statistic="1.96", p=p, df=10, sidedness="greater").tier is Tier.FEASIBLE
 
 
 # A statistic printed negative, with no coefficient, gives the direction:
@@ -258,7 +266,7 @@ def test_negative_statistic_gives_the_direction(sidedness, p, tier):
 def test_without_df_any_df_is_possible():
     r = regression("1.00", "0.40", "2.50", "= .027")
     assert r.tier is Tier.FEASIBLE
-    assert r.matched == (f"{B}, {NO_DF} two-sided", f"{B}, {NO_DF} {GREATER}")
+    assert r.matched == (f"{B}, {NO_DF} two-sided", f"{B}, {NO_DF} one-sided")
     assert r.notes == ()
     assert regression(statistic="2.50", p="= .027").tier is Tier.FEASIBLE
 
@@ -270,10 +278,7 @@ def test_without_df_p_below_z_is_infeasible():
     r = regression(statistic="2.50", p="= .001")
     assert r.tier is Tier.INFEASIBLE
     assert r.notes == ()
-    distributions = [
-        "z two-sided", f"z {GREATER}", f"z {LESS}",
-        f"{NO_DF} two-sided", f"{NO_DF} {GREATER}", f"{NO_DF} {LESS}",
-    ]
+    distributions = ["z two-sided", "z one-sided", f"{NO_DF} two-sided", f"{NO_DF} one-sided"]
     assert [m.method for m in r.methods_tried] == distributions + [f"{SQUARED}, {d}" for d in distributions]
 
 
@@ -309,10 +314,12 @@ def test_coefficient_se_and_p(p, tier):
 # --- Sidedness (ticket 23) --------------------------------------------------
 # B = 0.52, SE = 0.21, df = 96, no statistic: B / SE in [2.395, 2.561],
 #   t(96) two-sided p .0120 to .0185;
-#   one-sided, greater (B > 0, p = tail(t)): .0060 to .0093;
-#   one-sided, less (p = tail(-t) = 1 - tail(t)): .9907 to .9940.
+#   one-sided in the data's direction (here greater, B > 0, p = tail(t)):
+#   .0060 to .0093; stated "less" (p = tail(-t) = 1 - tail(t)), the
+#   opposite tail: .9907 to .9940.
 # (a) ".015" fits two-sided: no note. (b) ".008" fits only one-sided:
-# note, FEASIBLE. (c) ".992", the opposite tail: note, not flagged.
+# note, FEASIBLE. (c) ".992", the opposite tail, is not tried with nothing
+# entered (as the book reads p): flagged, no note.
 # (f) ".30" fits no reading (B as above; as an OR, |t| >= 3.00 gives p
 # below .003 or above .997; the delta reading, t in [-1.667, -1.573],
 # gives two-sided .095 to .116 and one-sided .048 to .058 or .942 to
@@ -323,7 +330,7 @@ ROW = ("0.52", "0.21")
 @pytest.mark.parametrize("p, tier, note", [
     ("= .015", Tier.FEASIBLE, []),
     ("= .008", Tier.FEASIBLE, [NOTE]),
-    ("= .992", Tier.FEASIBLE, [NOTE]),
+    ("= .992", Tier.INFEASIBLE, []),
     ("= .30", Tier.INFEASIBLE, []),
 ])
 def test_sidedness_not_given(p, tier, note):
@@ -459,6 +466,8 @@ def test_property_honest_rows_never_flag():
             p_value = min(1.0, 2 * float(dist.sf(abs(stat))))
         else:
             p_value = float(dist.sf(stat if truth == "greater" else -stat))
+        if entered is None and truth != "two-sided" and p_value > 0.5:
+            entered = truth  # a test against the data is tried only when stated (an honest paper says)
         reading = int(rng.integers(3))  # B, OR with SE of ln OR, OR with delta SE
         coefficient, se = b, se_b
         if reading:

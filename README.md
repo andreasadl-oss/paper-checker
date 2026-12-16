@@ -131,9 +131,11 @@ in that direction, so p may be above .5). The direction is that of the
 statistic as each check defines it (mean1 − mean2; the sign of Z, or of
 B, or OR > 1): entering it against the paper's ordering gives a false
 flag. Left out (the paper states nothing), two-sided is tried, and so is
-one-sided in either direction; if only a one-sided reading fits, the
-result keeps its tier and carries a **note**, `one-sided-not-stated`:
-a reporting issue to check in the paper's methods, not a flag. Notes are
+one-sided in the direction of the data (p at most .5), as the book reads
+a p; if only the one-sided reading fits, the result keeps its tier and
+carries a **note**, `one-sided-not-stated`: a reporting issue to check in
+the paper's methods, not a flag. A one-sided test against the data (p
+above .5) is tried only when you state one-sided. Notes are
 shown under the explanation and in JSON as `notes`, a list of `code` and
 `text`. A χ² has no sign, so it takes only `two-sided` or `one-sided`;
 an F has one tail and takes none.

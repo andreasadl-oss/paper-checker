@@ -41,6 +41,7 @@ from dtacheck.recompute import Fit
 from dtacheck.reported import Reported, ReportedP
 from dtacheck.result import Tier
 
+FOUR = ("Student two-sided", "Student one-sided", "Welch two-sided", "Welch one-sided")
 SIX = (
     "Student two-sided", "Student one-sided (greater)", "Student one-sided (less)",
     "Welch two-sided", "Welch one-sided (greater)", "Welch one-sided (less)",
@@ -74,8 +75,9 @@ def notes(r):
 #     se = sqrt(411.40^2/30 + 457.96^2/30) = 112.395, t = -54.93/112.395 = -0.48872
 # Two-sided p is 0.62688 (Student) or 0.62690 (Welch, df 57.35); one-sided
 # p is half that, 0.31344 / 0.31345, in the direction of the data (mean1 <
-# mean2: "less"), or 1 - .31344 = .68656 in the other ("greater"). Means
-# and SDs are printed to 0.01, so these ranges are only about ±0.0001 wide.
+# mean2: "less"); a test stated one-sided in the other direction
+# ("greater") would give 1 - .31344 = .68656. Means and SDs are printed to
+# 0.01, so these ranges are only about ±0.0001 wide.
 # "0.311" claims [.3105, .3115] (truncated: [.311, .312)). The one-sided p
 # comes close but does not meet: no variant reproduces 0.311. Infeasible,
 # as the book concludes.
@@ -86,14 +88,13 @@ def test_book_example_afsharpour_is_infeasible():
     r = ttest(*BOOK, p="0.311")
     assert r.tier is Tier.INFEASIBLE
     assert r.matched == ()
-    assert tuple(m.method for m in r.methods_tried) == SIX
+    assert tuple(m.method for m in r.methods_tried) == FOUR
     assert all(m.fit is Fit.NONE for m in r.methods_tried)
     assert r.reported == "p: 0.311"
     assert r.reported_interval == "p: 0.3105 to 0.3115"
-    # Shown to 4 significant digits, rounded outwards: one-sided in the
-    # data's direction to one-sided against it.
-    assert r.recomputed == "p: 0.3134 to 0.6866"
-    assert "0.3134 to 0.6866" in r.explanation
+    # Shown to 4 significant digits, rounded outwards: one-sided to two-sided.
+    assert r.recomputed == "p: 0.3134 to 0.6270"
+    assert "0.3134 to 0.6270" in r.explanation
     assert r.notes == ()
     assert r.inputs_tested == ("mean1", "sd1", "n1", "mean2", "sd2", "n2", "p")
 
@@ -102,8 +103,7 @@ def test_book_example_afsharpour_is_infeasible():
 @pytest.mark.parametrize("p, matched", [
     ("= .6269", ("Student two-sided", "Welch two-sided")),  # [.62685, .62695]
     ("0.627", ("Student two-sided", "Welch two-sided")),
-    (".313", ("Student one-sided (less)", "Welch one-sided (less)")),  # [.3125, .3135]
-    (".687", ("Student one-sided (greater)", "Welch one-sided (greater)")),  # [.6865, .6875]
+    (".313", ("Student one-sided", "Welch one-sided")),  # [.3125, .3135]
 ])
 def test_book_example_recomputed_p_fits(p, matched):
     r = ttest(*BOOK, p=p)
@@ -167,8 +167,8 @@ def test_large_difference_small_p_is_infeasible():
 def test_fits_only_one_sided():
     r = ttest(("58", "29", 180), ("55", "27", 360), p="0.06")
     assert r.tier is Tier.FEASIBLE
-    assert set(r.matched) <= {"Student one-sided (greater)", "Welch one-sided (greater)"}
-    assert "Welch one-sided (greater)" in r.matched
+    assert set(r.matched) <= {"Student one-sided", "Welch one-sided"}
+    assert "Welch one-sided" in r.matched
     assert notes(r) == [NOTE]
 
 
@@ -177,43 +177,59 @@ def test_fits_only_one_sided():
 # and SDs pull Student and Welch apart:
 #   Student: sp^2 = (9*4 + 39*36)/48 = 30, se = sqrt(30 * (1/10 + 1/40)) = 1.93649,
 #            t = -2/1.93649 = -1.03280, df 48: two-sided .30688,
-#            one-sided less (tail(-t)) .15344, greater (tail(t)) .84656
+#            one-sided in the data's direction (less: tail(-t)) .15344;
+#            stated "greater" (tail(t)), the opposite tail, .84656
 #   Welch:   se = sqrt(4/10 + 36/40) = 1.14018, t = -1.75412,
 #            df = 1.3^2 / (0.4^2/9 + 0.9^2/39) = 43.843: two-sided .08640,
-#            one-sided less .04320, greater .95680
+#            one-sided .04320, opposite tail .95680
 # Printed to 0.01, the inputs widen each p into a range (computed by the
-# check): Student two-sided .3040-.3097, less .1520-.1549, greater
-# .8451-.8480; Welch two-sided .08446-.08836, less .04223-.04418, greater
-# .9558-.9578. They do not overlap, so a p printed to three decimals
-# inside one of them matches one variant.
+# check): Student two-sided .3040-.3097, one-sided .1520-.1549, opposite
+# .8451-.8480; Welch two-sided .08446-.08836, one-sided .04223-.04418,
+# opposite .9558-.9578. They do not overlap, so a p printed to three
+# decimals inside one of them matches one variant. With nothing entered,
+# the four variants of the book's reading are tried (no opposite tail).
 SPLIT = (("10.00", "2.00", 10), ("12.00", "6.00", 40))
 
 
 @pytest.mark.parametrize("p, only", [
     (".307", "Student two-sided"),
-    (".153", "Student one-sided (less)"),
-    (".847", "Student one-sided (greater)"),
+    (".153", "Student one-sided"),
     (".086", "Welch two-sided"),
-    (".043", "Welch one-sided (less)"),
-    (".957", "Welch one-sided (greater)"),
+    (".043", "Welch one-sided"),
 ])
 def test_only_one_variant_matches(p, only):
     r = ttest(*SPLIT, p=p)
     assert r.tier is Tier.FEASIBLE
     assert r.matched == (only,)
     fits = {m.method: m.fit for m in r.methods_tried}
-    assert fits == {name: Fit.ROUNDED if name == only else Fit.NONE for name in SIX}
+    assert fits == {name: Fit.ROUNDED if name == only else Fit.NONE for name in FOUR}
+
+
+# Stated one-sided, both tails are tried, so the opposite tail of each
+# family is reproduced too.
+@pytest.mark.parametrize("p, only", [
+    (".153", "Student one-sided (less)"),
+    (".847", "Student one-sided (greater)"),
+    (".043", "Welch one-sided (less)"),
+    (".957", "Welch one-sided (greater)"),
+])
+def test_stated_one_sided_tries_both_tails(p, only):
+    r = ttest(*SPLIT, p=p, sidedness="one-sided")
+    assert r.matched == (only,)
+    assert [m.method for m in r.methods_tried] == [m for m in SIX if "one-sided" in m]
 
 
 # --- Sidedness (ticket 23) -------------------------------------------------------
 # (a) Nothing entered, a two-sided reading fits: no note.
 # (b) Nothing entered, only a one-sided reading fits: the tier stands, with
-#     the note. (c) The same for the opposite tail (p above .5): not flagged.
+#     the note. (c) The opposite tail (p above .5) is not tried with nothing
+#     entered: a paper that ran such a test has to say it was one-sided, and
+#     the book reads p this way. Flagged, no note.
 # (f) A p no reading fits: INFEASIBLE, no note (sidedness decided nothing).
 @pytest.mark.parametrize("p, tier, note", [
     (".307", Tier.FEASIBLE, []),
     (".153", Tier.FEASIBLE, [NOTE]),
-    (".847", Tier.FEASIBLE, [NOTE]),
+    (".847", Tier.INFEASIBLE, []),
     (".600", Tier.INFEASIBLE, []),
 ])
 def test_sidedness_not_given(p, tier, note):
@@ -288,7 +304,7 @@ def test_t_and_p_must_fit_the_same_variant():
     assert r.matched == ()
     assert r.reported == "t: 1.03; p: .086"
     assert ttest(*SPLIT, t="1.75", p=".086").matched == ("Welch two-sided",)
-    assert ttest(*SPLIT, t="1.03", p=".153").matched == ("Student one-sided (less)",)
+    assert ttest(*SPLIT, t="1.03", p=".153").matched == ("Student one-sided",)
 
 
 # --- Fits only if truncated: tier 2 -------------------------------------------
@@ -377,7 +393,8 @@ def test_experimental():
 
 # =============================================================================
 # Property: two samples, honest t and p (two-sided or one-sided in either
-# direction, sidedness entered or not), conventionally rounded, never flag;
+# direction, sidedness entered or not; a test whose data went against it,
+# p above .5, always stated), conventionally rounded, never flag;
 # the note appears exactly when nothing was entered and no two-sided
 # reading fits
 # =============================================================================
@@ -416,6 +433,8 @@ def test_property_honest_t_and_p_never_flag():
         truth, entered = _sidedness(rng)
         t_value, p_value = stats.ttest_ind(g1, g2, equal_var=not welch, alternative=truth)
         p_value = float(p_value)
+        if entered is None and truth != "two-sided" and p_value > 0.5:
+            entered = truth  # a test against the data is tried only when stated (an honest paper says)
         mode = rng.choice([ROUND_HALF_UP, ROUND_HALF_EVEN])
         decimals = int(rng.integers(0, 4))
         groups = [
