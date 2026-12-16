@@ -64,6 +64,11 @@ whole tree.
       (tickets 15, 16) should build on the core. Both `scrutiny` fixtures
       must pass unchanged. Decided with the maintainer: do it later, not
       inside ticket 13.
+- [ ] **Fit and tier helpers (from ticket 14).** `checks/sens_spec_ci.py`
+      has its own `_worst` (the worst of several `Fit`s), the
+      fits-to-tier cascade and `_interval_text`, all as in
+      `recompute._compare`. Export them from `recompute` and use them in
+      both.
 - [ ] Full suite and mypy pass, no expectations changed.
 
 ## Not in this ticket, to decide

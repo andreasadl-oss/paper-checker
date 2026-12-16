@@ -194,8 +194,10 @@ def check_sens_spec_ci(
         raise InputError(f"metric must be sensitivity or specificity (got {metric!r})")
     for name, limit in (("lower", lower), ("upper", upper)):
         if limit is not None and not 0 <= limit.exact().lo <= 1:
+            hint = "; for a percentage, write it with %" if limit.exact().lo > 1 and not limit.is_percent else ""
             raise InputError(
-                f"the {name} limit {limit.text!r} is not a proportion; for a percentage, write it with %"
+                f"the {name} limit {limit.text!r} is outside 0 to 1 (0% to 100%); a CI of a proportion "
+                f"is limited to that range, as every method tried here prints it{hint}"
             )
     if lower is not None and upper is not None and lower.exact().lo > upper.exact().lo:
         raise InputError(f"the lower limit {lower.text!r} is above the upper limit {upper.text!r}")
@@ -237,6 +239,8 @@ def check_sens_spec_ci(
 
     counts: list[str] = []
     tried: list[MethodTried] = []
+    lowers: list[float] = []
+    uppers: list[float] = []
     for n in candidate_ns:
         if n == 0:
             continue  # no participants in the group: the 2x2 check found no table
@@ -251,6 +255,7 @@ def check_sens_spec_ci(
             pinned = _two_by_two({**sizes, own_size: n}, {**metrics, metric: _pinned(x, n)})
             if pinned is Tier.INFEASIBLE:
                 continue
+            assert pinned in (Tier.FEASIBLE, Tier.UNUSUAL_ROUNDING)  # the pinned metric is always tested
             table_fit = Fit.ROUNDED if pinned is Tier.FEASIBLE else Fit.TRUNCATED
             estimate_fit = Fit.ROUNDED if share in estimate.conventional() else Fit.TRUNCATED
             count = f"{x}/{n}"
@@ -258,6 +263,8 @@ def check_sens_spec_ci(
             for method, (lo, hi) in cis.items():
                 fit = _worst([table_fit, estimate_fit, ci_fits[method]])
                 tried.append(MethodTried(f"{method}, {count}", f"{lo:.4f} to {hi:.4f}", fit))
+                lowers.append(lo)
+                uppers.append(hi)
 
     found = {m.fit for m in tried}
     tier = (
@@ -286,11 +293,14 @@ def check_sens_spec_ci(
     }[tier]
     return SensSpecCIResult(
         tier=tier,
-        inputs_tested=(metric, "lower", "upper"),
+        inputs_tested=tuple(name for name, v in metrics.items() if v is not None) + ("lower", "upper"),
         experimental=experimental,
         explanation=explanation,
         reported=reported,
         reported_interval=f"lower: {_interval_text(lower.conventional())}; upper: {_interval_text(upper.conventional())}",
+        recomputed=(
+            f"lower: {Range(min(lowers), max(lowers))}; upper: {Range(min(uppers), max(uppers))}" if tried else ""
+        ),
         methods_tried=tuple(tried),
         matched=matched,
         metric=metric,

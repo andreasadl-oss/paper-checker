@@ -66,3 +66,16 @@ Done. `checks/sens_spec_ci.py` (`check_sens_spec_ci`, registry name
 - The spec's user story 10 still names three methods; left as written
   (it is the history of the decision), the catalogue row and README name
   four.
+- Review (standards and spec axes), fixed here: `recomputed` now shows
+  the range of each limit over every table and method; `inputs_tested`
+  lists every reported metric that narrowed the tables; the property test
+  now asserts "never INFEASIBLE" (the spec's wording) and also draws
+  proportions, n_total-only searches and an extra PPV; a negative or
+  over-100% limit gets its own message; the pinned 2×2 tier is asserted,
+  not assumed.
+- Review, open for the maintainer:
+  - With only n_total, a large n and a coarse estimate, nearly any CI fits
+    some split, so FEASIBLE there tests little (ADR 0012 asks for
+    NOT_CHECKABLE wherever power can vanish). No rule yet for when.
+  - A sensitivity CI with n_pos alone is an input error (inherited from
+    the 2×2 check, which needs both group sizes or n_total).

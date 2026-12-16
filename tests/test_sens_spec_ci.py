@@ -73,6 +73,7 @@ def test_wald_only():
     assert r.reported == "68.9% to 91.1%"
     assert r.metric == "sensitivity"
     assert r.inputs_tested == ("sensitivity", "lower", "upper")
+    assert r.recomputed == "lower: 0.6585 to 0.6892; upper: 0.8875 to 0.9109"
     assert r.experimental is True
 
 
@@ -143,6 +144,7 @@ def test_counts_whose_table_does_not_fit_are_not_tried():
     )
     assert r.tier is Tier.INFEASIBLE
     assert r.counts == ("40/50",)
+    assert r.inputs_tested == ("sensitivity", "specificity", "accuracy", "lower", "upper")
 
 
 # A search over n lists only the counts whose CI some method gives (every
@@ -207,6 +209,7 @@ def test_missing_limit_is_not_checkable():
     ("ppv", "68.9%", "91.1%"),  # only sensitivity and specificity
     ("sensitivity", "91.1%", "68.9%"),  # limits the wrong way round
     ("sensitivity", "68.9", "91.1"),  # percentages without %: above 1
+    ("sensitivity", "-4.6%", "91.1%"),  # an unclipped Wald limit: no method tried prints it
 ])
 def test_input_errors(metric, lower, upper):
     with pytest.raises(InputError):
@@ -237,17 +240,31 @@ def _honest_ci(x: int, n: int, method: str) -> tuple[float, float]:
 
 
 def test_property_honest_cis_never_flag():
+    # Random tables, printed as percentages or proportions, with group sizes
+    # known or only n_total, and sometimes a PPV that the pinned re-check
+    # must also fit.
     rng = np.random.default_rng(20261216)
     for _ in range(400):
-        n_pos, n_neg = int(rng.integers(1, 300)), int(rng.integers(1, 300))
+        n_pos, n_neg = int(rng.integers(1, 120)), int(rng.integers(1, 120))
         tp, tn = int(rng.integers(0, n_pos + 1)), int(rng.integers(0, n_neg + 1))
         metric = str(rng.choice(["sensitivity", "specificity"]))
         x, n = (tp, n_pos) if metric == "sensitivity" else (tn, n_neg)
         method = str(rng.choice(["wald", "wilson", "wilsoncc", "exact"]))
         mode = str(rng.choice([ROUND_HALF_UP, ROUND_HALF_EVEN]))
-        decimals = int(rng.integers(0, 3))  # of a percentage
+        as_percent = bool(rng.integers(2))
+        decimals = int(rng.integers(0, 3)) + (0 if as_percent else 2)
+
+        def printed(v: float) -> str:
+            return _rounded(100 * v, decimals, mode) + "%" if as_percent else _rounded(v, decimals, mode)
+
         lo, hi = _honest_ci(x, n, method)
-        printed = [_rounded(100 * v, decimals, mode) + "%" for v in (tp / n_pos, tn / n_neg, lo, hi)]
-        r = ci(metric, printed[2], printed[3], n_pos=n_pos, n_neg=n_neg,
-               sensitivity=printed[0], specificity=printed[1])
-        assert r.tier is Tier.FEASIBLE, (metric, x, n, method, printed)
+        inputs = {"sensitivity": printed(tp / n_pos), "specificity": printed(tn / n_neg)}
+        if tp + (n_neg - tn) and rng.integers(2):
+            inputs["ppv"] = printed(tp / (tp + n_neg - tn))
+        if rng.integers(4):
+            inputs |= {"n_pos": n_pos, "n_neg": n_neg}
+        else:
+            inputs["n_total"] = n_pos + n_neg
+        r = ci(metric, printed(lo), printed(hi), **inputs)
+        assert r.tier is not Tier.INFEASIBLE, (metric, x, n, method, inputs, printed(lo), printed(hi))
+        assert r.tier is not Tier.NOT_CHECKABLE, (metric, x, n, method, inputs)
