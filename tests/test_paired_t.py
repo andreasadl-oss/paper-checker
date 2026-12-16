@@ -29,7 +29,7 @@ qt(..., lower.tail = FALSE)). The check shows them to 4 significant
 digits, rounded outwards.
 """
 
-from decimal import ROUND_HALF_EVEN, ROUND_HALF_UP, Decimal
+from decimal import ROUND_HALF_EVEN, ROUND_HALF_UP
 
 import numpy as np
 import pytest
@@ -40,6 +40,7 @@ from dtacheck.errors import InputError
 from dtacheck.recompute import Fit
 from dtacheck.reported import Reported, ReportedP
 from dtacheck.result import Tier
+from rounding import round_float
 
 GREATER, LESS = "one-sided (greater)", "one-sided (less)"
 SIDES = ("two-sided", "one-sided")  # nothing entered: the book's two readings
@@ -346,10 +347,6 @@ def test_experimental():
 # the reading that was run; the note appears exactly when nothing was
 # entered and no two-sided reading fits
 # =============================================================================
-def _rounded(x: float, decimals: int, mode: str) -> str:
-    return str(Decimal(x).quantize(Decimal(1).scaleb(-decimals), rounding=mode))
-
-
 def _range(text: str) -> tuple[float, float]:
     lo, hi = text.split(" to ")
     return float(lo.replace("infinity", "inf")), float(hi.replace("infinity", "inf"))
@@ -382,10 +379,10 @@ def test_property_honest_paired_t_never_flags():
         mode = rng.choice([ROUND_HALF_UP, ROUND_HALF_EVEN])
         decimals = int(rng.integers(0, 4))
         summaries = [
-            _rounded(float(stat), decimals, mode) for x in (x1, x2) for stat in (x.mean(), x.std(ddof=1))
+            round_float(float(stat), decimals, mode) for x in (x1, x2) for stat in (x.mean(), x.std(ddof=1))
         ]
-        t_text = _rounded(float(test.statistic), int(rng.integers(0, 4)), mode)
-        p_text = "= " + _rounded(p_value, int(rng.integers(1, 5)), mode)
+        t_text = round_float(float(test.statistic), int(rng.integers(0, 4)), mode)
+        p_text = "= " + round_float(p_value, int(rng.integers(1, 5)), mode)
         give = int(rng.integers(3))  # t only, p only, or both
         r = paired(
             *summaries, n,

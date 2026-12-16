@@ -25,7 +25,7 @@ chisq.test and fisher.test (as printed by the book) or SciPy
 (chi2_contingency, fisher_exact), which agree.
 """
 
-from decimal import ROUND_HALF_EVEN, ROUND_HALF_UP, Decimal
+from decimal import ROUND_HALF_EVEN, ROUND_HALF_UP
 from fractions import Fraction
 
 import numpy as np
@@ -36,6 +36,7 @@ from dtacheck.checks.chi_squared import check_chi_squared
 from dtacheck.errors import InputError
 from dtacheck.reported import Interval, Reported, ReportedP
 from dtacheck.result import Tier
+from rounding import round_float
 
 PEARSON = "Pearson"
 YATES = "Yates (continuity-corrected)"
@@ -367,13 +368,9 @@ def test_yates_correction_is_capped():
 # =============================================================================
 # Property: honest tables, any method, conventionally rounded, never flag
 # =============================================================================
-def _rounded(x: float, decimals: int, mode: str) -> str:
-    return str(Decimal(x).quantize(Decimal(1).scaleb(-decimals), rounding=mode))
-
-
 def _printed_p(p: float, rng: np.random.Generator) -> str:
     """p as a paper might print it, honestly, in one of the accepted forms."""
-    rounded = _rounded(p, int(rng.integers(1, 5)), rng.choice([ROUND_HALF_UP, ROUND_HALF_EVEN]))
+    rounded = round_float(p, int(rng.integers(1, 5)), str(rng.choice([ROUND_HALF_UP, ROUND_HALF_EVEN])))
     forms = [f"= {rounded}", f"p = {rounded}", f"≤ {rounded}", f">= {rounded}"]
     below = [t for t in ("0.001", "0.01", "0.05") if p < float(t)]
     if below:
@@ -447,7 +444,7 @@ def test_property_honest_tables_never_flag():
             if x2 is None:
                 reported = rng.choice(["p", "both"])
             x2 = float(stats.chi2_contingency(table, correction=bool(rng.random() < 0.5))[0])
-        chi2_text = _rounded(x2, int(rng.integers(0, 4)), mode) if reported != "p" else None
+        chi2_text = round_float(x2, int(rng.integers(0, 4)), mode) if reported != "p" else None
         p_text = _printed_p(p, rng) if reported != "chi2" else None
         r = chi_squared(table, chi2=chi2_text, p=p_text, sidedness=entered)
         # ">= 0.000" (a tiny p rounded to zero) or "≤ 1.0" (p = 1, common for

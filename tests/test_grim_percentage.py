@@ -27,6 +27,7 @@ lists of n on p. 24 agree with the rule above.
 """
 
 import random
+from decimal import ROUND_HALF_EVEN, ROUND_HALF_UP
 from fractions import Fraction
 
 import pytest
@@ -35,6 +36,7 @@ from dtacheck.checks.grim_percentage import check_grim_percentage
 from dtacheck.errors import InputError
 from dtacheck.reported import Reported
 from dtacheck.result import Tier
+from rounding import round_fraction
 
 
 def pct(text: str, n: int | None = None, max_n: int | None = None, binary_data: bool = True):
@@ -242,29 +244,17 @@ def test_input_errors(kwargs, message):
 # =============================================================================
 # Property: honest percentages, conventionally rounded, never flag
 # =============================================================================
-def _round(x: Fraction, decimals: int, mode: str) -> str:
-    """x >= 0 rounded to text: half-up or half-even."""
-    scaled = x * 10**decimals
-    q, rem = divmod(scaled.numerator, scaled.denominator)
-    if 2 * rem > scaled.denominator or (
-        2 * rem == scaled.denominator and (mode == "up" or q % 2 == 1)
-    ):
-        q += 1
-    s = str(q).rjust(decimals + 1, "0")
-    return s if decimals == 0 else f"{s[:-decimals]}.{s[-decimals:]}"
-
-
 def test_property_honest_percentages_never_flag():
     rng = random.Random(20261216)
     for _ in range(3000):
         n = rng.randint(1, 400)
         k = rng.randint(0, n)
         decimals = rng.choice([0, 1, 1, 2])
-        mode = rng.choice(["up", "even"])
+        mode = rng.choice([ROUND_HALF_UP, ROUND_HALF_EVEN])
         if rng.random() < 0.5:
-            text = _round(Fraction(100 * k, n), decimals, mode) + "%"
+            text = round_fraction(Fraction(100 * k, n), decimals, mode) + "%"
         else:
-            text = _round(Fraction(k, n), decimals + 2, mode)
+            text = round_fraction(Fraction(k, n), decimals + 2, mode)
         r = pct(text, n=n)
         assert r.tier in (Tier.FEASIBLE, Tier.NOT_CHECKABLE), (text, k, n)
         assert r.counts, (text, k, n)

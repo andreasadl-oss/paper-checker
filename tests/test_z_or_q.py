@@ -20,7 +20,7 @@ of the statistic's interval to the tail at the bottom. Values below were
 computed with SciPy (scipy.stats.norm.sf, scipy.stats.chi2.sf).
 """
 
-from decimal import ROUND_HALF_EVEN, ROUND_HALF_UP, Decimal
+from decimal import ROUND_HALF_EVEN, ROUND_HALF_UP
 
 import numpy as np
 import pytest
@@ -30,6 +30,7 @@ from dtacheck.errors import InputError
 from dtacheck.recompute import Fit
 from dtacheck.reported import Reported, ReportedP
 from dtacheck.result import Tier
+from rounding import round_float
 
 
 def z_or_q(
@@ -330,13 +331,9 @@ def test_experimental():
 # one-sided note appears exactly when nothing was entered and no two-sided
 # reading fits
 # =============================================================================
-def _rounded(x: float, decimals: int, mode: str) -> str:
-    return str(Decimal(x).quantize(Decimal(1).scaleb(-decimals), rounding=mode))
-
-
 def _printed_p(p: float, rng: np.random.Generator) -> str:
     """p as a paper might print it, honestly, in one of the accepted forms."""
-    rounded = _rounded(p, int(rng.integers(1, 5)), rng.choice([ROUND_HALF_UP, ROUND_HALF_EVEN]))
+    rounded = round_float(p, int(rng.integers(1, 5)), str(rng.choice([ROUND_HALF_UP, ROUND_HALF_EVEN])))
     forms = [f"= {rounded}", f"p = {rounded}", f"≤ {rounded}", f">= {rounded}"]
     below = [t for t in ("0.001", "0.01", "0.05") if p < float(t)]
     if below:
@@ -386,7 +383,7 @@ def test_property_honest_z_and_p_never_flag():
         truth, entered = _sidedness(rng)
         p = _true_p(truth, z, stats.norm.sf)
         entered = _stated_if_against_the_data(truth, entered, p)
-        z_text = _rounded(z, int(rng.integers(0, 4)), rng.choice([ROUND_HALF_UP, ROUND_HALF_EVEN]))
+        z_text = round_float(z, int(rng.integers(0, 4)), str(rng.choice([ROUND_HALF_UP, ROUND_HALF_EVEN])))
         p_text = _printed_p(p, rng)
         r = check_z_or_q(z=Reported(z_text), p=ReportedP(p_text), sidedness=entered)
         case = (z, p, z_text, p_text, truth, entered)
@@ -417,7 +414,7 @@ def test_property_honest_q_and_p_never_flag():
         w = 1 / se**2
         q = float(np.sum(w * (y - np.sum(w * y) / np.sum(w)) ** 2))
         p = float(stats.chi2.sf(q, k - 1))
-        q_text = _rounded(q, int(rng.integers(0, 4)), rng.choice([ROUND_HALF_UP, ROUND_HALF_EVEN]))
+        q_text = round_float(q, int(rng.integers(0, 4)), str(rng.choice([ROUND_HALF_UP, ROUND_HALF_EVEN])))
         p_text = _printed_p(p, rng)
         r = check_z_or_q(q=Reported(q_text), df=k - 1, p=ReportedP(p_text))
         expected = Tier.NOT_CHECKABLE if _vacuous(p_text) else Tier.FEASIBLE

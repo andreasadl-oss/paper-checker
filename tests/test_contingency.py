@@ -15,6 +15,7 @@ from dtacheck.checks.contingency import check_two_by_two
 from dtacheck.errors import InputError
 from dtacheck.reported import Reported
 from dtacheck.result import Tier
+from rounding import round_fraction
 
 
 # --- Hand example 1: the motivating case -----------------------------------
@@ -219,13 +220,6 @@ def test_unprintable_value_raises(text):
 # conventional way at a random number of decimals, and feed it back. The
 # result must always be FEASIBLE. This is the guarantee that matters most:
 # a tier-1 flag must never come from the code itself.
-def _round_half_up(x: Fraction, decimals: int) -> str:
-    scale = 10**decimals
-    q = (x * scale * 2 + 1) // 2  # floor(x*scale + 0.5)
-    s = str(q).rjust(decimals + 1, "0")
-    return s if decimals == 0 else f"{s[:-decimals]}.{s[-decimals:]}"
-
-
 def test_property_no_false_flags():
     rng = random.Random(20261209)
     for _ in range(500):
@@ -233,7 +227,7 @@ def test_property_no_false_flags():
         tp, tn = rng.randint(0, n_pos), rng.randint(0, n_neg)
         fp, fn = n_neg - tn, n_pos - tp
         d = rng.choice([0, 1, 2])
-        pct = lambda num, den: Reported(_round_half_up(Fraction(100 * num, den), d), percent=True)  # noqa: E731
+        pct = lambda num, den: Reported(round_fraction(Fraction(100 * num, den), d), percent=True)  # noqa: E731
         kwargs = dict(
             n_pos=n_pos,
             n_neg=n_neg,

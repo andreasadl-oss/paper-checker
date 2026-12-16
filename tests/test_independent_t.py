@@ -29,7 +29,7 @@ Tails were computed with SciPy (scipy.stats.t.sf, as R's pt(..., lower.tail
 = FALSE)) and are given to enough digits to verify each tier by eye.
 """
 
-from decimal import ROUND_HALF_EVEN, ROUND_HALF_UP, Decimal
+from decimal import ROUND_HALF_EVEN, ROUND_HALF_UP
 
 import numpy as np
 import pytest
@@ -40,6 +40,7 @@ from dtacheck.errors import InputError
 from dtacheck.recompute import Fit
 from dtacheck.reported import Reported, ReportedP
 from dtacheck.result import Tier
+from rounding import round_float
 
 FOUR = ("Student two-sided", "Student one-sided", "Welch two-sided", "Welch one-sided")
 SIX = (
@@ -398,12 +399,8 @@ def test_experimental():
 # the note appears exactly when nothing was entered and no two-sided
 # reading fits
 # =============================================================================
-def _rounded(x: float, decimals: int, mode: str) -> str:
-    return str(Decimal(x).quantize(Decimal(1).scaleb(-decimals), rounding=mode))
-
-
 def _printed_p(p: float, decimals: int, mode: str, rng: np.random.Generator) -> str:
-    rounded = _rounded(p, decimals, mode)
+    rounded = round_float(p, decimals, mode)
     forms = [f"= {rounded}", f"p = {rounded}", f"≤ {rounded}"]
     below = [b for b in ("0.001", "0.01", "0.05") if p < float(b)]
     if below:
@@ -438,10 +435,10 @@ def test_property_honest_t_and_p_never_flag():
         mode = rng.choice([ROUND_HALF_UP, ROUND_HALF_EVEN])
         decimals = int(rng.integers(0, 4))
         groups = [
-            (_rounded(float(g.mean()), decimals, mode), _rounded(float(g.std(ddof=1)), decimals, mode), len(g))
+            (round_float(float(g.mean()), decimals, mode), round_float(float(g.std(ddof=1)), decimals, mode), len(g))
             for g in (g1, g2)
         ]
-        t_text = _rounded(float(t_value), int(rng.integers(0, 4)), mode)
+        t_text = round_float(float(t_value), int(rng.integers(0, 4)), mode)
         p_text = _printed_p(p_value, int(rng.integers(1, 5)), mode, rng)
         give = int(rng.integers(3))  # t only, p only, or both
         r = ttest(
