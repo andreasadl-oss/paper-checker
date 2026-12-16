@@ -34,7 +34,8 @@ decisions, see `README.md` and `docs/adr/`.
   `one-sided-not-stated`: the numbers fit only as a one-sided test the
   paper does not state; `fits-opposite-direction`: a stated direction
   is flagged but the other one fits (often groups entered the other way
-  round). Not a tier: it neither makes nor clears a flag.
+  round); `fits-several-n`: a CI fits counts out of more than one group
+  size, so a pass says little. Not a tier: it neither makes nor clears a flag.
 - **Signal**: the output of a probabilistic check: a probability or
   score, with its assumptions stated. Never a tier, never a flag.
 - **Witness**: a whole-number table that reproduces all reported values.

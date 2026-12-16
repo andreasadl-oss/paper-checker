@@ -84,6 +84,11 @@ Done. `checks/sens_spec_ci.py` (`check_sens_spec_ci`, registry name
     (the worst of several `Fit`s), the fits-to-tier cascade and
     `_interval_text`, all as in `recompute._compare`. Export them from
     `recompute` in the next refactor.
-- Maintainer, after review: n_pos alone, the shared helpers and the
+- Maintainer, after review: with only n_total, a CI that fits counts out
+  of several group sizes keeps its tier and gets the note
+  `fits-several-n` (the n that fit at the result's tier). Not
+  NOT_CHECKABLE: ADR 0012's condition (no printed value could fail) does
+  not hold, since a CI far from every count still fails.
+- Maintainer, after review, also: n_pos alone, the shared helpers and the
   method/count strings are fine as they are; warning about untried
   methods and about 95% only (README) is enough; the speed is fine.

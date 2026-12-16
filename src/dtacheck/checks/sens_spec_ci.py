@@ -55,7 +55,7 @@ from dtacheck.errors import InputError
 from dtacheck.recompute import Fit, MethodTried, Range, RecomputationResult, meets
 from dtacheck.registry import REGISTRY
 from dtacheck.reported import Interval, Reported, decimal_text
-from dtacheck.result import Tier
+from dtacheck.result import Note, Tier
 
 __all__ = ["SensSpecCIResult", "check_sens_spec_ci"]
 
@@ -154,6 +154,23 @@ def _two_by_two(sizes: dict[str, int | None], metrics: dict[str, Reported | None
     ).tier
 
 
+FITS_SEVERAL_N = "fits-several-n"
+
+
+def _several_n(fits_by_n: list[tuple[int, Fit]], tier: Tier, own_size: str) -> tuple[Note, ...]:
+    """A note when the CI fits, at the result's tier, counts out of more
+    than one group size: the pass then says little about the paper."""
+    fit = {Tier.FEASIBLE: Fit.ROUNDED, Tier.UNUSUAL_ROUNDING: Fit.TRUNCATED}.get(tier)
+    ns = sorted({n for n, f in fits_by_n if f is fit})
+    if len(ns) < 2:
+        return ()
+    return (Note(
+        FITS_SEVERAL_N,
+        f"The CI fits with {own_size} = {', '.join(map(str, ns))}, so it says little about this table; "
+        f"enter {own_size} if the paper gives it.",
+    ),)
+
+
 def _interval_text(i: Interval) -> str:
     return f"{decimal_text(i.lo)} to {decimal_text(i.hi)}"
 
@@ -239,6 +256,7 @@ def check_sens_spec_ci(
 
     counts: list[str] = []
     tried: list[MethodTried] = []
+    fits_by_n: list[tuple[int, Fit]] = []  # (group size, fit) of each method tried
     lowers: list[float] = []
     uppers: list[float] = []
     for n in candidate_ns:
@@ -263,6 +281,7 @@ def check_sens_spec_ci(
             for method, (lo, hi) in cis.items():
                 fit = _worst([table_fit, estimate_fit, ci_fits[method]])
                 tried.append(MethodTried(f"{method}, {count}", f"{lo:.4f} to {hi:.4f}", fit))
+                fits_by_n.append((n, fit))
                 lowers.append(lo)
                 uppers.append(hi)
 
@@ -273,6 +292,7 @@ def check_sens_spec_ci(
         else Tier.INFEASIBLE
     )
     matched = tuple(m.method for m in tried if m.fit is not Fit.NONE)
+    notes = _several_n(fits_by_n, tier, own_size)
     reported = f"{lower.text} to {upper.text}"
     stated = f"The {metric} CI {reported} was compared with {len(_METHODS)} methods on {len(counts)} fitting count(s)"
     if searched:
@@ -303,6 +323,7 @@ def check_sens_spec_ci(
         ),
         methods_tried=tuple(tried),
         matched=matched,
+        notes=notes,
         metric=metric,
         counts=tuple(counts),
     )

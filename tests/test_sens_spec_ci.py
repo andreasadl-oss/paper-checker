@@ -181,6 +181,36 @@ def test_unknown_split_tries_every_n_pos():
     assert r.tier is Tier.FEASIBLE
     assert f"{WALD}, 40/50" in r.matched
     assert "40/50" in r.counts
+    assert r.notes == ()  # 68.9% to 91.1% fits n_pos = 50 only
+
+
+# A coarse CI fits several group sizes, so a pass says little: the result
+# stays FEASIBLE and carries a note naming them. 80% of n_pos claims
+# [.795, .805]; 69% to 91% claims [.685, .695] and [.905, .915]. Wald
+# (p ± 1.959964 sqrt(p(1 - p) / n)) for the counts that fit 80%:
+#   37/46 = .80435: .68971 to .91899 (92%: no; truncated, 91%)
+#   39/49 = .79592: .68307 to .90876 (68%: no)
+#   40/50 = .8:     .68913 to .91087 (69%, 91%: yes)
+#   41/51 = .80392: .69496 to .91289 (69%, 91%: yes)
+#   42/52 = .80769: .70057 to .91481 (70%: no)
+#   44/55 = .8:     .69429 to .90571 (69%, 91%: yes)
+#   45/56 = .80357: .69952 to .90763 (70%: no; truncated, 69%)
+# so Wald fits n_pos = 50, 51 and 55 rounded, and 46 and 56 only if
+# truncated. A FEASIBLE result's note names the n that fit rounded.
+def test_ci_that_fits_several_n_carries_a_note():
+    r = ci("sensitivity", "69%", "91%", n_total=110, sensitivity="80%")
+    assert r.tier is Tier.FEASIBLE
+    assert {f"{WALD}, 40/50", f"{WALD}, 41/51", f"{WALD}, 44/55"} <= set(r.matched)
+    [note] = r.notes
+    assert note.code == "fits-several-n"
+    assert "n_pos = 50, 51, 55," in note.text
+
+
+# With n_pos known there is one n, so no note.
+def test_known_n_has_no_several_n_note():
+    r = ci("sensitivity", "69%", "91%", n_pos=50, n_neg=60, sensitivity="80%")
+    assert r.tier is Tier.FEASIBLE
+    assert r.notes == ()
 
 
 # --- Not checkable ---------------------------------------------------------------
