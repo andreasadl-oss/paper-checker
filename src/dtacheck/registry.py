@@ -428,8 +428,7 @@ _SPECS = (
         inputs=(
             Input(
                 "percentage", "reported",
-                "the share of participants, as printed (e.g. 49.1%, or a proportion such as .491); "
-                "a count out of n, not a mean percentage or a percent change",
+                "the share of participants, as printed (e.g. 49.1%, or a proportion such as .491)",
                 required=True,
             ),
             Input("n", "count", "number of participants the percentage is of"),
@@ -438,8 +437,14 @@ _SPECS = (
                 "when n is unknown: the largest n to try (at most 100000); every n from 1 up "
                 "that could give the percentage is listed",
             ),
+            Input(
+                "binary_data", "declaration",
+                "declare that the percentage is a count out of n (the share of participants with a "
+                "yes/no property); never a mean percentage, a percent change, or a weighted or "
+                "imputed share; without it nothing is tested",
+            ),
         ),
-        requires="the percentage, and n or max_n (not both)",
+        requires="the percentage, n or max_n (not both), and the declaration that the data are binary",
     ),
 )
 

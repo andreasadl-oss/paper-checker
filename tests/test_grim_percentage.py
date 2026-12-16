@@ -37,8 +37,8 @@ from dtacheck.reported import Reported
 from dtacheck.result import Tier
 
 
-def pct(text: str, n: int | None = None, max_n: int | None = None):
-    return check_grim_percentage(percentage=Reported(text), n=n, max_n=max_n)
+def pct(text: str, n: int | None = None, max_n: int | None = None, binary_data: bool = True):
+    return check_grim_percentage(percentage=Reported(text), n=n, max_n=max_n, binary_data=binary_data)
 
 
 # --- Book example, §4.4.2, pp. 23-24: Ballot et al. (1989), Table 2 ------------------
@@ -189,6 +189,30 @@ def test_exact_halves_never_flag():
     assert pct("12%", n=8).counts == ("1/8 = 12.5%",)
 
 
+# --- The declaration guards the scope ----------------------------------------------
+# Without binary_data nothing runs: a mean percentage, a percent change or a
+# weighted share is not a count out of n, and GRIM would flag it falsely.
+# The book's infeasible 49.1% with n = 160 is not tested undeclared.
+def test_missing_binary_declaration_is_not_checkable():
+    for kwargs in (dict(n=160), dict(max_n=161)):
+        r = pct("49.1%", binary_data=False, **kwargs)
+        assert r.tier is Tier.NOT_CHECKABLE
+        assert r.inputs_tested == ()
+        assert "count" in r.explanation and "percent change" in r.explanation
+        assert r.counts == r.ns == ()
+
+
+def test_default_is_undeclared():
+    r = check_grim_percentage(percentage=Reported("49.1%"), n=160)
+    assert r.tier is Tier.NOT_CHECKABLE
+
+
+# Input errors are still reported without the declaration.
+def test_input_errors_come_before_the_declaration():
+    with pytest.raises(InputError, match="n or max_n"):
+        check_grim_percentage(percentage=Reported("49.1%"))
+
+
 def test_experimental():
     assert pct("49.1%", n=161).experimental is True
 
@@ -212,7 +236,7 @@ def test_experimental():
 )
 def test_input_errors(kwargs, message):
     with pytest.raises(InputError, match=message):
-        check_grim_percentage(**kwargs)
+        check_grim_percentage(binary_data=True, **kwargs)
 
 
 # =============================================================================

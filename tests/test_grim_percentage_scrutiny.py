@@ -74,7 +74,7 @@ def test_agrees_with_scrutiny(row):
     # The printed text keeps its decimals; scrutiny got them as digits_x.
     x = row["x"].rstrip("%")
     assert (len(x.split(".")[1]) if "." in x else 0) == int(row["digits_x"])
-    r = check_grim_percentage(percentage=Reported(row["x"]), n=int(row["n"]))
+    r = check_grim_percentage(percentage=Reported(row["x"]), n=int(row["n"]), binary_data=True)
     assert r.tier is _expected(row), row
 
 
@@ -85,4 +85,4 @@ def test_book_search_over_n_agrees_with_scrutiny():
             true_ns[row["x"]].append(int(row["n"]))
     assert set(true_ns) == {"0.491", "0.162", "0.174"}
     for x, ns in true_ns.items():
-        assert check_grim_percentage(percentage=Reported(x), max_n=161).ns == tuple(ns), x
+        assert check_grim_percentage(percentage=Reported(x), max_n=161, binary_data=True).ns == tuple(ns), x

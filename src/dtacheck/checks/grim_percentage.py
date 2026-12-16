@@ -20,9 +20,11 @@ precision, every printed percentage is possible and nothing is tested:
 NOT_CHECKABLE (docs/adr/0012). With n unknown that happens as soon as the
 bound reaches 1/unit, since that n always fits.
 
-No declaration guards the scope: a share of n participants is a count
-over n by definition. A percentage that is not one (a mean percentage, a
-percent change, a weighted or imputed share) is outside this check.
+GRIM on percentages is valid only for a count out of n: the share of
+participants with a yes/no property. A mean percentage, a percent change,
+or a weighted or imputed share is not one, and on it this check flags
+honest values, so it runs only when the user declares the percentage
+binary data (as GRIM needs integer data declared).
 
 This module is pure: no I/O, no LLM, exact rational arithmetic throughout.
 """
@@ -94,7 +96,7 @@ def _shown(k: int, n: int, percent: bool, decimals: int) -> str:
 
 
 def check_grim_percentage(
-    *, percentage: Reported, n: int | None = None, max_n: int | None = None
+    *, percentage: Reported, n: int | None = None, max_n: int | None = None, binary_data: bool = False
 ) -> GrimPercentageResult:
     """Can a whole count out of n give this percentage? Or, without n,
     which n up to max_n can?
@@ -102,13 +104,15 @@ def check_grim_percentage(
     `percentage` is the share as printed: "49.1%", or a proportion such as
     "0.491". Give exactly one of `n` (the number of participants the share
     is of) and `max_n` (the largest n to try, at most 100,000, when n is
-    not reported or not trusted).
+    not reported or not trusted). `binary_data` declares that the
+    percentage is a count out of n (participants with a yes/no property);
+    without it nothing is tested (NOT_CHECKABLE).
 
     With n: INFEASIBLE if no count k in 0..n gives k/n that rounds to the
     printed value, even if truncated; UNUSUAL_ROUNDING if one fits only
     when truncated; evidence lists the fitting counts. With max_n: the
     same, over every n from 1 to max_n; evidence lists the n that fit.
-    NOT_CHECKABLE when n (or max_n) is so large that every printed value
+    NOT_CHECKABLE without the declaration, or when n (or max_n) is so large that every printed value
     is possible. A value below 0 or above 100%, a bare number above 1
     (a percentage entered without %), n and max_n both or neither, or
     either below 1, are input errors.
@@ -135,11 +139,28 @@ def check_grim_percentage(
     unit = conv.hi - conv.lo
     precision = decimal_text(unit * 100) + "%" if percentage.is_percent else decimal_text(unit)
 
+    if n is not None:
+        n = _whole("n", n)
+    else:
+        max_n = _whole("max_n", max_n)
+        if max_n > MAX_N_LIMIT:
+            raise InputError(f"max_n must be at most {MAX_N_LIMIT:,}, got {max_n:,}")
+    if not binary_data:
+        return GrimPercentageResult(
+            tier=Tier.NOT_CHECKABLE,
+            experimental=experimental,
+            explanation=(
+                "GRIM on percentages is only valid for a count out of n (the share of participants "
+                "with a yes/no property), never for a mean percentage, a percent change, or a "
+                "weighted or imputed share; declare binary data to run it. Nothing was tested."
+            ),
+            reported_percentage=percentage.text,
+        )
+
     def shown(k: int, of: int) -> str:
         return _shown(k, of, percentage.is_percent, percentage.decimals + _EXTRA_DECIMALS)
 
     if n is not None:
-        n = _whole("n", n)
         counts = _fitting(conv, n)
         truncated = () if counts else _fitting(trunc, n)
         k_below = min(max(floor(value * n), 0), n)
@@ -178,9 +199,7 @@ def check_grim_percentage(
             f"With n = {n}, no whole count gives a share that rounds or truncates to {percentage.text}.",
         )
 
-    max_n = _whole("max_n", max_n)
-    if max_n > MAX_N_LIMIT:
-        raise InputError(f"max_n must be at most {MAX_N_LIMIT:,}, got {max_n:,}")
+    assert max_n is not None
     ns = tuple(m for m in range(1, max_n + 1) if _fitting(conv, m))
     fitting = set(ns)
     ns_truncated = tuple(m for m in range(1, max_n + 1) if m not in fitting and _fitting(trunc, m))

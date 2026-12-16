@@ -1025,7 +1025,7 @@ def test_grim_help(capsys):
 # Ballot et al.'s 49.1% cannot be a share of 160 (78/160 = 48.75%,
 # 79/160 = 49.375%), and up to n = 161 eleven n fit, from 53 to 161.
 def test_grim_percentage_from_flags_known_n(capsys):
-    code, out, _ = run(capsys, "grim-percentage", "--percentage", "49.1%", "--n", "160")
+    code, out, _ = run(capsys, "grim-percentage", "--percentage", "49.1%", "--n", "160", "--binary-data")
     assert code == 1
     assert "grim-percentage [EXPERIMENTAL check]: INFEASIBLE" in out
     assert "nearest_below: 78/160 = 48.75%" in out
@@ -1033,7 +1033,9 @@ def test_grim_percentage_from_flags_known_n(capsys):
 
 
 def test_grim_percentage_from_flags_unknown_n_lists_ns(capsys):
-    code, out, _ = run(capsys, "grim-percentage", "--percentage", "49.1", "--percent", "--max-n", "161")
+    code, out, _ = run(
+        capsys, "grim-percentage", "--percentage", "49.1", "--percent", "--max-n", "161", "--binary-data"
+    )
     assert code == 0
     assert "grim-percentage [EXPERIMENTAL check]: FEASIBLE" in out
     assert "ns:" in out and "... and 6 more" in out
@@ -1044,7 +1046,7 @@ def test_grim_percentage_from_flags_unknown_n_lists_ns(capsys):
 def test_grim_percentage_from_toml_json(capsys, tmp_path):
     toml = (
         '[[check]]\nlabel = "Table 2, females control, normal"\nkind = "grim-percentage"\n'
-        'percentage = "49.1%"\nmax_n = 161\n'
+        'percentage = "49.1%"\nmax_n = 161\nbinary_data = true\n'
     )
     code, out, _ = run(capsys, "run", "--json", write(tmp_path, toml))
     assert code == 0
@@ -1052,6 +1054,12 @@ def test_grim_percentage_from_toml_json(capsys, tmp_path):
     assert result["tier"] == "feasible"
     assert result["experimental"] is True
     assert result["evidence"]["ns"] == [53, 55, 57, 106, 108, 110, 112, 114, 116, 159, 161]
+
+
+def test_grim_percentage_without_declaration_is_not_checkable(capsys):
+    code, out, _ = run(capsys, "grim-percentage", "--percentage", "49.1%", "--n", "160")
+    assert code == 0
+    assert "grim-percentage [EXPERIMENTAL check]: NOT_CHECKABLE" in out
 
 
 @pytest.mark.parametrize(
@@ -1076,6 +1084,7 @@ def test_grim_percentage_help(capsys):
     flat = " ".join(out.split())
     assert "§4.4.2" in flat and "EXPERIMENTAL" in flat
     assert "Required inputs: percentage" in flat
-    assert "Optional inputs: n, max_n" in flat
+    assert "Optional inputs: n, max_n, binary_data" in flat
+    assert "--binary-data" in flat
     assert "n or max_n (not both)" in flat
     assert "--max-n" in flat and "--percent" in flat

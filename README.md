@@ -93,8 +93,8 @@ dtacheck z-or-q --z 2.10 --p "= .036"
 dtacheck z-or-q --z 2.10 --p "= .018" --sidedness greater
 dtacheck z-or-q --q 6.00 --df 2 --p "= .050"
 dtacheck grim --mean 3.51 --n 30 --integer-data
-dtacheck grim-percentage --percentage 49.1% --n 160
-dtacheck grim-percentage --percentage 49.1% --max-n 161
+dtacheck grim-percentage --percentage 49.1% --n 160 --binary-data
+dtacheck grim-percentage --percentage 49.1% --max-n 161 --binary-data
 dtacheck run paper.toml          # many labelled entries for one paper
 dtacheck run --json paper.toml   # JSON with a schema_version
 ```
@@ -194,9 +194,10 @@ reported, `max_n` (at most 100,000): the result then lists every n up to
 it that some count fits, and apart, those that fit only if the share was
 truncated. Once n (or `max_n`) reaches 1/unit of the printed precision
 (100 for `"49%"`, 1,000 for `"49.1%"`), every value is possible and the
-result is NOT_CHECKABLE; the n are still listed. It assumes a count over
-n: not a mean percentage, a percent change, or a weighted or imputed
-share.
+result is NOT_CHECKABLE; the n are still listed. Like GRIM, it runs only
+when you declare the data binary (`--binary-data`, or `binary_data = true`
+in a file): the percentage is a count out of n, never a mean percentage,
+a percent change, or a weighted or imputed share.
 
 A participant flow has many counts, so it is easiest in a file. Name the
 counts, then declare which parts should add up to which total; relations

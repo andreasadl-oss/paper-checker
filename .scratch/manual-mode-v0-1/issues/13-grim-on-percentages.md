@@ -36,15 +36,15 @@ by `tests/test_grim_percentage_scrutiny.py`.
   on both sides of the NOT_CHECKABLE boundary (n = 10^decimals); no
   exceptions.
 - Decisions taken here, for review:
-  - No scope declaration: a share of n is a count over n by definition.
-    The spec's "Declarations that guard the scope" names binary data for
-    GRIM-type checks; this check treats the percentage itself as the
-    declaration. Help text says it is not for mean percentages, percent
-    changes, weighted or imputed shares.
+  - A `binary_data` declaration guards the scope, as `integer_data` does
+    for GRIM (spec: "Declarations that guard the scope"). Without it the
+    result is NOT_CHECKABLE: a mean percentage, a percent change or a
+    weighted or imputed share is not a count out of n. Input errors are
+    still raised first. (Maintainer: "same as grim".)
   - With max_n, the search is NOT_CHECKABLE once max_n × unit ≥ 1 (that n
     always fits; ADR 0012). The n are still listed for inferring the
     denominator. "49%" with max_n = 150 is NOT_CHECKABLE though n ≤ 34 are
-    ruled out.
+    ruled out. Maintainer confirmed.
   - max_n is capped at 100,000.
   - Accepts a proportion (".491", as the book enters it); a bare number
     above 1 is an input error suggesting "%".
