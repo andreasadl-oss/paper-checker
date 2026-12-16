@@ -62,17 +62,17 @@ from dtacheck.checks._t_tests import (
     Unsigned,
     abs_difference,
     difference,
-    narrowed_signed,
+    printed_size,
     signed_t_range,
     t_range,
     t_tails,
 )
-from dtacheck.errors import InputError
+from dtacheck.errors import InputError, whole_number
 from dtacheck.recompute import Claim, Method, Range, Reading, RecomputationResult, compare_joint
 from dtacheck.registry import REGISTRY
 from dtacheck.reported import Interval, Reported, ReportedP
 from dtacheck.result import Tier
-from dtacheck.sidedness import notes_opposite_direction, Tail, check_sidedness, fits_by_tail, one_sided_note, p_range, tails
+from dtacheck.sidedness import notes_opposite_direction, Tail, check_sidedness, narrowed, one_sided_note, p_range, tails
 
 __all__ = ["IndependentTResult", "check_independent_t"]
 
@@ -110,11 +110,7 @@ class _TAndDf:
 
 
 def _n(name: str, value: int) -> int:
-    if isinstance(value, bool) or not isinstance(value, int):
-        raise InputError(f"{name} must be a whole number, got {value!r}")
-    if value < 2:
-        raise InputError(f"{name} is a group size and must be at least 2 for a t-test, got {value}")
-    return value
+    return whole_number(value, name, minimum=2, what="a group size", why="for a t-test")
 
 
 def _not_percent(name: str, value: Reported) -> Reported:
@@ -177,7 +173,7 @@ def _t_method(family: str, one: _Group, two: _Group) -> Method:
 def _p_method(family: str, tail: Tail, one: _Group, two: _Group, t: Reported | None) -> Method:
     def method(reading: Reading) -> Range:
         test = _FAMILIES[family](reading, one, two)
-        t_values = [test.signed] if t is None else narrowed_signed(test.signed, reading(t))
+        t_values = [test.signed] if t is None else narrowed(test.signed, printed_size(reading(t)))
         return p_range(tail, t_values, t_tails(test.df))
 
     return method
@@ -280,6 +276,6 @@ def check_independent_t(
         inputs_tested=GROUP_INPUTS + tested,
         experimental=experimental,
         explanation=explanation,
-        notes=one_sided_note(sidedness, comparison.tier, **fits_by_tail(comparison.matched, tail_of)),
+        notes=one_sided_note(sidedness, comparison.tier, comparison.matched, tail_of),
         **comparison.evidence(),
     )

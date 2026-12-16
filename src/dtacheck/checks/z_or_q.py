@@ -47,12 +47,12 @@ from typing import Callable
 from scipy.stats import chi2 as chi2_distribution
 from scipy.stats import norm
 
-from dtacheck.errors import InputError
+from dtacheck.errors import InputError, whole_number
 from dtacheck.recompute import Method, Range, Reading, RecomputationResult, compare, monotone_range
 from dtacheck.registry import REGISTRY
 from dtacheck.reported import Interval, Reported, ReportedP
 from dtacheck.result import Tier
-from dtacheck.sidedness import notes_opposite_direction, SIDEDNESS, TWO_SIDED, Tail, abs_range, check_sidedness, fits_by_tail, one_sided_note, p_range, tails
+from dtacheck.sidedness import notes_opposite_direction, SIDEDNESS, TWO_SIDED, Tail, abs_range, check_sidedness, either_sign, one_sided_note, p_range, tails
 
 __all__ = ["ZOrQResult", "check_z_or_q"]
 
@@ -132,10 +132,7 @@ def check_z_or_q(
         if q.conventional().hi < 0:
             raise InputError(f"a Q statistic cannot be negative (got {q.text!r})")
     if df is not None:
-        if isinstance(df, bool) or not isinstance(df, int):
-            raise InputError(f"df must be a whole number, got {df!r}")
-        if df < 1:
-            raise InputError(f"df is a degrees-of-freedom count and must be at least 1, got {df}")
+        whole_number(df, "df", minimum=1, what="a degrees-of-freedom count")
 
     missing = None
     if z is None and q is None:
@@ -161,8 +158,7 @@ def check_z_or_q(
                 if printed.is_negative:  # a minus sign gives the direction
                     return p_range(tail, signed, [_normal_tail])
                 # Without one, Z may be printed as |Z|: either sign.
-                a = abs_range(signed)
-                return p_range(tail, [a, Range(-a.hi, -a.lo)], [_normal_tail])
+                return p_range(tail, either_sign(abs_range(signed)), [_normal_tail])
 
             return method
 
@@ -195,6 +191,6 @@ def check_z_or_q(
         inputs_tested=inputs,
         experimental=experimental,
         explanation=explanation,
-        notes=one_sided_note(sidedness, comparison.tier, **fits_by_tail(comparison.matched, tail_of)),
+        notes=one_sided_note(sidedness, comparison.tier, comparison.matched, tail_of),
         **comparison.evidence(),
     )

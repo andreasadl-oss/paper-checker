@@ -15,6 +15,7 @@ from dtacheck.checks.contingency import check_two_by_two
 from dtacheck.errors import InputError
 from dtacheck.reported import Reported
 from dtacheck.result import Tier
+from rounding import round_fraction
 
 
 # --- Hand example 1: the motivating case -----------------------------------
@@ -122,6 +123,20 @@ def test_total_only():
 def test_undefined_metric_reported():
     r = check_two_by_two(n_pos=0, n_neg=10, sensitivity=Reported("0", percent=True))
     assert r.tier is Tier.INFEASIBLE
+    assert "sensitivity is undefined with n_pos = 0" in r.explanation
+
+
+# The same with specificity, and with no participants at all, where every
+# metric is undefined. With only n_total known, a split with n_pos = 0 is
+# just one split that fails; the others are tried as usual.
+def test_undefined_metric_named():
+    r = check_two_by_two(n_pos=10, n_neg=0, specificity=Reported("90", percent=True))
+    assert r.tier is Tier.INFEASIBLE
+    assert "specificity is undefined with n_neg = 0" in r.explanation
+    r = check_two_by_two(n_total=0, accuracy=Reported("90", percent=True))
+    assert r.tier is Tier.INFEASIBLE
+    assert "accuracy is undefined with no participants" in r.explanation
+    assert check_two_by_two(n_total=10, sensitivity=Reported("50", percent=True)).tier is Tier.FEASIBLE
 
 
 # --- Book example: Heathers (2025) §4.4.3, pp. 24-25 --------------------------
@@ -193,12 +208,17 @@ def test_common_result_part():
 
 # --- Input errors are not findings -------------------------------------------
 # Without group sizes or a total there is nothing to build a table from, and a
-# negative count is a typing mistake, not a property of the paper.
+# negative or fractional count is a typing mistake, not a property of the paper.
 @pytest.mark.parametrize(
     "kwargs",
     [
         dict(sensitivity=Reported("86", percent=True)),
         dict(n_pos=-1, n_neg=10, sensitivity=Reported("86", percent=True)),
+        # Ticket 27: a count is a whole number. A float crashed with a
+        # TypeError; True was read as 1 and flagged.
+        dict(n_pos=50.0, n_neg=40, sensitivity=Reported("86", percent=True)),
+        dict(n_pos=True, n_neg=40, sensitivity=Reported("86", percent=True)),
+        dict(n_total=90.5, sensitivity=Reported("86", percent=True)),
     ],
 )
 def test_bad_input_raises(kwargs):
@@ -219,13 +239,6 @@ def test_unprintable_value_raises(text):
 # conventional way at a random number of decimals, and feed it back. The
 # result must always be FEASIBLE. This is the guarantee that matters most:
 # a tier-1 flag must never come from the code itself.
-def _round_half_up(x: Fraction, decimals: int) -> str:
-    scale = 10**decimals
-    q = (x * scale * 2 + 1) // 2  # floor(x*scale + 0.5)
-    s = str(q).rjust(decimals + 1, "0")
-    return s if decimals == 0 else f"{s[:-decimals]}.{s[-decimals:]}"
-
-
 def test_property_no_false_flags():
     rng = random.Random(20261209)
     for _ in range(500):
@@ -233,7 +246,7 @@ def test_property_no_false_flags():
         tp, tn = rng.randint(0, n_pos), rng.randint(0, n_neg)
         fp, fn = n_neg - tn, n_pos - tp
         d = rng.choice([0, 1, 2])
-        pct = lambda num, den: Reported(_round_half_up(Fraction(100 * num, den), d), percent=True)  # noqa: E731
+        pct = lambda num, den: Reported(round_fraction(Fraction(100 * num, den), d), percent=True)  # noqa: E731
         kwargs = dict(
             n_pos=n_pos,
             n_neg=n_neg,

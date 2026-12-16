@@ -28,7 +28,7 @@ sign is compared as |t|. Every printed value stands for its rounding
 interval.
 """
 
-from decimal import ROUND_HALF_EVEN, ROUND_HALF_UP, Decimal
+from decimal import ROUND_HALF_EVEN, ROUND_HALF_UP
 import math
 
 import numpy as np
@@ -39,6 +39,7 @@ from dtacheck.checks.regression import check_regression
 from dtacheck.errors import InputError
 from dtacheck.reported import Reported, ReportedP
 from dtacheck.result import Tier
+from rounding import round_float
 
 B = "coefficient = B"
 OR = "coefficient = OR (SE of ln OR)"
@@ -429,12 +430,8 @@ def test_experimental():
 # sidedness entered or not), conventionally rounded, never flag; the note
 # appears exactly when nothing was entered and no two-sided reading fits
 # =============================================================================
-def _rounded(x: float, decimals: int, mode: str) -> str:
-    return str(Decimal(x).quantize(Decimal(1).scaleb(-decimals), rounding=mode))
-
-
 def _printed_p(p: float, decimals: int, mode: str, rng: np.random.Generator) -> str:
-    rounded = _rounded(p, decimals, mode)
+    rounded = round_float(p, decimals, mode)
     forms = [f"= {rounded}", f"p = {rounded}"]
     below = [b for b in ("0.001", "0.01", "0.05") if p < float(b)]
     if below:
@@ -475,10 +472,10 @@ def test_property_honest_rows_never_flag():
             se = se_b * coefficient if reading == 2 else se_b
         mode = rng.choice([ROUND_HALF_UP, ROUND_HALF_EVEN])
         printed = {
-            "coefficient": _rounded(coefficient, int(rng.integers(1, 4)), mode),
-            "se": _rounded(se, int(rng.integers(1, 4)), mode),
+            "coefficient": round_float(coefficient, int(rng.integers(1, 4)), mode),
+            "se": round_float(se, int(rng.integers(1, 4)), mode),
             # a quarter print t² (SPSS's Wald χ², an F(1, df)), a quarter |t|
-            "statistic": _rounded(
+            "statistic": round_float(
                 [stat * stat, abs(stat), stat, stat][int(rng.integers(4))], int(rng.integers(1, 4)), mode
             ),
             "p": _printed_p(p_value, int(rng.integers(1, 5)), mode, rng),

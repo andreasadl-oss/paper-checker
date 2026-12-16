@@ -31,6 +31,7 @@ from dtacheck.checks.sd_range import check_sd_range
 from dtacheck.errors import InputError
 from dtacheck.reported import Reported
 from dtacheck.result import Tier
+from rounding import round_fraction
 
 
 def sd_range(sd: str, minimum: str, maximum: str, n: int, percent: bool = False):
@@ -211,15 +212,6 @@ def test_experimental():
 # =============================================================================
 # Property: SDs of real datasets, conventionally rounded, never flag
 # =============================================================================
-def _round_half_up(x: Fraction, decimals: int) -> str:
-    """x rounded half-up (half away from zero) to text."""
-    sign, x = ("-" if x < 0 else ""), abs(x)
-    scale = 10**decimals
-    q = (x * scale * 2 + 1) // 2
-    s = str(q).rjust(decimals + 1, "0")
-    return sign + (s if decimals == 0 else f"{s[:-decimals]}.{s[-decimals:]}")
-
-
 def _round_sqrt_half_up(v: Fraction, decimals: int) -> str:
     """sqrt(v) rounded half-up to text, exactly.
 
@@ -249,8 +241,8 @@ def test_property_honest_sds_never_flag():
         d_min, d_max, d_sd = rng.choice([0, 1, 2]), rng.choice([0, 1, 2]), rng.choice([0, 1, 2, 3])
         r = check_sd_range(
             sd=Reported(_round_sqrt_half_up(var, d_sd)),
-            minimum=Reported(_round_half_up(min(data), d_min)),
-            maximum=Reported(_round_half_up(max(data), d_max)),
+            minimum=Reported(round_fraction(min(data), d_min)),
+            maximum=Reported(round_fraction(max(data), d_max)),
             n=n,
         )
         assert r.tier is Tier.FEASIBLE, (data, var, d_min, d_max, d_sd)

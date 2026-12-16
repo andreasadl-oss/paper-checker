@@ -71,7 +71,7 @@ import numpy as np
 from scipy.optimize import minimize_scalar
 from scipy.stats import f as f_distribution
 
-from dtacheck.errors import InputError
+from dtacheck.errors import InputError, whole_number
 from dtacheck.recompute import Claim, Method, Range, Reading, RecomputationResult, compare_joint
 from dtacheck.registry import REGISTRY
 from dtacheck.reported import Group, Interval, Reported, ReportedP
@@ -94,10 +94,7 @@ class OneWayAnovaResult(RecomputationResult):
 
 def _validated(i: int, group: Group) -> Group:
     where = f"group {i}"
-    if isinstance(group.n, bool) or not isinstance(group.n, int):
-        raise InputError(f"{where}: n must be a whole number, got {group.n!r}")
-    if group.n < 2:
-        raise InputError(f"{where}: n is a group size and must be at least 2, got {group.n}")
+    whole_number(group.n, f"{where}: n", minimum=2, what="a group size")
     for name, value in (("mean", group.mean), ("SD", group.sd)):
         if value.is_percent:
             raise InputError(

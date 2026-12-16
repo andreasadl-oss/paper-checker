@@ -24,7 +24,7 @@ glm), an exact or a mid-p CI is not. So the check runs only when the user
 declares the CI is Wald, and is NOT_CHECKABLE otherwise.
 """
 
-from decimal import ROUND_HALF_EVEN, ROUND_HALF_UP, Decimal
+from decimal import ROUND_HALF_EVEN, ROUND_HALF_UP
 import math
 
 import numpy as np
@@ -35,6 +35,7 @@ from dtacheck.checks.odds_ratio_ci import check_odds_ratio_ci
 from dtacheck.errors import InputError
 from dtacheck.reported import Reported
 from dtacheck.result import Tier
+from rounding import round_float
 
 OR = "odds ratio: sqrt(lower × upper)"
 LOG = "log scale: (lower + upper) / 2"
@@ -154,10 +155,6 @@ def test_experimental():
 # =============================================================================
 # Property: honest Wald CIs, OR or B, conventionally rounded, never flag
 # =============================================================================
-def _rounded(x: float, decimals: int, mode: str) -> str:
-    return str(Decimal(x).quantize(Decimal(1).scaleb(-decimals), rounding=mode))
-
-
 def test_property_honest_cis_never_flag():
     rng = np.random.default_rng(20261215)
     for _ in range(2000):
@@ -169,6 +166,6 @@ def test_property_honest_cis_never_flag():
             values = [math.exp(v) for v in values]
         mode = rng.choice([ROUND_HALF_UP, ROUND_HALF_EVEN])
         decimals = int(rng.integers(1, 4))
-        printed = [_rounded(v, decimals, mode) for v in values]
+        printed = [round_float(v, decimals, mode) for v in values]
         r = ci(*printed)
         assert r.tier is Tier.FEASIBLE, (printed, b, se, z)

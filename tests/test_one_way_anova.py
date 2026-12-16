@@ -23,7 +23,7 @@ enumerating every corner of the box of means (for the largest MSb) and
 minimising numerically (for the smallest), with SciPy's F tail (R's pf).
 """
 
-from decimal import ROUND_HALF_EVEN, ROUND_HALF_UP, Decimal
+from decimal import ROUND_HALF_EVEN, ROUND_HALF_UP
 
 import numpy as np
 import pytest
@@ -34,6 +34,7 @@ from dtacheck.errors import InputError
 from dtacheck.recompute import Fit
 from dtacheck.reported import Reported, ReportedP
 from dtacheck.result import Tier
+from rounding import round_float
 
 CLASSIC = "classic (pooled variance)"
 WELCH = "Welch (unequal variances)"
@@ -352,12 +353,8 @@ def test_experimental():
 # =============================================================================
 # Property: generated groups, honest F and p, conventionally rounded, never flag
 # =============================================================================
-def _rounded(x: float, decimals: int, mode: str) -> str:
-    return str(Decimal(x).quantize(Decimal(1).scaleb(-decimals), rounding=mode))
-
-
 def _printed_p(p: float, decimals: int, mode: str, rng: np.random.Generator) -> str:
-    rounded = _rounded(p, decimals, mode)
+    rounded = round_float(p, decimals, mode)
     forms = [f"= {rounded}", f"p = {rounded}", f"≤ {rounded}"]
     below = [b for b in ("0.001", "0.01", "0.05") if p < float(b)]
     if below:
@@ -385,10 +382,10 @@ def test_property_honest_f_and_p_never_flag():
         mode = rng.choice([ROUND_HALF_UP, ROUND_HALF_EVEN])
         decimals = int(rng.integers(0, 4))
         groups = [
-            (_rounded(float(s.mean()), decimals, mode), _rounded(float(s.std(ddof=1)), decimals, mode), len(s))
+            (round_float(float(s.mean()), decimals, mode), round_float(float(s.std(ddof=1)), decimals, mode), len(s))
             for s in samples
         ]
-        f_text = _rounded(float(f_value), int(rng.integers(0, 4)), mode)
+        f_text = round_float(float(f_value), int(rng.integers(0, 4)), mode)
         p_text = _printed_p(float(p_value), int(rng.integers(1, 5)), mode, rng)
         give = int(rng.integers(3))  # F only, p only, or both
         r = anova(groups, f=f_text if give != 1 else None, p=p_text if give != 0 else None)

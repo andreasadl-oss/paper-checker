@@ -32,19 +32,19 @@ This module is pure: no I/O, no LLM, exact rational arithmetic throughout.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from fractions import Fraction
-from math import ceil, floor
+from math import ceil
 
-from dtacheck.errors import InputError
+from dtacheck.checks._grim import PrintedGrain
+from dtacheck.display import ratio_text, shown_decimals
+from dtacheck.errors import InputError, whole_number
 from dtacheck.registry import REGISTRY
-from dtacheck.reported import Interval, Reported, decimal_text
+from dtacheck.reported import Reported, decimal_text
 from dtacheck.result import CheckResult, Tier
 
 __all__ = ["GrimPercentageResult", "check_grim_percentage"]
 
 NAME = "grim-percentage"
 MAX_N_LIMIT = 100_000  # the largest bound searched when n is unknown
-_EXTRA_DECIMALS = 2  # counts are shown this many decimals past the printed value
 
 
 @dataclass(kw_only=True)
@@ -61,38 +61,6 @@ class GrimPercentageResult(CheckResult):
     # n that fit only if the value was truncated.
     ns: tuple[int, ...] = ()
     ns_if_truncated: tuple[int, ...] = ()
-
-
-def _whole(name: str, x: object) -> int:
-    if isinstance(x, bool) or not isinstance(x, int):
-        raise InputError(f"{name} must be a whole number, got {x!r}")
-    if x < 1:
-        raise InputError(f"{name} must be at least 1, got {x}")
-    return x
-
-
-def _fitting(i: Interval, n: int) -> range:
-    """The whole counts k in 0..n with k/n in `i`."""
-    lo, hi = i.lo * n, i.hi * n
-    first = ceil(lo)
-    if first == lo and not i.lo_closed:
-        first += 1
-    last = floor(hi)
-    if last == hi and not i.hi_closed:
-        last -= 1
-    return range(max(first, 0), min(last, n) + 1)
-
-
-def _shown(k: int, n: int, percent: bool, decimals: int) -> str:
-    """k/n on the scale the value was printed on, with `decimals` decimals
-    on that scale (rounded half up for display only, marked "≈")."""
-    x = Fraction(k, n) * (100 if percent else 1)
-    sign = "%" if percent else ""
-    scaled = x * 10**decimals
-    if scaled.denominator == 1:
-        return f"{k}/{n} = {decimal_text(x)}{sign}"
-    q = floor(scaled + Fraction(1, 2))
-    return f"{k}/{n} ≈ {decimal_text(Fraction(q, 10**decimals))}{sign}"
 
 
 def check_grim_percentage(
@@ -126,8 +94,8 @@ def check_grim_percentage(
             "when n is unknown), not both" if n is not None
             else "give n or max_n (the largest n to try when n is unknown)"
         )
-    conv = percentage.conventional()
-    value = (conv.lo + conv.hi) / 2
+    printed = PrintedGrain.of(percentage, shares=True)
+    value, unit = printed.value, printed.unit
     if value > 1 and not percentage.is_percent:
         raise InputError(
             f"{percentage.text!r} is read as a proportion, so it cannot be above 1; "
@@ -135,14 +103,12 @@ def check_grim_percentage(
         )
     if not 0 <= value <= 1:
         raise InputError(f"{percentage.text!r} is not a share of participants: it must be between 0 and 100%")
-    trunc = percentage.rounded_or_truncated()
-    unit = conv.hi - conv.lo
     precision = decimal_text(unit * 100) + "%" if percentage.is_percent else decimal_text(unit)
 
     if n is not None:
-        n = _whole("n", n)
+        n = whole_number(n, "n", minimum=1)
     else:
-        max_n = _whole("max_n", max_n)
+        max_n = whole_number(max_n, "max_n", minimum=1)
         if max_n > MAX_N_LIMIT:
             raise InputError(f"max_n must be at most {MAX_N_LIMIT:,}, got {max_n:,}")
     if not binary_data:
@@ -158,51 +124,44 @@ def check_grim_percentage(
         )
 
     def shown(k: int, of: int) -> str:
-        return _shown(k, of, percentage.is_percent, percentage.decimals + _EXTRA_DECIMALS)
+        # On the scale the value was printed on.
+        if percentage.is_percent:
+            return ratio_text(k, of, shown_decimals(percentage), scale=100, suffix="%")
+        return ratio_text(k, of, shown_decimals(percentage))
 
     if n is not None:
-        counts = _fitting(conv, n)
-        truncated = () if counts else _fitting(trunc, n)
-        k_below = min(max(floor(value * n), 0), n)
-        k_above = min(max(ceil(value * n), 0), n)
+        fit = printed.fit(n)
 
-        def known(tier: Tier, explanation: str, tested: tuple[str, ...] = ("percentage", "n")) -> GrimPercentageResult:
+        def known(tier: Tier, explanation: str) -> GrimPercentageResult:
             return GrimPercentageResult(
                 tier=tier,
-                inputs_tested=tested,
+                inputs_tested=() if tier is Tier.NOT_CHECKABLE else ("percentage", "n"),
                 experimental=experimental,
                 explanation=explanation,
                 reported_percentage=percentage.text,
-                counts=tuple(shown(k, n) for k in counts),
-                counts_if_truncated=tuple(shown(k, n) for k in truncated),
-                nearest_below=shown(k_below, n),
-                nearest_above=shown(k_above, n),
+                counts=tuple(shown(k, n) for k in fit.counts),
+                counts_if_truncated=tuple(shown(k, n) for k in fit.counts_if_truncated),
+                nearest_below=shown(fit.nearest_below, n),
+                nearest_above=shown(fit.nearest_above, n),
             )
 
-        if n * unit >= 1:
-            return known(
-                Tier.NOT_CHECKABLE,
+        return known(fit.tier, {
+            Tier.NOT_CHECKABLE: (
                 f"With n = {n}, shares step by 1/{n}, no coarser than the printed precision "
-                f"({precision}), so every value printed that way is possible. Nothing was tested.",
-                tested=(),
-            )
-        if counts:
-            return known(Tier.FEASIBLE, f"With n = {n}, a whole count gives a share that rounds to {percentage.text}.")
-        if truncated:
-            return known(
-                Tier.UNUSUAL_ROUNDING,
+                f"({precision}), so every value printed that way is possible. Nothing was tested."
+            ),
+            Tier.FEASIBLE: f"With n = {n}, a whole count gives a share that rounds to {percentage.text}.",
+            Tier.UNUSUAL_ROUNDING: (
                 f"With n = {n}, no whole count gives a share that rounds to {percentage.text}; "
-                "one fits only if the share was truncated instead of rounded.",
-            )
-        return known(
-            Tier.INFEASIBLE,
-            f"With n = {n}, no whole count gives a share that rounds or truncates to {percentage.text}.",
-        )
+                "one fits only if the share was truncated instead of rounded."
+            ),
+            Tier.INFEASIBLE: f"With n = {n}, no whole count gives a share that rounds or truncates to {percentage.text}.",
+        }[fit.tier])
 
     assert max_n is not None
-    ns = tuple(m for m in range(1, max_n + 1) if _fitting(conv, m))
-    fitting = set(ns)
-    ns_truncated = tuple(m for m in range(1, max_n + 1) if m not in fitting and _fitting(trunc, m))
+    found = [(m, printed.counts(m)) for m in range(1, max_n + 1)]
+    ns = tuple(m for m, (counts, _) in found if counts)
+    ns_truncated = tuple(m for m, (_, truncated) in found if truncated)
 
     def unknown(tier: Tier, explanation: str, tested: tuple[str, ...] = ("percentage", "max_n")) -> GrimPercentageResult:
         return GrimPercentageResult(

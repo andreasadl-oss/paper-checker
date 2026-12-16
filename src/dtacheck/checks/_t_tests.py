@@ -19,7 +19,7 @@ __all__ = [
     "Unsigned",
     "abs_difference",
     "difference",
-    "narrowed_signed",
+    "printed_size",
     "signed_t_range",
     "t_range",
     "t_tails",
@@ -77,17 +77,9 @@ def signed_t_range(d: tuple[Fraction, Fraction], se2: tuple[Fraction, Fraction])
     return Range(lo, hi)
 
 
-def narrowed_signed(recomputed: Range, claimed: Interval) -> list[Range]:
-    """The signed t values the inputs allow whose |t| the reported t (read
-    without its sign) also allows: up to two pieces, one of each sign. If
-    there are none, all the inputs allow (that variant fails on t anyway)."""
-    a_lo, a_hi = max(float(claimed.lo), 0.0), float(claimed.hi)
-    pieces = []
-    for lo, hi in ((a_lo, a_hi), (-a_hi, -a_lo)):
-        lo, hi = max(recomputed.lo, lo), min(recomputed.hi, hi)
-        if lo <= hi:
-            pieces.append(Range(lo, hi))
-    return pieces or [recomputed]
+def printed_size(claimed: Interval) -> Range:
+    """A reported t's interval as a range of |t|, for `sidedness.narrowed`."""
+    return Range(float(claimed.lo), float(claimed.hi))
 
 
 def t_tails(df: Range) -> list[SF]:

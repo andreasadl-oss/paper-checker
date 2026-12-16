@@ -17,6 +17,7 @@ from dtacheck.checks.simple_errors import check_percentage_sum, check_summary_or
 from dtacheck.errors import InputError
 from dtacheck.reported import Reported
 from dtacheck.result import Tier
+from rounding import round_fraction
 
 
 def pcts(*texts: str) -> list[Reported]:
@@ -291,13 +292,6 @@ def test_order_is_experimental():
 # =============================================================================
 # Property: honestly computed, conventionally rounded values never flag
 # =============================================================================
-def _round_half_up(x: Fraction, decimals: int) -> str:
-    scale = 10**decimals
-    q = (x * scale * 2 + 1) // 2  # floor(x*scale + 0.5)
-    s = str(q).rjust(decimals + 1, "0")
-    return s if decimals == 0 else f"{s[:-decimals]}.{s[-decimals:]}"
-
-
 def test_property_percentage_sum_no_false_flags():
     rng = random.Random(20261213)
     for _ in range(500):
@@ -306,7 +300,7 @@ def test_property_percentage_sum_no_false_flags():
         if not sum(counts):
             counts[0] = 1
         n = sum(counts)
-        shown = [_round_half_up(Fraction(100 * c, n), rng.choice([0, 1, 2])) for c in counts]
+        shown = [round_fraction(Fraction(100 * c, n), rng.choice([0, 1, 2])) for c in counts]
         r = check_percentage_sum(percentages=pcts(*shown), mutually_exclusive=True)
         assert r.tier is Tier.FEASIBLE, (counts, shown)
 
@@ -325,7 +319,7 @@ def test_property_summary_order_no_false_flags():
         for name, value in zip(names, true):
             if rng.random() < 0.8:
                 sign = "-" if value < 0 else ""
-                kwargs[name] = Reported(sign + _round_half_up(abs(value), rng.choice([0, 1, 2])))
+                kwargs[name] = Reported(sign + round_fraction(abs(value), rng.choice([0, 1, 2])))
         # Stated limits the honest data respects (an exact value at or beyond
         # the true extreme), sometimes equal to it.
         if rng.random() < 0.5:

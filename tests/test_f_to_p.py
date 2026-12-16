@@ -23,7 +23,7 @@ function as R's pf(..., lower.tail = FALSE)) and are given to enough digits
 to verify each expected tier by eye.
 """
 
-from decimal import ROUND_HALF_EVEN, ROUND_HALF_UP, Decimal
+from decimal import ROUND_HALF_EVEN, ROUND_HALF_UP
 
 import numpy as np
 import pytest
@@ -34,6 +34,7 @@ from dtacheck.errors import InputError
 from dtacheck.recompute import Fit
 from dtacheck.reported import Reported, ReportedP
 from dtacheck.result import Tier
+from rounding import round_float
 
 
 def f_to_p(f: str, df1: int, df2: int, p: str | None):
@@ -236,13 +237,9 @@ def test_experimental():
 # =============================================================================
 # Property: F and p from real data, conventionally rounded, never flag
 # =============================================================================
-def _rounded(x: float, decimals: int, mode: str) -> str:
-    return str(Decimal(x).quantize(Decimal(1).scaleb(-decimals), rounding=mode))
-
-
 def _printed_p(p: float, rng: np.random.Generator) -> str:
     """p as a paper might print it, honestly, in one of the accepted forms."""
-    rounded = _rounded(p, int(rng.integers(1, 5)), rng.choice([ROUND_HALF_UP, ROUND_HALF_EVEN]))
+    rounded = round_float(p, int(rng.integers(1, 5)), str(rng.choice([ROUND_HALF_UP, ROUND_HALF_EVEN])))
     forms = [f"= {rounded}", f"p = {rounded}", f"≤ {rounded}", f">= {rounded}"]
     below = [t for t in ("0.001", "0.01", "0.05") if p < float(t)]
     if below:
@@ -261,7 +258,7 @@ def test_property_honest_f_and_p_never_flag():
         groups = [rng.normal(effect * i, 1.0, size=n) for i, n in enumerate(sizes)]
         f_value, p_value = stats.f_oneway(*groups)
         df1, df2 = k - 1, int(sizes.sum()) - k
-        f_text = _rounded(float(f_value), int(rng.integers(0, 4)), rng.choice([ROUND_HALF_UP, ROUND_HALF_EVEN]))
+        f_text = round_float(float(f_value), int(rng.integers(0, 4)), str(rng.choice([ROUND_HALF_UP, ROUND_HALF_EVEN])))
         p_text = _printed_p(float(p_value), rng)
         r = check_f_to_p(f=Reported(f_text), df1=df1, df2=df2, p=ReportedP(p_text))
         # ">= 0.000" (a tiny p rounded to zero) allows every p: nothing to test.

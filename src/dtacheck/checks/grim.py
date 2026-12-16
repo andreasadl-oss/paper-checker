@@ -26,18 +26,17 @@ This module is pure: no I/O, no LLM, exact rational arithmetic throughout.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from fractions import Fraction
-from math import ceil, floor
 
-from dtacheck.errors import InputError
+from dtacheck.checks._grim import PrintedGrain
+from dtacheck.display import ratio_text, shown_decimals
+from dtacheck.errors import InputError, whole_number
 from dtacheck.registry import REGISTRY
-from dtacheck.reported import Interval, Reported, decimal_text
+from dtacheck.reported import Reported, decimal_text
 from dtacheck.result import CheckResult, Tier
 
 __all__ = ["GrimResult", "check_grim"]
 
 NAME = "grim"
-_EXTRA_DECIMALS = 2  # achievable means are shown this many decimals past the mean's
 
 
 @dataclass(kw_only=True)
@@ -49,33 +48,6 @@ class GrimResult(CheckResult):
     # value, as "sum/N = mean" (or "≈" when the decimal is not exact).
     nearest_below: str = ""
     nearest_above: str = ""
-
-
-def _whole(name: str, x: object) -> int:
-    if isinstance(x, bool) or not isinstance(x, int):
-        raise InputError(f"{name} must be a whole number, got {x!r}")
-    if x < 1:
-        raise InputError(f"{name} must be at least 1, got {x}")
-    return x
-
-
-def _has_multiple(i: Interval, n_values: int) -> bool:
-    """Is some k/n_values (k whole) in `i`?"""
-    lo, hi = i.lo * n_values, i.hi * n_values
-    k = ceil(lo)
-    if k == lo and not i.lo_closed:
-        k += 1
-    return k < hi or (k == hi and i.hi_closed)
-
-
-def _shown(k: int, n_values: int, decimals: int) -> str:
-    x = Fraction(k, n_values)
-    scaled = x * 10**decimals
-    if scaled.denominator == 1:
-        return f"{k}/{n_values} = {decimal_text(x)}"
-    # Rounded half away from zero, for display only.
-    q = floor(abs(scaled) + Fraction(1, 2))
-    return f"{k}/{n_values} ≈ {decimal_text(Fraction(q if x > 0 else -q, 10**decimals))}"
 
 
 def check_grim(*, mean: Reported, n: int, items: int = 1, integer_data: bool = False) -> GrimResult:
@@ -97,7 +69,7 @@ def check_grim(*, mean: Reported, n: int, items: int = 1, integer_data: bool = F
     Implements Heathers (2025) §4.4.1, GRIM: assessing means.
     """
     experimental = REGISTRY[NAME].experimental
-    n, items = _whole("n", n), _whole("items", items)
+    n, items = whole_number(n, "n", minimum=1), whole_number(items, "items", minimum=1)
     if mean.is_percent:
         raise InputError(
             f"{mean.text!r} is a percentage; GRIM here tests a mean of integer scores, "
@@ -115,46 +87,30 @@ def check_grim(*, mean: Reported, n: int, items: int = 1, integer_data: bool = F
         )
 
     n_values = n * items
-    conv = mean.conventional()
-    unit = conv.hi - conv.lo
-    printed_decimals = mean.decimals
-    value = (conv.lo + conv.hi) / 2
-    k_below, k_above = floor(value * n_values), ceil(value * n_values)
-    shown_decimals = printed_decimals + _EXTRA_DECIMALS
-
-    def result(tier: Tier, explanation: str, tested: tuple[str, ...] = ("mean", "n", "items")) -> GrimResult:
-        return GrimResult(
-            tier=tier,
-            inputs_tested=tested,
-            experimental=experimental,
-            explanation=explanation,
-            reported_mean=mean.text,
-            granularity=f"1/{n_values}",
-            nearest_below=_shown(k_below, n_values, shown_decimals),
-            nearest_above=_shown(k_above, n_values, shown_decimals),
-        )
-
+    printed = PrintedGrain.of(mean)
+    fit = printed.fit(n_values)
     grain = f"n × items = {n} × {items} = {n_values}" if items > 1 else f"n = {n}"
-    if n_values * unit >= 1:
-        return result(
-            Tier.NOT_CHECKABLE,
+    explanation = {
+        Tier.NOT_CHECKABLE: (
             f"With {grain}, means step by 1/{n_values}, no coarser than the printed "
-            f"precision ({decimal_text(unit)}), so every mean printed to "
-            f"{printed_decimals} decimal(s) is possible. Nothing was tested.",
-            tested=(),
-        )
-    if _has_multiple(conv, n_values):
-        return result(
-            Tier.FEASIBLE,
-            f"With {grain}, a whole-number sum gives a mean that rounds to {mean.text}.",
-        )
-    if _has_multiple(mean.rounded_or_truncated(), n_values):
-        return result(
-            Tier.UNUSUAL_ROUNDING,
+            f"precision ({decimal_text(printed.unit)}), so every mean printed to "
+            f"{mean.decimals} decimal(s) is possible. Nothing was tested."
+        ),
+        Tier.FEASIBLE: f"With {grain}, a whole-number sum gives a mean that rounds to {mean.text}.",
+        Tier.UNUSUAL_ROUNDING: (
             f"With {grain}, no whole-number sum gives a mean that rounds to {mean.text}; "
-            "one fits only if the mean was truncated instead of rounded.",
-        )
-    return result(
-        Tier.INFEASIBLE,
-        f"With {grain}, no whole-number sum gives a mean that rounds or truncates to {mean.text}.",
+            "one fits only if the mean was truncated instead of rounded."
+        ),
+        Tier.INFEASIBLE: f"With {grain}, no whole-number sum gives a mean that rounds or truncates to {mean.text}.",
+    }[fit.tier]
+    decimals = shown_decimals(mean)
+    return GrimResult(
+        tier=fit.tier,
+        inputs_tested=() if fit.tier is Tier.NOT_CHECKABLE else ("mean", "n", "items"),
+        experimental=experimental,
+        explanation=explanation,
+        reported_mean=mean.text,
+        granularity=f"1/{n_values}",
+        nearest_below=ratio_text(fit.nearest_below, n_values, decimals),
+        nearest_above=ratio_text(fit.nearest_above, n_values, decimals),
     )

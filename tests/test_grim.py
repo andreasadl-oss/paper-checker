@@ -24,6 +24,7 @@ no longer run in scrutiny 1.0.0 (docs/book-errata.md, entry 11).
 """
 
 import random
+from decimal import ROUND_HALF_EVEN, ROUND_HALF_UP
 from fractions import Fraction
 
 import pytest
@@ -32,6 +33,7 @@ from dtacheck.checks.grim import check_grim
 from dtacheck.errors import InputError
 from dtacheck.reported import Reported
 from dtacheck.result import Tier
+from rounding import round_fraction
 
 
 def grim(mean: str, n: int, items: int = 1, integer_data: bool = True):
@@ -209,20 +211,6 @@ def test_input_errors(kwargs, message):
 # =============================================================================
 # Property: honest means of integer data, conventionally rounded, never flag
 # =============================================================================
-def _round(x: Fraction, decimals: int, mode: str) -> str:
-    """x rounded to text: half-up (away from zero) or half-even."""
-    sign, x = ("-" if x < 0 else ""), abs(x)
-    scaled = x * 10**decimals
-    q, rem = divmod(scaled.numerator, scaled.denominator)
-    if 2 * rem > scaled.denominator or (
-        2 * rem == scaled.denominator and (mode == "up" or q % 2 == 1)
-    ):
-        q += 1
-    s = str(q).rjust(decimals + 1, "0")
-    text = s if decimals == 0 else f"{s[:-decimals]}.{s[-decimals:]}"
-    return sign + text if q else text
-
-
 def test_property_honest_means_never_flag():
     rng = random.Random(20261215)
     for _ in range(3000):
@@ -232,6 +220,6 @@ def test_property_honest_means_never_flag():
         hi = lo + rng.randint(1, 9)
         total = sum(rng.randint(lo, hi) for _ in range(n * items))
         mean = Fraction(total, n * items)
-        text = _round(mean, rng.choice([0, 1, 2, 3]), rng.choice(["up", "even"]))
+        text = round_fraction(mean, rng.choice([0, 1, 2, 3]), rng.choice([ROUND_HALF_UP, ROUND_HALF_EVEN]))
         r = grim(text, n, items)
         assert r.tier in (Tier.FEASIBLE, Tier.NOT_CHECKABLE), (text, n, items, total)

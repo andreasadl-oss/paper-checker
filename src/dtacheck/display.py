@@ -1,0 +1,39 @@
+"""Showing a computed value next to a printed one.
+
+Evidence shows values a little past the printed precision, so a reader
+can see how near a miss was: `EXTRA_DECIMALS` more than the printed value
+has. How a value is rounded for display depends on what it is: a bound is
+rounded outwards, so the shown span still holds the true one (sd-range
+does that itself); an achievable value such as k/N is shown exactly when
+it can be, else rounded to nearest and marked "≈" (`ratio_text`).
+
+Display only: no check decides anything from these strings.
+"""
+
+from __future__ import annotations
+
+from fractions import Fraction
+from math import floor
+
+from dtacheck.reported import Reported, decimal_text
+
+__all__ = ["EXTRA_DECIMALS", "ratio_text", "shown_decimals"]
+
+EXTRA_DECIMALS = 2
+
+
+def shown_decimals(printed: Reported) -> int:
+    """Decimals to show a value compared with `printed`, on its own scale
+    (a percentage's decimals are those of the percent as printed)."""
+    return printed.decimals + EXTRA_DECIMALS
+
+
+def ratio_text(k: int, n: int, decimals: int, *, scale: int = 1, suffix: str = "") -> str:
+    """k/n (times `scale`) as "k/n = value" when exact at `decimals`
+    places, else "k/n ≈ value" rounded half away from zero."""
+    x = Fraction(k, n) * scale
+    scaled = x * 10**decimals
+    if scaled.denominator == 1:
+        return f"{k}/{n} = {decimal_text(x)}{suffix}"
+    q = floor(abs(scaled) + Fraction(1, 2))
+    return f"{k}/{n} ≈ {decimal_text(Fraction(q if x > 0 else -q, 10**decimals))}{suffix}"
