@@ -132,10 +132,10 @@ def check_grim_percentage(
     if n is not None:
         fit = printed.fit(n)
 
-        def known(tier: Tier, explanation: str, tested: tuple[str, ...] = ("percentage", "n")) -> GrimPercentageResult:
+        def known(tier: Tier, explanation: str) -> GrimPercentageResult:
             return GrimPercentageResult(
                 tier=tier,
-                inputs_tested=tested,
+                inputs_tested=() if tier is Tier.NOT_CHECKABLE else ("percentage", "n"),
                 experimental=experimental,
                 explanation=explanation,
                 reported_percentage=percentage.text,
@@ -145,14 +145,11 @@ def check_grim_percentage(
                 nearest_above=shown(fit.nearest_above, n),
             )
 
-        if fit.tier is Tier.NOT_CHECKABLE:
-            return known(
-                Tier.NOT_CHECKABLE,
-                f"With n = {n}, shares step by 1/{n}, no coarser than the printed precision "
-                f"({precision}), so every value printed that way is possible. Nothing was tested.",
-                tested=(),
-            )
         return known(fit.tier, {
+            Tier.NOT_CHECKABLE: (
+                f"With n = {n}, shares step by 1/{n}, no coarser than the printed precision "
+                f"({precision}), so every value printed that way is possible. Nothing was tested."
+            ),
             Tier.FEASIBLE: f"With n = {n}, a whole count gives a share that rounds to {percentage.text}.",
             Tier.UNUSUAL_ROUNDING: (
                 f"With n = {n}, no whole count gives a share that rounds to {percentage.text}; "

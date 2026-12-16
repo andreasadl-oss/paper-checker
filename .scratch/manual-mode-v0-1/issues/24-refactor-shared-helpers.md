@@ -85,11 +85,13 @@ the tests had); the CLI output of 35 README-style commands, error paths
 included, is byte-identical to `main`. Points for the maintainer:
 
 - **Whole numbers:** `errors.whole_number(value, name, minimum=, what=,
-  why=)`. Every message is word for word the same except two that had
+  why=)`. Every message is word for word the same except three that had
   their own shape: chi-squared now says "a count in row 2 of the table
   must be a whole number, got 32.5" (was "every count in the table must
-  be a whole number, got 32.5 in row 2"), and participant-flow "count a
-  must not be negative, got -1" (was "(got -1)"). No test matched either.
+  be a whole number, got 32.5 in row 2") and "a count in row 1 of the
+  table must not be negative, got -1" (was "a count cannot be negative,
+  got -1 in row 1"), and participant-flow "count a must not be negative,
+  got -1" (was "(got -1)"). No test matched any of them.
   `contingency.py` is not on the list and still does not test its counts
   for whole numbers (a float n_pos is accepted): a gap, not touched here
   because fixing it changes behaviour.
@@ -123,3 +125,12 @@ included, is byte-identical to `main`. Points for the maintainer:
   that test asserts FEASIBLE, so it cannot change an outcome. Its
   `_round_sqrt_half_up` has one user and stays. The tests' `_printed_p`
   helpers (five copies, slightly different forms) were not on the list.
+- **Review (two axes, after the work):** no spec gaps, and no change in
+  what any check decides (checked independently). Fixed: the third
+  reworded message above, and grim-percentage's explanation now has the
+  same shape as grim's. Judgement calls left as they are:
+  `PrintedGrain(shares=...)` is a flag argument (a count out of N or a
+  sum of scores), and its name is loose, since it holds the printed
+  value's intervals, not 1/N; `_t_tests.printed_size` is a one-line
+  Interval-to-Range cast; `whole_number`'s `why=` exists only to keep
+  the two t-test messages word for word.

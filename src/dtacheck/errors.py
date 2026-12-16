@@ -1,4 +1,5 @@
-"""Errors that mean "the input is wrong", as opposed to "the numbers are"."""
+"""Errors that mean "the input is wrong", as opposed to "the numbers are",
+and `whole_number`, the input check every count and df goes through."""
 
 __all__ = ["InputError", "whole_number"]
 
