@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 from fractions import Fraction
 from typing import Callable, Iterable
 
-from dtacheck.errors import InputError
+from dtacheck.errors import InputError, whole_number
 from dtacheck.registry import REGISTRY
 from dtacheck.reported import Reported
 from dtacheck.result import CheckResult, Tier
@@ -80,6 +80,24 @@ def _group_sizes(
     return [(p, n_total - p) for p in range(n_total + 1)]
 
 
+def _undefined(sizes: list[tuple[int, int]], names: Iterable[str]) -> list[str]:
+    """For group sizes that are fixed (one split), each reported metric whose
+    denominator is 0 there, and why. PPV and NPV are left out: their
+    denominators depend on the table."""
+    if len(sizes) != 1:
+        return []
+    n_pos, n_neg = sizes[0]
+    zero = {
+        "sensitivity": "n_pos = 0" if n_pos == 0 else None,
+        "specificity": "n_neg = 0" if n_neg == 0 else None,
+        "accuracy": "no participants" if n_pos + n_neg == 0 else None,
+        "prevalence": "no participants" if n_pos + n_neg == 0 else None,
+    }
+    return [
+        f"{name} is undefined {'with ' + why}" for name in names if (why := zero.get(name)) is not None
+    ]
+
+
 def _search(
     sizes: list[tuple[int, int]], reported: dict[str, Reported], lenient: bool
 ) -> tuple[list[Table], int]:
@@ -130,8 +148,8 @@ def check_two_by_two(
     Implements Heathers (2025) §4.4.3, "Reconstructing contingency tables".
     """
     for count_name, count in (("n_pos", n_pos), ("n_neg", n_neg), ("n_total", n_total)):
-        if count is not None and count < 0:
-            raise InputError(f"{count_name} must not be negative (got {count})")
+        if count is not None:
+            whole_number(count, count_name, minimum=0)
     reported = {
         name: rep
         for name, rep in {
@@ -178,8 +196,14 @@ def check_two_by_two(
             "No table fits under conventional rounding; "
             f"{count} table(s) fit if some value was truncated instead of rounded.",
         )
+    undefined = _undefined(sizes, names)
     if not sizes:
         why = "The sample sizes contradict each other, so no 2x2 table exists."
+    elif undefined:
+        why = (
+            f"No 2x2 table reproduces the reported values: {'; '.join(undefined)}, "
+            "so no table gives what the paper prints."
+        )
     else:
         why = (
             "No whole-number 2x2 table reproduces every reported value, "

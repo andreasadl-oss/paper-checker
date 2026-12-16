@@ -123,6 +123,20 @@ def test_total_only():
 def test_undefined_metric_reported():
     r = check_two_by_two(n_pos=0, n_neg=10, sensitivity=Reported("0", percent=True))
     assert r.tier is Tier.INFEASIBLE
+    assert "sensitivity is undefined with n_pos = 0" in r.explanation
+
+
+# The same with specificity, and with no participants at all, where every
+# metric is undefined. With only n_total known, a split with n_pos = 0 is
+# just one split that fails; the others are tried as usual.
+def test_undefined_metric_named():
+    r = check_two_by_two(n_pos=10, n_neg=0, specificity=Reported("90", percent=True))
+    assert r.tier is Tier.INFEASIBLE
+    assert "specificity is undefined with n_neg = 0" in r.explanation
+    r = check_two_by_two(n_total=0, accuracy=Reported("90", percent=True))
+    assert r.tier is Tier.INFEASIBLE
+    assert "accuracy is undefined with no participants" in r.explanation
+    assert check_two_by_two(n_total=10, sensitivity=Reported("50", percent=True)).tier is Tier.FEASIBLE
 
 
 # --- Book example: Heathers (2025) §4.4.3, pp. 24-25 --------------------------
@@ -194,12 +208,17 @@ def test_common_result_part():
 
 # --- Input errors are not findings -------------------------------------------
 # Without group sizes or a total there is nothing to build a table from, and a
-# negative count is a typing mistake, not a property of the paper.
+# negative or fractional count is a typing mistake, not a property of the paper.
 @pytest.mark.parametrize(
     "kwargs",
     [
         dict(sensitivity=Reported("86", percent=True)),
         dict(n_pos=-1, n_neg=10, sensitivity=Reported("86", percent=True)),
+        # Ticket 27: a count is a whole number. A float crashed with a
+        # TypeError; True was read as 1 and flagged.
+        dict(n_pos=50.0, n_neg=40, sensitivity=Reported("86", percent=True)),
+        dict(n_pos=True, n_neg=40, sensitivity=Reported("86", percent=True)),
+        dict(n_total=90.5, sensitivity=Reported("86", percent=True)),
     ],
 )
 def test_bad_input_raises(kwargs):
