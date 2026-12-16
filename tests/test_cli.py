@@ -1021,6 +1021,63 @@ def test_grim_help(capsys):
     assert "--percent" not in flat
 
 
+# --- GRIMMER -----------------------------------------------------------------------------
+# Inputs from test_grimmer.py: the book's §4.6 mean .90 with n = 30 fits an SD
+# of 1.88 (sum of squares 127) but not 1.87 (the only whole sum of squares,
+# 126, is even and the sum, 27, odd).
+def test_grimmer_from_flags_shows_nearest_sds(capsys):
+    code, out, _ = run(capsys, "grimmer", "--mean", ".90", "--sd", "1.87", "--n", "30", "--integer-data")
+    assert code == 1
+    assert "grimmer [EXPERIMENTAL check]: INFEASIBLE" in out
+    assert "nearest_sd_below: sum 27, sum of squares 125: SD ≈ 1.8634" in out
+    assert "nearest_sd_above: sum 27, sum of squares 127: SD ≈ 1.8819" in out
+    assert "not evidence of misconduct" in out
+
+
+def test_grimmer_from_toml_json(capsys, tmp_path):
+    toml = (
+        '[[check]]\nlabel = "Study 1, ethical recall"\nkind = "grimmer"\n'
+        'mean = ".90"\nsd = "1.88"\nn = 30\ninteger_data = true\n'
+    )
+    code, out, _ = run(capsys, "run", "--json", write(tmp_path, toml))
+    assert code == 0
+    [result] = json.loads(out)["results"]
+    assert result["tier"] == "feasible"
+    assert result["experimental"] is True
+    assert result["evidence"]["witnesses"] == ["sum 27, sum of squares 127: SD ≈ 1.8819"]
+
+
+def test_grimmer_without_declaration_is_not_checkable(capsys):
+    code, out, _ = run(capsys, "grimmer", "--mean", ".90", "--sd", "1.87", "--n", "30")
+    assert code == 0
+    assert "grimmer [EXPERIMENTAL check]: NOT_CHECKABLE" in out
+
+
+@pytest.mark.parametrize(
+    "argv, message",
+    [
+        (["--mean", ".90", "--n", "30", "--integer-data"], "--sd"),
+        (["--mean", ".90", "--sd", "1.88", "--n", "1", "--integer-data"], "at least 2"),
+        (["--mean", ".90", "--sd", "-1.88", "--n", "30", "--integer-data"], "negative"),
+    ],
+)
+def test_grimmer_bad_input_exits_two(capsys, argv, message):
+    code, out, err = run(capsys, "grimmer", *argv)
+    assert code == 2
+    assert message in err
+    assert "Traceback" not in out + err
+
+
+def test_grimmer_help(capsys):
+    code, out, _ = run(capsys, "grimmer", "--help")
+    assert code == 0
+    flat = " ".join(out.split())
+    assert "§4.6" in flat and "EXPERIMENTAL" in flat
+    assert "Required inputs: mean, sd, n" in flat
+    assert "Optional inputs: items, integer_data" in flat
+    assert "--percent" not in flat
+
+
 # Inputs are the book's §4.4.2 example from test_grim_percentage.py:
 # Ballot et al.'s 49.1% cannot be a share of 160 (78/160 = 48.75%,
 # 79/160 = 49.375%), and up to n = 161 eleven n fit, from 53 to 161.

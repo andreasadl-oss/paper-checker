@@ -79,10 +79,10 @@ class PrintedGrain:
     def counts(self, n_values: int) -> tuple[range, range]:
         """`fit(n_values)`'s counts and counts_if_truncated alone: all a
         search over many N needs."""
-        counts = self._fitting(self.conventional, n_values)
-        return counts, range(0) if counts else self._fitting(self.rounded_or_truncated, n_values)
+        counts = self.fitting(self.conventional, n_values)
+        return counts, range(0) if counts else self.fitting(self.rounded_or_truncated, n_values)
 
-    def _fitting(self, i: Interval, n_values: int) -> range:
+    def fitting(self, i: Interval, n_values: int) -> range:
         """The whole k with k/N in `i` (in 0..N for a share)."""
         lo, hi = i.lo * n_values, i.hi * n_values
         first = ceil(lo)

@@ -1,0 +1,330 @@
+"""Tests for GRIMMER (catalogue check #8).
+
+Implements Heathers (2025) §4.6, GRIMMER (Anaya's idea, in Allard's 2018
+derivation): the sum of squares of whole numbers is a whole number, so
+(n - 1) × SD² + n × mean² must be one too.
+
+The rule, worked out once for every example below. Each participant's
+score is s_i / k, with s_i a whole number (the sum of their k items; k = 1
+for a single item or a sum score). With S = Σ s_i and Q = Σ s_i²:
+
+    mean = S / (n k),    (n - 1) k² SD² = Q - S² / n.
+
+So (1) S is a whole number whose S/(n k) rounds to the printed mean (GRIM);
+(2) Q is a whole number in
+
+    [(n - 1) k² lo² + S²/n,  (n - 1) k² hi² + S²/n],
+
+where [lo, hi] is the printed SD's rounding interval (lo clipped at 0;
+closed, so exact halves fit either way); and (3) Q has the parity of S,
+since s² and s are both odd or both even. The interval for Q has length
+L = (n - 1) k² (hi² - lo²), the same for every S, so once L >= 2 a Q of
+either parity always fits and the SD can test nothing (ADR 0012).
+
+Tier 2 (UNUSUAL_ROUNDING) if the numbers fit only when the mean or the SD
+(or both) was truncated: S from the mean's interval [v, v + u) as well,
+the SD from [v, v + u).
+
+Page numbers are the printed pages of the Zenodo PDF, checked against the
+rendered pages.
+"""
+
+import random
+from decimal import ROUND_HALF_EVEN, ROUND_HALF_UP
+from fractions import Fraction
+from math import isqrt
+
+import pytest
+
+from dtacheck.checks.grimmer import check_grimmer
+from dtacheck.errors import InputError
+from dtacheck.reported import Reported
+from dtacheck.result import Tier
+from rounding import round_fraction
+
+
+def grimmer(mean: str, sd: str, n: int, items: int = 1, integer_data: bool = True):
+    return check_grimmer(mean=Reported(mean), sd=Reported(sd), n=n, items=items, integer_data=integer_data)
+
+
+# --- Book example, §4.6, pp. 27-28: Zhong & Liljenquist (2006), Study 1 -----------
+# Words completed, ethical recall: mean .90, "SEM" 1.88 read as the SD, n = 30.
+# The book: (n - 1) SD² + n mean² = 29 × 1.88² + 30 × .9² = 126.7976, "overwhelmingly
+# likely to be 127".
+# GRIM: [.895, .905] × 30 = [26.85, 27.15] holds S = 27 only; S²/n = 729/30 = 24.3.
+# SD [1.875, 1.885]: 29 × 1.875² = 101.953125, 29 × 1.885² = 103.043525.
+# Q in [126.253125, 127.343525]: Q = 127, odd like S = 27. Feasible.
+def test_book_example_sum_of_squares_127():
+    r = grimmer(".90", "1.88", 30)
+    assert r.tier is Tier.FEASIBLE
+    assert r.inputs_tested == ("mean", "sd", "n", "items")
+    # Q = 127: SD² = (127 - 24.3) / 29 = 3.5413..., SD = 1.881855...
+    assert r.witnesses == ("sum 27, sum of squares 127: SD ≈ 1.8819",)
+    assert r.granularity == "1/30"
+
+
+# The table's other column, same n: mean 1.43, "SEM" 1.77 read as the SD. The
+# book does not work it; it is a near miss at the top of the SD's interval.
+# GRIM: [1.425, 1.435] × 30 = [42.75, 43.05] holds S = 43; S²/n = 1849/30 = 61.6333...
+# SD [1.765, 1.775]: 29 × 1.765² = 90.341525, 29 × 1.775² = 91.368125.
+# Q in [151.97486, 153.00146]: 152 is even, 153 is odd like 43. Feasible, by
+# 0.0015. SD² = (153 - 61.6333) / 29 = 3.15057, SD = 1.774986.
+def test_book_table_other_column_fits_at_the_edge():
+    r = grimmer("1.43", "1.77", 30)
+    assert r.tier is Tier.FEASIBLE
+    assert r.witnesses == ("sum 43, sum of squares 153: SD ≈ 1.7750",)
+
+
+# --- Hand examples: the parity test alone decides ---------------------------------
+# Mean .90, n = 30 as in the book (S = 27, S²/n = 24.3), SD "1.87":
+# [1.865, 1.875]: 29 × 1.865² = 100.868525, 29 × 1.875² = 101.953125, so
+# Q in [125.168525, 126.253125]: only 126, which is even; S = 27 is odd.
+# A whole-number Q exists (Allard's first test passes), but no sum of odd
+# and even squares with an odd sum can be even.
+# Truncated: SD [1.87, 1.88): 29 × 1.87² = 101.4101, 29 × 1.88² = 102.4976,
+# Q in [125.7101, 126.7976): 126 again. The mean, truncated: [.895, .91) × 30
+# = [26.85, 27.3): S = 27 again. Infeasible.
+# Nearest: Q = 125, SD² = 100.7/29 = 3.472414, SD = 1.863441; Q = 127, SD = 1.881855.
+def test_parity_rules_out_an_sd_with_a_whole_sum_of_squares():
+    r = grimmer(".90", "1.87", 30)
+    assert r.tier is Tier.INFEASIBLE
+    assert r.witnesses == ()
+    assert r.nearest_sd_below == "sum 27, sum of squares 125: SD ≈ 1.8634"
+    assert r.nearest_sd_above == "sum 27, sum of squares 127: SD ≈ 1.8819"
+    assert "SD of 1.87" in r.explanation
+
+
+# --- Hand examples: fits only if truncated (tier 2) -------------------------------
+# Mean .90, n = 30, SD "1.93": [1.925, 1.935]: 29 × 1.925² = 107.463125,
+# 29 × 1.935² = 108.582525; Q in [131.763125, 132.882525]: 132, even: no.
+# Truncated [1.93, 1.94): 29 × 1.93² = 108.0221, 29 × 1.94² = 109.1444;
+# Q in [132.3221, 133.4444): 133, odd. SD² = 108.7/29 = 3.748276,
+# SD = 1.936046: printed 1.94 if rounded, 1.93 if truncated.
+def test_sd_that_fits_only_truncated_is_unusual_rounding():
+    r = grimmer(".90", "1.93", 30)
+    assert r.tier is Tier.UNUSUAL_ROUNDING
+    assert r.witnesses == ("sum 27, sum of squares 133: SD ≈ 1.9360",)
+
+
+# --- Hand examples: the mean fails GRIM first --------------------------------------
+# The book's GRIM example (§4.4.1, p. 21): 3.51 with n = 30 has no whole sum
+# ([105.15, 105.45], truncated [105.15, 105.6)), so no SD can fit.
+def test_mean_that_fails_grim_is_infeasible_whatever_the_sd():
+    r = grimmer("3.51", "1.00", 30)
+    assert r.tier is Tier.INFEASIBLE
+    assert "fails GRIM" in r.explanation
+    assert r.witnesses == ()
+    assert r.nearest_sd_below == r.nearest_sd_above == ""
+
+
+# --- Hand examples: the least sum of squares (scrutiny 1.0.0's example) -------------
+# x = 3.6, sd = 0.2, n = 11 (invented; from scrutiny's source comments).
+# GRIM: [3.55, 3.65] × 11 = [39.05, 40.15]: S = 40; S²/n = 145.4545...
+# SD [.15, .25]: 10 × .0225 = .225, 10 × .0625 = .625: Q in [145.68, 146.08]:
+# 146, even like 40. But 11 whole numbers with sum 40 are at best seven 4s and
+# four 3s: 7 × 16 + 4 × 9 = 148 > 146. Truncated: SD [.2, .3): Q in
+# [145.85, 146.35): 146 again; the mean [3.55, 3.7) × 11 = [39.05, 40.7): 40.
+# Infeasible. The least SD: SD² = (148 - 145.4545) / 10 = .254545, SD = .504525,
+# shown to 3 decimals (the printed 1, plus 2).
+def test_sd_below_the_least_that_whole_numbers_allow_is_infeasible():
+    r = grimmer("3.6", "0.2", 11)
+    assert r.tier is Tier.INFEASIBLE
+    assert r.nearest_sd_below == ""
+    assert r.nearest_sd_above == "sum 40, sum of squares 148: SD ≈ 0.505"
+
+
+# --- Hand examples: two numbers reach only some sums of squares --------------------
+# n = 2, mean "1.5": S = 3 ([2.9, 3.1]; truncated [3, 3.2)). Two whole
+# numbers k and 3 - k have SD |3 - 2k| / √2: .7071, 2.1213, 3.5355, ...
+# SD "1.58": [1.575, 1.585], scale n - 1 = 1: Q in [2.480625 + 4.5,
+# 2.512225 + 4.5] = [6.980625, 7.012225]: Q = 7, odd like 3 and above the
+# least (5: 1 and 2). But a² + b² = 7 with a + b = 3 needs (a - b)² =
+# 2 × 7 - 9 = 5, not a square. Truncated [1.58, 1.59): Q in [6.9964, 7.0281):
+# 7 again. Infeasible. The nearest: Q = 5 (1, 2), SD = .7071; Q = 9 (0, 3),
+# SD = 2.1213.
+def test_two_numbers_reach_only_some_sums_of_squares():
+    r = grimmer("1.5", "1.58", 2)
+    assert r.tier is Tier.INFEASIBLE
+    assert r.nearest_sd_below == "sum 3, sum of squares 5: SD ≈ 0.7071"
+    assert r.nearest_sd_above == "sum 3, sum of squares 9: SD ≈ 2.1213"
+    assert grimmer("1.5", "2.12", 2).tier is Tier.FEASIBLE
+
+
+# Four numbers have gaps too. Mean "0.50", n = 4: S = 2 ([1.98, 2.02];
+# truncated [2, 2.04)). SD "1.53", scale 3, S²/n = 1: Q in [3 × 2.325625 + 1,
+# 3 × 2.356225 + 1] = [7.976875, 8.068675]: 8, even like 2, above the least
+# (two 1s: 2). Truncated [1.53, 1.54): [8.0227, 8.1148): 8 again. But 8 as a
+# sum of four squares is only 4 + 4 + 0 + 0, and ±2 ± 2 + 0 + 0 is never 2.
+# Infeasible. Nearest: Q = 6 (2, 1, -1, 0), SD² = (24 - 4)/12, SD = 1.290994;
+# Q = 10 (2, 2, -1, -1), SD² = 3, SD = 1.732051.
+def test_four_numbers_reach_only_some_sums_of_squares():
+    r = grimmer("0.50", "1.53", 4)
+    assert r.tier is Tier.INFEASIBLE
+    assert r.nearest_sd_below == "sum 2, sum of squares 6: SD ≈ 1.2910"
+    assert r.nearest_sd_above == "sum 2, sum of squares 10: SD ≈ 1.7321"
+
+
+# --- Hand examples: items ------------------------------------------------------------
+# "2.45", n = 10 with two items averaged per participant (as in test_grim):
+# S = 49 over N = 20; scale (n - 1) k² = 9 × 4 = 36; S²/n = 240.1. The least Q
+# for 10 numbers summing to 49: nine 5s and one 4: 9 × 25 + 16 = 241.
+# SD "0.37": [.365, .375]: 36 × .133225 = 4.7961, 36 × .140625 = 5.0625:
+# Q in [244.8961, 245.1625]: 245, odd like 49. SD² = 4.9/36, SD = .368932.
+# SD "0.33": [.325, .335]: Q in [243.9025, 244.1401]: 244, even. Truncated
+# [.33, .34): [244.0204, 244.2616): none. Mean truncated [2.445, 2.46) × 20 =
+# [48.9, 49.2): 49 only. Infeasible.
+def test_items_scale_the_sum_of_squares():
+    r = grimmer("2.45", "0.37", 10, items=2)
+    assert r.tier is Tier.FEASIBLE
+    assert r.granularity == "1/20"
+    assert r.witnesses == ("sum 49, sum of squares 245: SD ≈ 0.3689",)
+    assert grimmer("2.45", "0.33", 10, items=2).tier is Tier.INFEASIBLE
+
+
+# --- Hand examples: exact halves never flag ------------------------------------------
+# Data: one 1 and fifteen 0s. n = 16, S = 1, Q = 1: mean 1/16 = .0625, printed
+# ".06"; SD² = (1 - 1/16) / 15 = 1/16, SD = .25 exactly, printed "0.2" or
+# "0.3" depending on the rounding rule. Both are accepted, at a closed end:
+# "0.3": [.25, .35]: Q in [15 × .0625 + .0625, 15 × .1225 + .0625] = [1, 1.9].
+# "0.2": [.15, .25]: Q in [.4, 1].
+def test_exact_halves_never_flag():
+    for sd in ("0.2", "0.3"):
+        r = grimmer(".06", sd, 16)
+        assert r.tier is Tier.FEASIBLE
+        assert r.witnesses == ("sum 1, sum of squares 1: SD = 0.25",)
+
+
+# --- What can fail (ADR 0012) ----------------------------------------------------------
+# Mean .90, n = 30 (testable: 30 × .01 < 1) with SD "10.30": the Q interval
+# is 29 × (10.305² - 10.295²) = 29 × .01 × 20.6 = 5.974 long, at least 2, and
+# far above the least Q, so a Q of either parity always fits: every SD from
+# 10.30 up is possible. Only the mean was tested.
+def test_large_sd_tests_only_the_mean():
+    r = grimmer(".90", "10.30", 30)
+    assert r.tier is Tier.FEASIBLE
+    assert r.inputs_tested == ("mean", "n", "items")
+    assert "Only the mean was tested" in r.explanation
+
+
+# Mean "5.3" with n = 20 cannot fail GRIM (20 × .1 >= 1; the book's Bauer and
+# Francis row), and SD "2.1" cannot fail either: 19 × (2.15² - 2.05²) =
+# 19 × .42 = 7.98 >= 2. Nothing was tested.
+def test_neither_value_can_fail_is_not_checkable():
+    r = grimmer("5.3", "2.1", 20)
+    assert r.tier is Tier.NOT_CHECKABLE
+    assert r.inputs_tested == ()
+    assert "Nothing was tested" in r.explanation
+
+
+# The same untestable mean still constrains a small SD. "5.3", n = 20 allows
+# S = 105, 106, 107 ([105, 107]). The least Q: 105 = 20 × 5 + 5: 20 × 25 +
+# 2 × 5 × 5 + 5 = 555; 106: 566; 107: 577. Least SDs: √((555 - 551.25)/19) =
+# .4443, √((566 - 561.8)/19) = .470163, √((577 - 572.45)/19) = .4894.
+# SD "0.47": [.465, .475]: 19 × .216225 = 4.108275, 19 × .225625 = 4.286875;
+# with S = 106, Q in [565.908, 566.087]: 566, even, the least: fourteen 5s
+# and six 6s. Feasible, and the SD was tested.
+# SD "0.30": below every least SD, even truncated ([.30, .31)). Infeasible.
+def test_untestable_mean_still_constrains_a_small_sd():
+    r = grimmer("5.3", "0.47", 20)
+    assert r.tier is Tier.FEASIBLE
+    assert r.inputs_tested == ("mean", "sd", "n", "items")
+    assert r.witnesses == ("sum 106, sum of squares 566: SD ≈ 0.4702",)
+    r = grimmer("5.3", "0.30", 20)
+    assert r.tier is Tier.INFEASIBLE
+    assert r.nearest_sd_above == "sum 105, sum of squares 555: SD ≈ 0.4443"
+
+
+# --- A bug in a published variant, not reproduced ------------------------------------
+# R scrutiny up to 0.6.1 (the last release before 1.0.0) took one sum,
+# round(mean × n × items), and warned that its parity test ("test 3") could
+# flag consistent values (scrutiny issue #80). Honest data it flags: four
+# each of 1, 2 and 3, eleven 4s and one 5, n = 24. S = 4 + 8 + 12 + 44 + 5 =
+# 73, Q = 4 + 16 + 36 + 176 + 25 = 257. Mean 73/24 = 3.0417, printed "3.0";
+# SD² = (257 - 73²/24) / 23 = 34.9583 / 23 = 1.51993, SD = 1.232853, "1.23".
+# 0.6.1 took S = round(3.0 × 24) = 72 only: S²/n = 216, Q in
+# [23 × 1.225² + 216, 23 × 1.235² + 216] = [250.514, 251.080]: 251, odd, and
+# 72 is even: "GRIMMER inconsistent (test 3)" (checked with 0.6.1 itself).
+# The mean allows S in [2.95 × 24, 3.05 × 24] = [70.8, 73.2]: 71, 72, 73.
+# With S = 73: [23 × 1.225² + 222.0417, ...] = [256.556, 257.122]: 257, odd. Fits.
+# (0.6.1 also accepted three cases above that cannot be: 3.6/0.2 with n = 11,
+# below the least sum of squares; 1.5/1.58 with n = 2 and .50/1.53 with
+# n = 4, unreachable. scrutiny 1.0.0 agrees with us on all four.)
+def test_every_sum_the_mean_allows_is_tried():
+    r = grimmer("3.0", "1.23", 24)
+    assert r.tier is Tier.FEASIBLE
+    assert "sum 73, sum of squares 257: SD ≈ 1.2329" in r.witnesses
+
+
+# --- Negative means (e.g. a -3..3 scale) ----------------------------------------------
+# Mirror the book's data: mean -.90, S = -27, odd; S² and Q as before.
+def test_negative_mean():
+    assert grimmer("-.90", "1.88", 30).tier is Tier.FEASIBLE
+    assert grimmer("-.90", "1.87", 30).tier is Tier.INFEASIBLE
+
+
+# --- The declaration guards the scope ----------------------------------------------
+# Without integer_data, GRIMMER never runs (as GRIM): on age, BMI or lab values
+# it would flag honest SDs.
+def test_missing_integer_declaration_is_not_checkable():
+    r = grimmer(".90", "1.87", 30, integer_data=False)
+    assert r.tier is Tier.NOT_CHECKABLE
+    assert r.inputs_tested == ()
+    assert "integer" in r.explanation and "age" in r.explanation
+    assert r.witnesses == () and r.nearest_sd_below == r.nearest_sd_above == ""
+
+
+def test_default_is_undeclared():
+    assert check_grimmer(mean=Reported(".90"), sd=Reported("1.87"), n=30).tier is Tier.NOT_CHECKABLE
+
+
+def test_experimental():
+    assert grimmer(".90", "1.88", 30).experimental is True
+
+
+# --- Input errors -------------------------------------------------------------------
+@pytest.mark.parametrize(
+    "kwargs, message",
+    [
+        (dict(n=1), "at least 2"),  # an SD with n - 1 = 0 in its denominator
+        (dict(n=30, items=0), "at least 1"),
+        (dict(n=30.0), "whole number"),
+        (dict(n=True), "whole number"),
+        (dict(n=30, sd=Reported("-1.88")), "negative"),
+        (dict(n=30, sd=Reported("18.8%")), "percent"),
+        (dict(n=30, mean=Reported("90%")), "percent"),
+    ],
+)
+def test_input_errors(kwargs, message):
+    args = dict(mean=Reported(".90"), sd=Reported("1.88"), integer_data=True) | kwargs
+    with pytest.raises(InputError, match=message):
+        check_grimmer(**args)
+
+
+# =============================================================================
+# Property: honest integer data, mean and SD conventionally rounded, never flag
+# =============================================================================
+def _sd_text(variance: Fraction, decimals: int, mode: str) -> str:
+    """The SD sqrt(variance) rounded to `decimals`, exactly. Round the square
+    root down to many more places first: no exact tie is lost, since a
+    square root that ends in 5 at `decimals + 1` places is exact there."""
+    extra = decimals + 12
+    y = variance * 10 ** (2 * extra)
+    floor_root = isqrt(y.numerator // y.denominator)
+    return round_fraction(Fraction(floor_root, 10**extra), decimals, mode)
+
+
+def test_property_honest_data_never_flag():
+    rng = random.Random(20261216)
+    for _ in range(3000):
+        n = rng.choice([2, 3, 4, rng.randint(5, 30), rng.randint(5, 120)])
+        items = rng.choice([1, 1, 1, 2, 3, 5])
+        lo = rng.randint(-3, 3)
+        hi = lo + rng.randint(0, 6) * items  # sums of items: whole numbers
+        scores = [rng.randint(lo, hi) for _ in range(n)]
+        s, q = sum(scores), sum(x * x for x in scores)
+        variance = Fraction(q * n - s * s, n * (n - 1) * items * items)
+        mode = rng.choice([ROUND_HALF_UP, ROUND_HALF_EVEN])
+        mean = round_fraction(Fraction(s, n * items), rng.choice([0, 1, 2, 3]), mode)
+        sd = _sd_text(variance, rng.choice([0, 1, 2, 3]), mode)
+        r = grimmer(mean, sd, n, items)
+        assert r.tier in (Tier.FEASIBLE, Tier.NOT_CHECKABLE), (mean, sd, n, items, scores)
