@@ -32,47 +32,156 @@ from dtacheck.reported import Reported, ReportedP
 from dtacheck.result import Tier
 
 
-def z_or_q(*, z: str | None = None, q: str | None = None, df: int | None = None, p: str | None = None):
+def z_or_q(
+    *, z: str | None = None, q: str | None = None, df: int | None = None, p: str | None = None,
+    sidedness: str | None = None,
+):
     return check_z_or_q(
         z=None if z is None else Reported(z),
         q=None if q is None else Reported(q),
         df=df,
         p=None if p is None else ReportedP(p),
+        sidedness=sidedness,
     )
 
 
+ONE, GREATER, LESS = "Z one-sided", "Z one-sided (greater)", "Z one-sided (less)"
+NOTE = "one-sided-not-stated"
+
+
+def notes(r):
+    return [n.code for n in r.notes]
+
+
 # --- Z: two-sided and one-sided ------------------------------------------------
-# Z = 2.10 stands for |Z| in [2.095, 2.105]:
+# Z = 2.10 stands for Z in [2.095, 2.105]:
 #   two-sided p = 2 tail: [2 * .0176457, 2 * .0180855] = [.035291, .036171]
-#   one-sided p = tail:   [.017646, .018085]
-# "p = .036" claims [.0355, .0365]: only the two-sided reading meets it.
+#   one-sided in the data's direction, p = tail(|Z|): [.017646, .018085]
+#   (entered as a direction: greater, Z > 0, p = tail(Z), the same here;
+#   less, p = tail(-Z) = 1 - tail(Z): [.981915, .982354], the opposite tail)
+# With nothing entered, two-sided and one-sided in the data's direction are
+# tried, as the book reads a p. "p = .036" claims [.0355, .0365]: only the two-sided reading meets it. A
+# two-sided reading fits, so sidedness did not decide anything: no note.
 def test_z_two_sided_only():
     r = z_or_q(z="2.10", p="= .036")
     assert r.tier is Tier.FEASIBLE
     assert r.matched == ("Z two-sided",)
     assert [(m.method, m.fit) for m in r.methods_tried] == [
         ("Z two-sided", Fit.ROUNDED),
-        ("Z one-sided", Fit.NONE),
+        (ONE, Fit.NONE),
     ]
     assert r.methods_tried[0].recomputed == "0.03529 to 0.03618"
     assert r.inputs_tested == ("z", "p")
+    assert r.notes == ()
 
 
 # "p = .018" claims [.0175, .0185]: only the one-sided reading meets it.
-def test_z_one_sided_only():
+# Nothing was entered about sidedness, so the result keeps its tier and
+# carries the note.
+def test_z_one_sided_only_carries_a_note():
     r = z_or_q(z="2.10", p="= .018")
     assert r.tier is Tier.FEASIBLE
-    assert r.matched == ("Z one-sided",)
+    assert r.matched == (ONE,)
     assert r.methods_tried[1].recomputed == "0.01764 to 0.01809"
+    assert notes(r) == [NOTE]
+    assert "check the paper's methods" in r.notes[0].text
 
 
-# The sign of Z only says which AUC (or group) came first: "-2.10" reads as
-# 2.10, and the typographic minus is accepted.
+# The opposite tail: "p = .982" ([.9815, .9825]) would be a one-sided test
+# whose data point against its hypothesis. A paper that ran one has to say
+# so: with nothing entered it is not tried, and the p is flagged (no note:
+# no reading fits). Entered as one-sided (or "less"), it fits.
+def test_z_opposite_tail_only_when_stated():
+    r = z_or_q(z="2.10", p="= .982")
+    assert r.tier is Tier.INFEASIBLE
+    assert r.notes == ()
+    assert z_or_q(z="2.10", p="= .982", sidedness="one-sided").tier is Tier.FEASIBLE
+    assert z_or_q(z="2.10", p="= .982", sidedness="less").tier is Tier.FEASIBLE
+
+
+# The note and the tier are independent: "p = .017" claims [.0165, .0175],
+# just below the one-sided range; truncated, [.017, .018), it meets it.
+# Tier 2, with the note.
+def test_z_one_sided_truncated_is_tier_two_with_a_note():
+    r = z_or_q(z="2.10", p="= .017")
+    assert r.tier is Tier.UNUSUAL_ROUNDING
+    assert notes(r) == [NOTE]
+
+
+# Declared two-sided: a p that fits only one-sided is not the stated
+# test's p. Flagged, and no note (the paper did say).
+@pytest.mark.parametrize("p", ["= .018", "= .982"])
+def test_z_declared_two_sided_flags_a_one_sided_p(p):
+    r = z_or_q(z="2.10", p=p, sidedness="two-sided")
+    assert r.tier is Tier.INFEASIBLE
+    assert [m.method for m in r.methods_tried] == ["Z two-sided"]
+    assert r.notes == ()
+
+
+def test_z_declared_two_sided_accepts_a_two_sided_p():
+    r = z_or_q(z="2.10", p="= .036", sidedness="two-sided")
+    assert r.tier is Tier.FEASIBLE
+    assert r.notes == ()
+
+
+# Declared one-sided without a direction: both tails, no note, and a
+# two-sided p no longer fits.
+@pytest.mark.parametrize("p, tier", [
+    ("= .018", Tier.FEASIBLE),
+    ("= .982", Tier.FEASIBLE),
+    ("= .036", Tier.INFEASIBLE),
+])
+def test_z_declared_one_sided(p, tier):
+    r = z_or_q(z="2.10", p=p, sidedness="one-sided")
+    assert r.tier is tier
+    assert [m.method for m in r.methods_tried] == [GREATER, LESS]
+    assert r.notes == ()
+
+
+# A stated direction: only that tail. A Z printed with a minus sign gives
+# the direction: Z = -2.10 tested for "less" gives p = .018, for "greater"
+# .982, so ".018" is then infeasible.
+@pytest.mark.parametrize("z, sidedness, p, tier", [
+    ("-2.10", "less", "= .018", Tier.FEASIBLE),
+    ("-2.10", "less", "= .982", Tier.INFEASIBLE),
+    ("-2.10", "greater", "= .982", Tier.FEASIBLE),
+    ("-2.10", "greater", "= .018", Tier.INFEASIBLE),
+])
+def test_z_declared_direction(z, sidedness, p, tier):
+    r = z_or_q(z=z, p=p, sidedness=sidedness)
+    assert r.tier is tier
+    assert len(r.methods_tried) == 1
+    assert r.notes == ()
+
+
+# A Z printed without a sign may be |Z| (a DeLong Z's sign depends on which
+# AUC came first, and software often prints |Z|), so it does not give the
+# direction: each stated tail holds both the small p and the opposite one,
+# p = .018 or .982 (never a value between). Only a minus sign sets it.
+@pytest.mark.parametrize("z", ["2.10", "+2.10"])
+@pytest.mark.parametrize("sidedness", ["greater", "less"])
+def test_z_without_a_minus_leaves_the_direction_open(z, sidedness):
+    for p in ("= .018", "= .982"):
+        assert z_or_q(z=z, p=p, sidedness=sidedness).tier is Tier.FEASIBLE
+    r = z_or_q(z=z, p="= .500", sidedness=sidedness)
+    assert r.tier is Tier.INFEASIBLE
+    assert r.methods_tried[0].recomputed == "0.01764 to 0.01809 or 0.9819 to 0.9824"
+
+
+# The sign of Z matters only for a stated direction: two-sided, or with
+# nothing entered, "-2.10" fits ".036" as "2.10" does. The typographic
+# minus is accepted.
 @pytest.mark.parametrize("z", ["-2.10", "−2.10", "+2.10"])
-def test_z_sign_is_ignored(z):
+def test_z_sign_does_not_matter_two_sided(z):
     r = z_or_q(z=z, p="= .036")
     assert r.tier is Tier.FEASIBLE
     assert r.reported == "= .036"
+    assert z_or_q(z=z, p="= .036", sidedness="two-sided").tier is Tier.FEASIBLE
+
+
+# A sidedness with no p to test changes nothing and is not an error.
+def test_z_sidedness_without_p_is_not_checkable():
+    assert z_or_q(z="2.10", sidedness="greater").tier is Tier.NOT_CHECKABLE
 
 
 # Z = 1.96, the textbook value: |Z| in [1.955, 1.965] gives two-sided p in
@@ -92,12 +201,14 @@ def test_z_tiny_p(p):
 
 # "p = .010" ([.0095, .0105]) is below both readings; truncated, [.010,
 # .011), it is too. Infeasible, with both ranges shown next to the claim.
+# No reading fits, so sidedness did not decide it: no note.
 def test_z_infeasible():
     r = z_or_q(z="2.10", p="= .010")
     assert r.tier is Tier.INFEASIBLE
     assert r.matched == ()
     assert r.reported_interval == "0.0095 to 0.0105"
     assert r.recomputed == "0.01764 to 0.03618"
+    assert r.notes == ()
     # The explanation names each reading's range, not one span over both.
     assert "0.03529 to 0.03618 two-sided, 0.01764 to 0.01809 one-sided" in r.explanation
 
@@ -141,6 +252,13 @@ def test_z_rounded_to_zero():
 ])
 def test_q_df_two(p, tier):
     assert z_or_q(q="6.00", df=2, p=p).tier is tier
+
+
+# Q has one reading, so "two-sided" may be entered and changes nothing;
+# the note is never set.
+def test_q_two_sided_and_no_note():
+    assert z_or_q(q="6.00", df=2, p="= .050", sidedness="two-sided").tier is Tier.FEASIBLE
+    assert z_or_q(q="6.00", df=2, p="= .050").notes == ()
 
 
 def test_q_evidence():
@@ -192,6 +310,11 @@ def test_not_checkable(kwargs):
     (dict(q="-1.5", df=2, p="= .05"), "negative"),
     (dict(q="6%", df=2, p="= .05"), "percent"),
     (dict(z="2.1%", p="= .05"), "percent"),
+    (dict(z="2.10", p="= .05", sidedness="both"), "sidedness must be one of"),
+    # Q is an upper tail of chi-squared: it has no direction and no one-sided reading.
+    (dict(q="6.00", df=2, p="= .05", sidedness="greater"), "does not apply"),
+    (dict(q="6.00", df=2, p="= .05", sidedness="less"), "does not apply"),
+    (dict(q="6.00", df=2, p="= .05", sidedness="one-sided"), "does not apply"),
 ])
 def test_input_errors(kwargs, message):
     with pytest.raises(InputError, match=message):
@@ -203,7 +326,9 @@ def test_experimental():
 
 
 # =============================================================================
-# Property: honest Z / Q and p, conventionally rounded, never flag
+# Property: honest Z / Q and p, conventionally rounded, never flag; the
+# one-sided note appears exactly when nothing was entered and no two-sided
+# reading fits
 # =============================================================================
 def _rounded(x: float, decimals: int, mode: str) -> str:
     return str(Decimal(x).quantize(Decimal(1).scaleb(-decimals), rounding=mode))
@@ -227,6 +352,27 @@ def _vacuous(p_text: str) -> bool:
     return ReportedP(p_text).conventional() == ReportedP("<= 1").conventional()
 
 
+def _sidedness(rng: np.random.Generator) -> tuple[str, str | None]:
+    """The test the authors ran (two-sided, greater or less) and what the
+    researcher enters: nothing, or a statement true of that test."""
+    truth = str(rng.choice(["two-sided", "greater", "less"]))
+    statements = [None, "two-sided"] if truth == "two-sided" else [None, "one-sided", truth]
+    return truth, statements[int(rng.integers(len(statements)))]
+
+
+def _stated_if_against_the_data(truth: str, entered: str | None, p: float) -> str | None:
+    """A one-sided test whose data went the other way (p above .5) is tried
+    only when the paper states one-sided: an honest paper that ran one
+    says so, so the researcher enters it."""
+    return truth if entered is None and truth != "two-sided" and p > 0.5 else entered
+
+
+def _true_p(truth: str, statistic: float, sf) -> float:
+    if truth == "two-sided":
+        return min(1.0, 2 * float(sf(abs(statistic))))
+    return float(sf(statistic if truth == "greater" else -statistic))
+
+
 def test_property_honest_z_and_p_never_flag():
     from scipy import stats
 
@@ -237,13 +383,19 @@ def test_property_honest_z_and_p_never_flag():
         effect = rng.choice([0.0, 0.2, 0.5, 1.5])
         a, b = rng.normal(effect, 1.0, size=n1), rng.normal(0.0, 1.0, size=n2)
         z = float((a.mean() - b.mean()) / np.sqrt(1 / n1 + 1 / n2))
-        tails = int(rng.choice([1, 2]))
-        p = tails * float(stats.norm.sf(abs(z)))
+        truth, entered = _sidedness(rng)
+        p = _true_p(truth, z, stats.norm.sf)
+        entered = _stated_if_against_the_data(truth, entered, p)
         z_text = _rounded(z, int(rng.integers(0, 4)), rng.choice([ROUND_HALF_UP, ROUND_HALF_EVEN]))
         p_text = _printed_p(p, rng)
-        r = check_z_or_q(z=Reported(z_text), p=ReportedP(p_text))
-        expected = Tier.NOT_CHECKABLE if _vacuous(p_text) else Tier.FEASIBLE
-        assert r.tier is expected, (z, p, z_text, p_text, tails)
+        r = check_z_or_q(z=Reported(z_text), p=ReportedP(p_text), sidedness=entered)
+        case = (z, p, z_text, p_text, truth, entered)
+        if _vacuous(p_text):
+            assert r.tier is Tier.NOT_CHECKABLE, case
+            continue
+        assert r.tier is Tier.FEASIBLE, case
+        expect_note = entered is None and "Z two-sided" not in r.matched
+        assert notes(r) == ([NOTE] if expect_note else []), case
 
 
 def test_property_honest_q_and_p_never_flag():

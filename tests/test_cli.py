@@ -73,6 +73,8 @@ def test_json_output_has_schema_version_and_common_fields(capsys):
     assert result["inputs"]["sensitivity"] == "86%"  # as typed
     assert result["evidence"]["n_witnesses"] == 1
     assert result["evidence"]["witnesses"] == [{"tp": 43, "fp": 4, "fn": 7, "tn": 36}]
+    assert result["notes"] == []  # every result carries its notes, here none
+    assert "notes" not in result["evidence"]
     assert "framing" not in doc
 
 
@@ -574,7 +576,8 @@ def test_independent_t_help(capsys):
     flat = " ".join(out.split())
     assert "§4.2.1" in flat and "EXPERIMENTAL" in flat
     assert "Required inputs: mean1, sd1, n1, mean2, sd2, n2" in flat
-    assert "Optional inputs: t, p" in flat
+    assert "Optional inputs: t, p, sidedness" in flat
+    assert "mean1 - mean2" in flat
     assert "--percent" not in flat
 
 
@@ -588,7 +591,8 @@ def test_independent_t_bad_n_exits_two(capsys):
 # --- Paired t ---------------------------------------------------------------------------
 # Inputs are the book's §4.2.2 example from test_paired_t.py (Afsharpour et
 # al. 2019, propolis group, Time 1 vs Time 2, n = 30): p = 0.604 needs a
-# correlation of 1.002 to 1.004 read two-sided, and cannot be one-sided.
+# correlation of 1.002 to 1.004 read two-sided, and cannot be one-sided in
+# the data's direction. Only a test stated one-sided the other way fits (r .53).
 BOOK_PAIRED = ["--mean1", "2060.10", "--sd1", "411.40", "--mean2", "2089.85", "--sd2", "724.97", "--n", "30"]
 
 
@@ -601,6 +605,14 @@ def test_paired_t_from_flags_shows_implied_correlation(capsys):
     assert "one-sided: r none" in out
     assert "outside [-1, 1]" in out
     assert "not evidence of misconduct" in out
+
+
+def test_paired_t_stated_opposite_direction(capsys):
+    code, out, _ = run(capsys, "paired-t", *BOOK_PAIRED, "--p", "0.604", "--sidedness", "greater")
+    assert code == 0
+    assert "paired-t [EXPERIMENTAL check]: FEASIBLE" in out
+    assert "one-sided (greater): r 0.5298 to 0.5431" in out
+    assert "note:" not in out
 
 
 def test_paired_t_from_toml_json(capsys, tmp_path):
@@ -622,7 +634,8 @@ def test_paired_t_help(capsys):
     flat = " ".join(out.split())
     assert "§4.2.2" in flat and "EXPERIMENTAL" in flat
     assert "Required inputs: mean1, sd1, mean2, sd2, n" in flat
-    assert "Optional inputs: t, p" in flat
+    assert "Optional inputs: t, p, sidedness" in flat
+    assert "mean1 - mean2" in flat
     assert "--percent" not in flat
 
 
@@ -749,7 +762,8 @@ def test_chi_squared_help(capsys):
     assert "§4.2.5" in flat and "EXPERIMENTAL" in flat
     assert "--row N [N ...]" in flat
     assert "Required inputs: table" in flat
-    assert "Optional inputs: chi2, p" in flat
+    assert "Optional inputs: chi2, p, sidedness" in flat
+    assert "--sidedness {two-sided,one-sided}" in flat
     assert "--percent" not in flat
 
 
@@ -786,7 +800,8 @@ def test_regression_help(capsys):
     assert code == 0
     flat = " ".join(out.split())
     assert "§4.2.6" in flat and "EXPERIMENTAL" in flat
-    assert "Optional inputs: coefficient, se, statistic, p, df" in flat
+    assert "Optional inputs: coefficient, se, statistic, p, df, sidedness" in flat
+    assert "greater: B > 0, or OR > 1" in flat
     assert "--percent" not in flat
 
 
@@ -825,7 +840,8 @@ def test_odds_ratio_ci_help(capsys):
 
 # --- Z or Q against p ----------------------------------------------------------------
 # Inputs are the hand examples from test_z_or_q.py: Z = 2.10 gives two-sided
-# p .03529 to .03618, one-sided .01764 to .01809; p = .010 is infeasible.
+# p .03529 to .03618, one-sided .01764 to .01809 (in the data's direction);
+# p = .010 is infeasible.
 # Q(2) = 6.00 gives p .04966 to .04992 (exp(-Q/2)); p = .050 fits.
 def test_z_or_q_from_flags(capsys):
     code, out, _ = run(capsys, "z-or-q", "--z", "-2.10", "--p", "= .010")
@@ -834,6 +850,90 @@ def test_z_or_q_from_flags(capsys):
     assert "Z two-sided: 0.03529 to 0.03618 (fits: no)" in out
     assert "Z one-sided: 0.01764 to 0.01809 (fits: no)" in out
     assert "not evidence of misconduct" in out
+    assert "note:" not in out
+
+
+# --- Sidedness and notes (ticket 23) --------------------------------------------------
+# Z = 2.10 with p = .018 fits only one-sided: with nothing entered, the
+# result is FEASIBLE with a note; declared two-sided, it is INFEASIBLE.
+def test_one_sided_note_in_text(capsys):
+    code, out, _ = run(capsys, "z-or-q", "--z", "2.10", "--p", "= .018")
+    assert code == 0
+    assert "z-or-q [EXPERIMENTAL check]: FEASIBLE" in out
+    assert (
+        "  note: fits only as a one-sided test, and no sidedness was entered: "
+        "check the paper's methods [one-sided-not-stated]"
+    ) in out
+
+
+def test_sidedness_flag(capsys):
+    code, out, _ = run(capsys, "z-or-q", "--z", "2.10", "--p", "= .018", "--sidedness", "two-sided")
+    assert code == 1
+    assert "INFEASIBLE" in out
+    assert "sidedness=two-sided" in out
+    assert "note:" not in out
+    code, out, _ = run(capsys, "z-or-q", "--z", "2.10", "--p", "= .018", "--sidedness", "greater")
+    assert code == 0 and "FEASIBLE" in out and "note:" not in out
+
+
+def test_sidedness_and_notes_in_toml_json(capsys, tmp_path):
+    toml = (
+        '[[check]]\nlabel = "AUC comparison"\nkind = "z-or-q"\nz = "2.10"\np = "= .018"\n'
+        '[[check]]\nlabel = "Stated one-sided"\nkind = "z-or-q"\nz = "2.10"\np = "= .018"\n'
+        'sidedness = "one-sided"\n'
+    )
+    code, out, _ = run(capsys, "run", "--json", write(tmp_path, toml))
+    assert code == 0
+    unstated, stated = json.loads(out)["results"]
+    assert unstated["notes"] == [{
+        "code": "one-sided-not-stated",
+        "text": "fits only as a one-sided test, and no sidedness was entered: check the paper's methods",
+    }]
+    assert stated["notes"] == []
+    assert stated["inputs"]["sidedness"] == "one-sided"
+
+
+@pytest.mark.parametrize("toml_value, message", [
+    ('"both"', "sidedness must be one of two-sided, one-sided, greater, less"),
+    ("1", "sidedness must be one of"),
+])
+def test_bad_sidedness_in_toml_exits_two(capsys, tmp_path, toml_value, message):
+    toml = f'[[check]]\nkind = "z-or-q"\nz = "2.10"\np = "= .018"\nsidedness = {toml_value}\n'
+    code, _, err = run(capsys, "run", write(tmp_path, toml))
+    assert code == 2
+    assert message in err
+
+
+def test_bad_sidedness_flag_exits_two(capsys):
+    code, _, err = run(capsys, "z-or-q", "--z", "2.10", "--p", ".018", "--sidedness", "both")
+    assert code == 2
+    assert "invalid choice" in err
+
+
+def test_sidedness_with_q_exits_two(capsys):
+    code, _, err = run(capsys, "z-or-q", "--q", "6.00", "--df", "2", "--p", ".05", "--sidedness", "greater")
+    assert code == 2
+    assert "does not apply" in err
+
+
+def test_sidedness_help_names_values_and_direction(capsys):
+    code, out, _ = run(capsys, "z-or-q", "--help")
+    assert code == 0
+    flat = " ".join(out.split())
+    assert "--sidedness {two-sided,one-sided,greater,less}" in flat
+    assert "the sign of Z as printed" in flat
+    assert "against the paper's ordering gives a false flag" in flat
+
+
+# Checks whose p is an upper tail (F) or that read no p have no sidedness input.
+@pytest.mark.parametrize("check", [
+    "f-to-p", "one-way-anova", "odds-ratio-ci", "two-by-two", "sd-range",
+    "percentage-sum", "summary-order", "participant-flow",
+])
+def test_no_sidedness_where_it_does_not_apply(capsys, check):
+    code, out, _ = run(capsys, check, "--help")
+    assert code == 0
+    assert "--sidedness" not in out
 
 
 def test_z_or_q_from_toml_json(capsys, tmp_path):
@@ -857,7 +957,7 @@ def test_z_or_q_help(capsys):
     assert code == 0
     flat = " ".join(out.split())
     assert "§4.2.7" in flat and "EXPERIMENTAL" in flat
-    assert "Optional inputs: z, q, df, p" in flat
+    assert "Optional inputs: z, q, df, p, sidedness" in flat
     assert "either z, or q with df" in flat
     assert "--percent" not in flat
 

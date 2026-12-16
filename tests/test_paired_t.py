@@ -4,7 +4,7 @@ Implements Heathers (2025) §4.2.2, "Within-subjects t-tests" (pp. 13-15),
 adapted from Jané et al. (2024). A paired t-test on n participants measured
 twice is the mean of the differences over its standard error:
 
-    d = mean2 - mean1  (the mean of the differences is the difference in means)
+    d = mean1 - mean2  (the mean of the differences is the difference in means)
     sd_diff^2 = sd1^2 + sd2^2 - 2 r sd1 sd2
     t = d / (sd_diff / sqrt(n)),  df = n - 1
 
@@ -16,8 +16,12 @@ measurements (the book's R code, p. 15):
 
 A correlation outside [-1, 1] is impossible. Printed means, SDs, t and p
 stand for their rounding intervals, so r is a range; the result is flagged
-only if, for every reading (two- or one-sided p), the whole range lies
-outside [-1, 1].
+only if, for every reading (two-sided p, or one-sided in either direction
+of mean1 - mean2), the whole range lies outside [-1, 1]. A one-sided p
+fixes the sign of t (greater: p = tail(t), below .5 only if t > 0), and t
+has the sign of d. With nothing entered, a one-sided p is read in the
+data's direction (at most .5), as the book does; the opposite tail is
+tried only when a one-sided test is stated.
 
 Ranges below were found by a brute-force grid over the rounding box (not
 by the check's code), with tails from SciPy (scipy.stats.t.isf, as R's
@@ -37,16 +41,23 @@ from dtacheck.recompute import Fit
 from dtacheck.reported import Reported, ReportedP
 from dtacheck.result import Tier
 
-SIDES = ("two-sided", "one-sided")
+GREATER, LESS = "one-sided (greater)", "one-sided (less)"
+SIDES = ("two-sided", "one-sided")  # nothing entered: the book's two readings
+NOTE = "one-sided-not-stated"
 
 
-def paired(m1, s1, m2, s2, n, t=None, p=None):
+def paired(m1, s1, m2, s2, n, t=None, p=None, sidedness=None):
     """Means and SDs as printed, n a whole number."""
     return check_paired_t(
         mean1=Reported(m1), sd1=Reported(s1), mean2=Reported(m2), sd2=Reported(s2), n=n,
         t=None if t is None else Reported(t),
         p=None if p is None else ReportedP(p),
+        sidedness=sidedness,
     )
+
+
+def notes(r):
+    return [n.code for n in r.notes]
 
 
 def implied(result):
@@ -65,9 +76,10 @@ def implied(result):
 #       = 0.6633
 # Over the rounding box (means ±0.05, SDs ±0.005, p in [.3815, .3825]) the
 # two-sided r ranges over 0.5714 to 0.7478, which holds the data's .6623.
-# Read as one-sided, |t| = qt(.382, 9, lower.tail = FALSE) is near 0.31,
-# far too small for a mean change of 1.2: r would be -4.215 to -2.597.
-# So only the two-sided reading fits.
+# Read as one-sided in the data's direction, |t| = qt(.382, 9, lower.tail
+# = FALSE) is near 0.31, far too small for a mean change of 1.2: r would be
+# -4.215 to -2.597. So only the two-sided reading fits, and there is no
+# note.
 BOOK = ("14.5", "3.03", "13.3", "5.46", 10)
 
 
@@ -78,6 +90,7 @@ def test_book_worked_example_is_feasible_two_sided_only():
     assert tuple(m.method for m in r.methods_tried) == SIDES
     assert {m.method: m.fit for m in r.methods_tried} == {"two-sided": Fit.ROUNDED, "one-sided": Fit.NONE}
     assert implied(r) == {"two-sided": "0.5713 to 0.7479", "one-sided": "-4.215 to -2.597"}
+    assert r.notes == ()
     assert "0.5713 to 0.7479" in r.explanation
     assert r.inputs_tested == ("mean1", "sd1", "mean2", "sd2", "n", "p")
 
@@ -103,31 +116,51 @@ def test_book_worked_example_t_either_sign(t):
 # Over the rounding box r ranges over 1.0024 to 1.0035: all above 1. The
 # other way round: at r = 1, sd_diff is at least 724.965 - 411.405 = 313.56,
 # so |t| is at most 29.76 sqrt(30)/313.56 = 0.5198 and the two-sided p at
-# least .6071 (and at most .8870, at r = -1). "0.604" claims [.6035, .6045].
-# A one-sided p is the tail in the data's direction, at most .5 (as in
-# independent-t), so .604 cannot be one. Infeasible, as the book concludes.
+# least .6071 (and at most .8870, at r = -1).
+# "0.604" claims [.6035, .6045].
+# A one-sided p is read in the data's direction, at most .5 (as the book
+# does), so .604 cannot be one. Infeasible, as the book concludes.
 AFSHARPOUR = ("2060.10", "411.40", "2089.85", "724.97", 30)
 
 
-def test_book_example_afsharpour_is_infeasible():
-    r = paired(*AFSHARPOUR, p="0.604")
+@pytest.mark.parametrize("sidedness", [None, "two-sided"])
+def test_book_example_afsharpour_is_infeasible(sidedness):
+    r = paired(*AFSHARPOUR, p="0.604", sidedness=sidedness)
     assert r.tier is Tier.INFEASIBLE
     assert r.matched == ()
     assert all(m.fit is Fit.NONE for m in r.methods_tried)
     assert r.reported == "p: 0.604"
     assert r.reported_interval == "p: 0.6035 to 0.6045"
-    assert implied(r) == {"two-sided": "1.002 to 1.004", "one-sided": "none"}
+    assert implied(r)["two-sided"] == "1.002 to 1.004"
+    assert implied(r).get("one-sided", "none") == "none"
     assert "1.002 to 1.004" in r.explanation
     assert "outside [-1, 1]" in r.explanation
+    assert r.notes == ()
 
 
-# Truncated values do not rescue it: means [2060.095, 2060.11) and
-# [2089.845, 2089.86), SDs [411.395, 411.41) and [724.965, 724.98), p in
-# [.6035, .605). |t| at r = 1 is at most 29.765 sqrt(30)/313.555 = 0.5199,
-# p at least .6070.
+# Only a test stated one-sided in the other direction would fit: here
+# mean1 < mean2 (d = -29.75), and a test of "greater" (mean1 > mean2) gives
+# p = tail(t) above .5: tail(t, 29) = .604 at t = -0.2662, and
+#     r = (0.2662^2 (411.40^2 + 724.97^2) - 30 * 29.75^2) / (2 * 0.2662^2 * 411.40 * 724.97)
+#       = 0.537
+# (over the rounding box, 0.5298 to 0.5431). The paper does not state
+# that, so this is not tried unless entered.
+@pytest.mark.parametrize("sidedness", ["greater", "one-sided"])
+def test_book_example_afsharpour_only_as_a_stated_opposite_test(sidedness):
+    r = paired(*AFSHARPOUR, p="0.604", sidedness=sidedness)
+    assert r.tier is Tier.FEASIBLE
+    assert r.matched == (GREATER,)
+    assert implied(r)[GREATER] == "0.5298 to 0.5431"
+    assert r.notes == ()
+
+
+# Truncated values do not rescue it two-sided: means [2060.095, 2060.11)
+# and [2089.845, 2089.86), SDs [411.395, 411.41) and [724.965, 724.98), p
+# in [.6035, .605). |t| at r = 1 is at most 29.765 sqrt(30)/313.555 =
+# 0.5199, p at least .6070.
 def test_book_example_afsharpour_not_rescued_by_truncation():
-    assert paired(*AFSHARPOUR, p="= .604").tier is Tier.INFEASIBLE
-    assert paired(*AFSHARPOUR, p="= .607").tier is Tier.FEASIBLE  # [.6065, .6075] reaches .6071
+    assert paired(*AFSHARPOUR, p="= .604", sidedness="two-sided").tier is Tier.INFEASIBLE
+    assert paired(*AFSHARPOUR, p="= .607", sidedness="two-sided").tier is Tier.FEASIBLE  # [.6065, .6075] reaches .6071
 
 
 # --- Only one reading fits ----------------------------------------------------------
@@ -136,12 +169,64 @@ def test_book_example_afsharpour_not_rescued_by_truncation():
 # 1.6987 (at r = 1, sd_diff >= 5.455 - 3.035 = 2.42): two-sided p from
 # .1236 to .6919, one-sided p from .0618 to .3460.
 # Two-sided, .10 needs |t| = 1.79 to 1.87 (r from 1.020 to 1.075): too big.
-# One-sided, .10 needs |t| = 1.33 to 1.43 (r from 0.8968 to 0.9980): fits.
+# One-sided in the data's direction, .10 needs |t| = 1.33 to 1.43 (r from
+# 0.8968 to 0.9980): fits, with the note.
 def test_only_one_sided_fits():
     r = paired(*BOOK, p=".10")
     assert r.tier is Tier.FEASIBLE
     assert r.matched == ("one-sided",)
     assert implied(r) == {"two-sided": "1.019 to 1.075", "one-sided": "0.8967 to 0.9980"}
+    assert notes(r) == [NOTE]
+
+
+# The opposite tail: "less" (mean1 < mean2) with p = .90 ([.895, .905]) is
+# tail(-t) = .90, so t = 1.33 to 1.43 again (t > 0, as d is): the same r,
+# 0.8967 to 0.9980. Not tried with nothing entered (flagged, no note);
+# stated one-sided, it fits.
+def test_opposite_tail_only_when_stated():
+    r = paired(*BOOK, p=".90")
+    assert r.tier is Tier.INFEASIBLE
+    assert r.notes == ()
+    stated = paired(*BOOK, p=".90", sidedness="one-sided")
+    assert stated.matched == (LESS,)
+    assert implied(stated)[LESS] == "0.8967 to 0.9980"
+
+
+# --- Sidedness entered ----------------------------------------------------------------
+# (d) Declared two-sided: .10 fits only one-sided, so it is flagged.
+# Declared one-sided: both tails, no note; .382 (two-sided only) is flagged.
+# (e) A direction (of mean1 - mean2): here mean1 > mean2, so "greater" is
+# the data's direction (.10) and "less" the opposite tail (.90).
+@pytest.mark.parametrize("p, sidedness, tier", [
+    (".10", "two-sided", Tier.INFEASIBLE),
+    (".382", "two-sided", Tier.FEASIBLE),
+    (".10", "one-sided", Tier.FEASIBLE),
+    (".90", "one-sided", Tier.FEASIBLE),
+    (".382", "one-sided", Tier.INFEASIBLE),
+    (".10", "greater", Tier.FEASIBLE),
+    (".90", "greater", Tier.INFEASIBLE),
+    (".90", "less", Tier.FEASIBLE),
+    (".10", "less", Tier.INFEASIBLE),
+])
+def test_declared_sidedness(p, sidedness, tier):
+    r = paired(*BOOK, p=p, sidedness=sidedness)
+    assert r.tier is tier
+    assert r.notes == ()
+
+
+# (f) A p no reading fits: "< .001" needs |t| beyond what the inputs allow
+# in every reading. Flagged, no note.
+def test_no_reading_fits_no_note():
+    r = paired(*BOOK, p="< .001")
+    assert r.tier is Tier.INFEASIBLE
+    assert r.notes == ()
+
+
+# With t alone, sidedness is untested: entering one changes nothing.
+def test_sidedness_with_t_alone_changes_nothing():
+    r = paired(*BOOK, t="0.92", sidedness="less")
+    assert r.matched == ("paired t",)
+    assert r.notes == ()
 
 
 # And .382 above: only two-sided fits.
@@ -238,6 +323,7 @@ def test_p_forms(p, tier):
     (dict(sd1=Reported("-3.03")), "negative"),
     (dict(mean2=Reported("13.3%")), "percent"),
     (dict(t=Reported("0.92%")), "percent"),
+    (dict(sidedness="up"), "sidedness must be one of"),
 ])
 def test_input_errors(change, message):
     kwargs = dict(
@@ -254,8 +340,11 @@ def test_experimental():
 
 
 # =============================================================================
-# Property: correlated pairs, honest summaries, t and p, conventionally rounded,
-# never flagged; the sample correlation always lies in the implied range
+# Property: correlated pairs, honest summaries, t and p (two-sided or one-sided
+# in either direction, sidedness entered or not), conventionally rounded,
+# never flagged; the sample correlation always lies in the implied range of
+# the reading that was run; the note appears exactly when nothing was
+# entered and no two-sided reading fits
 # =============================================================================
 def _rounded(x: float, decimals: int, mode: str) -> str:
     return str(Decimal(x).quantize(Decimal(1).scaleb(-decimals), rounding=mode))
@@ -264,6 +353,14 @@ def _rounded(x: float, decimals: int, mode: str) -> str:
 def _range(text: str) -> tuple[float, float]:
     lo, hi = text.split(" to ")
     return float(lo.replace("infinity", "inf")), float(hi.replace("infinity", "inf"))
+
+
+def _sidedness(rng: np.random.Generator) -> tuple[str, str | None]:
+    """The test the authors ran (two-sided, greater or less) and what the
+    researcher enters: nothing, or a statement true of that test."""
+    truth = str(rng.choice(["two-sided", "greater", "less"]))
+    statements = [None, "two-sided"] if truth == "two-sided" else [None, "one-sided", truth]
+    return truth, statements[int(rng.integers(len(statements)))]
 
 
 def test_property_honest_paired_t_never_flags():
@@ -277,9 +374,11 @@ def test_property_honest_paired_t_never_flags():
         z1, z2 = rng.standard_normal(n), rng.standard_normal(n)
         x1 = scale * z1
         x2 = scale * ratio * (rho * z1 + np.sqrt(1 - rho * rho) * z2) + effect * scale
-        test = stats.ttest_rel(x2, x1)
-        two_sided = bool(rng.integers(2))
-        p_value = float(test.pvalue) if two_sided else float(test.pvalue) / 2
+        truth, entered = _sidedness(rng)
+        test = stats.ttest_rel(x1, x2, alternative=truth)  # t of mean1 - mean2
+        p_value = float(test.pvalue)
+        if entered is None and truth != "two-sided" and p_value > 0.5:
+            entered = truth  # a test against the data is tried only when stated (an honest paper says)
         mode = rng.choice([ROUND_HALF_UP, ROUND_HALF_EVEN])
         decimals = int(rng.integers(0, 4))
         summaries = [
@@ -292,15 +391,25 @@ def test_property_honest_paired_t_never_flags():
             *summaries, n,
             t=t_text if give != 1 else None,
             p=p_text if give != 0 else None,
+            sidedness=entered,
         )
-        case = (summaries, n, t_text, p_text, give, two_sided)
-        if give == 1 and ReportedP(p_text).conventional().hi == 1 and ReportedP(p_text).conventional().lo == 0:
+        case = (summaries, n, t_text, p_text, give, truth, entered)
+        vacuous_p = ReportedP(p_text).conventional() == ReportedP("<= 1").conventional()
+        if give == 1 and vacuous_p:
             assert r.tier is Tier.NOT_CHECKABLE, case
             continue
         assert r.tier is Tier.FEASIBLE, case
-        # The sample correlation lies in the implied range of a reading that fits.
+        p_tested = give != 0 and not vacuous_p
+        expect_note = p_tested and entered is None and "two-sided" not in r.matched
+        assert notes(r) == ([NOTE] if expect_note else []), case
+        # The sample correlation lies in the implied range of the reading that was run.
         sample_r = float(np.corrcoef(x1, x2)[0, 1])
         ranges = implied(r)
-        side = "paired t" if give == 0 else "two-sided" if two_sided else "one-sided"
+        side = (
+            "paired t" if not p_tested
+            else "two-sided" if truth == "two-sided"
+            else "one-sided" if entered is None
+            else f"one-sided ({truth})"
+        )
         lo, hi = _range(ranges[side])
         assert lo - 1e-9 <= sample_r <= hi + 1e-9, (case, sample_r, ranges)

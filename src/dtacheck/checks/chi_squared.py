@@ -18,12 +18,21 @@ fits:
               distribution of the top-left cell, every margin fixed.
 
 **One- and two-sided p (2×2 tables).** With one df, X² = z², so the
-χ² p is the two-sided p of a z test, and halving it gives the one-sided p
-in the direction of the data; Pearson and Yates are tried both ways.
-Fisher's test is tried two-sided, as R's `fisher.test` (the total
-probability of the tables no more likely than the observed one), and
-one-sided in the direction of the data (the smaller tail), which SPSS
-prints next to it. R counts a table as "no more likely" up to a relative
+χ² p is the two-sided p of a z test, halving it gives the one-sided p
+in the direction of the data, and 1 - p/2 the one-sided p of a test in
+the other direction (the opposite tail). Fisher's test is tried two-sided, as R's `fisher.test` (the
+total probability of the tables no more likely than the observed one),
+and one-sided: the smaller tail (the data's direction), which SPSS prints
+next to it, and the larger (the opposite tail).
+
+**Sidedness** (`dtacheck.sidedness`). A χ² has no sign, so only
+"two-sided" or "one-sided" may be entered, not a direction, and only for
+a 2×2 table. With nothing entered, the two-sided p methods and the
+one-sided ones in the data's direction (half p, Fisher's smaller tail)
+are tried, and a p that fits only one-sided carries the note
+`one-sided-not-stated`; the opposite tails are tried only when
+"one-sided" is entered (then with both tails, and no two-sided method).
+"two-sided" tries only the two-sided p methods. R counts a table as "no more likely" up to a relative
 1e-7, SciPy up to 1e-14; both are computed and the two-sided p is the
 range between them, which leans towards feasibility. With more than one
 df, a χ² test has no one-sided reading.
@@ -67,6 +76,7 @@ from dtacheck.recompute import Comparison, Method, MethodTried, Range, Recomputa
 from dtacheck.registry import REGISTRY
 from dtacheck.reported import Interval, Reported, ReportedP
 from dtacheck.result import Tier
+from dtacheck.sidedness import ONE_SIDED, TWO_SIDED, Tail, check_sidedness, fits_by_tail, one_sided_note
 
 __all__ = ["ChiSquaredResult", "check_chi_squared"]
 
@@ -74,8 +84,10 @@ NAME = "chi-squared"
 PEARSON = "Pearson"
 YATES = "Yates (continuity-corrected)"
 HALF_P = ", one-sided (half p)"
+OPPOSITE_P = ", one-sided, opposite tail (1 - half p)"
 FISHER_TWO_SIDED = "Fisher's exact, two-sided"
 FISHER_ONE_SIDED = "Fisher's exact, one-sided"
+FISHER_OPPOSITE = "Fisher's exact, one-sided, opposite tail"
 # Relative tolerances for "no more likely than the observed table" in the
 # two-sided Fisher p: SciPy's and R's fisher.test's.
 _FISHER_TIE_TOLERANCES = (1e-14, 1e-7)
@@ -84,6 +96,9 @@ _RXC_FISHER_NOTE = (
     "(SciPy computes it only by simulation), so a p that Pearson does not "
     "reproduce is not flagged"
 )
+
+
+_OPPOSITE = None  # the tag of a one-sided p in the direction against the data
 
 
 @dataclass(kw_only=True)
@@ -138,9 +153,10 @@ def _chi2_p(x2: Fraction, df: int) -> float:
     return float(chi2_distribution.sf(float(x2), df))
 
 
-def _fisher(table: tuple[tuple[int, ...], ...]) -> tuple[Range, Range]:
+def _fisher(table: tuple[tuple[int, ...], ...]) -> tuple[Range, Range, Range]:
     """Fisher's exact p for a 2×2 table: two-sided (between SciPy's and R's
-    tie tolerances) and one-sided in the direction of the data."""
+    tie tolerances), one-sided in the direction of the data (the smaller
+    tail) and in the other (the larger)."""
     (a, b), (c, d) = table
     total, row1, col1 = a + b + c + d, a + b, a + c
     lo_x, hi_x = max(0, row1 + col1 - total), min(row1, col1)
@@ -148,8 +164,9 @@ def _fisher(table: tuple[tuple[int, ...], ...]) -> tuple[Range, Range]:
     pmf = hypergeom.pmf(support, total, row1, col1)
     observed = pmf[a - lo_x]
     two = [min(1.0, float(pmf[pmf <= observed * (1 + tol)].sum())) for tol in _FISHER_TIE_TOLERANCES]
-    one = min(float(hypergeom.cdf(a, total, row1, col1)), float(hypergeom.sf(a - 1, total, row1, col1)))
-    return Range(min(two), max(two)), Range(one, one)
+    lower, upper = float(hypergeom.cdf(a, total, row1, col1)), float(hypergeom.sf(a - 1, total, row1, col1))
+    one, other = min(lower, upper), min(1.0, max(lower, upper))
+    return Range(min(two), max(two)), Range(one, one), Range(other, other)
 
 
 def _fixed(values: Range) -> Method:
@@ -196,6 +213,7 @@ def check_chi_squared(
     table: Sequence[Sequence[int]],
     chi2: Reported | None = None,
     p: ReportedP | None = None,
+    sidedness: str | None = None,
 ) -> ChiSquaredResult:
     """Does any test a paper may mean by "chi squared" (Pearson, Yates-
     corrected, or Fisher's exact test, one- or two-sided) reproduce the
@@ -206,7 +224,11 @@ def check_chi_squared(
     from, and `p` as the claim it makes ("= .032", "< .001", "n.s.", ...).
     Yates and Fisher are tried for 2×2 tables only; for a larger table a p
     that Pearson does not reproduce is set aside, since Fisher's exact test
-    is not tried there. INFEASIBLE only if no method fits every reported
+    is not tried there. `sidedness` is what the paper states: None
+    (nothing: two-sided, and one-sided in the data's direction; a p that
+    fits only one-sided carries the note `one-sided-not-stated`),
+    "two-sided" or "one-sided" (either tail); a χ² has no direction, so "greater" and "less" are input
+    errors, and "one-sided" is one for a table larger than 2×2. INFEASIBLE only if no method fits every reported
     value under any accepted rounding; UNUSUAL_ROUNDING if one fits only
     when a value was truncated; NOT_CHECKABLE when neither a χ² nor a p
     claim narrower than [0, 1] is given (or, for a larger table, only a p
@@ -218,6 +240,17 @@ def check_chi_squared(
     """
     experimental = REGISTRY[NAME].experimental
     counts = _table(table)
+    two_by_two = len(counts) == 2 and len(counts[0]) == 2
+    sidedness = check_sidedness(
+        sidedness,
+        allowed=(TWO_SIDED, ONE_SIDED) if two_by_two else (TWO_SIDED,),
+        why=(
+            "a chi-squared statistic has no sign, so a one-sided test has no stated direction here; "
+            "enter one-sided"
+            if two_by_two
+            else "a chi-squared test with more than one df has no one-sided reading"
+        ),
+    )
     if chi2 is not None:
         if chi2.is_percent:
             raise InputError(f"a chi-squared statistic is not a percent (got {chi2.text!r})")
@@ -232,7 +265,6 @@ def check_chi_squared(
             explanation="Neither a chi-squared statistic nor a p-value that rules anything out was given, so nothing is tested.",
         )
 
-    two_by_two = len(counts) == 2 and len(counts[0]) == 2
     df = (len(counts) - 1) * (len(counts[0]) - 1)
     statistics = {PEARSON: _x2(counts, yates=False)}
     if two_by_two:
@@ -242,18 +274,32 @@ def check_chi_squared(
     if chi2 is not None:
         comparisons["chi2"] = compare(chi2, {name: _point(float(x2)) for name, x2 in statistics.items()})
     note = ""
+    tail_of: dict[str, Tail] = {}
     if p is not None:
-        p_methods: dict[str, Method] = {}
+        # The p methods and their sidedness: two-sided, one-sided in the data's
+        # direction, or one-sided in the other (the opposite tail; a χ² has no
+        # sign, so there is no "greater" or "less").
+        candidates: dict[str, tuple[Range, Tail | None]] = {}
         for name, x2 in statistics.items():
             p_value = _chi2_p(x2, df)
-            p_methods[name] = _point(p_value)
+            candidates[name] = Range(p_value, p_value), Tail.TWO_SIDED
             if two_by_two:  # one df: X² = z², and half p is one-sided
-                p_methods[name + HALF_P] = _point(p_value / 2)
+                candidates[name + HALF_P] = Range(p_value / 2, p_value / 2), Tail.DATA
+                candidates[name + OPPOSITE_P] = Range(1 - p_value / 2, 1 - p_value / 2), _OPPOSITE
         if two_by_two:
-            two_sided, one_sided = _fisher(counts)
-            p_methods[FISHER_TWO_SIDED] = _fixed(two_sided)
-            p_methods[FISHER_ONE_SIDED] = _fixed(one_sided)
-        by_p = compare(p, p_methods)
+            two_sided, one_sided, other = _fisher(counts)
+            candidates[FISHER_TWO_SIDED] = two_sided, Tail.TWO_SIDED
+            candidates[FISHER_ONE_SIDED] = one_sided, Tail.DATA
+            candidates[FISHER_OPPOSITE] = other, _OPPOSITE
+        by_sidedness: dict[str | None, set[Tail | None]] = {
+            None: {Tail.TWO_SIDED, Tail.DATA},
+            TWO_SIDED: {Tail.TWO_SIDED},
+            ONE_SIDED: {Tail.DATA, _OPPOSITE},
+        }
+        wanted = by_sidedness[sidedness]
+        tried = [name for name, (_, tail) in candidates.items() if tail in wanted]
+        tail_of = {name: candidates[name][1] or Tail.DATA for name in tried}  # for the note: one-sided
+        by_p = compare(p, {name: _fixed(candidates[name][0]) for name in tried})
         if two_by_two or by_p.tier is not Tier.INFEASIBLE:
             comparisons["p"] = by_p
         elif chi2 is None:
@@ -295,10 +341,12 @@ def check_chi_squared(
     }[comparison.tier]
     if not two_by_two and not note:
         explanation += " Yates's correction and Fisher's exact test apply to 2×2 tables only and are not tried."
+    p_fits = fits_by_tail(comparisons["p"].matched, tail_of) if "p" in comparisons else {}
     return ChiSquaredResult(
         tier=comparison.tier,
         inputs_tested=("table",) + tested,
         experimental=experimental,
         explanation=explanation + note,
+        notes=one_sided_note(sidedness, comparison.tier, **p_fits) if p_fits else (),
         **comparison.evidence(),
     )

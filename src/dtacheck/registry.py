@@ -17,6 +17,7 @@ from importlib import import_module
 from typing import Callable, Literal, Mapping
 
 from dtacheck.result import CheckResult
+from dtacheck.sidedness import GREATER, ONE_SIDED, SIDEDNESS, TWO_SIDED
 
 __all__ = ["Input", "CheckSpec", "REGISTRY"]
 
@@ -34,18 +35,21 @@ class Input:
     true whole number; "relations" is a list of relation texts ("a = b + c");
     "groups" is a list of group summaries, each a printed mean and SD and a
     true whole-number n; "table" is a table of true whole-number counts, a
-    list of rows.
+    list of rows; "choice" is one of the fixed texts in `choices` (a str,
+    default None: not given).
     `percent_allowed` is false for a printed value that is never a
     percentage (a test statistic); the CLI then offers no --percent for it.
     """
 
     name: str
     kind: Literal[
-        "count", "reported", "reported_list", "p", "declaration", "named-counts", "relations", "groups", "table"
+        "count", "reported", "reported_list", "p", "declaration", "named-counts", "relations", "groups", "table",
+        "choice",
     ]
     help: str
     required: bool = False
     percent_allowed: bool = True
+    choices: tuple[str, ...] = ()  # the values a "choice" input takes
 
 
 @dataclass(frozen=True)
@@ -72,6 +76,28 @@ _P_HELP = (
     'reported p-value, as printed: "= .032", "< .001", "> .05", "= .000" '
     '(below .0005), or "n.s." (read as p >= .05)'
 )
+
+
+def _sidedness(direction: str, choices: tuple[str, ...] = SIDEDNESS) -> Input:
+    """The sidedness the paper states. `direction` says what "greater"
+    refers to in this check."""
+    values = (
+        "two-sided; one-sided (direction not stated, or the paper prints |t| or |Z|); "
+        "greater or less (one-sided in that direction)"
+        if GREATER in choices
+        else "two-sided; one-sided (a 2x2 table only). A chi-squared statistic has no sign, so no direction"
+    )
+    text = (
+        f"what the paper states about sidedness: {values}. Leave it out if the paper states "
+        "nothing: two-sided is tried, and so is one-sided in the direction of the data (as the "
+        "book reads p); a p that fits only that way is accepted with a note"
+    )
+    if GREATER in choices:
+        text += (
+            f". The direction is {direction}; entering the direction against the paper's "
+            "ordering gives a false flag"
+        )
+    return Input("sidedness", "choice", text, choices=choices)
 
 
 def _metric(name: str, what: str) -> Input:
@@ -208,10 +234,12 @@ _SPECS = (
             Input("n2", "count", "group 2 size", required=True),
             Input(
                 "t", "reported",
-                "reported t statistic, as printed; its sign is ignored (group order is arbitrary)",
+                "reported t statistic, as printed; its sign is ignored (group order is arbitrary; "
+                "a one-sided test's direction comes from the means)",
                 percent_allowed=False,
             ),
             Input("p", "p", _P_HELP),
+            _sidedness("that of mean1 - mean2 (greater: the alternative mean1 > mean2)"),
         ),
         requires="both groups' mean, SD and n; a t or a p-value to test",
     ),
@@ -235,10 +263,12 @@ _SPECS = (
             Input("n", "count", "number of participants measured both times (pairs)", required=True),
             Input(
                 "t", "reported",
-                "reported paired t statistic, as printed; its sign is ignored",
+                "reported paired t statistic, as printed; its sign is ignored (a one-sided test's "
+                "direction comes from the means)",
                 percent_allowed=False,
             ),
             Input("p", "p", _P_HELP),
+            _sidedness("that of mean1 - mean2 (greater: the alternative mean1 > mean2)"),
         ),
         requires="both measurements' mean and SD, the number of pairs; a t or a p-value to test",
     ),
@@ -273,6 +303,7 @@ _SPECS = (
             ),
             Input("chi2", "reported", "reported chi-squared statistic, as printed", percent_allowed=False),
             Input("p", "p", _P_HELP),
+            _sidedness("", choices=(TWO_SIDED, ONE_SIDED)),
         ),
         requires="a table of counts, at least 2x2; a chi-squared or a p-value to test",
     ),
@@ -301,6 +332,10 @@ _SPECS = (
             Input(
                 "df", "count",
                 "residual degrees of freedom, if printed; without it, p is read from t with any df",
+            ),
+            _sidedness(
+                "the sign of the coefficient (greater: B > 0, or OR > 1); without a coefficient and SE, "
+                "the sign of a statistic printed negative (one printed without a sign leaves it open)"
             ),
         ),
         requires="the statistic and p, or the coefficient and SE with the statistic or p",
@@ -340,7 +375,8 @@ _SPECS = (
         inputs=(
             Input(
                 "z", "reported",
-                "reported Z statistic (e.g. a DeLong AUC comparison), as printed; its sign is ignored",
+                "reported Z statistic (e.g. a DeLong AUC comparison), as printed; its sign matters "
+                "only for a stated direction (sidedness greater or less)",
                 percent_allowed=False,
             ),
             Input(
@@ -353,6 +389,10 @@ _SPECS = (
                 "p", "p",
                 'reported p-value, as printed: "= .032", "< .001", "> .05", "= .000" '
                 '(below .0005), or "n.s." (read as p >= .05)',
+            ),
+            _sidedness(
+                "the sign of Z as printed (greater: Z > 0); a Z printed without a minus sign may be |Z|, "
+                "so it leaves the direction open; with Q only two-sided applies"
             ),
         ),
         requires="either z, or q with df; a p-value to test",

@@ -1,0 +1,154 @@
+"""What a paper states about a test's sidedness, and the p readings it allows.
+
+A researcher enters one of four values, or nothing:
+
+- nothing (the default): the paper does not say. Two-sided is tried, and
+  so is one-sided in the direction of the data (the tail at |s|, so at
+  most .5), as the book reads a p (Heathers 2025, §4.2.1-4.2.2). When only
+  that one-sided reading fits, the result keeps its tier and carries the
+  note `one-sided-not-stated`: an unstated one-sided test is a reporting
+  issue, not an impossibility (docs/adr/0003). The opposite tail (p above
+  .5, data against the hypothesis) is not tried: a paper that ran such a
+  test would have to say it was one-sided, and trying it by default would
+  clear real flags (the book's paired-t example among them).
+- `two-sided`: only the two-sided reading is tried. A p that fits only
+  one-sided is not the stated test's p, and is flagged.
+- `one-sided`: the paper says one-sided but not in which direction (or
+  prints |t| or |Z|): both tails are tried, the opposite one included,
+  no note.
+- `greater` / `less`: one-sided in a stated direction, so only that tail,
+  and p may be above .5 (data against the hypothesis). The direction is
+  that of the statistic **as each check defines it** (mean1 - mean2,
+  the sign of Z, of B, ...); entered against the paper's ordering, it
+  gives a false flag.
+
+**Tails over a signed statistic.** A check computes the range of its
+signed statistic s (t, z, ...) over the rounding intervals of the inputs,
+and a list of upper-tail functions sf (one per end of a df range: the
+tail is monotone in df at any fixed s, so its extremes over a box of s
+and df lie at the corners). Then
+
+    two-sided:            p = 2 sf(|s|)
+    one-sided (the data's direction): p = sf(|s|)
+    one-sided, greater:   p = sf(s)
+    one-sided, less:      p = sf(-s)
+
+each monotone in s, so p ranges between the corners. When s can take
+both signs, both tails are honest readings of "greater", and the range
+says so (it holds .5).
+
+Pure: no I/O, no LLM.
+"""
+
+from __future__ import annotations
+
+from enum import Enum
+from typing import Callable, Iterable, Sequence
+
+from dtacheck.errors import InputError
+from dtacheck.recompute import Range
+from dtacheck.result import Note, Tier
+
+__all__ = [
+    "GREATER",
+    "LESS",
+    "ONE_SIDED",
+    "ONE_SIDED_NOT_STATED",
+    "SIDEDNESS",
+    "TWO_SIDED",
+    "Tail",
+    "abs_range",
+    "check_sidedness",
+    "fits_by_tail",
+    "one_sided_note",
+    "p_range",
+    "tails",
+]
+
+TWO_SIDED, ONE_SIDED, GREATER, LESS = "two-sided", "one-sided", "greater", "less"
+SIDEDNESS = (TWO_SIDED, ONE_SIDED, GREATER, LESS)
+ONE_SIDED_NOT_STATED = Note(
+    "one-sided-not-stated",
+    "fits only as a one-sided test, and no sidedness was entered: check the paper's methods",
+)
+
+SF = Callable[[float], float]
+
+
+class Tail(Enum):
+    """One p reading of a signed statistic; the value names the variant."""
+
+    TWO_SIDED = "two-sided"
+    DATA = "one-sided"  # in the direction of the data: tail(|s|), at most .5
+    GREATER = "one-sided (greater)"
+    LESS = "one-sided (less)"
+
+
+def check_sidedness(value: object, *, allowed: Sequence[str] = SIDEDNESS, why: str = "") -> str | None:
+    """`value` if it is None or one of `allowed`; else an input error.
+    `why` says why a value of `SIDEDNESS` outside `allowed` does not apply."""
+    if value is None:
+        return None
+    if value not in SIDEDNESS:
+        raise InputError(f"sidedness must be one of {', '.join(SIDEDNESS)} (got {value!r})")
+    if value not in allowed:
+        raise InputError(f"sidedness {value!r} does not apply here: {why}")
+    assert isinstance(value, str)
+    return value
+
+
+def tails(sidedness: str | None) -> tuple[Tail, ...]:
+    """The readings to try for an entered sidedness (None: not given)."""
+    return {
+        None: (Tail.TWO_SIDED, Tail.DATA),
+        TWO_SIDED: (Tail.TWO_SIDED,),
+        ONE_SIDED: (Tail.GREATER, Tail.LESS),
+        GREATER: (Tail.GREATER,),
+        LESS: (Tail.LESS,),
+    }[sidedness]
+
+
+def abs_range(s: Range) -> Range:
+    """|s| over a signed range."""
+    if s.lo <= 0 <= s.hi:
+        return Range(0.0, max(-s.lo, s.hi))
+    return Range(min(abs(s.lo), abs(s.hi)), max(abs(s.lo), abs(s.hi)))
+
+
+def p_range(tail: Tail, s: Sequence[Range] | Range, sfs: Sequence[SF]) -> Range:
+    """p under one reading, over one or more signed ranges of the statistic
+    and every tail function in `sfs`. Several ranges (t of either sign, of
+    a size a reported |t| fixes) may give disjoint p ranges: the result
+    keeps them apart (`Range.union`)."""
+    out: list[Range] = []
+    for piece in [s] if isinstance(s, Range) else s:
+        if tail in (Tail.TWO_SIDED, Tail.DATA):
+            a = abs_range(piece)
+            k = 2 if tail is Tail.TWO_SIDED else 1
+            values = [k * sf(x) for sf in sfs for x in (a.lo, a.hi)]
+        elif tail is Tail.GREATER:
+            values = [sf(x) for sf in sfs for x in (piece.lo, piece.hi)]
+        else:
+            values = [sf(-x) for sf in sfs for x in (piece.lo, piece.hi)]
+        out.append(Range(min(values), min(1.0, max(values))))
+    return Range.union(out)
+
+
+def one_sided_note(
+    sidedness: str | None, tier: Tier, *, two_sided_fits: bool, one_sided_fits: bool
+) -> tuple[Note, ...]:
+    """The `one-sided-not-stated` note, when nothing was entered, the result
+    is not a flag, and only a one-sided reading fits (rounded or truncated)."""
+    if sidedness is not None or tier in (Tier.INFEASIBLE, Tier.NOT_CHECKABLE):
+        return ()
+    return (ONE_SIDED_NOT_STATED,) if one_sided_fits and not two_sided_fits else ()
+
+
+def fits_by_tail(matched: Iterable[str], tail_of: dict[str, Tail]) -> dict[str, bool]:
+    """Keyword arguments for `one_sided_note` from a comparison's matched
+    variants and each variant's tail."""
+    found = {tail_of[name] for name in matched if name in tail_of}
+    return {
+        "two_sided_fits": Tail.TWO_SIDED in found,
+        "one_sided_fits": bool(found - {Tail.TWO_SIDED}),
+    }

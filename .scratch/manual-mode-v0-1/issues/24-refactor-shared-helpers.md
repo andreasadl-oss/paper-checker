@@ -42,6 +42,14 @@ whole tree.
       `tests/rounding.py`), with a float and an exact Fraction version.
       This touches no public seam: the spec's rule that tests call only
       public functions concerns the checks, not test utilities.
+- [ ] **Sidedness wiring (from ticket 23).** Each p-reading check
+      (`z_or_q`, `independent_t`, `paired_t`, `regression`, `chi_squared`)
+      builds its own tail-name map and calls `one_sided_note` /
+      `fits_by_tail` from `sidedness.py` the same way, and t-based checks
+      split a |t| into its two signed pieces in more than one place
+      (`_t_tests.narrowed_signed`, `regression._p_method`,
+      `z_or_q`). Fold these into `sidedness.py` if one shape fits all
+      five. See ticket 23's comments.
 - [ ] Full suite and mypy pass, no expectations changed.
 
 ## Not in this ticket, to decide

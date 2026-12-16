@@ -15,7 +15,7 @@ user while reviewing ticket 11.
 **Blocked by:** none. Takes over the "notes" shape and the one-sided part
 of ticket 21.
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Decisions (settled with the user)
 
@@ -34,8 +34,9 @@ of ticket 21.
   fits, so sidedness did not decide it).
 - **One input, four values**, a new registry input kind ("choice"):
   - not given (default): try two-sided; if only a one-sided reading fits,
-    in **either** direction (including the opposite tail, p > .5), add the
-    note.
+    in the direction of the data (p at most .5, as the book reads it), add
+    the note. *(Changed 2026-12-16, see Comments: originally "in either
+    direction, including the opposite tail".)*
   - `two-sided`: only two-sided readings are tried. A p that fits only
     one-sided is `INFEASIBLE`: it is not the stated test's p.
   - `one-sided` (stated, direction not given, or the paper prints |Z|/|t|):
@@ -67,9 +68,64 @@ take the same input and set the same note.
 
 ## Acceptance
 
-- [ ] `notes` field on `CheckResult`, shown in text and JSON; CLI test
-- [ ] "choice" input kind in the registry and CLI (flag with fixed values; TOML string), with help naming the values and the direction rule
-- [ ] Each check in the inventory marked "yes": tests through the public function for (a) not given + two-sided fits → no note; (b) not given + only one-sided fits → note, tier unchanged; (c) not given + opposite tail (p > .5) → note, not flagged; (d) `two-sided` + only one-sided fits → `INFEASIBLE`; (e) `greater`/`less` each with an example where only that tail fits; (f) a p no reading fits → `INFEASIBLE` without a note
-- [ ] `z-or-q` with Q and `chi-squared` refuse `greater`/`less`; checks marked "no" have no sidedness input
-- [ ] Property tests extended: honest p generated with a random sidedness and direction, entered or not; never `INFEASIBLE`, and the note appears only when no two-sided reading fits
-- [ ] README, catalogue and module docstrings updated; ticket 21 updated (shape decided here)
+- [x] `notes` field on `CheckResult`, shown in text and JSON; CLI test
+- [x] "choice" input kind in the registry and CLI (flag with fixed values; TOML string), with help naming the values and the direction rule
+- [x] Each check in the inventory marked "yes": tests through the public function for (a) not given + two-sided fits → no note; (b) not given + only one-sided fits → note, tier unchanged; (c) not given + opposite tail (p > .5) → flagged, no note (changed 2026-12-16; was "note, not flagged"); (d) `two-sided` + only one-sided fits → `INFEASIBLE`; (e) `greater`/`less` each with an example where only that tail fits; (f) a p no reading fits → `INFEASIBLE` without a note
+- [x] `z-or-q` with Q and `chi-squared` refuse `greater`/`less`; checks marked "no" have no sidedness input
+- [x] Property tests extended: honest p generated with a random sidedness and direction, entered or not; never `INFEASIBLE`, and the note appears only when no two-sided reading fits
+- [x] README, catalogue and module docstrings updated; ticket 21 updated (shape decided here)
+
+## Comments
+
+**2026-12-15 (implemented):** Done as specified. Points for the user:
+- **The book's paired-t example is no longer flagged by default.**
+  Afsharpour (p = .604) fits, with nothing entered, as a one-sided test
+  against the data's direction (opposite tail, r .53): FEASIBLE with the
+  note. Entered as `two-sided` (as the paper reports it) it is INFEASIBLE,
+  as the book concludes. This follows decision (c); changing it is one
+  line in `sidedness.tails(None)` (e.g. drop the opposite tail by
+  default). Worth confirming.
+- **Unsigned statistic, two rules.** A Z printed without a sign counts as
+  positive (the spec: "sign of Z as printed"). A regression statistic
+  printed without a sign, with no coefficient and SE, leaves the
+  direction open (both tails honest), since that check already reads it
+  as possibly |t|.
+- **r×c chi-squared with `one-sided`** is an input error even with no p
+  (the spec says "one-sided does not apply"; it also says a sidedness with
+  no p is not an error). Chosen as an error because it contradicts the
+  table, not the p. Easy to relax.
+- **Added beyond the letter:** the opposite tail for Pearson and Yates
+  (1 - half p) as well as Fisher's, for "either direction"; `Range.pieces`
+  in `recompute.py`, so a one-sided p is not widened across .5 when the
+  sign of t is open but |t| is fixed by a reported t (an existing test
+  caught that).
+- **Review (standards, judgement calls, not done):** the note wiring
+  (`tail_of` → `fits_by_tail` → `one_sided_note`) repeats in five checks
+  and could be one helper; the |t| ± split repeats in four places; the
+  entered sidedness is a str while readings are a `Tail` enum, and
+  chi-squared uses `Tail.GREATER` for "either one-sided tail". Candidates
+  for the shared-helpers refactor noted in ticket 11.
+
+**2026-12-16 (user decision):** With nothing entered, the opposite tail
+is **not** tried: a p is read as the book reads it (two-sided, or
+one-sided in the data's direction, at most .5). Reason: keep to the book
+and keep coverage high; trying the opposite tail by default cleared the
+book's paired-t example (Afsharpour, p = .604), which is INFEASIBLE again
+by default. The opposite tail is tried only when a one-sided test is
+stated (`one-sided`, `greater`, `less`). New `Tail.DATA` ("one-sided")
+in `dtacheck.sidedness`; variant names with nothing entered are back to
+"two-sided" / "one-sided". Chi-squared's opposite tails (1 - half p,
+Fisher's larger tail) likewise only with `one-sided`. Property tests: an
+honest test whose data went against it is always entered as stated.
+r×c chi-squared with `one-sided` stays an input error (user agreed).
+
+**2026-12-16 (user decision):** A Z printed without a minus sign leaves
+the direction open (it may be |Z|: a DeLong Z's sign depends on which AUC
+came first), as an unsigned statistic does in regression. Only a minus
+sign sets the direction. A flag must be a proof, and treating an unsigned
+Z as positive could flag a true negative Z under a stated direction. This
+refines the inventory line "direction = sign of Z as printed".
+
+Closed: all acceptance items met; the follow-ups (shared note wiring and
+|t| ± split, noted above) go with the shared-helpers refactor from
+ticket 11.
