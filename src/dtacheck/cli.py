@@ -268,7 +268,7 @@ def _tier_counts(outcomes: Sequence[Outcome]) -> dict[Tier, int]:
 
 
 def _summary_text(outcomes: Sequence[Outcome]) -> str:
-    lines = [f"Summary of {len(outcomes)} results:"]
+    lines = [f"Summary of {len(outcomes)} result{'s' if len(outcomes) != 1 else ''}:"]
     lines += [f"  {tier.name}: {n}" for tier, n in _tier_counts(outcomes).items()]
     notes = _notes_by_code(outcomes)
     if not notes:

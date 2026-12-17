@@ -87,7 +87,8 @@ EXACT_GROUPS = 12  # up to this many groups, every corner of the box of means is
 BOUND_NOT_EXACT = Note(
     "bound-not-exact",
     f"with more than {EXACT_GROUPS} groups the largest F is bounded, not found exactly, so the check "
-    "is weaker: an F that is too large (or a p too small) may pass unflagged",
+    "is weaker: an F that is too large (or a p too small) may pass unflagged; "
+    "recompute the ANOVA from the raw data if it matters",
 )
 _DF_GRID = 33  # grid points over Welch's df2 range
 _DF_SLACK = 1e-7  # relative widening of a p found by numerical search over df2

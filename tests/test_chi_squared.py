@@ -309,8 +309,8 @@ def test_rxc_wrong_chi2_is_infeasible():
 def test_rxc_p_not_from_pearson_is_set_aside():
     alone = chi_squared(RXC, p=".03")
     assert alone.tier is Tier.NOT_CHECKABLE
-    assert "Fisher" in alone.explanation
     assert [n.code for n in alone.notes] == ["p-set-aside"]
+    assert "Fisher" in alone.notes[0].text and "Fisher" not in alone.explanation  # said once
     with_chi2 = chi_squared(RXC, chi2="12.53", p=".03")
     assert with_chi2.tier is Tier.FEASIBLE
     assert with_chi2.inputs_tested == ("table", "chi2")

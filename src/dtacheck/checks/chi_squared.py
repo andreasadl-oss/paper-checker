@@ -98,7 +98,8 @@ _RXC_FISHER_NOTE = (
 )
 P_SET_ASIDE = Note(
     "p-set-aside",
-    f"the reported p is not reproduced by Pearson and is set aside: {_RXC_FISHER_NOTE}",
+    f"the reported p is not reproduced by Pearson and is set aside: {_RXC_FISHER_NOTE}; "
+    "check which test the paper used, and whether its p fits that test",
 )
 
 
@@ -310,8 +311,8 @@ def check_chi_squared(
                 experimental=experimental,
                 explanation=(
                     f"Pearson's chi-squared test gives p = {by_p.recomputed}; the reported p "
-                    f"{p.text!r} claims {by_p.reported_interval}. They do not meet, but "
-                    f"{_RXC_FISHER_NOTE}."
+                    f"{p.text!r} claims {by_p.reported_interval}. They do not meet, and with no "
+                    "χ² given nothing else is left to test."
                 ),
                 notes=(P_SET_ASIDE,),
                 **_combined({"p": by_p}).evidence(),
@@ -343,15 +344,14 @@ def check_chi_squared(
     }[comparison.tier]
     if not two_by_two and not set_aside:
         explanation += " Yates's correction and Fisher's exact test apply to 2×2 tables only and are not tried."
+    notes: tuple[Note, ...] = (P_SET_ASIDE,) if set_aside else ()
+    if "p" in comparisons:
+        notes += one_sided_note(sidedness, comparison.tier, comparisons["p"].matched, tail_of)
     return ChiSquaredResult(
         tier=comparison.tier,
         inputs_tested=("table",) + tested,
         experimental=experimental,
         explanation=explanation,
-        notes=(
-            (P_SET_ASIDE,) if set_aside
-            else one_sided_note(sidedness, comparison.tier, comparisons["p"].matched, tail_of) if "p" in comparisons
-            else ()
-        ),
+        notes=notes,
         **comparison.evidence(),
     )
