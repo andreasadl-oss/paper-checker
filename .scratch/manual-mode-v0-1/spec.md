@@ -256,12 +256,16 @@ file's pattern.
   analysis modules.
 - Probabilistic checks (RIVETS, Carlisle-type) and the signal output
   type. They come after the pipeline (ADR 0001).
-- Catalogue #10 (confusing SD and SE): partly judgement-based, with no
-  deterministic rule agreed yet.
+- Catalogue #10 (confusing SD and SE): left out as partly
+  judgement-based. Ticket 29 proposes a deterministic form (an SD or SE
+  ruled out by stated, observed or declared bounds); needs triage.
 - Catalogue #11 (STALT): "p < 0.05" with a much smaller true p is
-  imprecise but not impossible, so no tier fits it.
-- Catalogue #16 (StatCheck APA-text parsing): its recalculation is covered
-  by #5, #6, #12, #13 and #18. Text parsing is not part of manual mode.
+  imprecise but not impossible, so no tier fits it. Ticket 30 proposes it
+  as a note (ticket 23's field), not a tier; needs triage.
+- Catalogue #16 (StatCheck APA-text parsing): parsing papers is not part
+  of manual mode. Its recalculation is only partly covered by #5, #6,
+  #12, #13 and #18: t(df), χ²(df) and r(df) against p without the
+  underlying data are not. Ticket 28 covers them; needs triage.
 - Catalogue #19, #20 (SPRITE), #21 (CORVIDS), #23, #24.
 - A web form (stretch goal).
 - The public release itself (pushing to a public remote or publishing to
