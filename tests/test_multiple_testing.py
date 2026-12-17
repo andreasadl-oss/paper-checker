@@ -74,8 +74,10 @@ def test_bh_hand_example_is_feasible():
 # The same raw values with the raw values printed again as "adjusted" (no
 # correction applied). Adjusted >= raw holds, but BH misses tests 1 to 3:
 # [.038, .0405] vs [.0095, .0105], [.039, .0405] vs [.0195, .0205],
-# [.039333, .0405] vs [.0295, .0305]. Truncation only raises the lower raw
-# ends, so it cannot help. Test 4 (p4 itself) fits.
+# [.039333, .0405] vs [.0295, .0305]. Truncation widens only the upper
+# ends (raw ".010" becomes [.0095, .011), adjusted [.0095, .011) too), and
+# each BH lower bound already lies above the adjusted upper end (.038 >
+# .011), so it cannot help. Test 4 (p4 itself) fits.
 def test_uncorrected_values_are_infeasible_and_named():
     r = mt(RAW, RAW)
     assert r.tier is Tier.INFEASIBLE
@@ -137,6 +139,8 @@ def test_bh_fits_only_if_truncated():
     r = mt(["= .010", "= .040"], ["= .022", "= .040"])
     assert r.tier is Tier.UNUSUAL_ROUNDING
     assert [v.fit for v in r.bh_values] == [Fit.TRUNCATED, Fit.ROUNDED]
+    # The range under truncation is shown too: 2 p1 over [.0095, .011).
+    assert r.bh_values[0].recomputed == "0.019 to 0.021 (truncated: 0.019 to 0.022)"
 
 
 # --- Adjusted >= raw ----------------------------------------------------------
@@ -205,6 +209,15 @@ def test_claims_that_allow_every_p_are_not_checkable(raw, adjusted):
     assert "allows every p" in r.explanation
 
 
+# Without the declaration only adjusted >= raw is asked, and a raw value
+# that may be 0 ("< .001") is below any adjusted value: nothing can fail.
+# Declared, BH can still fail (BH of two "< .001" is at most .002).
+def test_raw_values_that_may_be_zero_are_not_checkable_without_bh():
+    r = mt(["< .001", "= .000"], ["= .002", "= .9"], bh=False)
+    assert r.tier is Tier.NOT_CHECKABLE
+    assert mt(["< .001", "= .000"], ["= .002", "= .9"]).tier is Tier.INFEASIBLE
+
+
 def test_mismatched_lengths_are_an_input_error():
     with pytest.raises(InputError, match="3 raw p-values but 2 adjusted"):
         mt(["= .01", "= .02", "= .03"], ["= .03", "= .03"])
@@ -234,3 +247,19 @@ def test_property_honest_bh_never_flags():
         adjusted_text = [_printed(float(x), rng) for x in adjusted]
         r = mt(raw_text, adjusted_text)
         assert r.tier is Tier.FEASIBLE, (list(p), raw_text, adjusted_text)
+
+
+def test_property_honest_bonferroni_and_holm_never_flag_undeclared():
+    """Adjusted >= raw holds for every adjustment, so honest Bonferroni and
+    Holm values are never flagged without the BH declaration."""
+    rng = np.random.default_rng(20261218)
+    for _ in range(1500):
+        m = int(rng.integers(2, 25))
+        p = np.sort(rng.beta(0.5, 3, size=m))
+        bonferroni = np.minimum(1, m * p)
+        holm = np.minimum(1, np.maximum.accumulate((m - np.arange(m)) * p))
+        raw_text = [_printed(float(x), rng) for x in p]
+        for adjusted in (bonferroni, holm):
+            adjusted_text = [_printed(float(x), rng) for x in adjusted]
+            r = mt(raw_text, adjusted_text, bh=False)
+            assert r.tier in (Tier.FEASIBLE, Tier.NOT_CHECKABLE), (list(p), raw_text, adjusted_text)

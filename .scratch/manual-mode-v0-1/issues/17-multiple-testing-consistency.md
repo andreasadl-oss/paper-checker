@@ -31,3 +31,11 @@ Storey q-values (smaller than BH when π0 < 1) and families shown in part
 would be flagged. Adjusted ≥ raw is always tested. Each BH value is
 compared with its own range; a family that fits value by value but not
 jointly is not flagged (documented in the module, README and catalogue).
+
+Review fixes: without the declaration, a family whose raw values may all be
+0 ("< .001") is NOT_CHECKABLE (ADR 0012); a value that fits only if
+truncated also shows its range under truncation; a property test covers
+honest Bonferroni and Holm values undeclared. Without the declaration the
+result rests on adjusted ≥ raw alone; only the explanation says BH was not
+tested (`inputs_tested` is the same), unlike the NOT_CHECKABLE of other
+declarations, because adjusted ≥ raw needs no declaration.

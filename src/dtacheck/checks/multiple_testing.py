@@ -17,10 +17,13 @@ paper prints for them both be true? Two things are asked:
 
        adjusted p_(i) = min over j >= i of min(1, m p_(j) / j).
 
-   Each adjusted value rises with every raw value (raising one raw value
-   raises some m p / j and never lowers a rank's count), so over the raw
-   values' intervals it runs from BH of every lower end to BH of every
-   upper end. A value is flagged only if that range misses its own claim.
+   Written without sorting, test k's adjusted value is the least
+   min(1, m t / #{raw values <= t}) over the raw values t >= p_k. Raising
+   any raw value shrinks every count and the set of t, so each adjusted
+   value rises with every raw value; it is also continuous. Over the raw
+   values' intervals it therefore runs from BH of every lower end to BH of
+   every upper end, every value between reached. A value is flagged only
+   if that range misses its own claim.
 
 A DTA addition, not in the book: the book's "Q-value (pFDR)" gloss in
 §4.2.7 names a quantity that needs every p of the family (docs/book-errata.md,
@@ -106,6 +109,11 @@ def _bound(x: Fraction, rounding: str) -> str:
     return f"{q.normalize():f}"
 
 
+def _range_text(lo: Fraction, hi: Fraction) -> str:
+    """Shown rounded outwards, so the shown range holds the true one."""
+    return f"{_bound(lo, ROUND_FLOOR)} to {_bound(hi, ROUND_CEILING)}"
+
+
 def _meets(lo: Fraction, hi: Fraction, claim: Interval) -> bool:
     return lo <= claim.hi and claim.lo <= hi
 
@@ -143,7 +151,9 @@ def _bh_fits(raw: Sequence[ReportedP], adjusted: Sequence[ReportedP]) -> list[BH
             fit = Fit.TRUNCATED
         else:
             fit = Fit.NONE
-        shown = f"{_bound(lo, ROUND_FLOOR)} to {_bound(hi, ROUND_CEILING)}"
+        shown = _range_text(lo, hi)
+        if fit is Fit.TRUNCATED:
+            shown += f" (truncated: {_range_text(*truncated[i])})"
         values.append(BHValue(i + 1, p.text.strip(), shown, q.text.strip(), fit))
     return values
 
@@ -166,8 +176,9 @@ def check_multiple_testing(
     intervals must also reach each reported adjusted value. INFEASIBLE only
     if some pair or value fails under every accepted rounding;
     UNUSUAL_ROUNDING if one fits only when a value was truncated;
-    NOT_CHECKABLE with fewer than two tests, or when every adjusted (or
-    every raw) value allows every p. Lists of different lengths are an
+    NOT_CHECKABLE with fewer than two tests, when every adjusted (or
+    every raw) value allows every p, or, without the declaration, when
+    every raw value may be 0. Lists of different lengths are an
     input error.
 
     Catalogue A2, a DTA addition (not in Heathers 2025).
@@ -186,6 +197,11 @@ def check_multiple_testing(
         missing = "Every adjusted value allows every p from 0 to 1, so nothing is tested."
     elif all(p.conventional() == _EVERY_P for p in raw):
         missing = "Every raw value allows every p from 0 to 1, so nothing is tested."
+    elif not benjamini_hochberg and all(p.conventional().lo == 0 for p in raw):
+        missing = (
+            "Every raw value may be 0, so any adjusted value can be at least it; nothing is tested "
+            "(Benjamini-Hochberg is tested only when declared)."
+        )
     if missing is not None:
         return MultipleTestingResult(tier=Tier.NOT_CHECKABLE, experimental=experimental, explanation=missing)
 
