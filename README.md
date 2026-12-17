@@ -22,8 +22,9 @@ a table of counts (Pearson, Yates, Fisher), regression statistics
 (coefficient, SE, t or z, p; and odds-ratio CI symmetry), Z or Q
 statistics against their p, GRIM (means of integer data), GRIM on
 percentages (whole counts out of n, or which n could give a share),
-GRIMMER (SDs of integer data) and DEBIT (mean and SD of a binary
-variable). See
+GRIMMER (SDs of integer data), DEBIT (mean and SD of a binary
+variable) and multiple-testing consistency (adjusted p-values against
+raw ones, with a Benjamini–Hochberg recomputation). See
 [`docs/check-catalogue.md`](docs/check-catalogue.md) for the plan,
 [`docs/adr/`](docs/adr/) for the decisions, and
 [`GLOSSARY.md`](GLOSSARY.md) for the terms.
@@ -102,6 +103,8 @@ dtacheck grimmer --mean .90 --sd 1.87 --n 30 --integer-data
 dtacheck grim-percentage --percentage 49.1% --n 160 --binary-data
 dtacheck grim-percentage --percentage 49.1% --max-n 161 --binary-data
 dtacheck debit --mean 0.01 --sd 0.75 --n 2988 --binary-data
+dtacheck multiple-testing --raw "= .010" "= .020" "= .030" "= .040" \
+    --adjusted "= .040" "= .040" "= .040" "= .040" --benjamini-hochberg
 dtacheck run paper.toml          # many labelled entries for one paper
 dtacheck run --json paper.toml   # JSON with a schema_version
 ```
@@ -233,6 +236,19 @@ round to the printed one with the denominator n − 1 or n (papers rarely
 say which; the output lists the ones that fit). It runs only when you
 declare the data binary (`--binary-data`, or `binary_data = true` in a
 file): each participant counted once, never a weighted or imputed mean.
+Multiple-testing consistency takes a family of raw p-values and the
+adjusted values printed for them, in the same order, as printed
+(`raw = ["= .010", "< .001"]` in a file). Every adjusted value must be
+able to be at least its raw one, under any adjustment; a pair is flagged
+only if every value the adjusted claim allows is below the raw one. A
+Benjamini–Hochberg recomputation (R's `p.adjust(method = "BH")`) over the
+raw values' rounding intervals is tested only when you declare the values
+are BH over exactly these tests, the whole family
+(`--benjamini-hochberg`, or `benjamini_hochberg = true` in a file):
+Bonferroni, Holm and Storey q-values differ honestly, and a family shown
+in part has other ranks. Each adjusted value is compared with the range BH
+gives it, so a family that fits value by value is not flagged even if no
+single set of raw values gives all of it at once.
 
 A participant flow has many counts, so it is easiest in a file. Name the
 counts, then declare which parts should add up to which total; relations

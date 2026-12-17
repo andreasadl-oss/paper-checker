@@ -145,8 +145,10 @@ point to it from the test comment.
   heterogeneity. "(pFDR)" may be a gloss attached to the wrong Q. It may
   also be intended, naming q-values as a second recalculable quantity.
 - **Effect on us:** `checks/z_or_q.py` reads Q as χ²(df), as StatCheck
-  does (ticket 11). q-value consistency (q ≥ p, BH recomputation) is the
-  multiple-testing check A2 (ticket 17). §4.2.7 has no worked example, so
+  does (ticket 11). q-value consistency is the multiple-testing check A2
+  (ticket 17, `checks/multiple_testing.py`): q ≥ p is always tested, but a
+  Storey q-value is not a BH value, so the BH recomputation runs only when
+  the values are declared BH. §4.2.7 has no worked example, so
   `tests/test_z_or_q.py` uses hand-worked ones.
 - **Status:** not reported.
 

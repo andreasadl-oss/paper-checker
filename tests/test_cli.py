@@ -1238,3 +1238,78 @@ def test_debit_help(capsys):
     assert "Optional inputs: binary_data" in flat
     assert "--binary-data" in flat
     assert "--percent" not in flat
+
+
+# --- Multiple testing ------------------------------------------------------------
+# Inputs from test_multiple_testing.py: raw .010, .020, .030, .040 give BH .040
+# each; the raw values printed again as "adjusted" are not BH for tests 1 to 3.
+RAW_P = ["= .010", "= .020", "= .030", "= .040"]
+
+
+def test_multiple_testing_from_flags(capsys):
+    code, out, _ = run(
+        capsys, "multiple-testing", "--raw", *RAW_P, "--adjusted", *RAW_P, "--benjamini-hochberg",
+    )
+    assert code == 1
+    assert "multiple-testing [EXPERIMENTAL check]: INFEASIBLE" in out
+    assert "test 1: raw = .010, BH 0.038 to 0.0405, reported = .010 (fits: no)" in out
+    assert "not evidence of misconduct" in out
+
+
+def test_multiple_testing_from_toml_json(capsys, tmp_path):
+    toml = (
+        '[[check]]\nlabel = "Table 4"\nkind = "multiple-testing"\n'
+        'raw = ["= .010", "= .041"]\nadjusted = ["= .020", "= .030"]\n'
+    )
+    code, out, _ = run(capsys, "run", "--json", write(tmp_path, toml))
+    assert code == 1
+    [result] = json.loads(out)["results"]
+    assert result["tier"] == "infeasible"
+    assert result["evidence"]["below_raw"] == ["test 2: adjusted = .030 is below raw = .041"]
+    assert result["evidence"]["bh_values"] == []
+
+
+def test_multiple_testing_bh_values_in_json(capsys, tmp_path):
+    toml = (
+        '[[check]]\nkind = "multiple-testing"\nbenjamini_hochberg = true\n'
+        'raw = ["= .010", "= .020", "= .030", "= .040"]\nadjusted = [".040", ".040", ".040", ".040"]\n'
+    )
+    code, out, _ = run(capsys, "run", "--json", write(tmp_path, toml))
+    assert code == 0
+    [result] = json.loads(out)["results"]
+    assert result["tier"] == "feasible"
+    assert result["evidence"]["bh_values"][0] == {
+        "test": 1, "raw": "= .010", "recomputed": "0.038 to 0.0405", "reported": ".040", "fit": "rounded",
+    }
+
+
+@pytest.mark.parametrize(
+    "toml_value, message",
+    [
+        ('"= .010"', "raw must be a list of p-values"),
+        ('[0.01, 0.02]', "must be written as text in quotes"),
+        ('["= .01", "1.5"]', "is not a p-value"),
+    ],
+)
+def test_multiple_testing_bad_toml_exits_two(capsys, tmp_path, toml_value, message):
+    toml = f'[[check]]\nkind = "multiple-testing"\nraw = {toml_value}\nadjusted = ["= .02", "= .03"]\n'
+    code, out, err = run(capsys, "run", write(tmp_path, toml))
+    assert code == 2
+    assert message in err
+    assert "Traceback" not in out + err
+
+
+def test_multiple_testing_mismatched_lengths_exit_two(capsys):
+    code, _, err = run(capsys, "multiple-testing", "--raw", "= .01", "= .02", "--adjusted", "= .02")
+    assert code == 2
+    assert "2 raw p-values but 1 adjusted" in err
+
+
+def test_multiple_testing_help(capsys):
+    code, out, _ = run(capsys, "multiple-testing", "--help")
+    assert code == 0
+    flat = " ".join(out.split())
+    assert "catalogue A2" in flat and "EXPERIMENTAL" in flat
+    assert "Required inputs: raw, adjusted" in flat
+    assert "--benjamini-hochberg" in flat
+    assert "--percent" not in flat

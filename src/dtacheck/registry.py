@@ -33,6 +33,7 @@ class Input:
     statement by the user that guards a check's scope (a bool, default
     False); "named-counts" is a mapping from a name the user chooses to a
     true whole number; "relations" is a list of relation texts ("a = b + c");
+    "p_list" is one or more such p-values, in order;
     "groups" is a list of group summaries, each a printed mean and SD and a
     true whole-number n; "table" is a table of true whole-number counts, a
     list of rows; "choice" is one of the fixed texts in `choices` (a str,
@@ -43,7 +44,7 @@ class Input:
 
     name: str
     kind: Literal[
-        "count", "reported", "reported_list", "p", "declaration", "named-counts", "relations", "groups", "table",
+        "count", "reported", "reported_list", "p", "p_list", "declaration", "named-counts", "relations", "groups", "table",
         "choice",
     ]
     help: str
@@ -526,6 +527,35 @@ _SPECS = (
             ),
         ),
         requires="the mean, the SD, n and the declaration that the data are binary",
+    ),
+    CheckSpec(
+        name="multiple-testing",
+        description=(
+            "Is every adjusted p at least its raw p, and does a Benjamini-Hochberg recomputation "
+            "from the raw p-values give the adjusted ones?"
+        ),
+        source="catalogue A2 (a DTA addition: multiple-testing consistency, not in the book)",
+        thesis_core=False,
+        function="dtacheck.checks.multiple_testing:check_multiple_testing",
+        inputs=(
+            Input(
+                "raw", "p_list",
+                'the raw p-values, as printed (e.g. "= .012" "< .001"), every test in the family',
+                required=True,
+            ),
+            Input(
+                "adjusted", "p_list",
+                "the adjusted p-values (or FDR q-values), as printed, one per raw p, in the same order",
+                required=True,
+            ),
+            Input(
+                "benjamini_hochberg", "declaration",
+                "declare that the adjusted values are Benjamini-Hochberg (FDR) over exactly these tests, "
+                "the whole family with none left out; not Bonferroni, Holm, Benjamini-Yekutieli or "
+                "Storey q-values; without it only adjusted >= raw is tested",
+            ),
+        ),
+        requires="at least two raw p-values and as many adjusted values",
     ),
 )
 
