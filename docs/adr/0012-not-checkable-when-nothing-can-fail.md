@@ -28,6 +28,12 @@ least that whole numbers with the mean can have always fail. When only
 the SD cannot fail, the mean was still tested, so the tier stands and
 `inputs_tested` leaves out `sd`; when neither can fail, NOT_CHECKABLE.
 
+For DEBIT (ticket 16) the same reading never gives NOT_CHECKABLE: no 0/1
+data have an SD above √(n / (4 (n − 1))), so some SD printed above the
+reported one always fails, however large n or coarse the mean. A mean that
+could not fail on its own (n × unit ≥ 1) is still tested through the SD
+it implies, so DEBIT is NOT_CHECKABLE only without the binary declaration.
+
 ## Considered Options
 
 - **FEASIBLE with a note in the explanation.** This matches `scrutiny` and

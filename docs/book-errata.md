@@ -150,6 +150,22 @@ point to it from the test comment.
   `tests/test_z_or_q.py` uses hand-worked ones.
 - **Status:** not reported.
 
+### 12. §6.1, p. 41: Figure 9's x axis is labelled "Ratio of n1/n2", but it plots the mean
+
+- **Book:** the text says the DEBIT graph "places the a/b ratio and the SD
+  relationship on a plane" (p. 40); Figure 9's x axis reads "Ratio of
+  n1/n2", from 0.0 to 1.0 (p. 41).
+- **Why it looks wrong:** the points are labelled "mean; SD" (0.19; 0.35,
+  0.93; 0.25, ...), and the curve peaks at 0.5, where the SD of 0/1 data
+  is largest as a function of the mean b/N (p. 39). A ratio a/b or n1/n2
+  is 1 at that peak and is not bounded by 1. The figure is scrutiny's
+  vignette plot of its `pigs3` data, whose x values are means; scrutiny
+  1.0.0's `debit_plot()` labels that axis "Mean". The label may come from
+  an older scrutiny version.
+- **Effect on us:** none. `tests/test_debit.py` reads the x values as
+  means, with n = 1683 from `pigs3` (the figure does not print n).
+- **Status:** not reported.
+
 ## Out of date
 
 ### 11. §4.4.1–4.4.2, pp. 21–24: `grim()` calls fail in scrutiny 1.0.0

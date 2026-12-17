@@ -52,10 +52,10 @@ from math import ceil, floor, isqrt
 from typing import Iterator
 
 from dtacheck.checks._grim import PrintedGrain
-from dtacheck.display import shown_decimals
+from dtacheck.display import root_text, shown_decimals
 from dtacheck.errors import InputError, whole_number
 from dtacheck.registry import REGISTRY
-from dtacheck.reported import Interval, Reported, decimal_text
+from dtacheck.reported import Interval, Reported
 from dtacheck.result import CheckResult, Tier
 
 __all__ = ["GrimmerResult", "check_grimmer"]
@@ -144,7 +144,7 @@ def check_grimmer(
     decimals = shown_decimals(sd)
 
     def shown(s: int, q: int) -> str:
-        return f"sum {s}, sum of squares {q}: SD {_sd_text(data.variance(s, q), decimals)}"
+        return f"sum {s}, sum of squares {q}: SD {root_text(data.variance(s, q), decimals)}"
 
     below, above = data.nearest(rounded_sums or either_sums, sd.exact().lo)
     grain_text = f"n × items = {n} × {items} = {data.n_values}" if items > 1 else f"n = {n}"
@@ -356,15 +356,3 @@ def _non_negative(i: Interval) -> Interval:
     if i.lo >= 0:
         return i
     return Interval(Fraction(0), i.hi, True, i.hi_closed)
-
-
-def _sd_text(variance: Fraction, decimals: int) -> str:
-    """sqrt(variance) as "= x" when exact at `decimals` places, else "≈ x"
-    rounded to nearest (exactly, by integer square roots)."""
-    y = variance * 10 ** (2 * decimals)  # (SD × 10^decimals)²
-    root = isqrt(y.numerator // y.denominator)
-    if y.denominator == 1 and root * root == y.numerator:
-        return f"= {decimal_text(Fraction(root, 10**decimals))}"
-    nearest = (isqrt(4 * y.numerator // y.denominator) + 1) // 2  # floor(sqrt(y) + 1/2)
-    digits = str(nearest).rjust(decimals + 1, "0")  # trailing zeros kept: "≈ 1.9360"
-    return f"≈ {digits[:-decimals]}.{digits[-decimals:]}" if decimals else f"≈ {digits}"

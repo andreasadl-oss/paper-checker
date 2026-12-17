@@ -21,8 +21,9 @@ correlation, the one-way ANOVA from group summaries, the χ² tests on
 a table of counts (Pearson, Yates, Fisher), regression statistics
 (coefficient, SE, t or z, p; and odds-ratio CI symmetry), Z or Q
 statistics against their p, GRIM (means of integer data), GRIM on
-percentages (whole counts out of n, or which n could give a share) and
-GRIMMER (SDs of integer data). See
+percentages (whole counts out of n, or which n could give a share),
+GRIMMER (SDs of integer data) and DEBIT (mean and SD of a binary
+variable). See
 [`docs/check-catalogue.md`](docs/check-catalogue.md) for the plan,
 [`docs/adr/`](docs/adr/) for the decisions, and
 [`GLOSSARY.md`](GLOSSARY.md) for the terms.
@@ -100,6 +101,7 @@ dtacheck grim --mean 3.51 --n 30 --integer-data
 dtacheck grimmer --mean .90 --sd 1.87 --n 30 --integer-data
 dtacheck grim-percentage --percentage 49.1% --n 160 --binary-data
 dtacheck grim-percentage --percentage 49.1% --max-n 161 --binary-data
+dtacheck debit --mean 0.01 --sd 0.75 --n 2988 --binary-data
 dtacheck run paper.toml          # many labelled entries for one paper
 dtacheck run --json paper.toml   # JSON with a schema_version
 ```
@@ -225,6 +227,12 @@ result is NOT_CHECKABLE; the n are still listed. Like GRIM, it runs only
 when you declare the data binary (`--binary-data`, or `binary_data = true`
 in a file): the percentage is a count out of n, never a mean percentage,
 a percent change, or a weighted or imputed share.
+DEBIT takes the mean (a proportion, `"0.41"`) and SD of a variable coded
+0/1, with n. Some whole count of ones must give the mean, and its SD must
+round to the printed one with the denominator n − 1 or n (papers rarely
+say which; the output lists the ones that fit). It runs only when you
+declare the data binary (`--binary-data`, or `binary_data = true` in a
+file): each participant counted once, never a weighted or imputed mean.
 
 A participant flow has many counts, so it is easiest in a file. Name the
 counts, then declare which parts should add up to which total; relations

@@ -503,6 +503,30 @@ _SPECS = (
         ),
         requires="the percentage, n or max_n (not both), and the declaration that the data are binary",
     ),
+    CheckSpec(
+        name="debit",
+        description="Can a binary (0/1) variable have the reported mean and SD, given n?",
+        source="catalogue #15; Heathers (2025) §6.1, Analyzing regression coefficients with DEBIT",
+        thesis_core=False,
+        function="dtacheck.checks.debit:check_debit",
+        inputs=(
+            Input(
+                "mean", "reported", "reported mean, as printed, as a proportion (e.g. 0.41)",
+                required=True, percent_allowed=False,
+            ),
+            Input(
+                "sd", "reported", "reported SD, as printed; the denominators n - 1 and n are both tried",
+                required=True, percent_allowed=False,
+            ),
+            Input("n", "count", "number of participants the mean and SD describe (at least 2)", required=True),
+            Input(
+                "binary_data", "declaration",
+                "declare that the variable is coded 0/1 (e.g. present/absent) and each participant "
+                "counts once; never a weighted or imputed mean; without it nothing is tested",
+            ),
+        ),
+        requires="the mean, the SD, n and the declaration that the data are binary",
+    ),
 )
 
 REGISTRY: Mapping[str, CheckSpec] = {spec.name: spec for spec in _SPECS}
