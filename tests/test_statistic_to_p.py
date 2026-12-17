@@ -224,6 +224,7 @@ def test_r_feasible():
 def test_r_one_sided_only_carries_a_note():
     r = check(r=".31", df=48, p="= .014")
     assert r.tier is Tier.FEASIBLE
+    assert r.matched == ("r one-sided",)
     assert notes(r) == [NOTE]
 
 

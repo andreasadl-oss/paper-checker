@@ -75,6 +75,7 @@ from dtacheck.sidedness import (
     notes_opposite_direction,
     one_sided_note,
     printed_p_method,
+    readings_text,
     tails,
 )
 
@@ -179,12 +180,7 @@ def check_statistic_to_p(
             statistic += f" (t from {Range(to_t(float(i.lo)), to_t(float(i.hi))).shown(digits=4)})"
 
     comparison = compare(p, methods)
-    # Each reading's own range: a two-sided and a one-sided range do not
-    # touch, so one span over both would show p values that neither gives.
-    if tail_of:
-        gives = ", ".join(f"{m.recomputed} {tail_of[m.method].value}" for m in comparison.methods_tried)
-    else:
-        gives = comparison.recomputed
+    gives = readings_text(comparison.methods_tried, tail_of) if tail_of else comparison.recomputed
     stated = f"{statistic} gives p from {gives}; the reported p {p.text!r} claims {comparison.reported_interval}"
     return StatisticToPResult(
         tier=comparison.tier,

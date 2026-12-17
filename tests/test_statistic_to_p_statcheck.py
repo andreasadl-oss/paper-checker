@@ -37,7 +37,14 @@ from dtacheck:
   be anywhere in [-.005, .005], p .9962 to 1. On those rows
   (`ZERO_STATISTIC`) we may only be more lenient.
 - **Closed intervals.** We accept an exact half either way; statcheck
-  rounds with R's `round`. No row lands on a tie.
+  rounds with R's `round`. The p-values come from continuous
+  distributions, so a tie is vanishingly unlikely; any row on one would
+  fail here and be listed with its reason.
+
+Tier 2 (a reading that fits only if truncated) has no statcheck
+counterpart, so it is tested by hand (tests/test_statistic_to_p.py).
+The test was checked to fail: reading r with df = n instead of n − 2
+fails 92 rows, the t tail at df + 1 fails 71.
 """
 
 import csv

@@ -272,6 +272,7 @@ and block ticket 18.
 - Catalogue #11 (STALT): "p < 0.05" with a much smaller true p is
   imprecise but not impossible, so no tier fits it. Ticket 30 proposes it
   as a note (ticket 23's field), not a tier; needs triage.
+- Parsing papers (PDF or APA text) in manual mode: values are entered.
 - Catalogue #19, #20 (SPRITE), #21 (CORVIDS), #23, #24.
 - A web form (stretch goal).
 - The public release itself (pushing to a public remote or publishing to

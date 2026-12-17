@@ -114,3 +114,17 @@ Found, not changed (pre-existing, shared by every p-reading check):
 - **Fractional df.** Welch t (and statcheck) print fractional df; a whole
   df means rounding it by hand. Reading t(386.25) as df in [386, 387]
   would be exact and only ever more lenient. A later ticket, if wanted.
+
+**2026-12-17 (agent, after review):** The standards and spec reviews
+found nothing missing. Fixed: the per-reading p text that `z-or-q` and
+`statistic-to-p` each built is one helper (`sidedness.readings_text`);
+the r one-sided test asserts that only that reading matches; the
+catalogue says 1,169 rows agree exactly and the 35 with a statistic
+printed as 0 are never stricter; the statcheck test says how it was
+checked to fail and that tier 2 is tested by hand (statcheck has no
+truncation); the spec keeps "parsing papers" in Out of Scope. Left as
+judgement calls: the statistic kind switched on in a few places in
+`statistic_to_p.py`, and `printed_p_method`'s two r-only options. Open
+for the maintainer: the note without a truncated two-sided fit (above),
+and that ticket 23 both says a sidedness without a p "is not an error"
+and refuses `greater` with χ²/Q (here, as in `z-or-q`, it is refused).

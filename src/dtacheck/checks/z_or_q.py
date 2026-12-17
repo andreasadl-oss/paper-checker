@@ -50,7 +50,7 @@ from dtacheck.recompute import Method, RecomputationResult, compare, explained, 
 from dtacheck.registry import REGISTRY
 from dtacheck.reported import Reported, ReportedP
 from dtacheck.result import Tier
-from dtacheck.sidedness import notes_opposite_direction, SIDEDNESS, TWO_SIDED, check_sidedness, one_sided_note, printed_p_method, tails
+from dtacheck.sidedness import notes_opposite_direction, SIDEDNESS, TWO_SIDED, check_sidedness, one_sided_note, printed_p_method, readings_text, tails
 
 __all__ = ["ZOrQResult", "check_z_or_q"]
 
@@ -140,12 +140,7 @@ def check_z_or_q(
         statistic, inputs = f"Q({df}) = {q.text}", ("q", "df", "p")
 
     comparison = compare(p, methods)
-    # Each reading's own range: the two Z ranges do not touch, so one span
-    # over both would show p values that neither reading gives.
-    if z is not None:
-        gives = ", ".join(f"{m.recomputed} {tail_of[m.method].value}" for m in comparison.methods_tried)
-    else:
-        gives = comparison.recomputed
+    gives = readings_text(comparison.methods_tried, tail_of) if z is not None else comparison.recomputed
     stated = (
         f"{statistic} gives p from {gives}; "
         f"the reported p {p.text!r} claims {comparison.reported_interval}"

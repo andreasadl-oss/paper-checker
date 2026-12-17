@@ -68,7 +68,7 @@ from enum import Enum
 from typing import Callable, Iterable, Mapping, ParamSpec, Sequence, TypeVar
 
 from dtacheck.errors import InputError
-from dtacheck.recompute import Method, Range, Reading
+from dtacheck.recompute import Method, MethodTried, Range, Reading
 from dtacheck.reported import Reported
 from dtacheck.result import CheckResult, Note, Tier
 
@@ -89,6 +89,7 @@ __all__ = [
     "one_sided_note",
     "p_range",
     "printed_p_method",
+    "readings_text",
     "tails",
 ]
 
@@ -212,6 +213,14 @@ def printed_p_method(
         return p_range(tail, either_sign(abs_range(signed)), sfs)
 
     return method
+
+
+def readings_text(tried: Iterable[MethodTried], tail_of: Mapping[str, Tail]) -> str:
+    """Each p reading's own range, named by its tail ("0.035 to 0.037
+    two-sided, 0.018 to 0.019 one-sided"): a two-sided and a one-sided
+    range do not touch, so one span over both would show p values that
+    neither reading gives."""
+    return ", ".join(f"{m.recomputed} {tail_of[m.method].value}" for m in tried)
 
 
 def one_sided_note(
