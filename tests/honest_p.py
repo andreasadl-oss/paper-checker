@@ -11,7 +11,7 @@ import numpy as np
 from dtacheck.reported import ReportedP
 from rounding import round_float
 
-__all__ = ["printed_p", "sidedness", "stated_if_against_the_data", "true_p", "vacuous"]
+__all__ = ["one_sided_note_expected", "printed_p", "sidedness", "stated_if_against_the_data", "true_p", "vacuous"]
 
 
 def printed_p(p: float, rng: np.random.Generator) -> str:
@@ -53,3 +53,15 @@ def true_p(truth: str, statistic: float, sf) -> float:
     if truth == "two-sided":
         return min(1.0, 2 * float(sf(abs(statistic))))
     return float(sf(statistic if truth == "greater" else -statistic))
+
+
+_RANK = {"rounded": 2, "only if truncated": 1, "no": 0}
+
+
+def one_sided_note_expected(tried, two_sided, p_variant=lambda name: True) -> bool:
+    """With nothing entered, the `one-sided-not-stated` note is expected
+    when the best fit of the p variants (`p_variant(name)`) comes only from
+    one-sided ones: no two-sided variant (`two_sided(name)`) fits as well."""
+    ranks = [(_RANK[m.fit.value], two_sided(m.method)) for m in tried if p_variant(m.method)]
+    best = max((rank for rank, _ in ranks), default=0)
+    return best > 0 and not any(rank == best for rank, is_two in ranks if is_two)

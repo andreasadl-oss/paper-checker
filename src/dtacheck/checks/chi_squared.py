@@ -346,7 +346,7 @@ def check_chi_squared(
         explanation += " Yates's correction and Fisher's exact test apply to 2×2 tables only and are not tried."
     notes: tuple[Note, ...] = (P_SET_ASIDE,) if set_aside else ()
     if "p" in comparisons:
-        notes += one_sided_note(sidedness, comparisons["p"].matched, tail_of)
+        notes += one_sided_note(sidedness, comparisons["p"].methods_tried, tail_of)
     return ChiSquaredResult(
         tier=comparison.tier,
         inputs_tested=("table",) + tested,

@@ -32,7 +32,7 @@ from dtacheck.errors import InputError
 from dtacheck.recompute import Fit
 from dtacheck.reported import Reported, ReportedP
 from dtacheck.result import Tier
-from honest_p import printed_p, sidedness, stated_if_against_the_data, true_p, vacuous
+from honest_p import one_sided_note_expected, printed_p, sidedness, stated_if_against_the_data, true_p, vacuous
 from rounding import round_float
 
 
@@ -93,6 +93,23 @@ def test_t_one_sided_only_carries_a_note():
     r = check(t="2.20", df=28, p="= .018")
     assert r.tier is Tier.FEASIBLE
     assert r.matched == ("t one-sided",)
+    assert notes(r) == [NOTE]
+
+
+# The note follows the tier: t(8) = -3.00 stands for |t| in [2.995, 3.005],
+#   two-sided p: [.016942, .017205]; one-sided: [.008471, .008602].
+# "p = .01" claims [.005, .015]: the one-sided reading meets it rounded.
+# The two-sided one meets it only if p was truncated ([.01, .02)). So the
+# FEASIBLE rests on the one-sided reading alone, and the note says so
+# (decided with the user, 2026-12-17: before, a truncated two-sided fit
+# silenced it).
+def test_t_note_when_two_sided_fits_only_truncated():
+    r = check(t="-3.00", df=8, p="= .01")
+    assert r.tier is Tier.FEASIBLE
+    assert [(m.method, m.fit) for m in r.methods_tried] == [
+        ("t two-sided", Fit.TRUNCATED),
+        ("t one-sided", Fit.ROUNDED),
+    ]
     assert notes(r) == [NOTE]
 
 
@@ -330,7 +347,10 @@ def _check_honest(name: str, printed: str, df: int, p: float, truth: str, entere
         return
     assert result.tier is Tier.FEASIBLE, case
     # χ² has one reading, so it never carries the note.
-    expect_note = name != "chi2" and entered is None and f"{name} two-sided" not in result.matched
+    expect_note = (
+        name != "chi2" and entered is None
+        and one_sided_note_expected(result.methods_tried, lambda m: m == f"{name} two-sided")
+    )
     assert notes(result) == ([NOTE] if expect_note else []), case
 
 

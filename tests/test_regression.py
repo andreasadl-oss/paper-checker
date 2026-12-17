@@ -39,6 +39,7 @@ from dtacheck.checks.regression import check_regression
 from dtacheck.errors import InputError
 from dtacheck.reported import Reported, ReportedP
 from dtacheck.result import Tier
+from honest_p import one_sided_note_expected
 from rounding import round_float
 
 B = "coefficient = B"
@@ -486,9 +487,9 @@ def test_property_honest_rows_never_flag():
         r = regression(**values, df=df_given, sidedness=entered)
         case = (values, df, reading, truth, entered, b, se_b)
         assert r.tier is not Tier.INFEASIBLE, case
-        two_sided_fits = any(m.endswith("two-sided") for m in r.matched)
         expect_note = (
-            "p" in r.inputs_tested and entered is None and r.tier is not Tier.NOT_CHECKABLE and not two_sided_fits
+            "p" in r.inputs_tested and entered is None and r.tier is not Tier.NOT_CHECKABLE
+            and one_sided_note_expected(r.methods_tried, lambda m: m.endswith("two-sided"))
         )
         assert notes(r) == ([NOTE] if expect_note else []), case
         # Entered the wrong way round: flagged only with the note

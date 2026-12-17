@@ -187,6 +187,6 @@ def check_statistic_to_p(
         inputs_tested=(name, "df", "p"),
         experimental=experimental,
         explanation=explained(stated, comparison.tier, "the statistic or p"),
-        notes=one_sided_note(sidedness, comparison.matched, tail_of),
+        notes=one_sided_note(sidedness, comparison.methods_tried, tail_of),
         **comparison.evidence(),
     )

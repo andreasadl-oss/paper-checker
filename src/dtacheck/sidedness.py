@@ -5,8 +5,9 @@ A researcher enters one of four values, or nothing:
 - nothing (the default): the paper does not say. Two-sided is tried, and
   so is one-sided in the direction of the data (the tail at |s|, so at
   most .5), as the book reads a p (Heathers 2025, §4.2.1-4.2.2). When only
-  that one-sided reading fits, the result keeps its tier and carries the
-  note `one-sided-not-stated`: an unstated one-sided test is a reporting
+  that one-sided reading fits, or fits better (rounded, where the
+  two-sided one fits only if truncated), the result keeps its tier and
+  carries the note `one-sided-not-stated`: an unstated one-sided test is a reporting
   issue, not an impossibility (docs/adr/0003). The opposite tail (p above
   .5, data against the hypothesis) is not tried: a paper that ran such a
   test would have to say it was one-sided, and trying it by default would
@@ -54,7 +55,7 @@ signs are tried; a correlation is printed with its sign, so its sign as
 printed is kept.
 
 **The note.** Each check names its p readings (variants) and maps each
-name to its `Tail`; `one_sided_note` turns the names that matched into
+name to its `Tail`; `one_sided_note` turns the readings that fit best into
 the `one-sided-not-stated` note.
 
 Pure: no I/O, no LLM.
@@ -68,7 +69,7 @@ from enum import Enum
 from typing import Callable, Iterable, Mapping, ParamSpec, Sequence, TypeVar
 
 from dtacheck.errors import InputError
-from dtacheck.recompute import Method, MethodTried, Range, Reading
+from dtacheck.recompute import Fit, Method, MethodTried, Range, Reading
 from dtacheck.reported import Reported
 from dtacheck.result import CheckResult, Note, Tier
 
@@ -224,17 +225,24 @@ def readings_text(tried: Iterable[MethodTried], tail_of: Mapping[str, Tail]) -> 
 
 
 def one_sided_note(
-    sidedness: str | None, matched: Iterable[str], tail_of: Mapping[str, Tail]
+    sidedness: str | None, tried: Iterable[MethodTried], tail_of: Mapping[str, Tail]
 ) -> tuple[Note, ...]:
-    """The `one-sided-not-stated` note, when nothing was entered and of the
-    p variants that fit (rounded or truncated: `matched`, by name; `tail_of`
-    gives each p variant's reading) only one-sided ones do, whatever the
-    tier (a flag on another value keeps it: docs/adr/0013). Names not in
-    `tail_of` (variants without a p) are ignored."""
+    """The `one-sided-not-stated` note, when nothing was entered and the
+    best fit of the p variants (rounded, else only if truncated; `tried`,
+    with `tail_of` giving each p variant's reading) comes only from
+    one-sided ones: no two-sided reading fits as well. So a two-sided
+    reading that fits only if truncated does not hide a one-sided reading
+    that fits as rounded. Whatever the tier (a flag on another value keeps
+    it: docs/adr/0013). Variants not in `tail_of` (without a p) are
+    ignored."""
     if sidedness is not None:
         return ()
-    found = {tail_of[name] for name in matched if name in tail_of}
-    return (ONE_SIDED_NOT_STATED,) if found and Tail.TWO_SIDED not in found else ()
+    fits = [(tail_of[m.method], m.fit) for m in tried if m.method in tail_of]
+    for best in (Fit.ROUNDED, Fit.TRUNCATED):
+        found = {tail for tail, fit in fits if fit is best}
+        if found:
+            return () if Tail.TWO_SIDED in found else (ONE_SIDED_NOT_STATED,)
+    return ()
 
 
 def notes_opposite_direction(check: Callable[P, R]) -> Callable[P, R]:

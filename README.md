@@ -187,7 +187,8 @@ flagged; when the other direction fits, the flag carries the note
 `fits-opposite-direction`, so check the group order before reading it as
 an error. Left out (the paper states nothing), two-sided is tried, and so is
 one-sided in the direction of the data (p at most .5), as the book reads
-a p; if only the one-sided reading fits, the result keeps its tier and
+a p; if only the one-sided reading fits (or fits rounded where the
+two-sided one needs truncation), the result keeps its tier and
 carries a **note**, `one-sided-not-stated`: a reporting issue to check in
 the paper's methods, not a flag. A one-sided test against the data (p
 above .5) is tried only when you state one-sided. A note is carried

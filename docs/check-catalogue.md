@@ -35,7 +35,8 @@ which checks are built (see the last section).
   `sidedness` input (not given, `two-sided`, `one-sided`, `greater`,
   `less`; a χ² only the first three). With nothing entered, a p is read
   as the book reads it: two-sided, or one-sided in the data's direction
-  (at most .5), and when only the one-sided reading fits the note
+  (at most .5), and when only the one-sided reading fits, or it fits
+  rounded where the two-sided one needs truncation, the note
   `one-sided-not-stated` is set. The opposite tail (p above .5) is tried
   only when a one-sided test is stated. When a stated `greater` /
   `less` is INFEASIBLE and the opposite direction fits, the flag stays

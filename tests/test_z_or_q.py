@@ -30,7 +30,7 @@ from dtacheck.errors import InputError
 from dtacheck.recompute import Fit
 from dtacheck.reported import Reported, ReportedP
 from dtacheck.result import Tier
-from honest_p import printed_p, sidedness, stated_if_against_the_data, true_p, vacuous
+from honest_p import one_sided_note_expected, printed_p, sidedness, stated_if_against_the_data, true_p, vacuous
 from rounding import round_float
 
 
@@ -353,7 +353,7 @@ def test_property_honest_z_and_p_never_flag():
             assert r.tier is Tier.NOT_CHECKABLE, case
             continue
         assert r.tier is Tier.FEASIBLE, case
-        expect_note = entered is None and "Z two-sided" not in r.matched
+        expect_note = entered is None and one_sided_note_expected(r.methods_tried, lambda m: m == "Z two-sided")
         assert notes(r) == ([NOTE] if expect_note else []), case
         # Entered the wrong way round: flagged only with the note
         # that the other direction fits.

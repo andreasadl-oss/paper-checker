@@ -36,6 +36,7 @@ from dtacheck.checks.chi_squared import check_chi_squared
 from dtacheck.errors import InputError
 from dtacheck.reported import Interval, Reported, ReportedP
 from dtacheck.result import Tier
+from honest_p import one_sided_note_expected
 from rounding import round_float
 
 PEARSON = "Pearson"
@@ -463,7 +464,10 @@ def test_property_honest_tables_never_flag():
         expected = Tier.NOT_CHECKABLE if vacuous_p and chi2_text is None else Tier.FEASIBLE
         case = (table, x2, p, chi2_text, p_text, entered, r.explanation)
         assert r.tier is expected, case
-        p_matched = [m.removeprefix("p: ") for m in r.matched if chi2_text is None or m.startswith("p: ")]
         p_tested = p_text is not None and not vacuous_p
-        expect_note = p_tested and entered is None and not {PEARSON, YATES, FISHER_2} & set(p_matched)
+        expect_note = p_tested and entered is None and one_sided_note_expected(
+            r.methods_tried,
+            lambda m: m.removeprefix("p: ") in {PEARSON, YATES, FISHER_2},
+            lambda m: chi2_text is None or m.startswith("p: "),
+        )
         assert notes(r) == ([NOTE] if expect_note else []), case

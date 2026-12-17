@@ -28,7 +28,7 @@ over the printed statistic) is already there.
 **Blocked by:** none (05's groundwork is done). Best after 21 if the
 one-sided note is to show in the run summary.
 
-**Status:** ready-for-human (implemented, in review; in v0.1.0: blocks 18)
+**Status:** done (in v0.1.0: blocks 18)
 
 Decisions (2026-12-17, with the user):
 - **One new check, `statistic-to-p`,** for t(df), χ²(df) and r(df). F, Z
@@ -128,3 +128,7 @@ judgement calls: the statistic kind switched on in a few places in
 for the maintainer: the note without a truncated two-sided fit (above),
 and that ticket 23 both says a sidedness without a p "is not an error"
 and refuses `greater` with χ²/Q (here, as in `z-or-q`, it is refused).
+
+**2026-12-17 (agent):** The user decided the note may fire when the
+two-sided reading fits only if truncated: done for every p-reading check
+(see ticket 23's comments). Merged into main.
