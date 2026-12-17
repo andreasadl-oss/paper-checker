@@ -28,4 +28,24 @@ Ways to get coverage back, to be decided in triage:
 
 **Blocked by:** 10 (regression statistics and OR CI).
 
-**Status:** needs-triage
+**Status:** wontfix
+
+## Comments
+
+**2026-12-17 (triage, decided with the user):** Wontfix in the check;
+the `wald` declaration stays. The options, weighed:
+- *Bounded asymmetry:* open research, and unlikely: a zero or small cell
+  makes a profile or exact CI arbitrarily lopsided on the log scale, so
+  no bound from printed values alone is in sight.
+- *Cross-check with the regression row:* adds no flags. A CI is shown to
+  be Wald only when it matches exp(B ± z SE), and a match already means
+  it is consistent; a mismatch says only "not Wald, or wrong", which
+  cannot be flagged.
+- *Infer Wald from the paper:* the right route, but it belongs to
+  extraction (ADR 0002): the pipeline's extraction step should supply
+  `wald` from cues such as Stata, SPSS or SAS default output, or a CI
+  printed as B ± 1.96 SE. Carry this into the pipeline spec when it is
+  written; the pilot then measures how often the check runs.
+
+Reopen if the pilot shows the check almost never runs even with
+extraction supplying the declaration.

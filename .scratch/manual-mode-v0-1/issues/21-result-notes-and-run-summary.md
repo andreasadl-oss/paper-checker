@@ -21,7 +21,7 @@ ticket 09:
 
 **Blocked by:** none.
 
-**Status:** needs-triage (unblocked: 23 is done)
+**Status:** ready-for-agent
 
 Questions to settle (this touches ADR 0003, and ticket 19's decision of
 "no separate warnings field"):
@@ -38,12 +38,16 @@ Questions to settle (this touches ADR 0003, and ticket 19's decision of
   end of `run` text output and as a `summary` object in JSON (an added
   field, so no schema-version bump).
 
-- [ ] Decide the shape (field vs tier; note codes)
-- [ ] `notes` on the result, set by chi-squared, independent-t, paired-t
-      (one-sided only), one-way-anova (> 12 groups), chi-squared (p set aside)
+- [x] Decide the shape (field vs tier; note codes): a `notes` field, done in 23
+- [x] `one-sided-not-stated` set by chi-squared, independent-t, paired-t (23)
+- [ ] `bound-not-exact` on one-way-anova above 12 groups (replacing or
+      alongside the explanation's sentence)
+- [ ] `p-set-aside` on chi-squared when an r×c p is set aside (after
+      ticket 20: only above its size cap)
 - [ ] Run summary in text and JSON
-- [ ] The run summary counts results by note code, at least
-      `one-sided-not-stated` and `fits-opposite-direction`, so a FEASIBLE
+- [ ] The run summary counts results by note code, every code that occurs
+      (e.g. `one-sided-not-stated`, `fits-opposite-direction`,
+      `fits-several-n`), not a fixed list, so a FEASIBLE
       result that carries a note is not lost among the rest (see the
       2026-12-16 comment)
 - [ ] Tests: one per note code, through the public functions; CLI test
@@ -78,3 +82,11 @@ fits neither reading and is still flagged.) Reading p as two-sided by
 default would catch it, but would undo ticket 23's choice to follow the
 book. Decided: keep the book's reading and have the run summary count
 notes by code, as in the item above.
+
+**2026-12-17 (triage):** Ready for an agent. Everything open is settled
+above: two more note codes on 23's field, and a run summary (counts per
+tier, NOT_CHECKABLE, and results per note code, at the end of `run` text
+output and as a `summary` object in JSON, an added field, so no
+schema-version bump). Exit codes do not change. Order with ticket 20 does
+not matter; see its triage comment for the `p-set-aside` wiring. Ticket 18
+(v0.1.0 README) should land after this, or its README goes stale.
