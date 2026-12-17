@@ -168,6 +168,21 @@ point to it from the test comment.
   means, with n = 1683 from `pigs3` (the figure does not print n).
 - **Status:** not reported.
 
+### 13. §4.7.1, p. 30: "t=18.79 and df=254, thus the actual p value is: ~3*10-50"
+
+- **Book:** Group A (mean = 5.5, SD = 2.1, n = 125) against Group B
+  (mean = 10.1, SD = 1.9, n = 131): "we can calculate t=18.79 and
+  df=254, thus the actual p value is: ~3*10-50".
+- **Why it looks wrong:** Confirmed. From the printed numbers, Student's t
+  is 4.6 / sqrt(s²p (1/125 + 1/131)) with
+  s²p = (124 × 4.41 + 130 × 3.61) / 254 = 4.0006, so t = 4.6 / 0.25009 =
+  18.39, two-sided p = 1.3e-48. Welch gives t = 18.35, p = 3.9e-48 (SciPy
+  `ttest_ind_from_stats`). No reading gives 18.79 or 3e-50. The point the
+  book makes (p is far below .05) stands.
+- **Effect on us:** the STALT ticket (30) uses this example. Its test
+  should expect t = 18.39 and p ≈ 1.3e-48 and point here.
+- **Status:** not reported.
+
 ## Out of date
 
 ### 11. §4.4.1–4.4.2, pp. 21–24: `grim()` calls fail in scrutiny 1.0.0

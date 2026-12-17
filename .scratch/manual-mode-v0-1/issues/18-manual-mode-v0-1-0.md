@@ -8,13 +8,13 @@ experimental. The check catalogue matches what shipped. Publishing to a
 public remote or to PyPI is **not** part of this ticket: it waits for
 clearance of early release and for the licence to be confirmed.
 
-**Blocked by:** 01–17.
+**Blocked by:** 01–17, 28 (t, χ², r against p) and 29 (SD or SE from bounds), added 2026-12-17 at the user's request; 20 (r×c Fisher) and 21 (notes and run summary), added the same day at the user's request.
 
 **Status:** ready-for-agent
 
 - [ ] Package version is 0.1.0
 - [ ] README: installing, `dtacheck list`, a single-check example with flags, a `dtacheck run` example with a TOML file, JSON output and exit codes, and a Python example with the shared calling style
 - [ ] README states the no-false-flag guarantee and the framing wording, and explains thesis core vs experimental
-- [ ] Every check in this spec shows `impl` (or later) in the check catalogue; none is marked `gated` unless it passed the full release gate
+- [ ] Every check in this spec (including #10 and #16, tickets 28 and 29) shows `impl` (or later) in the check catalogue; none is marked `gated` unless it passed the full release gate
 - [ ] Every public test fixture comes from the book, invented numbers or already-corrected papers (ADR 0001); audited and noted in the ticket's comments
 - [ ] Full test suite passes without R installed
