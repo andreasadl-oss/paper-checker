@@ -8,7 +8,7 @@ experimental. The check catalogue matches what shipped. Publishing to a
 public remote or to PyPI is **not** part of this ticket: it waits for
 clearance of early release and for the licence to be confirmed.
 
-**Blocked by:** 01–17, 28 (t, χ², r against p) and 29 (SD or SE from bounds), added 2026-12-17 at the user's request.
+**Blocked by:** 01–17, 28 (t, χ², r against p) and 29 (SD or SE from bounds), added 2026-12-17 at the user's request; 20 (r×c Fisher) and 21 (notes and run summary), added the same day at the user's request.
 
 **Status:** ready-for-agent
 
