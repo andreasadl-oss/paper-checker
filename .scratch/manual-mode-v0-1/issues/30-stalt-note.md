@@ -29,7 +29,7 @@ recomputed p, so the cost is small.
 **Blocked by:** 21 (run summary that counts notes). Notes field itself
 is done (23).
 
-**Status:** needs-triage
+**Status:** ready-for-agent (blocked by 21)
 
 Questions to settle:
 - **When does the note fire?** Any rule is a choice, so it must be stated
@@ -56,7 +56,19 @@ Questions to settle:
   STALT. If they give a criterion, use theirs (or say why not).
 - **Fixture source.** Both examples come from the book (ADR 0001).
 
-- [ ] Criterion decided and written in the module docstring and README
+- [x] Criterion decided (see the 2026-12-17 triage comment)
+- [ ] Criterion written in the module docstring and README, saying it is
+      a convention, not from the book or the preprint
+- [ ] Fires when the p is printed as a threshold claim (`<`, `≤`, and
+      `= .000`, read as below .0005) and, for every method the result
+      lists as fitting, the whole recomputed interval lies below
+      threshold × 10^-k; default k = 6
+- [ ] k settable per run: a CLI option on every check that carries the
+      note and on `run`, and a top-level key in the TOML file
+- [ ] The evidence always carries the gap (recomputed range, orders of
+      magnitude below the threshold), whether or not the note fires
+- [ ] No note on an INFEASIBLE result: no method fits, so there is no
+      recomputed p to compare
 - [ ] Both book examples written first as tests, arithmetic in comments,
       the first pointing to erratum 13
 - [ ] One test per check that carries the note; one showing that a
@@ -64,3 +76,24 @@ Questions to settle:
 - [ ] Note counted in the run summary (ticket 21)
 - [ ] Catalogue status for #11 updated; the spec's Out of Scope entry for
       #11 removed
+
+## Comments
+
+**2026-12-17 (triage, decided with the user):** Orders of magnitude, with
+default k = 6, settable per run. Neither the book (§4.7.1: "a good deal of
+subjective judgment") nor, as far as could be checked, the preprint gives
+a cut-off. The preprint could not be read from this environment: it is
+OSF 10.17605/OSF.IO/2SP5B, per a search summary that says it has no
+numeric criterion. Ian Hussey's "STALT-check" post (mmmdata.io, July 2025)
+tries to estimate one but was not reachable either; read both when
+network allows and revisit k. "Set k from the pilot" stays as a later
+revisit, not a blocker: the pilot needs the pipeline. k = 6 catches both
+book examples: example 1 is about 46 orders of magnitude below .05, and
+example 2 about 9 below .001 (Student 3.7e-13, Welch 7.1e-13; both fit, both
+below 1e-9). At "< .05", k = 6 puts the cut at 5e-8.
+
+Known limit, to state in the README: a tiny p is often honest in a large
+study with a real effect. The note says the threshold hides a far smaller
+p, not that the p is suspicious; the book's concern in example 2 is the
+effect's size for that n and setting. An effect size in the note (the
+book's "logical addition (b)") is left out: it differs per test.
