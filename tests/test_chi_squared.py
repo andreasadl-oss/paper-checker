@@ -303,17 +303,25 @@ def test_rxc_wrong_chi2_is_infeasible():
 
 # A p that Pearson does not give may be Fisher's exact p, which is not
 # tried for an r×c table, so it is never flagged: with no χ² there is
-# nothing left to test; with a χ², the χ² alone is tested.
+# nothing left to test; with a χ², the χ² alone is tested. Either way the
+# result carries the note `p-set-aside`, so the count of set-aside ps is
+# not lost in the explanation.
 def test_rxc_p_not_from_pearson_is_set_aside():
     alone = chi_squared(RXC, p=".03")
     assert alone.tier is Tier.NOT_CHECKABLE
     assert "Fisher" in alone.explanation
+    assert [n.code for n in alone.notes] == ["p-set-aside"]
     with_chi2 = chi_squared(RXC, chi2="12.53", p=".03")
     assert with_chi2.tier is Tier.FEASIBLE
     assert with_chi2.inputs_tested == ("table", "chi2")
-    assert "set aside" in with_chi2.explanation
+    assert [n.code for n in with_chi2.notes] == ["p-set-aside"]
+    assert "set aside" in with_chi2.notes[0].text and "Fisher" in with_chi2.notes[0].text
+    assert "set aside" not in with_chi2.explanation  # said once, in the note
     both_wrong = chi_squared(RXC, chi2="12.35", p=".03")
     assert both_wrong.tier is Tier.INFEASIBLE
+    assert [n.code for n in both_wrong.notes] == ["p-set-aside"]
+    # A p that Pearson gives is tested, not set aside.
+    assert chi_squared(RXC, chi2="12.53", p=".002").notes == ()
 
 
 # --- Input errors ---------------------------------------------------------------------

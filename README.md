@@ -175,7 +175,10 @@ A paired t-test is checked through the correlation between the two
 measurements that its t or p implies: flagged only if every reading
 (two- or one-sided) needs a correlation outside [-1, 1].
 A one-way ANOVA is tried as the classic (pooled-variance) and as Welch's
-ANOVA, and flagged only if neither reproduces the reported F and p. In a
+ANOVA, and flagged only if neither reproduces the reported F and p. Above
+12 groups the largest F is bounded, not found exactly, so a result that is
+not a flag carries the note `bound-not-exact`: an F that is too large may
+pass. In a
 file, give the groups as a list:
 `groups = [{ mean = "1.52", sd = "2.5", n = 20 }, ...]`.
 A χ² test on a table of counts is tried as Pearson's, Yates-corrected
@@ -184,7 +187,8 @@ a 2×2 table, and flagged only if none reproduces the reported χ² or p. The
 χ² and the p are matched separately, since software prints every test in
 one table and a paper may copy from two rows. Fisher's test is not tried
 for larger tables, so there a p that Pearson does not reproduce is set
-aside, never flagged. In a file, give the table as a list of rows:
+aside, never flagged, and the result carries the note `p-set-aside`. In a
+file, give the table as a list of rows:
 `table = [[9, 57], [117, 325]]`.
 A regression row is checked as statistic = coefficient / SE and p from
 the statistic (z and t, one- and two-sided; t uses the residual df if
@@ -265,6 +269,12 @@ relations = [
   "analysed = n_pos + n_neg",
 ]
 ```
+
+`dtacheck run` ends with a summary: the number of results per tier
+(NOT_CHECKABLE included) and per note code, with the labels of the entries
+that carry each note, so a FEASIBLE result with a note is not lost among
+the rest. In JSON it is `summary`, with `results`, `tiers` and `notes`
+(counts by code).
 
 Exit codes: 0 = ran, no tier-1 result; 1 = at least one tier-1 result;
 2 = input or usage error.

@@ -21,7 +21,7 @@ ticket 09:
 
 **Blocked by:** none.
 
-**Status:** needs-triage (unblocked: 23 is done)
+**Status:** done
 
 Questions to settle (this touches ADR 0003, and ticket 19's decision of
 "no separate warnings field"):
@@ -38,15 +38,15 @@ Questions to settle (this touches ADR 0003, and ticket 19's decision of
   end of `run` text output and as a `summary` object in JSON (an added
   field, so no schema-version bump).
 
-- [ ] Decide the shape (field vs tier; note codes)
-- [ ] `notes` on the result, set by chi-squared, independent-t, paired-t
+- [x] Decide the shape (field vs tier; note codes)
+- [x] `notes` on the result, set by chi-squared, independent-t, paired-t
       (one-sided only), one-way-anova (> 12 groups), chi-squared (p set aside)
-- [ ] Run summary in text and JSON
-- [ ] The run summary counts results by note code, at least
+- [x] Run summary in text and JSON
+- [x] The run summary counts results by note code, at least
       `one-sided-not-stated` and `fits-opposite-direction`, so a FEASIBLE
       result that carries a note is not lost among the rest (see the
       2026-12-16 comment)
-- [ ] Tests: one per note code, through the public functions; CLI test
+- [x] Tests: one per note code, through the public functions; CLI test
       for the summary
 
 ## Comments
@@ -78,3 +78,13 @@ fits neither reading and is still flagged.) Reading p as two-sided by
 default would catch it, but would undo ticket 23's choice to follow the
 book. Decided: keep the book's reading and have the run summary count
 notes by code, as in the item above.
+
+**2026-12-17 (done):** `bound-not-exact` (one-way-anova above 12 groups,
+on a result that is not a flag, since a flag still holds) and
+`p-set-aside` (r×c chi-squared, whenever a p is set aside, the
+NOT_CHECKABLE case included) are notes; their sentences moved out of the
+explanations. `dtacheck run` ends with a summary block before the
+framing: results per tier (every tier, zeros included) and per note code
+with the entries' labels; JSON has `summary` = `{results, tiers, notes}`
+(note counts by code, only codes that occur). Single-check commands get
+no summary. Schema version stays 1.

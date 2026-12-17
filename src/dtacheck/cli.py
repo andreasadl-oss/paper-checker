@@ -253,7 +253,41 @@ def _evaluate_all(entries: Sequence[Entry]) -> list[Outcome]:
     return outcomes
 
 
-def _text(outcomes: Sequence[Outcome], paper: str | None) -> str:
+def _notes_by_code(outcomes: Sequence[Outcome]) -> dict[str, list[str]]:
+    """The labels of the results that carry each note code, codes sorted."""
+    labels: dict[str, list[str]] = {}
+    for o in outcomes:
+        for code in dict.fromkeys(note.code for note in o.result.notes):
+            labels.setdefault(code, []).append(o.entry.label)
+    return dict(sorted(labels.items()))
+
+
+def _tier_counts(outcomes: Sequence[Outcome]) -> dict[Tier, int]:
+    """Results per tier, every tier included."""
+    return {tier: sum(o.result.tier is tier for o in outcomes) for tier in Tier}
+
+
+def _summary_text(outcomes: Sequence[Outcome]) -> str:
+    lines = [f"Summary of {len(outcomes)} results:"]
+    lines += [f"  {tier.name}: {n}" for tier, n in _tier_counts(outcomes).items()]
+    notes = _notes_by_code(outcomes)
+    if not notes:
+        lines.append("  notes: none")
+    else:
+        lines.append("  notes:")
+        lines += [f"    {code}: {len(labels)} ({'; '.join(labels)})" for code, labels in notes.items()]
+    return "\n".join(lines)
+
+
+def _summary_json(outcomes: Sequence[Outcome]) -> dict[str, object]:
+    return {
+        "results": len(outcomes),
+        "tiers": {tier.value: n for tier, n in _tier_counts(outcomes).items()},
+        "notes": {code: len(labels) for code, labels in _notes_by_code(outcomes).items()},
+    }
+
+
+def _text(outcomes: Sequence[Outcome], paper: str | None, summary: bool) -> str:
     blocks = [f"Paper: {paper}"] if paper else []
     for o in outcomes:
         r, spec = o.result, o.entry.spec
@@ -279,6 +313,8 @@ def _text(outcomes: Sequence[Outcome], paper: str | None) -> str:
             else:
                 lines.append(f"  {key}: {_shown(value)}")
         blocks.append("\n".join(lines))
+    if summary:
+        blocks.append(_summary_text(outcomes))
     if any(o.result.tier is Tier.INFEASIBLE for o in outcomes):
         blocks.append(FRAMING)
     return "\n\n".join(blocks)
@@ -298,7 +334,7 @@ def _jsonable(value: object) -> object:
     return value
 
 
-def _json(outcomes: Sequence[Outcome], paper: str | None) -> str:
+def _json(outcomes: Sequence[Outcome], paper: str | None, summary: bool) -> str:
     results = [
         {
             "label": o.entry.label,
@@ -315,13 +351,16 @@ def _json(outcomes: Sequence[Outcome], paper: str | None) -> str:
         for o in outcomes
     ]
     doc: dict[str, object] = {"schema_version": SCHEMA_VERSION, "paper": paper, "results": results}
+    if summary:
+        doc["summary"] = _summary_json(outcomes)
     if any(o.result.tier is Tier.INFEASIBLE for o in outcomes):
         doc["framing"] = FRAMING
     return json.dumps(doc, indent=2)
 
 
-def _report(outcomes: Sequence[Outcome], as_json: bool, paper: str | None = None) -> int:
-    print(_json(outcomes, paper) if as_json else _text(outcomes, paper))
+def _report(outcomes: Sequence[Outcome], as_json: bool, paper: str | None = None, summary: bool = False) -> int:
+    """Print the results; `summary` (for `run`) adds counts per tier and per note code."""
+    print(_json(outcomes, paper, summary) if as_json else _text(outcomes, paper, summary))
     flagged = any(o.result.tier is Tier.INFEASIBLE for o in outcomes)
     return EXIT_FLAGGED if flagged else EXIT_OK
 
@@ -446,7 +485,7 @@ def main(
             return _list(registry)
         if args.command == "run":
             paper, entries = _read_paper(args.file, registry)
-            return _report(_evaluate_all(entries), as_json=args.json, paper=paper)
+            return _report(_evaluate_all(entries), as_json=args.json, paper=paper, summary=True)
         spec: CheckSpec = args.spec
         values = {i.name: getattr(args, i.name) for i in spec.inputs if getattr(args, i.name) is not None}
         for i in spec.inputs:
