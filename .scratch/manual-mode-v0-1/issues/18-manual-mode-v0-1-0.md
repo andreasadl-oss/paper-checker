@@ -8,7 +8,7 @@ experimental. The check catalogue matches what shipped. Publishing to a
 public remote or to PyPI is **not** part of this ticket: it waits for
 clearance of early release and for the licence to be confirmed.
 
-**Blocked by:** 01–17.
+**Blocked by:** 01–17, 20, 21.
 
 **Status:** ready-for-agent
 
