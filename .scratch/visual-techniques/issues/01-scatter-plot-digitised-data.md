@@ -54,12 +54,45 @@ set within a stated tolerance, and with points possibly missing.
 - **Placement in the catalogue.** §7 is not in `docs/check-catalogue.md`
   at all; add a row (number, Det. column, Applies, Extraction).
 
-**Not in the pipeline (ADR 0002, 0006):** the pipeline reads JATS XML
-text; figures there are raster images. Getting points out of them is a
-computer-vision task (axis calibration from tick labels, marker
-detection, overlap, fit lines and legends in the way), not the LLM
-extraction the pipeline does, and the ≥ 95% extraction gate (ADR 0007)
-would have to hold per point. Revisit only after the pipeline exists.
+**Automatic digitising (the pipeline route), discussed 2026-12-17.** The
+user proposed ScatterAct (Bloomberg; the book's §7.1 lists it) so that
+images could go through without a person. As of 2026-12-17 it cannot be
+used as a dependency:
+- archived (read-only since Jul 2026); last commit Jun 2018, two commits;
+  the README calls it "not an attempt at creating an actual open source
+  project", "meant to support the paper" (arXiv 1704.06687);
+- pinned to `tensorflow==0.10.0rc0`, numpy 1.10, opencv 2.4, Tesseract
+  3.02 via pyocr: the Python 2.7 era, no route to a current install;
+- no pretrained weights: three models (points, ticks, tick labels) are
+  trained by the user on 25,000 generated plots;
+- scatter plots only; licence and accuracy not checked yet.
+
+So the method is usable, the package is not. The way to keep the
+dependency out of the core is the existing seam (ADR 0002): a figure
+**adapter** turns an image into points, with provenance (pixel
+coordinates and the axis calibration), and the check takes points only,
+whoever produced them (a person with WebPlotDigitizer, or a model).
+Any vision stack lives in an optional extra (`dtacheck[figures]`) or a
+separate package, never in the checks. The JATS pipeline (ADR 0006) has
+figures as raster images only; the ≥ 95% extraction gate (ADR 0007)
+would apply to the points. Manual-mode first; the adapter is outlook.
+
+**Testing the digitiser on good plots** (user's point, 2026-12-17):
+before any flag rests on digitised points, measure the digitiser's error.
+Render plots from known data (sizes, marker shapes, overlap, JPEG
+compression, fit lines), digitise, and record the error in r, mean,
+median and point count. That error sets the default tolerance, and is the
+calibration ADR 0005 asks of a signal anyway. Add real plots of open
+data, where the true values are known.
+
+**What a matching n does and does not mean.** If the point count equals
+the reported n, the plot very likely shows the analysed sample, so its r
+should match the reported r: the precondition for comparing them.
+It is not enough for a flag on its own: the printed r is a rounding
+interval, the points carry digitising error, and the paper may report
+Spearman, not Pearson (the book's example does not say which). Try both,
+as other checks try variants, and flag only if neither fits within the
+tolerance.
 
 **Blocked by:** none for the count; 28 for r against a printed r.
 
@@ -70,4 +103,5 @@ would have to hold per point. Revisit only after the pipeline exists.
       reproduced as tests
 - [ ] Hand-worked examples, invented, for each statistic and for the
       count against n (more points than n; fewer, not flagged)
+- [ ] Calibration on rendered plots of known data, before any flag
 - [ ] Catalogue row for §7.1
