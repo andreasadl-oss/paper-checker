@@ -1180,3 +1180,61 @@ def test_sens_spec_ci_help(capsys):
     assert "§4.4.3" in flat and "EXPERIMENTAL" in flat
     assert "Required inputs: metric" in flat
     assert "--metric {sensitivity,specificity}" in flat
+
+
+# --- DEBIT -----------------------------------------------------------------------------
+# Inputs from test_debit.py: the book's §6.1 Regnerus (2012) rows. A binary mean of
+# .01 with n = 2988 allows an SD of .10 (k = 28: SD .0964) but never .75 (at most
+# .1205, at k = 44).
+def test_debit_from_flags_shows_nearest_sd(capsys):
+    code, out, _ = run(capsys, "debit", "--mean", "0.01", "--sd", "0.75", "--n", "2988", "--binary-data")
+    assert code == 1
+    assert "debit [EXPERIMENTAL check]: INFEASIBLE" in out
+    assert "nearest_sd_below: 44/2988 ≈ 0.0147, SD (n - 1) ≈ 0.1205" in out
+    assert "not evidence of misconduct" in out
+
+
+def test_debit_from_toml_json(capsys, tmp_path):
+    toml = (
+        '[[check]]\nlabel = "Table 1, mother had same-sex relationship"\nkind = "debit"\n'
+        'mean = "0.01"\nsd = "0.10"\nn = 2988\nbinary_data = true\n'
+    )
+    code, out, _ = run(capsys, "run", "--json", write(tmp_path, toml))
+    assert code == 0
+    [result] = json.loads(out)["results"]
+    assert result["tier"] == "feasible"
+    assert result["experimental"] is True
+    assert result["evidence"]["formulas"] == ["n - 1", "n"]
+    assert result["evidence"]["witnesses"][0] == "28/2988 ≈ 0.0094, SD (n - 1) ≈ 0.0964"
+
+
+def test_debit_without_declaration_is_not_checkable(capsys):
+    code, out, _ = run(capsys, "debit", "--mean", "0.01", "--sd", "0.75", "--n", "2988")
+    assert code == 0
+    assert "debit [EXPERIMENTAL check]: NOT_CHECKABLE" in out
+
+
+@pytest.mark.parametrize(
+    "argv, message",
+    [
+        (["--mean", "0.01", "--n", "2988", "--binary-data"], "--sd"),
+        (["--mean", "0.01", "--sd", "0.10", "--n", "1", "--binary-data"], "at least 2"),
+        (["--mean", "1.5", "--sd", "0.10", "--n", "30", "--binary-data"], "between 0 and 1"),
+    ],
+)
+def test_debit_bad_input_exits_two(capsys, argv, message):
+    code, out, err = run(capsys, "debit", *argv)
+    assert code == 2
+    assert message in err
+    assert "Traceback" not in out + err
+
+
+def test_debit_help(capsys):
+    code, out, _ = run(capsys, "debit", "--help")
+    assert code == 0
+    flat = " ".join(out.split())
+    assert "§6.1" in flat and "EXPERIMENTAL" in flat
+    assert "Required inputs: mean, sd, n" in flat
+    assert "Optional inputs: binary_data" in flat
+    assert "--binary-data" in flat
+    assert "--percent" not in flat

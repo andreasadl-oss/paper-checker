@@ -13,11 +13,11 @@ Display only: no check decides anything from these strings.
 from __future__ import annotations
 
 from fractions import Fraction
-from math import floor
+from math import floor, isqrt
 
 from dtacheck.reported import Reported, decimal_text
 
-__all__ = ["EXTRA_DECIMALS", "ratio_text", "shown_decimals"]
+__all__ = ["EXTRA_DECIMALS", "ratio_text", "root_text", "shown_decimals"]
 
 EXTRA_DECIMALS = 2
 
@@ -37,3 +37,15 @@ def ratio_text(k: int, n: int, decimals: int, *, scale: int = 1, suffix: str = "
         return f"{k}/{n} = {decimal_text(x)}{suffix}"
     q = floor(abs(scaled) + Fraction(1, 2))
     return f"{k}/{n} ≈ {decimal_text(Fraction(q if x > 0 else -q, 10**decimals))}{suffix}"
+
+
+def root_text(square: Fraction, decimals: int) -> str:
+    """√square (an SD from its variance) as "= x" when exact at `decimals`
+    places, else "≈ x" rounded to nearest, exactly, by integer square roots."""
+    y = square * 10 ** (2 * decimals)  # (root × 10^decimals)²
+    root = isqrt(y.numerator // y.denominator)
+    if y.denominator == 1 and root * root == y.numerator:
+        return f"= {decimal_text(Fraction(root, 10**decimals))}"
+    nearest = (isqrt(4 * y.numerator // y.denominator) + 1) // 2  # floor(sqrt(y) + 1/2)
+    digits = str(nearest).rjust(decimals + 1, "0")  # trailing zeros kept: "≈ 1.9360"
+    return f"≈ {digits[:-decimals]}.{digits[-decimals:]}" if decimals else f"≈ {digits}"

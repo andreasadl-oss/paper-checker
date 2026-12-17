@@ -15,7 +15,8 @@ tests/test_<check>_scrutiny.py       compares dtacheck with the .csv
 The first one is GRIM (`grim.R`, `grim.csv`, `tests/test_grim_scrutiny.py`).
 GRIM on percentages follows it (`grim_percentage.R`,
 `grim_percentage.csv`, `tests/test_grim_percentage_scrutiny.py`), then
-GRIMMER (`grimmer.R`, `grimmer.csv`, `tests/test_grimmer_scrutiny.py`).
+GRIMMER (`grimmer.R`, `grimmer.csv`, `tests/test_grimmer_scrutiny.py`), then
+DEBIT (`debit.R`, `debit.csv`, `tests/test_debit_scrutiny.py`).
 
 ## Regenerating a fixture
 
@@ -30,6 +31,7 @@ Rscript -e 'install.packages("scrutiny", repos = "https://cloud.r-project.org")'
 Rscript tests/fixtures/scrutiny/grim.R
 Rscript tests/fixtures/scrutiny/grim_percentage.R
 Rscript tests/fixtures/scrutiny/grimmer.R
+Rscript tests/fixtures/scrutiny/debit.R
 ```
 
 The script overwrites the `.csv`. Its first line records the `scrutiny` and

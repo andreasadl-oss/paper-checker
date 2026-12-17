@@ -15,7 +15,8 @@ are NOT_CHECKABLE. The evidence still shows the nearest achievable means,
 and `inputs_tested` is empty.
 
 Later checks follow the same rule wherever their power can vanish:
-GRIM on percentages, GRIMMER and DEBIT at large n or coarse precision.
+GRIM on percentages and GRIMMER at large n or coarse precision (DEBIT
+turned out never to lose its power; see below).
 Agreement tests against `scrutiny` read its TRUE as NOT_CHECKABLE in
 exactly those cases, and they test the condition itself, so a check that
 gives up too often fails the gate (docs/scrutiny-fixtures.md).
@@ -27,6 +28,12 @@ precision, an SD could almost never be untestable, because SDs below the
 least that whole numbers with the mean can have always fail. When only
 the SD cannot fail, the mean was still tested, so the tier stands and
 `inputs_tested` leaves out `sd`; when neither can fail, NOT_CHECKABLE.
+
+For DEBIT (ticket 16) the same reading never gives NOT_CHECKABLE: no 0/1
+data have an SD above √(n / (4 (n − 1))), so some SD printed above the
+reported one always fails, however large n or coarse the mean. A mean that
+could not fail on its own (n × unit ≥ 1) is still tested through the SD
+it implies, so DEBIT is NOT_CHECKABLE only without the binary declaration.
 
 ## Considered Options
 
