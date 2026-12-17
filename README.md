@@ -14,7 +14,8 @@ Status: early. Implemented and tested: 2×2 table reconstruction, the
 95% CI of sensitivity or specificity recomputed from its tables, two
 simple numerical error checks (percentage sums; five-number-summary
 order, within stated eligibility limits), participant-flow
-reconciliation, an SD bounded by the reported range, the F-to-p
+reconciliation, an SD bounded by the reported range (and mean), an SD
+or SE that the data's bounds rule out, the F-to-p
 conversion (the first statistic-recomputation check), the
 independent-samples t-test, the paired t-test with its implied
 correlation, the one-way ANOVA from group summaries, the χ² tests on
@@ -84,6 +85,9 @@ dtacheck sens-spec-ci --metric sensitivity --lower 68.9% --upper 91.1% \
 dtacheck percentage-sum --percentages 40% 40% 25% --mutually-exclusive
 dtacheck summary-order --lower-bound 30 --minimum 23.0 --median 34.0 --maximum 45.0
 dtacheck sd-range --sd 6.5 --minimum 10 --maximum 20 --n 20
+dtacheck sd-range --sd 5.130 --mean 11.0 --minimum 10 --maximum 20 --n 20
+dtacheck sd-or-se --mean 14.0 --spread 6.6 --labelled se --n 42 \
+    --lower-bound 0 --upper-bound 72 --bounds stated
 dtacheck f-to-p --f 6.193 --df1 1 --df2 23 --p "= .021"
 dtacheck independent-t --mean1 2060.10 --sd1 411.40 --n1 30 \
     --mean2 2115.03 --sd2 457.96 --n2 30 --p "= .311"
@@ -143,6 +147,22 @@ out of more than one group size, the result keeps its tier and carries the
 note `fits-several-n`, naming those sizes. If no table fits the metrics at all, the CI is NOT_CHECKABLE and the
 flag belongs to `two-by-two`.
 
+An SD's bound (`sd-range`) is the exact largest sample SD of n values
+between the min and max; given the mean too, the largest with that mean,
+which is tighter the nearer the mean is to an end.
+A spread printed with a mean (`sd-or-se`) is entered with its label as
+printed, `labelled = "sd"` or `"se"` (an SE implies SD = SE × √n), n, and
+the bounds the data lie in, with where they come from: `bounds =
+"observed"` (a reported min and max, read as rounded), `"stated"` (a
+range the paper states, such as a scale's 0 to 72, read exactly) or
+`"declared"` (your judgement of a range no real sample leaves, such as
+age 0 to 120; shown in the output). The SD is flagged if it is larger
+than any n values within the bounds with that mean can have, or, with
+observed bounds only, smaller than any can have with both the min and max
+present. Without both bounds nothing is tested. The evidence says whether
+the other label fits: "impossible as an SE, fits as an SD" is usually an
+honest mislabel (Heathers 2025 §4.1.4), and still a flag in the numbers
+as printed.
 A p-value is entered as printed and read as the claim it makes:
 `"= .032"`, `"< .001"`, `"> .05"`, `"= .000"` (below .0005) or `"n.s."`
 (p ≥ .05; for another stated threshold, enter that claim, e.g. `"> .10"`).

@@ -40,6 +40,12 @@ decisions, see `README.md` and `docs/adr/`.
   `p-set-aside`: an r×c χ² p that Pearson does not give is set aside, not
   tested. Not a tier: it neither makes nor clears a flag, and it is
   carried whatever the tier, a flag included (docs/adr/0013).
+- **Bounds (of the data)**: the range every value must lie in, with
+  where it comes from: `observed` (a reported min and max; both values
+  occur in the sample), `stated` (a range the paper states: a scale's
+  range, eligibility limits) or `declared` (the user's judgement, e.g.
+  age in [0, 120], made explicit like the `integer_data` declaration).
+  Used by `sd-or-se` (ticket 29).
 - **Signal**: the output of a probabilistic check: a probability or
   score, with its assumptions stated. Never a tier, never a flag.
 - **Witness**: a whole-number table that reproduces all reported values.

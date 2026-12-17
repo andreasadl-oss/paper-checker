@@ -21,6 +21,12 @@ the widest range: (top of max's interval) - (bottom of min's interval).
 Comparisons are made between squares, in exact rational arithmetic; the
 square root is only taken to show the bound.
 
+With a mean (optional), the bound is the exact largest sample SD of n
+values in [min, max] with that mean (k values at max, n - k - 1 at min and
+one in between), largest over the mean's rounding interval; it is never
+above the bound without one. The bound is shared with `sd-or-se`
+(`_sd_bounds`, ticket 29).
+
 Out of scope here: an SD that is too *small* for the range.
 
 This module is pure: no I/O, no LLM, exact rational arithmetic throughout.
@@ -30,8 +36,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from fractions import Fraction
-from math import isqrt
 
+from dtacheck.checks._sd_bounds import largest_variance, sqrt_text
 from dtacheck.display import shown_decimals
 from dtacheck.errors import InputError, whole_number
 from dtacheck.registry import REGISTRY
@@ -56,51 +62,41 @@ class SdRangeResult(CheckResult):
     max_sd_high: str = ""
 
 
-def _variance_per_unit_range(n: int) -> Fraction:
-    """Largest sample variance of n values in a range of width 1."""
-    return Fraction((n // 2) * ((n + 1) // 2), n * (n - 1))
-
-
-def _sqrt_text(y: Fraction, decimals: int, up: bool) -> str:
-    """sqrt(y) to `decimals` places, rounded down (or up), as text."""
-    scaled = y * 10 ** (2 * decimals)
-    q = isqrt(scaled.numerator // scaled.denominator)  # floor(sqrt(scaled))
-    if up and q * q != scaled:
-        q += 1
-    digits = str(q).rjust(decimals + 1, "0")
-    return f"{digits[:-decimals]}.{digits[-decimals:]}" if decimals else digits
-
-
-def _fits(sd: Interval, range_hi: Fraction, *, range_closed: bool, c: Fraction) -> bool:
-    """Is some SD in `sd` at most sqrt(c) * some range up to `range_hi`?"""
+def _fits(sd: Interval, variance: Fraction, *, bound_closed: bool) -> bool:
+    """Is some SD in `sd` at most sqrt(variance), the largest variance?"""
     lo = max(sd.lo, Fraction(0))
     lo_closed = sd.lo_closed or sd.lo < 0
-    if lo * lo != c * range_hi * range_hi:
-        return lo * lo < c * range_hi * range_hi
-    return lo_closed and range_closed
+    if lo * lo != variance:
+        return lo * lo < variance
+    return lo_closed and bound_closed
 
 
-def check_sd_range(*, sd: Reported, minimum: Reported, maximum: Reported, n: int) -> SdRangeResult:
+def check_sd_range(
+    *, sd: Reported, minimum: Reported, maximum: Reported, n: int, mean: Reported | None = None
+) -> SdRangeResult:
     """Can n values between `minimum` and `maximum` have a sample SD of `sd`?
 
-    `sd` is a sample SD (n - 1 in the denominator). The three reported values
-    must be on one scale: all with a percent sign (or percent=True) or none.
+    `sd` is a sample SD (n - 1 in the denominator). With `mean`, the bound
+    is the largest SD of n values in the range with that mean, which is
+    tighter the nearer the mean is to an end. The reported values must be
+    on one scale: all with a percent sign (or percent=True) or none.
 
     INFEASIBLE if even the smallest SD that rounds to the reported one
     exceeds the largest SD any sample could have at the widest range that
     rounds to the reported min and max; UNUSUAL_ROUNDING if it fits only
     when some value was truncated; NOT_CHECKABLE for n = 1, where a sample
-    SD does not exist. n < 1, a negative SD, or a printed minimum above the
-    printed maximum are input errors.
+    SD does not exist. n < 1, a negative SD, a printed minimum above the
+    printed maximum, or a mean outside them are input errors.
 
     Implements Heathers (2025) §4.1.5, the "quick" SD check, with the exact
     bound in place of "half the range".
     """
     experimental = REGISTRY[NAME].experimental
     whole_number(n, "n", minimum=1, what="a sample size")
-    if len({rep.is_percent for rep in (sd, minimum, maximum)}) > 1:
+    printed = (sd, minimum, maximum) + ((mean,) if mean is not None else ())
+    if len({rep.is_percent for rep in printed}) > 1:
         raise InputError(
-            "sd, minimum and maximum must be on the same scale: give all three "
+            "sd, minimum and maximum (and mean) must be on the same scale: give all "
             "with a percent sign, or none"
         )
     if sd.conventional().hi < 0:
@@ -112,6 +108,10 @@ def check_sd_range(*, sd: Reported, minimum: Reported, maximum: Reported, n: int
             f"minimum {minimum.text} is above maximum {maximum.text}; if the paper "
             "really prints them so, the summary-order check is the one that tests it"
         )
+    if mean is not None and (
+        mean.conventional().hi < minimum.conventional().lo or mean.conventional().lo > maximum.conventional().hi
+    ):
+        raise InputError(f"mean {mean.text} lies outside the minimum {minimum.text} and maximum {maximum.text}")
     if n == 1:
         return SdRangeResult(
             tier=Tier.NOT_CHECKABLE,
@@ -119,12 +119,14 @@ def check_sd_range(*, sd: Reported, minimum: Reported, maximum: Reported, n: int
             explanation="With n = 1 a sample SD (n - 1 in the denominator) does not exist, so nothing is tested.",
         )
 
-    c = _variance_per_unit_range(n)
+    mean_conv = None if mean is None else mean.conventional()
+    mean_lenient = None if mean is None else mean.rounded_or_truncated()
     widest = maximum.conventional().hi - minimum.conventional().lo
-    narrowest = max(Fraction(0), maximum.conventional().lo - minimum.conventional().hi)
+    largest = largest_variance(n, minimum.conventional().lo, maximum.conventional().hi, mean_conv)
+    narrowest = largest_variance(n, minimum.conventional().hi, maximum.conventional().lo, mean_conv)
     lenient_min, lenient_max = minimum.rounded_or_truncated(), maximum.rounded_or_truncated()
-    widest_lenient = lenient_max.hi - lenient_min.lo
-    widest_lenient_closed = lenient_max.hi_closed and lenient_min.lo_closed
+    largest_lenient = largest_variance(n, lenient_min.lo, lenient_max.hi, mean_lenient)
+    lenient_closed = lenient_max.hi_closed and lenient_min.lo_closed
 
     # Show values on the scale they were printed on.
     scale = 100 if sd.is_percent else 1
@@ -134,40 +136,41 @@ def check_sd_range(*, sd: Reported, minimum: Reported, maximum: Reported, n: int
     def shown(x: Fraction) -> str:
         return decimal_text(x * scale) + suffix
 
-    def bound(r: Fraction, up: bool) -> str:
-        return _sqrt_text(c * (r * scale) ** 2, decimals, up) + suffix
+    def bound(variance: Fraction, up: bool) -> str:
+        return sqrt_text(variance * scale * scale, decimals, up) + suffix
 
     smallest = max(Fraction(0), sd.conventional().lo)
 
     def result(tier: Tier, explanation: str) -> SdRangeResult:
         return SdRangeResult(
             tier=tier,
-            inputs_tested=("sd", "minimum", "maximum", "n"),
+            inputs_tested=("sd", "mean", "minimum", "maximum", "n") if mean else ("sd", "minimum", "maximum", "n"),
             experimental=experimental,
             explanation=explanation,
             reported_sd=sd.text,
             smallest_sd=shown(smallest),
             widest_range=shown(widest),
             max_sd_low=bound(narrowest, up=False),
-            max_sd_high=bound(widest, up=True),
+            max_sd_high=bound(largest, up=True),
         )
 
-    span = f"between {bound(narrowest, up=False)} and {bound(widest, up=True)}"
-    if _fits(sd.conventional(), widest, range_closed=True, c=c):
+    span = f"between {bound(narrowest, up=False)} and {bound(largest, up=True)}"
+    values = f"{n} values in the reported range" + (f" with mean {mean.text}" if mean else "")
+    if _fits(sd.conventional(), largest, bound_closed=True):
         return result(
             Tier.FEASIBLE,
-            f"The largest SD of {n} values in the reported range is {span}; "
+            f"The largest SD of {values} is {span}; "
             f"the reported SD, at least {shown(smallest)}, fits.",
         )
-    if _fits(sd.rounded_or_truncated(), widest_lenient, range_closed=widest_lenient_closed, c=c):
+    if _fits(sd.rounded_or_truncated(), largest_lenient, bound_closed=lenient_closed):
         return result(
             Tier.UNUSUAL_ROUNDING,
-            f"The largest SD of {n} values in the reported range is {span}, below the "
+            f"The largest SD of {values} is {span}, below the "
             f"reported SD (at least {shown(smallest)}); it fits only if the min or max "
             "was truncated instead of rounded.",
         )
     return result(
         Tier.INFEASIBLE,
-        f"The largest SD of {n} values in the reported range is {span}, below the "
+        f"The largest SD of {values} is {span}, below the "
         f"reported SD (at least {shown(smallest)}), under any conventional rounding or truncation.",
     )

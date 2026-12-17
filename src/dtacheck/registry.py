@@ -233,6 +233,42 @@ _SPECS = (
             Input("minimum", "reported", "reported minimum, as printed", required=True),
             Input("maximum", "reported", "reported maximum, as printed", required=True),
             Input("n", "count", "number of values the SD, min and max describe", required=True),
+            Input(
+                "mean", "reported",
+                "reported mean, as printed (optional); the bound is then the largest SD with that mean, "
+                "tighter the nearer the mean is to the min or max",
+            ),
+        ),
+    ),
+    CheckSpec(
+        name="sd-or-se",
+        description="Is a spread labelled SD or SE possible as labelled, given n and the bounds the data lie in?",
+        source="catalogue #10; Heathers (2025) §4.1.4, Confusing SD and SE",
+        thesis_core=False,
+        function="dtacheck.checks.sd_or_se:check_sd_or_se",
+        inputs=(
+            Input("mean", "reported", "reported mean, as printed", required=True),
+            Input("spread", "reported", "the spread printed with the mean (the ± value), as printed", required=True),
+            Input(
+                "labelled", "choice",
+                "what the paper calls the spread: sd or se (an SE implies SD = SE x sqrt(n))",
+                required=True, choices=("sd", "se"),
+            ),
+            Input("n", "count", "number of values the mean and spread describe", required=True),
+            Input("lower_bound", "reported", "lowest value the data can take, as printed (see bounds)"),
+            Input("upper_bound", "reported", "highest value the data can take, as printed (see bounds)"),
+            Input(
+                "bounds", "choice",
+                "where the bounds come from: observed (a reported min and max, read as rounded; only "
+                "then is a too-small SD tested), stated (a range the paper states, e.g. a scale's 0 to "
+                "72 or an eligibility limit, read exactly) or declared (your judgement of a range no real "
+                "sample leaves, e.g. age 0 to 120, read exactly and shown in the output)",
+                choices=("observed", "stated", "declared"),
+            ),
+        ),
+        requires=(
+            "the mean, the spread, its label and n; both bounds and their kind to test anything "
+            "(without them the result is NOT_CHECKABLE)"
         ),
     ),
     CheckSpec(

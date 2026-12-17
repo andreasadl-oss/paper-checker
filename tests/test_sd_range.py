@@ -246,3 +246,79 @@ def test_property_honest_sds_never_flag():
             n=n,
         )
         assert r.tier is Tier.FEASIBLE, (data, var, d_min, d_max, d_sd)
+
+
+# =============================================================================
+# With a mean (ticket 29): the exact bound for n values in [a, b] with that
+# mean, shared with sd-or-se. k values at b, n - k - 1 at a and one in
+# between: with t = n(m - a)/R, k = floor(t), f = t - k, the largest
+# variance is R^2 (k + f^2 - t^2/n)/(n - 1), largest over the mean's
+# rounding interval. Never above the bound without a mean.
+# =============================================================================
+def sd_range_mean(sd: str, mean: str, minimum: str, maximum: str, n: int):
+    return check_sd_range(
+        sd=Reported(sd), mean=Reported(mean), minimum=Reported(minimum), maximum=Reported(maximum), n=n,
+    )
+
+
+# The book's sample (min 10, max 20, n = 20) with mean "11.0", near the
+# minimum. Widest range [9.5, 20.5], R = 11; mean in [10.95, 11.05], so t in
+# [20 × 1.45/11, 20 × 1.55/11] = [2.636, 2.818], no integer inside. At the
+# top, t = 31/11, k = 2, f = 9/11: g = 2 + 81/121 - 961/2420 = 5499/2420,
+# variance 121 × 5499/(2420 × 19) = 5499/380 = 14.4711, SD 3.804084. (The
+# bottom end gives g = 2.0575, less.) The book's SD "5.130" fits without a
+# mean (bound 5.643) but not with this one. Truncation (mean below 12, max
+# below 21) gives at most t = 20 × 2.5/11.5 = 4.348, g = 3.176, variance
+# 132.25 × 3.176/19 = 22.1, SD 4.70 < 5.1295: tier 1.
+# At the narrowest range [10.5, 19.5], R = 9, t in [1, 11/9]: g(1) = 0.95,
+# g(11/9) = 1 + 4/81 - 121/1620 = 0.97469, variance 81 × 0.97469/19 =
+# 4.1552, SD 2.0384: the low end of the bound.
+def test_mean_near_an_end_tightens_the_bound():
+    r = sd_range_mean("5.130", "11.0", "10", "20", 20)
+    assert r.tier is Tier.INFEASIBLE
+    assert r.max_sd_high == "3.80409"  # sqrt(5499/380) = 3.8040837..., rounded up
+    assert r.max_sd_low.startswith("2.0384")
+    assert r.inputs_tested == ("sd", "mean", "minimum", "maximum", "n")
+    assert "mean 11.0" in r.explanation
+    assert sd_range_mean("3.80", "11.0", "10", "20", 20).tier is Tier.FEASIBLE
+
+
+# Mean "15", in the middle: t in [20 × 5/11, 20 × 6/11] = [9.09, 10.91]
+# holds t = 10 = n/2, so the bound is the one without a mean: 5.64289.
+def test_mean_in_the_middle_leaves_the_bound_unchanged():
+    r = sd_range_mean("5.130", "15", "10", "20", 20)
+    assert r.tier is Tier.FEASIBLE
+    assert (r.max_sd_low, r.max_sd_high) == ("4.61690", "5.64289")
+
+
+def test_mean_outside_the_range_raises():
+    with pytest.raises(InputError, match="outside"):
+        sd_range_mean("1", "25", "10", "20", 20)
+
+
+def test_mean_on_another_scale_raises():
+    with pytest.raises(InputError, match="same scale"):
+        check_sd_range(sd=Reported("1"), mean=Reported("15%"), minimum=Reported("10"), maximum=Reported("20"), n=20)
+
+
+def test_property_honest_sds_with_mean_never_flag():
+    rng = random.Random(20261229)
+    for _ in range(1000):
+        n = rng.randint(2, 40)
+        lo, hi = sorted(Fraction(rng.randint(-500, 500), rng.choice([1, 4, 10])) for _ in range(2))
+        if rng.random() < 0.4:
+            k = rng.randint(1, n - 1)
+            data = [lo] * k + [hi] * (n - k)
+        else:
+            data = [lo, hi] + [lo + (hi - lo) * Fraction(rng.randint(0, 100), 100) for _ in range(n - 2)]
+        mean = sum(data, Fraction(0)) / n
+        var = sum(((x - mean) ** 2 for x in data), Fraction(0)) / (n - 1)
+        d = [rng.choice([0, 1, 2]) for _ in range(3)]
+        r = check_sd_range(
+            sd=Reported(_round_sqrt_half_up(var, rng.choice([0, 1, 2, 3]))),
+            mean=Reported(round_fraction(mean, d[0])),
+            minimum=Reported(round_fraction(min(data), d[1])),
+            maximum=Reported(round_fraction(max(data), d[2])),
+            n=n,
+        )
+        assert r.tier is Tier.FEASIBLE, (data, var, d)

@@ -42,7 +42,7 @@ values are means ±SE"; checked on the rendered page):**
 
 **Blocked by:** none (04's bound is done).
 
-**Status:** ready-for-agent (in v0.1.0: blocks 18)
+**Status:** done (in v0.1.0: blocks 18)
 
 Decisions (2026-12-17, with the user):
 - **A new check, `sd-or-se`,** not an extension of `sd-range`. The bounds
@@ -80,20 +80,59 @@ Settled details:
 - **Fixture source.** Heydendael et al. (2003) is the book's own example
   (ADR 0001: book examples are allowed).
 
-- [ ] The book's example written first as tests (all four rows above),
+- [x] The book's example written first as tests (all four rows above),
       arithmetic in comments
-- [ ] Mean, SD/SE and bounds read as rounding intervals; each bound taken at
+- [x] Mean, SD/SE and bounds read as rounding intervals; each bound taken at
       its widest over them
-- [ ] Shared exact-bound helper; `sd-range` takes an optional mean, its
+- [x] Shared exact-bound helper; `sd-range` takes an optional mean, its
       existing tests unchanged, new tests for the tighter bound
-- [ ] Too-small direction with observed min/max, one test each way;
+- [x] Too-small direction with observed min/max, one test each way;
       `NOT_CHECKABLE` for it with stated or declared bounds
-- [ ] At least one infeasible, feasible and not-checkable case each
-- [ ] Seeded property test: honest data in [L, U] (observed min/max taken
+- [x] At least one infeasible, feasible and not-checkable case each
+- [x] Seeded property test: honest data in [L, U] (observed min/max taken
       from the data), SD or SE computed and labelled correctly,
       conventional rounding, never `INFEASIBLE`; the same for `sd-range`
       with a mean
-- [ ] Registry entry (experimental), CLI with help, TOML entry kind, one
+- [x] Registry entry (experimental), CLI with help, TOML entry kind, one
       in-process CLI test
-- [ ] Catalogue status for #10 (and #9's note on the mean) updated; the spec's Out of Scope entry for
+- [x] Catalogue status for #10 (and #9's note on the mean) updated; the spec's Out of Scope entry for
       #10 removed
+
+## Comments
+
+**2026-12-17 (agent):** Implemented. Ready for human review.
+
+`check_sd_or_se(mean=, spread=, labelled=, n=, lower_bound=, upper_bound=,
+bounds=)` in `checks/sd_or_se.py`; the bounds in `checks/_sd_bounds.py`
+(`largest_variance`, `smallest_variance_with_extremes`), shared with
+`sd-range`, which now takes an optional `mean`. The book's four rows are
+the first tests; the exact largest SDs are 28.541 (PASI cyclosporine),
+28.350 (PASI methotrexate), 57.594 and 55.875 (age, declared [0, 120]).
+
+Decisions taken, open to review:
+- Names: `labelled` ("sd" / "se"), not `label`, which is the entry label
+  in TOML and on the command line; `lower_bound` / `upper_bound` as in
+  `summary-order`; `bounds` is the kind.
+- Stated and declared bounds are read exactly (as `summary-order` reads
+  eligibility limits); observed bounds as rounding intervals.
+- The too-large bound does not require the extremes to be present, even
+  when observed: requiring them can only lower it, so the bound is sound
+  but can be slightly loose when the mean lies within (max − min)/n of an
+  end.
+- The least SD over the rounding intervals is found exactly: the pairs
+  (a, b) = (mean − min, max − mean) form a convex polygon, and the sum of
+  squares is convex in them, so the least value is on an edge.
+- Edges (a value exactly at a bound) are accepted, never flagged.
+- Input errors (exit 2): bounds without their kind or the reverse, an
+  unknown label or kind, a mean outside the bounds, lower above upper,
+  a negative spread, mixed scales, and, with observed bounds, a mean no
+  n values with both extremes present can have (n = 3, min 0, max 10,
+  mean 1). That last one is an impossibility in the numbers, but not of
+  the SD/SE label; like `sd-range`'s min > max it is refused, not flagged.
+- Only one bound given: NOT_CHECKABLE (no spread is too large).
+- The Bhatia–Davis cross-check and a brute force over k test
+  `largest_variance` directly (a shared helper, the seam both checks use).
+- `sd-range`'s help now lists "Optional inputs: mean": the one existing
+  CLI assertion that said it had none was changed. `test_sd_range.py` is
+  unchanged above the new tests.
+- The spec's Out of Scope had no entry for #10 left to remove.
