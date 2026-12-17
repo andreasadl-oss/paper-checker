@@ -75,7 +75,8 @@ whoever produced them (a person with WebPlotDigitizer, or a model).
 Any vision stack lives in an optional extra (`dtacheck[figures]`) or a
 separate package, never in the checks. The JATS pipeline (ADR 0006) has
 figures as raster images only; the ≥ 95% extraction gate (ADR 0007)
-would apply to the points. Manual-mode first; the adapter is outlook.
+would apply to the points. Manual-mode first. The digitiser itself (our own, small, with WPD as a
+reference only) is ticket 02.
 
 **Testing the digitiser on good plots** (user's point, 2026-12-17):
 before any flag rests on digitised points, measure the digitiser's error.
@@ -94,7 +95,8 @@ Spearman, not Pearson (the book's example does not say which). Try both,
 as other checks try variants, and flag only if neither fits within the
 tolerance.
 
-**Blocked by:** none for the count; 28 for r against a printed r.
+**Blocked by:** none for the count with hand-digitised points; 02 for
+points from an image; 28 for r against a printed r.
 
 - [ ] Triage decision on tier / signal / split, recorded (ADR if it
       changes what a tier can rest on)
