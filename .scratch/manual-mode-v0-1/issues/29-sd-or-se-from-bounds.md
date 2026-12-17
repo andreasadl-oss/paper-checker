@@ -6,7 +6,7 @@ the bounds the data must lie in. They learn whether the spread, read as
 labelled, is possible. For a spread labelled SE, the SD it implies is
 SE × √n. If that SD is larger than any n values within the bounds can
 have, the label cannot be right. Available from Python, as a `dtacheck`
-subcommand (or an extension of `sd-range`, see below) and as a TOML entry
+subcommand (`sd-or-se`) and as a TOML entry
 kind. Labelled experimental.
 
 **Why this is deterministic after all.** The spec left #10 out as "partly
@@ -42,42 +42,58 @@ values are means ±SE"; checked on the rendered page):**
 
 **Blocked by:** none (04's bound is done).
 
-**Status:** needs-triage (in v0.1.0: blocks 18; decided with the user 2026-12-17)
+**Status:** ready-for-agent (in v0.1.0: blocks 18)
 
-Questions to settle:
-- **New check or an extension of `sd-range`?** It is the same bound. Proposal:
-  extend `sd-range` with an optional mean (tighter bound, also useful
-  without any SE question), an `se` label (convert before testing) and a
-  bounds kind (observed / stated / declared). Then #10 and #9 share one
-  module, and the catalogue points both to it. A separate `sd-or-se` check
-  would be easier to find in `dtacheck list`.
-- **Exact or upper bound?** Bhatia–Davis is attained only when every value
-  can sit at L or U. For small n the exact maximum (k values at U, the
-  rest at L, one value in between) is a little lower. An upper bound never
-  gives a false flag; the exact maximum flags a little more. `sd-range`
-  chose exact; match it?
-- **The other direction (an SE printed as SD).** Only *observed* min and
-  max force a smallest SD (both values are in the sample: SD ≥
-  R / sqrt(2(n − 1)), tighter with the mean). Stated or declared bounds
-  force nothing. Ticket 04 left this out as "a separate check". In scope
-  here, or later?
-- **Tier and wording.** "Impossible as an SE, possible as an SD" is a
-  tier-1 inconsistency in the numbers as printed (ADR 0003 unchanged).
-  The usual innocent explanation is a mislabel, and the book stresses it is
-  "usually an honest mistake". The explanation should say so, beyond the
-  standard framing wording.
+Decisions (2026-12-17, with the user):
+- **A new check, `sd-or-se`,** not an extension of `sd-range`. The bounds
+  live in one shared helper that both checks use.
+- **The exact largest sample SD,** not the Bhatia–Davis formula: for n
+  values in [L, U] with mean m, k values at U, n − k − 1 at L and one in
+  between (whatever the mean requires), maximised over k and over the
+  rounding intervals. Exact rational arithmetic, as in `sd-range`.
+  Bhatia–Davis stays a cross-check in the tests (the exact maximum is
+  never above it).
+- **Both directions.** A spread labelled SE whose implied SD (SE × √n) is
+  too large, and a spread labelled SD that is too small. The smallest SD
+  exists only when min and max are *observed* (both values occur in the
+  sample): the exact least sample SD with both extremes present and the
+  given mean (without the mean, R / √(2(n − 1))). With stated or declared
+  bounds the too-small direction is `NOT_CHECKABLE` (nothing can fail,
+  ADR 0012), while the too-large direction still runs.
+- **Declared bounds are allowed** (e.g. age in [0, 120]): the kind of
+  bounds is an input, `observed`, `stated` (scale range, eligibility
+  limits) or `declared` (the user's judgement), and is shown in the text
+  output and in JSON. Without any bounds the check is `NOT_CHECKABLE`.
+- **`sd-range` takes an optional mean** and uses the shared exact bound
+  with it. Without a mean its results are unchanged (its existing tests
+  must pass untouched).
+
+Settled details:
+- **Tier and wording.** "Impossible as an SE, possible as an SD" (or the
+  reverse) is tier 1 in the numbers as printed (ADR 0003 unchanged). The
+  explanation names the likely innocent cause, a mislabel, which the book
+  calls "usually an honest mistake", and says whether the other reading
+  fits.
+- **Evidence:** the label, the implied SD (interval), the largest (and,
+  with observed bounds, smallest) possible SD, the bounds and their kind,
+  and whether the other label would fit.
 - **Fixture source.** Heydendael et al. (2003) is the book's own example
   (ADR 0001: book examples are allowed).
 
-- [ ] Shape decided (extension or new check; exact or upper bound; reverse direction)
 - [ ] The book's example written first as tests (all four rows above),
       arithmetic in comments
-- [ ] Mean, SD/SE and bounds read as rounding intervals; the bound taken at
+- [ ] Mean, SD/SE and bounds read as rounding intervals; each bound taken at
       its widest over them
+- [ ] Shared exact-bound helper; `sd-range` takes an optional mean, its
+      existing tests unchanged, new tests for the tighter bound
+- [ ] Too-small direction with observed min/max, one test each way;
+      `NOT_CHECKABLE` for it with stated or declared bounds
 - [ ] At least one infeasible, feasible and not-checkable case each
-- [ ] Seeded property test: honest data in [L, U], SD or SE computed and
-      labelled correctly, conventional rounding, never `INFEASIBLE`
+- [ ] Seeded property test: honest data in [L, U] (observed min/max taken
+      from the data), SD or SE computed and labelled correctly,
+      conventional rounding, never `INFEASIBLE`; the same for `sd-range`
+      with a mean
 - [ ] Registry entry (experimental), CLI with help, TOML entry kind, one
       in-process CLI test
-- [ ] Catalogue status for #10 updated; the spec's Out of Scope entry for
+- [ ] Catalogue status for #10 (and #9's note on the mean) updated; the spec's Out of Scope entry for
       #10 removed

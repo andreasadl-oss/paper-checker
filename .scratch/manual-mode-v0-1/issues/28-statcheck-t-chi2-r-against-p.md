@@ -28,37 +28,38 @@ over the printed statistic) is already there.
 **Blocked by:** none (05's groundwork is done). Best after 21 if the
 one-sided note is to show in the run summary.
 
-**Status:** needs-triage (in v0.1.0: blocks 18; decided with the user 2026-12-17)
+**Status:** ready-for-agent (in v0.1.0: blocks 18)
 
-Questions to settle:
-- **One new check or several?** Proposal: one check, `statistic-to-p`,
-  for t(df), χ²(df) and r(df), so that each statistic has one obvious
-  home. F, Z and Q stay in `f-to-p` and `z-or-q` (no duplicate
-  logic). Alternative: extend `z-or-q` into the general check and keep
-  `f-to-p` as is.
-- **APA text as an input form.** Parsing one result string the user pastes
-  (`--text "t(28) = 2.20, p = .036"`, or `text = "..."` in TOML) and
-  dispatching to the right check is deterministic and small. Parsing whole
-  PDFs stays out (that is the pipeline, ADR 0002). Is the string form
-  worth having in manual mode, or are flags enough?
-- **Sidedness.** Follows ticket 23: t and r one-sided when allowed (sign
-  gives the direction), χ² upper tail only.
-- **r.** t = r √df / √(1 − r²), with df = n − 2. The printed r is an
-  interval, so t and p are intervals too. |r| ≥ 1 is an input error.
-- **Agreement with R `statcheck`.** As with `scrutiny`: generate inputs
-  and `statcheck`'s verdicts offline in R, commit them with the script,
-  and compare in the tests (no R at test time). Where we differ on
-  purpose (statcheck treats a printed p as a point and uses its own
-  rounding rule; we use closed rounding intervals and `ReportedP`), the
-  difference is documented and only ever in the direction of fewer flags.
+Decisions (2026-12-17, with the user):
+- **One new check, `statistic-to-p`,** for t(df), χ²(df) and r(df). F, Z
+  and Q stay in `f-to-p` and `z-or-q`, unchanged. Shared logic goes
+  through `recompute.py`, not copies (ticket 24).
+- **Flags and TOML fields only.** No pasted APA string in v0.1.0 (the
+  parser would be manual-mode-only surface; the pipeline extracts with an
+  LLM, ADR 0002). It can be a later ticket.
+- **An R `statcheck` agreement fixture,** as for `scrutiny`
+  (`tests/fixtures/statcheck/<name>.R` and `.csv`, see
+  `docs/scrutiny-fixtures.md` for the pattern; R never needed at test
+  time). Where we differ on purpose (closed rounding intervals, `ReportedP`
+  claims such as "< .001", one-sided readings), the difference is
+  documented and only ever means fewer flags. Generating it needs R, which
+  this container may not have: if so, commit the script and ask the user
+  to run it.
 
-- [ ] Shape decided (one check or extending `z-or-q`; string input or not)
+Settled details:
+- **Sidedness** follows ticket 23: t and r one- or two-sided (the sign gives
+  the direction), χ² upper tail only.
+- **r:** t = r √df / √(1 − r²), df = n − 2. The printed r is an interval, so
+  t and p are too. |r| ≥ 1 is an input error.
+- **Inputs:** the statistic (as printed), df (whole number ≥ 1), p (as
+  printed). Without p the result is `NOT_CHECKABLE`.
+
 - [ ] Hand-worked examples written first as tests, arithmetic in comments
       (the book's §4.3 has no worked numbers, only StatCheck's screenshot)
 - [ ] t, χ² and r each: one infeasible, one feasible, one not-checkable case
 - [ ] Seeded property test: honest statistic and p, conventional rounding,
       never `INFEASIBLE`
-- [ ] `statcheck` agreement fixture (stored values, R script committed)
+- [ ] `statcheck` agreement fixture (stored values, R script committed; differences documented)
 - [ ] Registry entry (experimental), CLI subcommand with help, TOML entry
       kind, one in-process CLI test
 - [ ] Catalogue status for #16 updated; the spec's Out of Scope entry for
