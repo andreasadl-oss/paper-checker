@@ -169,13 +169,15 @@ def test_one_sided_truncated_is_tier_two_with_a_note():
 
 
 # A p no reading gives: flagged, no note (".05" fits none of the nine).
-# A χ² that fits nothing makes the result INFEASIBLE, even if the p fits
-# only one-sided: no note on a flag.
-def test_no_note_on_a_flag():
+# A χ² that fits nothing ("5.17": Pearson 5.07, Yates 4.41) makes the result
+# INFEASIBLE, and the p ".012" fits only Pearson halved (.01216): the flag
+# keeps the note, since a note follows its condition whatever the tier
+# (docs/adr/0013), and both findings are worth seeing.
+def test_flag_keeps_the_one_sided_note():
     assert notes(chi_squared(BOOK, p=".05")) == []
     r = chi_squared(BOOK, chi2="5.17", p=".012")
     assert r.tier is Tier.INFEASIBLE
-    assert r.notes == ()
+    assert notes(r) == [NOTE]
 
 
 # With a χ² that fits and a p that fits only one-sided, the note is set.

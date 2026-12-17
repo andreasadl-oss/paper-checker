@@ -179,14 +179,14 @@ def p_range(tail: Tail, s: Sequence[Range] | Range, sfs: Sequence[SF]) -> Range:
 
 
 def one_sided_note(
-    sidedness: str | None, tier: Tier, matched: Iterable[str], tail_of: Mapping[str, Tail]
+    sidedness: str | None, matched: Iterable[str], tail_of: Mapping[str, Tail]
 ) -> tuple[Note, ...]:
-    """The `one-sided-not-stated` note, when nothing was entered, the result
-    is not a flag, and of the p variants that fit (rounded or truncated:
-    `matched`, by name; `tail_of` gives each p variant's reading) only
-    one-sided ones do. Names not in `tail_of` (variants without a p) are
-    ignored."""
-    if sidedness is not None or tier in (Tier.INFEASIBLE, Tier.NOT_CHECKABLE):
+    """The `one-sided-not-stated` note, when nothing was entered and of the
+    p variants that fit (rounded or truncated: `matched`, by name; `tail_of`
+    gives each p variant's reading) only one-sided ones do, whatever the
+    tier (a flag on another value keeps it: docs/adr/0013). Names not in
+    `tail_of` (variants without a p) are ignored."""
+    if sidedness is not None:
         return ()
     found = {tail_of[name] for name in matched if name in tail_of}
     return (ONE_SIDED_NOT_STATED,) if found and Tail.TWO_SIDED not in found else ()

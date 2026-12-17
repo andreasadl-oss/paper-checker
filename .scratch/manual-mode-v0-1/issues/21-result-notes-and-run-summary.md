@@ -88,3 +88,10 @@ framing: results per tier (every tier, zeros included) and per note code
 with the entries' labels; JSON has `summary` = `{results, tiers, notes}`
 (note counts by code, only codes that occur). Single-check commands get
 no summary. Schema version stays 1.
+
+**2026-12-17 (review, decided with the user):** Notes are carried whatever
+the tier, a flag included, so findings stay visible later (ADR 0013).
+`bound-not-exact` now goes on every result above 12 groups, and
+`one-sided-not-stated` no longer drops off a result flagged on another
+value (`one_sided_note` lost its tier argument). Note texts say what to do;
+the r×c Fisher caveat is said once, in the note.

@@ -35,8 +35,8 @@ ends:
   it is bounded by min over c of sum(v_i (|c - mid_i| + width_i / 2)^2),
   the spread from c with each mean at its farther end. The bound is never
   below the true largest value, so it leans towards feasibility, but it
-  can be loose (see `.scratch/manual-mode-v0-1/issues/19-*`), so a result
-  that is not a flag carries the note `bound-not-exact`.
+  can be loose (see `.scratch/manual-mode-v0-1/issues/19-*`), so the
+  result carries the note `bound-not-exact` (a flag still holds).
 
 SSW grows with every SD. Welch's weights w_i fall as sd_i grows; each
 share w_i / W is bounded by its own weight at one end and the others' at
@@ -87,8 +87,8 @@ EXACT_GROUPS = 12  # up to this many groups, every corner of the box of means is
 BOUND_NOT_EXACT = Note(
     "bound-not-exact",
     f"with more than {EXACT_GROUPS} groups the largest F is bounded, not found exactly, so the check "
-    "is weaker: an F that is too large (or a p too small) may pass unflagged; "
-    "recompute the ANOVA from the raw data if it matters",
+    "is weaker: an F that is too large (or a p too small) may pass unflagged (a flag still holds); "
+    "recompute the ANOVA from the raw data if a pass matters",
 )
 _DF_GRID = 33  # grid points over Welch's df2 range
 _DF_SLACK = 1e-7  # relative widening of a p found by numerical search over df2
@@ -382,12 +382,11 @@ def check_one_way_anova(
             "under any conventional rounding or truncation."
         ),
     }[comparison.tier]
-    weaker = k > EXACT_GROUPS and comparison.tier is not Tier.INFEASIBLE  # a flag still holds
     return OneWayAnovaResult(
         tier=comparison.tier,
         inputs_tested=("groups", *(name.lower() for name in claims)),
         experimental=experimental,
         explanation=explanation,
-        notes=(BOUND_NOT_EXACT,) if weaker else (),
+        notes=(BOUND_NOT_EXACT,) if k > EXACT_GROUPS else (),
         **comparison.evidence(),
     )

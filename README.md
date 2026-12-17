@@ -164,7 +164,8 @@ one-sided in the direction of the data (p at most .5), as the book reads
 a p; if only the one-sided reading fits, the result keeps its tier and
 carries a **note**, `one-sided-not-stated`: a reporting issue to check in
 the paper's methods, not a flag. A one-sided test against the data (p
-above .5) is tried only when you state one-sided. Notes are
+above .5) is tried only when you state one-sided. A note is carried
+whatever the tier, a flag included (docs/adr/0013). Notes are
 shown under the explanation and in JSON as `notes`, a list of `code` and
 `text`. A χ² has no sign, so it takes only `two-sided` or `one-sided`;
 an F has one tail and takes none.
@@ -176,9 +177,9 @@ measurements that its t or p implies: flagged only if every reading
 (two- or one-sided) needs a correlation outside [-1, 1].
 A one-way ANOVA is tried as the classic (pooled-variance) and as Welch's
 ANOVA, and flagged only if neither reproduces the reported F and p. Above
-12 groups the largest F is bounded, not found exactly, so a result that is
-not a flag carries the note `bound-not-exact`: an F that is too large may
-pass. In a
+12 groups the largest F is bounded, not found exactly, so the result
+carries the note `bound-not-exact`: an F that is too large may pass (a
+flag still holds). In a
 file, give the groups as a list:
 `groups = [{ mean = "1.52", sd = "2.5", n = 20 }, ...]`.
 A χ² test on a table of counts is tried as Pearson's, Yates-corrected
