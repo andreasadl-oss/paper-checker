@@ -35,7 +35,11 @@ decisions, see `README.md` and `docs/adr/`.
   paper does not state; `fits-opposite-direction`: a stated direction
   is flagged but the other one fits (often groups entered the other way
   round); `fits-several-n`: a CI fits counts out of more than one group
-  size, so a pass says little. Not a tier: it neither makes nor clears a flag.
+  size, so a pass says little; `bound-not-exact`: a one-way ANOVA of
+  more than 12 groups uses a bound, so a too-large F may pass;
+  `p-set-aside`: an r×c χ² p that Pearson does not give is set aside, not
+  tested. Not a tier: it neither makes nor clears a flag, and it is
+  carried whatever the tier, a flag included (docs/adr/0013).
 - **Signal**: the output of a probabilistic check: a probability or
   score, with its assumptions stated. Never a tier, never a flag.
 - **Witness**: a whole-number table that reproduces all reported values.

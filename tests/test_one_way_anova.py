@@ -314,13 +314,19 @@ def test_many_groups():
     assert anova(MANY, p="< .001").tier is Tier.INFEASIBLE
 
 
-# Above 12 groups the explanation warns that the check is weaker: a value
-# that is really too large may pass. At 12 or fewer it says nothing.
-def test_many_groups_warn_that_the_check_is_weaker():
-    warning = "more than 12 groups"
-    assert warning in anova(MANY, p="0.937").explanation
-    assert warning in anova(MANY, p="< .001").explanation
-    assert warning not in anova(MANY[:12], p="0.937").explanation
+# Above 12 groups the result carries the note `bound-not-exact`: the check is
+# weaker, since a value that is really too large may pass. A flag carries
+# it too (a note follows its condition, whatever the tier: docs/adr/0013);
+# at 12 or fewer groups there is none.
+def test_many_groups_note_that_the_check_is_weaker():
+    passed = anova(MANY, p="0.937")
+    assert [n.code for n in passed.notes] == ["bound-not-exact"]
+    assert "more than 12 groups" in passed.notes[0].text
+    assert "more than 12 groups" not in passed.explanation  # said once, in the note
+    flagged = anova(MANY, p="< .001")
+    assert flagged.tier is Tier.INFEASIBLE
+    assert [n.code for n in flagged.notes] == ["bound-not-exact"]
+    assert anova(MANY[:12], p="0.937").notes == ()
 
 
 # --- Input errors -------------------------------------------------------------------

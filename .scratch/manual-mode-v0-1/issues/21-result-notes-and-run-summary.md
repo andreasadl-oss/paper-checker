@@ -21,7 +21,7 @@ ticket 09:
 
 **Blocked by:** none.
 
-**Status:** ready-for-agent
+**Status:** done
 
 Questions to settle (this touches ADR 0003, and ticket 19's decision of
 "no separate warnings field"):
@@ -40,17 +40,17 @@ Questions to settle (this touches ADR 0003, and ticket 19's decision of
 
 - [x] Decide the shape (field vs tier; note codes): a `notes` field, done in 23
 - [x] `one-sided-not-stated` set by chi-squared, independent-t, paired-t (23)
-- [ ] `bound-not-exact` on one-way-anova above 12 groups (replacing or
+- [x] `bound-not-exact` on one-way-anova above 12 groups (replacing or
       alongside the explanation's sentence)
-- [ ] `p-set-aside` on chi-squared when an r×c p is set aside (after
+- [x] `p-set-aside` on chi-squared when an r×c p is set aside (after
       ticket 20: only above its size cap)
-- [ ] Run summary in text and JSON
-- [ ] The run summary counts results by note code, every code that occurs
+- [x] Run summary in text and JSON
+- [x] The run summary counts results by note code, every code that occurs
       (e.g. `one-sided-not-stated`, `fits-opposite-direction`,
       `fits-several-n`), not a fixed list, so a FEASIBLE
       result that carries a note is not lost among the rest (see the
       2026-12-16 comment)
-- [ ] Tests: one per note code, through the public functions; CLI test
+- [x] Tests: one per note code, through the public functions; CLI test
       for the summary
 
 ## Comments
@@ -90,3 +90,20 @@ output and as a `summary` object in JSON, an added field, so no
 schema-version bump). Exit codes do not change. Order with ticket 20 does
 not matter; see its triage comment for the `p-set-aside` wiring. Ticket 18
 (v0.1.0 README) should land after this, or its README goes stale.
+
+**2026-12-17 (done):** `bound-not-exact` (one-way-anova above 12 groups,
+on a result that is not a flag, since a flag still holds) and
+`p-set-aside` (r×c chi-squared, whenever a p is set aside, the
+NOT_CHECKABLE case included) are notes; their sentences moved out of the
+explanations. `dtacheck run` ends with a summary block before the
+framing: results per tier (every tier, zeros included) and per note code
+with the entries' labels; JSON has `summary` = `{results, tiers, notes}`
+(note counts by code, only codes that occur). Single-check commands get
+no summary. Schema version stays 1.
+
+**2026-12-17 (review, decided with the user):** Notes are carried whatever
+the tier, a flag included, so findings stay visible later (ADR 0013).
+`bound-not-exact` now goes on every result above 12 groups, and
+`one-sided-not-stated` no longer drops off a result flagged on another
+value (`one_sided_note` lost its tier argument). Note texts say what to do;
+the r×c Fisher caveat is said once, in the note.

@@ -97,3 +97,10 @@ study with a real effect. The note says the threshold hides a far smaller
 p, not that the p is suspicious; the book's concern in example 2 is the
 effect's size for that n and setting. An effect size in the note (the
 book's "logical addition (b)") is left out: it differs per test.
+
+**2026-12-17 (from ticket 21's review):** ADR 0013 now says a note is
+carried whatever the tier, a flag included, whenever its condition holds.
+"No note on an INFEASIBLE result" above should be read as following from
+the condition (no fitting method, no recomputed p), not as a tier rule.
+Where a flag rests on another value and the p's methods still fit (e.g.
+chi-squared, whose χ² and p are matched separately), the note should fire.

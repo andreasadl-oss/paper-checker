@@ -191,6 +191,6 @@ def check_z_or_q(
         inputs_tested=inputs,
         experimental=experimental,
         explanation=explanation,
-        notes=one_sided_note(sidedness, comparison.tier, comparison.matched, tail_of),
+        notes=one_sided_note(sidedness, comparison.matched, tail_of),
         **comparison.evidence(),
     )

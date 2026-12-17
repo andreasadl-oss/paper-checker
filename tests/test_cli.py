@@ -1313,3 +1313,97 @@ def test_multiple_testing_help(capsys):
     assert "Required inputs: raw, adjusted" in flat
     assert "--benjamini-hochberg" in flat
     assert "--percent" not in flat
+
+
+# --- Run summary -------------------------------------------------------------------
+# `run` ends with a count of results per tier (NOT_CHECKABLE included, every
+# tier shown even at 0) and per note code, naming the entries that carry
+# each note, so a FEASIBLE result with a note (a p printed at half its
+# two-sided value passes with only `one-sided-not-stated`) is not lost
+# among the rest. Inputs are the hand examples used above: 86%/90% fits and
+# 87%/91% does not; Z = 2.10 with p = .018 fits only one-sided, and
+# Z = -2.10 with p = .018 fits "less", not the stated "greater"
+# (test_z_or_q.py); a p of .03 for the 2×3 table in
+# test_chi_squared.py is not Pearson's, so with no χ² it is set aside.
+SUMMARY_PAPER = """\
+[[check]]
+label = "Abstract"
+kind = "two-by-two"
+n_pos = 50
+n_neg = 40
+sensitivity = "86%"
+specificity = "90%"
+
+[[check]]
+label = "Table 2, row 3"
+kind = "two-by-two"
+n_pos = 50
+n_neg = 40
+sensitivity = "87%"
+specificity = "91%"
+
+[[check]]
+label = "AUC comparison"
+kind = "z-or-q"
+z = "2.10"
+p = "= .018"
+
+[[check]]
+label = "Stated greater"
+kind = "z-or-q"
+z = "-2.10"
+p = "= .018"
+sidedness = "greater"
+
+[[check]]
+label = "Table 3"
+kind = "chi-squared"
+table = [[10, 20, 30], [20, 20, 10]]
+p = "= .03"
+"""
+
+
+def test_run_text_ends_with_summary_of_tiers_and_notes(capsys, tmp_path):
+    code, out, _ = run(capsys, "run", write(tmp_path, SUMMARY_PAPER))
+    assert code == 1
+    blocks = out.strip().split("\n\n")
+    assert "not evidence of misconduct" in blocks[-1]  # the framing still closes the output
+    assert blocks[-2] == (
+        "Summary of 5 results:\n"
+        "  INFEASIBLE: 2\n"
+        "  UNUSUAL_ROUNDING: 0\n"
+        "  FEASIBLE: 2\n"
+        "  NOT_CHECKABLE: 1\n"
+        "  notes:\n"
+        "    fits-opposite-direction: 1 (Stated greater)\n"
+        "    one-sided-not-stated: 1 (AUC comparison)\n"
+        "    p-set-aside: 1 (Table 3)"
+    )
+
+
+def test_run_text_summary_without_notes(capsys, tmp_path):
+    code, out, _ = run(capsys, "run", write(tmp_path, PAPER))
+    assert code == 1
+    summary = out.strip().split("\n\n")[-2]
+    assert summary.startswith("Summary of 2 results:\n  INFEASIBLE: 1\n")
+    assert summary.endswith("  notes: none")
+
+
+def test_run_json_has_summary(capsys, tmp_path):
+    code, out, _ = run(capsys, "run", "--json", write(tmp_path, SUMMARY_PAPER))
+    assert code == 1
+    doc = json.loads(out)
+    assert doc["schema_version"] == 1  # an added field: no bump
+    assert doc["summary"] == {
+        "results": 5,
+        "tiers": {"infeasible": 2, "unusual_rounding": 0, "feasible": 2, "not_checkable": 1},
+        "notes": {"fits-opposite-direction": 1, "one-sided-not-stated": 1, "p-set-aside": 1},
+    }
+
+
+# A single check from flags is one result: it gets no summary.
+def test_single_check_has_no_summary(capsys):
+    _, out, _ = run(capsys, "two-by-two", *FEASIBLE_FLAGS)
+    assert "Summary" not in out
+    _, out, _ = run(capsys, "two-by-two", "--json", *FEASIBLE_FLAGS)
+    assert "summary" not in json.loads(out)

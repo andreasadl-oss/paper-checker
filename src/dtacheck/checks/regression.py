@@ -429,6 +429,6 @@ def check_regression(
         inputs_tested=tested,
         experimental=experimental,
         explanation=explanation,
-        notes=one_sided_note(sidedness, comparison.tier, comparison.matched, tail_of),
+        notes=one_sided_note(sidedness, comparison.matched, tail_of),
         **comparison.evidence(),
     )
