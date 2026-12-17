@@ -1417,8 +1417,9 @@ def test_multiple_testing_help(capsys):
 # among the rest. Inputs are the hand examples used above: 86%/90% fits and
 # 87%/91% does not; Z = 2.10 with p = .018 fits only one-sided, and
 # Z = -2.10 with p = .018 fits "less", not the stated "greater"
-# (test_z_or_q.py); a p of .03 for the 2×3 table in
-# test_chi_squared.py is not Pearson's, so with no χ² it is set aside.
+# (test_z_or_q.py); R's Fisher p of .7827 for its 4×4 `Job` table
+# (test_chi_squared.py) is not Pearson's, and the table is above the size
+# cap for Fisher's test, so with no χ² the p is set aside.
 SUMMARY_PAPER = """\
 [[check]]
 label = "Abstract"
@@ -1452,8 +1453,8 @@ sidedness = "greater"
 [[check]]
 label = "Table 3"
 kind = "chi-squared"
-table = [[10, 20, 30], [20, 20, 10]]
-p = "= .03"
+table = [[1, 3, 10, 6], [2, 3, 10, 7], [1, 6, 14, 12], [0, 1, 9, 11]]
+p = "= .7827"
 """
 
 

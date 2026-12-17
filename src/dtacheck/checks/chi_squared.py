@@ -14,8 +14,9 @@ fits:
               (2×2 tables only; c is capped at |O - E| as in R's
               chisq.test and SciPy's chi2_contingency)
     p = upper tail of chi-squared with (r - 1)(c - 1) df at X²
-    Fisher's exact test (2×2 tables only): p from the hypergeometric
-              distribution of the top-left cell, every margin fixed.
+    Fisher's exact test: p from the hypergeometric distribution of the
+              table, every margin fixed (2×2: of the top-left cell; r×c:
+              Freeman–Halton, by enumerating every table, `_fisher_rxc`).
 
 **One- and two-sided p (2×2 tables).** With one df, X² = z², so the
 χ² p is the two-sided p of a z test, halving it gives the one-sided p
@@ -46,12 +47,16 @@ worse of the two fits. A χ² that no test gives, or a p that no test
 gives, is still flagged.
 
 **Larger tables (r×c).** Yates's correction applies only to 2×2 tables.
-Fisher's exact test exists for r×c tables (R's `fisher.test` computes it),
-but SciPy computes it only by simulation, which is not deterministic, so
-it is not tried. Because a paper may have used it, a p that Pearson does
-not reproduce in an r×c table is never flagged: it is set aside, and the
-result rests on the χ² alone (or is NOT_CHECKABLE if no χ² was given).
-The result carries the note `p-set-aside`.
+Fisher's exact test for an r×c table (R's `fisher.test`, SPSS's exact
+test) has no sides, and SciPy computes it only by simulation, which is not
+deterministic; so it is computed here by enumerating every table with the
+observed margins (`dtacheck.checks._fisher_rxc`), with R's tie tolerance.
+That is tried only up to `MAX_TABLES` tables (bounded before enumerating,
+so the choice is deterministic). Above the cap, because a paper may have
+used Fisher's test, a p that Pearson does not reproduce is never flagged:
+it is set aside, and the result rests on the χ² alone (or is
+NOT_CHECKABLE if no χ² was given). The result carries the note
+`p-set-aside`.
 
 **Exact arithmetic.** Counts are whole numbers, so X² is an exact
 fraction: (O - E)² / E = (N O - R C)² / (N R C). Only the printed χ² and p
@@ -71,6 +76,7 @@ import numpy as np
 from scipy.stats import chi2 as chi2_distribution
 from scipy.stats import hypergeom
 
+from dtacheck.checks._fisher_rxc import MAX_TABLES, R_TIE_TOLERANCE, fisher_rxc_p
 from dtacheck.errors import InputError, whole_number
 from dtacheck.recompute import Comparison, Method, MethodTried, Range, RecomputationResult, compare
 from dtacheck.registry import REGISTRY
@@ -90,11 +96,12 @@ FISHER_ONE_SIDED = "Fisher's exact, one-sided"
 FISHER_OPPOSITE = "Fisher's exact, one-sided, opposite tail"
 # Relative tolerances for "no more likely than the observed table" in the
 # two-sided Fisher p: SciPy's and R's fisher.test's.
-_FISHER_TIE_TOLERANCES = (1e-14, 1e-7)
+_FISHER_TIE_TOLERANCES = (1e-14, R_TIE_TOLERANCE)
+FISHER_RXC = "Fisher's exact"  # r×c: no sides
 _RXC_FISHER_NOTE = (
-    "Fisher's exact test is not tried for tables larger than 2×2 "
-    "(SciPy computes it only by simulation), so a p that Pearson does not "
-    "reproduce is not flagged"
+    "Fisher's exact test is tried for a table larger than 2×2 only if at most "
+    f"{MAX_TABLES:,} tables share its margins (every one is enumerated), and this "
+    "one may have more, so a p that Pearson does not reproduce is not flagged"
 )
 P_SET_ASIDE = Note(
     "p-set-aside",
@@ -224,17 +231,17 @@ def check_chi_squared(
     `table` is a list of rows of whole-number counts, at least 2×2. `chi2`
     is read as the interval of true values it could have been rounded
     from, and `p` as the claim it makes ("= .032", "< .001", "n.s.", ...).
-    Yates and Fisher are tried for 2×2 tables only; for a larger table a p
-    that Pearson does not reproduce is set aside, since Fisher's exact test
-    is not tried there. `sidedness` is what the paper states: None
+    Yates is tried for 2×2 tables only; Fisher for a larger table only if
+    at most `MAX_TABLES` tables share its margins, and above that a p that
+    Pearson does not reproduce is set aside. `sidedness` is what the paper states: None
     (nothing: two-sided, and one-sided in the data's direction; a p that
     fits only one-sided carries the note `one-sided-not-stated`),
     "two-sided" or "one-sided" (either tail); a χ² has no direction, so "greater" and "less" are input
     errors, and "one-sided" is one for a table larger than 2×2. INFEASIBLE only if no method fits every reported
     value under any accepted rounding; UNUSUAL_ROUNDING if one fits only
     when a value was truncated; NOT_CHECKABLE when neither a χ² nor a p
-    claim narrower than [0, 1] is given (or, for a larger table, only a p
-    that Pearson does not reproduce). A negative or percent χ², a negative
+    claim narrower than [0, 1] is given (or, for a table above the cap,
+    only a p that Pearson does not reproduce). A negative or percent χ², a negative
     or fractional count, a ragged table or an empty row or column is an
     input error.
 
@@ -282,6 +289,7 @@ def check_chi_squared(
         # direction, or one-sided in the other (the opposite tail; a χ² has no
         # sign, so there is no "greater" or "less").
         candidates: dict[str, tuple[Range, Tail | None]] = {}
+        fisher_tried = two_by_two
         for name, x2 in statistics.items():
             p_value = _chi2_p(x2, df)
             candidates[name] = Range(p_value, p_value), Tail.TWO_SIDED
@@ -293,6 +301,9 @@ def check_chi_squared(
             candidates[FISHER_TWO_SIDED] = two_sided, Tail.TWO_SIDED
             candidates[FISHER_ONE_SIDED] = one_sided, Tail.DATA
             candidates[FISHER_OPPOSITE] = other, _OPPOSITE
+        elif (fisher := fisher_rxc_p(counts)) is not None:  # None: above the size cap
+            fisher_tried = True
+            candidates[FISHER_RXC] = Range(fisher, fisher), Tail.TWO_SIDED  # no sides: read as two-sided
         by_sidedness: dict[str | None, set[Tail | None]] = {
             None: {Tail.TWO_SIDED, Tail.DATA},
             TWO_SIDED: {Tail.TWO_SIDED},
@@ -302,7 +313,7 @@ def check_chi_squared(
         tried = [name for name, (_, tail) in candidates.items() if tail in wanted]
         tail_of = {name: candidates[name][1] or Tail.DATA for name in tried}  # for the note: one-sided
         by_p = compare(p, {name: _fixed(candidates[name][0]) for name in tried})
-        if two_by_two or by_p.tier is not Tier.INFEASIBLE:
+        if fisher_tried or by_p.tier is not Tier.INFEASIBLE:
             comparisons["p"] = by_p
         elif chi2 is None:
             return ChiSquaredResult(
@@ -342,8 +353,8 @@ def check_chi_squared(
             "under any conventional rounding or truncation."
         ),
     }[comparison.tier]
-    if not two_by_two and not set_aside:
-        explanation += " Yates's correction and Fisher's exact test apply to 2×2 tables only and are not tried."
+    if not two_by_two:
+        explanation += " Yates's correction applies to 2×2 tables only and is not tried."
     notes: tuple[Note, ...] = (P_SET_ASIDE,) if set_aside else ()
     if "p" in comparisons:
         notes += one_sided_note(sidedness, comparisons["p"].methods_tried, tail_of)

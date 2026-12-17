@@ -210,12 +210,15 @@ flag still holds). In a
 file, give the groups as a list:
 `groups = [{ mean = "1.52", sd = "2.5", n = 20 }, ...]`.
 A χ² test on a table of counts is tried as Pearson's, Yates-corrected
-(2×2 only) and Fisher's exact test (2×2 only), each two- and one-sided for
-a 2×2 table, and flagged only if none reproduces the reported χ² or p. The
+(2×2 only) and Fisher's exact test, each two- and one-sided for a 2×2
+table, and flagged only if none reproduces the reported χ² or p. The
 χ² and the p are matched separately, since software prints every test in
-one table and a paper may copy from two rows. Fisher's test is not tried
-for larger tables, so there a p that Pearson does not reproduce is set
-aside, never flagged, and the result carries the note `p-set-aside`. In a
+one table and a paper may copy from two rows. For a larger table Fisher's
+test (which has no sides there) is exact, as R's `fisher.test`: every table
+with the observed margins is enumerated, up to 3,000,000 tables (about a
+second). Above that it is not tried, so a p that Pearson does not
+reproduce is set aside, never flagged, and the result carries the note
+`p-set-aside`. In a
 file, give the table as a list of rows:
 `table = [[9, 57], [117, 325]]`.
 A regression row is checked as statistic = coefficient / SE and p from

@@ -13,7 +13,9 @@ usually one of three, and a paper may not say which:
     Fisher's exact test (2×2): p from the hypergeometric distribution of
               the top-left cell with every margin fixed; two-sided as R's
               fisher.test (tables no more likely than the observed one),
-              or one-sided in the direction of the data.
+              or one-sided in the direction of the data. For r×c, exact by
+              enumeration (no sides), up to a size cap; above it a p
+              that Pearson does not give is set aside.
 
 Counts are whole numbers, so X² is computed exactly; only the printed
 X² and p stand for intervals. A result is flagged only if no method
@@ -25,6 +27,7 @@ chisq.test and fisher.test (as printed by the book) or SciPy
 (chi2_contingency, fisher_exact), which agree.
 """
 
+import math
 from decimal import ROUND_HALF_EVEN, ROUND_HALF_UP
 from fractions import Fraction
 
@@ -32,6 +35,7 @@ import numpy as np
 import pytest
 from scipy import stats
 
+from dtacheck.checks._fisher_rxc import MAX_TABLES, fisher_rxc_p, tables_bound
 from dtacheck.checks.chi_squared import check_chi_squared
 from dtacheck.errors import InputError
 from dtacheck.reported import Interval, Reported, ReportedP
@@ -44,6 +48,7 @@ YATES = "Yates (continuity-corrected)"
 FISHER_2 = "Fisher's exact, two-sided"
 FISHER_1 = "Fisher's exact, one-sided"
 FISHER_OTHER = "Fisher's exact, one-sided, opposite tail"
+FISHER_RXC = "Fisher's exact"  # r×c tables: no sides
 PEARSON_1 = "Pearson, one-sided (half p)"
 PEARSON_OTHER = "Pearson, one-sided, opposite tail (1 - half p)"
 YATES_1 = "Yates (continuity-corrected), one-sided (half p)"
@@ -286,14 +291,16 @@ def test_nothing_to_test_is_not_checkable(p):
 #     X² = 6.364²/16.364 + 1.818²/21.818 + 8.182²/21.818
 #        + 6.364²/13.636 + 1.818²/18.182 + 8.182²/18.182 = 12.528
 #     df = (2 - 1)(3 - 1) = 2,  p = exp(-12.528/2) = 0.001904
-# Only Pearson is tried, two-sided (with 2 df, no one-sided reading).
+# Pearson's χ² is tried, and for p Pearson and Fisher's exact test (no
+# Yates: 2×2 only), two-sided (with 2 df, no one-sided reading).
 RXC = [[10, 20, 30], [20, 20, 10]]
 
 
 def test_rxc_pearson():
     r = chi_squared(RXC, chi2="12.53", p=".002")
     assert r.tier is Tier.FEASIBLE
-    assert [m.method for m in r.methods_tried] == ["chi2: " + PEARSON, "p: " + PEARSON]
+    assert [m.method for m in r.methods_tried] == ["chi2: " + PEARSON, "p: " + PEARSON, "p: " + FISHER_RXC]
+    assert "p: " + PEARSON in r.matched
     assert "2×2 tables only" in r.explanation
     assert chi_squared(RXC, chi2="12.53", p=".002", sidedness="two-sided").tier is Tier.FEASIBLE
 
@@ -304,27 +311,141 @@ def test_rxc_wrong_chi2_is_infeasible():
     assert chi_squared(RXC, chi2="12.35").tier is Tier.INFEASIBLE
 
 
-# A p that Pearson does not give may be Fisher's exact p, which is not
-# tried for an r×c table, so it is never flagged: with no χ² there is
-# nothing left to test; with a χ², the χ² alone is tested. Either way the
-# result carries the note `p-set-aside`, so the count of set-aside ps is
-# not lost in the explanation.
-def test_rxc_p_not_from_pearson_is_set_aside():
-    alone = chi_squared(RXC, p=".03")
+# Below the size cap Fisher's exact test is tried, so a p that neither
+# Pearson (.0019) nor Fisher gives is flagged: ".03" claims [.025, .035]
+# (truncated, [.03, .04)), and Fisher's p is near Pearson's for a table
+# this size (.0018; the hand-worked 2×3 above is where they differ).
+def test_rxc_p_from_no_test_is_flagged():
+    r = chi_squared(RXC, p=".03")
+    assert r.tier is Tier.INFEASIBLE
+    assert r.matched == ()
+    assert r.notes == ()
+
+
+# --- Above the size cap: the p is set aside -----------------------------------------
+# R's ?fisher.test example `Job` (Agresti's income × job satisfaction
+# data), stored here (no R at test time). R fills matrix(c(1,2,1,0,
+# 3,3,6,1, 10,10,14,9, 6,7,12,11), 4, 4) by column, so the rows (income)
+# are [1, 3, 10, 6], [2, 3, 10, 7], [1, 6, 14, 12], [0, 1, 9, 11]; N = 96.
+# R: fisher.test(Job) p = 0.7827; chisq.test(Job) X² = 5.9655, df = 9,
+# p = 0.7434. Too many tables share its margins to enumerate (the bound
+# is 138,630,800, against a cap of 3,000,000), so Fisher's test is not
+# tried, and R's p, which Pearson does not give, is set aside, never
+# flagged: with no χ² there is nothing left to test; with a χ², the χ²
+# alone is tested. Either way the result carries the note `p-set-aside`,
+# so the count of set-aside ps is not lost in the explanation.
+JOB = [[1, 3, 10, 6], [2, 3, 10, 7], [1, 6, 14, 12], [0, 1, 9, 11]]
+
+
+def test_rxc_above_the_cap_p_is_set_aside():
+    alone = chi_squared(JOB, p="0.7827")
     assert alone.tier is Tier.NOT_CHECKABLE
     assert [n.code for n in alone.notes] == ["p-set-aside"]
     assert "Fisher" in alone.notes[0].text and "Fisher" not in alone.explanation  # said once
-    with_chi2 = chi_squared(RXC, chi2="12.53", p=".03")
+    assert f"{MAX_TABLES:,}" in alone.notes[0].text
+    with_chi2 = chi_squared(JOB, chi2="5.9655", p="0.7827")
     assert with_chi2.tier is Tier.FEASIBLE
     assert with_chi2.inputs_tested == ("table", "chi2")
     assert [n.code for n in with_chi2.notes] == ["p-set-aside"]
     assert "set aside" in with_chi2.notes[0].text and "Fisher" in with_chi2.notes[0].text
     assert "set aside" not in with_chi2.explanation  # said once, in the note
-    both_wrong = chi_squared(RXC, chi2="12.35", p=".03")
+    both_wrong = chi_squared(JOB, chi2="5.17", p="0.7827")
     assert both_wrong.tier is Tier.INFEASIBLE
     assert [n.code for n in both_wrong.notes] == ["p-set-aside"]
     # A p that Pearson gives is tested, not set aside.
-    assert chi_squared(RXC, chi2="12.53", p=".002").notes == ()
+    pearson = chi_squared(JOB, chi2="5.9655", p="0.7434")
+    assert pearson.tier is Tier.FEASIBLE
+    assert pearson.notes == ()
+    assert [m.method for m in pearson.methods_tried] == ["chi2: " + PEARSON, "p: " + PEARSON]
+
+
+# --- Fisher's exact test for r×c tables (ticket 20) ---------------------------------
+# Fisher's exact test generalises to r×c (Freeman–Halton; R's fisher.test,
+# SPSS's exact test): with every margin fixed, a table has probability
+#     P = (prod of row totals!)(prod of column totals!) / (N! prod of cells!)
+# and p sums P over every table with the observed margins that is no more
+# likely than the observed one (R: up to a relative 1e-7, so exact ties
+# count). An r×c test has no sides.
+#
+# Hand-worked 2×3: [3, 1, 1] / [0, 2, 3]. Row totals 5, 5; columns 3, 3, 4;
+# N = 10. The constant is 5!5!3!3!4!/10! = 24/7, so P = (24/7) / D with
+# D = prod of cells!. A table is fixed by its first row (a, b, c), a + b + c
+# = 5, a <= 3, b <= 3, c <= 4: 14 tables, with D (first row; second row):
+#     (0,1,4) 24·12 = 288   (0,2,3) 12·6 = 72    (0,3,2) 12·12 = 144
+#     (1,0,4) 24·12 = 288   (1,1,3)  6·4 = 24    (1,2,2)  4·4  = 16
+#     (1,3,1)  6·12 = 72    (2,0,3) 12·6 = 72    (2,1,2)  4·4  = 16
+#     (2,2,1)  4·6  = 24    (2,3,0) 12·24 = 288  (3,0,2) 12·12 = 144
+#     (3,1,1)  6·12 = 72    (3,2,0) 12·24 = 288
+# (sum of 1/D = 7/24, so the P sum to 1). Observed (3,1,1): D = 72, P = 1/21.
+# No more likely: D >= 72, that is 4/288 + 2/144 + 4/72 (three exact ties
+# besides the observed table) = 1/12, so p = (24/7)/12 = 2/7 = 0.2857.
+# Pearson: E = 1.5, 1.5, 2 in both rows; X² = 2(1.5 + 1/6 + 1/2) = 4.333,
+# 2 df, p = exp(-4.333/2) = 0.1146. ".29" ([.285, .295]) is Fisher's only,
+# ".11" ([.105, .115]) Pearson's only.
+SMALL_2X3 = [[3, 1, 1], [0, 2, 3]]
+
+
+@pytest.mark.parametrize("p, method", [(".29", FISHER_RXC), (".2857", FISHER_RXC), (".11", PEARSON)])
+def test_rxc_fisher_hand_worked_2x3(p, method):
+    r = chi_squared(SMALL_2X3, p=p)
+    assert r.tier is Tier.FEASIBLE
+    assert r.matched == (method,)
+    assert [m.method for m in r.methods_tried] == [PEARSON, FISHER_RXC]
+    assert r.notes == ()
+
+
+# Hand-worked 3×3: 2s on the diagonal, 0s elsewhere. Every margin is 2;
+# N = 6; the constant is (2!)^6/6! = 64/720 = 4/45. The 21 tables with
+# these margins:
+#     6 with a 2 in each row and column (the permutations):  D = 2·2·2 = 8
+#     9 with one 2 and four 1s (the 2 in any of the 9 cells):  D = 2
+#     6 with six 1s (all 1s less a permutation):               D = 1
+# (6/8 + 9/2 + 6 = 45/4, so the P sum to 1.) The observed table is one of
+# the six with D = 8, the least likely: p = 6 × (4/45)/8 = 1/15 = 0.0667.
+# Pearson: E = 2/3 in every cell; X² = 3 (4/3)²/(2/3) + 6 (2/3)²/(2/3)
+# = 8 + 4 = 12, 4 df, p = exp(-6)(1 + 6) = 0.01735.
+SMALL_3X3 = [[2, 0, 0], [0, 2, 0], [0, 0, 2]]
+
+
+@pytest.mark.parametrize("p, method", [(".067", FISHER_RXC), (".0667", FISHER_RXC), (".017", PEARSON)])
+def test_rxc_fisher_hand_worked_3x3(p, method):
+    r = chi_squared(SMALL_3X3, p=p)
+    assert r.tier is Tier.FEASIBLE
+    assert r.matched == (method,)
+
+
+# Fisher's r×c test has no sides: "two-sided" tries it (and the result has
+# no note); "one-sided" stays an input error (below).
+def test_rxc_fisher_is_two_sided():
+    r = chi_squared(SMALL_2X3, p=".29", sidedness="two-sided")
+    assert r.tier is Tier.FEASIBLE
+    assert r.matched == (FISHER_RXC,)
+    assert r.notes == ()
+
+
+# Matched separately, as for 2×2: Pearson's χ² (4.333) next to Fisher's p
+# (copied from two rows of one output table) fits; a p no test gives
+# (".20": Pearson .1146, Fisher .2857) is flagged.
+def test_rxc_pearson_chi2_with_fisher_p():
+    r = chi_squared(SMALL_2X3, chi2="4.33", p=".29")
+    assert r.tier is Tier.FEASIBLE
+    assert r.matched == ("chi2: " + PEARSON, "p: " + FISHER_RXC)
+    wrong = chi_squared(SMALL_2X3, chi2="4.33", p=".20")
+    assert wrong.tier is Tier.INFEASIBLE
+    assert "the reported p" in wrong.explanation
+
+
+# The size cap rests on a bound counted before enumerating (a count, never
+# a time limit, so the choice is deterministic). It must never be below the
+# true number of tables, and is exact for two rows: the hand-worked 2×3
+# has 14 tables, the 3×3 has 21 (both counted above). R's `Job` is above
+# the cap, so no p is computed for it.
+def test_rxc_size_bound():
+    assert tables_bound(SMALL_2X3) == 14
+    assert tables_bound(SMALL_3X3) >= 21
+    assert tables_bound(JOB) > MAX_TABLES
+    assert fisher_rxc_p(JOB) is None
+    assert fisher_rxc_p(SMALL_2X3) == pytest.approx(2 / 7, rel=1e-12)
 
 
 # --- Input errors ---------------------------------------------------------------------
@@ -407,21 +528,67 @@ def _table(rng: np.random.Generator) -> list[list[int]]:
             return table
 
 
+def _compositions(total: int, caps: list[int]):
+    """Every way to split `total` into len(caps) counts, each within its cap."""
+    if len(caps) == 1:
+        if total <= caps[0]:
+            yield (total,)
+        return
+    for x in range(min(total, caps[0]) + 1):
+        for rest in _compositions(total - x, caps[1:]):
+            yield (x,) + rest
+
+
+def _tables(rows: list[int], cols: list[int]):
+    """Every table with these row and column totals, row by row."""
+    if len(rows) == 1:
+        yield [tuple(cols)]
+        return
+    for first in _compositions(rows[0], cols):
+        for rest in _tables(rows[1:], [c - x for c, x in zip(cols, first)]):
+            yield [first] + rest
+
+
+def _fisher_rxc_by_brute_force(table: list[list[int]]) -> float:
+    """Fisher's exact p for an r×c table, independently of the check: every
+    table with the observed margins, in exact integers. P is proportional
+    to 1 / (product of cells!), so p is the share of that weight carried by
+    the tables no more likely than the observed one (exact ties included)."""
+    def weight(t) -> int:
+        return math.prod(math.factorial(x) for row in t for x in row)
+
+    observed = weight(table)
+    total, kept = Fraction(0), Fraction(0)
+    for t in _tables([sum(r) for r in table], [sum(c) for c in zip(*table)]):
+        w = weight(t)
+        total += Fraction(1, w)
+        if w >= observed:
+            kept += Fraction(1, w)
+    return float(kept / total)
+
+
+_BRUTE_FORCE_N = 16  # the brute force above is quick up to about this N
+
+
 def _honest(table: list[list[int]], rng: np.random.Generator) -> tuple[float | None, float, bool, bool]:
-    """A χ² (or None, for Fisher) and p, computed independently with SciPy by
-    a randomly chosen method that applies to the table, and whether that p
-    is two-sided and whether it is an opposite tail. A one-sided p may be in
-    either direction: the data's (half p, Fisher's smaller tail) or the
-    other (1 - half p, the larger)."""
+    """A χ² (or None, for Fisher) and p, computed independently (SciPy, or
+    the brute force above for r×c Fisher) by a randomly chosen method that
+    applies to the table, and whether that p is two-sided and whether it is
+    an opposite tail. A one-sided p may be in either direction: the data's
+    (half p, Fisher's smaller tail) or the other (1 - half p, the larger)."""
     methods = ["pearson"]
     if np.shape(table) == (2, 2):
         methods += [
             "pearson halved", "pearson opposite", "yates", "yates halved", "yates opposite",
             "fisher two-sided", "fisher one-sided", "fisher opposite",
         ]
+    elif sum(map(sum, table)) <= _BRUTE_FORCE_N:  # well below the size cap
+        methods += ["fisher r×c"]
     method = methods[int(rng.integers(len(methods)))]
-    two_sided = method in ("pearson", "yates", "fisher two-sided")
+    two_sided = method in ("pearson", "yates", "fisher two-sided", "fisher r×c")
     opposite = method.endswith("opposite")
+    if method == "fisher r×c":
+        return None, _fisher_rxc_by_brute_force(table), two_sided, opposite
     if method.startswith(("pearson", "yates")):
         x2, p, _, _ = stats.chi2_contingency(table, correction=method.startswith("yates"))
         p = float(p)
@@ -438,11 +605,15 @@ def _honest(table: list[list[int]], rng: np.random.Generator) -> tuple[float | N
 
 # Honest values, with the sidedness entered or not, never flag; the note
 # appears exactly when nothing was entered and no two-sided p method fits.
+# Small r×c tables get Fisher's exact p too (ticket 20), from the brute
+# force above, so a p that only Fisher gives is never flagged below the cap.
 def test_property_honest_tables_never_flag():
     rng = np.random.default_rng(20261215)
+    fisher_rxc_cases = 0
     for _ in range(1500):
         table = _table(rng)
         x2, p, two_sided, opposite = _honest(table, rng)
+        fisher_rxc_cases += x2 is None and np.shape(table) != (2, 2)
         statements = [None, "two-sided" if two_sided else "one-sided"]
         entered = statements[int(rng.integers(2))]
         if entered is None and opposite:
@@ -467,7 +638,8 @@ def test_property_honest_tables_never_flag():
         p_tested = p_text is not None and not vacuous_p
         expect_note = p_tested and entered is None and one_sided_note_expected(
             r.methods_tried,
-            lambda m: m.removeprefix("p: ") in {PEARSON, YATES, FISHER_2},
+            lambda m: m.removeprefix("p: ") in {PEARSON, YATES, FISHER_2, FISHER_RXC},
             lambda m: chi2_text is None or m.startswith("p: "),
         )
         assert notes(r) == ([NOTE] if expect_note else []), case
+    assert fisher_rxc_cases >= 30  # the r×c Fisher p is exercised
