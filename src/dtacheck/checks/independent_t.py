@@ -276,6 +276,6 @@ def check_independent_t(
         inputs_tested=GROUP_INPUTS + tested,
         experimental=experimental,
         explanation=explanation,
-        notes=one_sided_note(sidedness, comparison.matched, tail_of),
+        notes=one_sided_note(sidedness, comparison.methods_tried, tail_of),
         **comparison.evidence(),
     )

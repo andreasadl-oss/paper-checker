@@ -40,6 +40,7 @@ from dtacheck.errors import InputError
 from dtacheck.recompute import Fit
 from dtacheck.reported import Reported, ReportedP
 from dtacheck.result import Tier
+from honest_p import one_sided_note_expected
 from rounding import round_float
 
 FOUR = ("Student two-sided", "Student one-sided", "Welch two-sided", "Welch one-sided")
@@ -452,8 +453,10 @@ def test_property_honest_t_and_p_never_flag():
         vacuous_p = ReportedP(p_text).conventional() == ReportedP("<= 1").conventional()
         expected = Tier.NOT_CHECKABLE if give == 1 and vacuous_p else Tier.FEASIBLE
         assert r.tier is expected, case
-        two_sided_fits = any(m.endswith("two-sided") for m in r.matched)
-        expect_note = give != 0 and not vacuous_p and entered is None and not two_sided_fits
+        expect_note = (
+            give != 0 and not vacuous_p and entered is None
+            and one_sided_note_expected(r.methods_tried, lambda m: m.endswith("two-sided"))
+        )
         assert notes(r) == ([NOTE] if expect_note else []), case
         # Entered the wrong way round: flagged only with the note
         # that the other direction fits.

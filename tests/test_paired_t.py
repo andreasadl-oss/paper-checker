@@ -40,6 +40,7 @@ from dtacheck.errors import InputError
 from dtacheck.recompute import Fit
 from dtacheck.reported import Reported, ReportedP
 from dtacheck.result import Tier
+from honest_p import one_sided_note_expected
 from rounding import round_float
 
 GREATER, LESS = "one-sided (greater)", "one-sided (less)"
@@ -397,7 +398,7 @@ def test_property_honest_paired_t_never_flags():
             continue
         assert r.tier is Tier.FEASIBLE, case
         p_tested = give != 0 and not vacuous_p
-        expect_note = p_tested and entered is None and "two-sided" not in r.matched
+        expect_note = p_tested and entered is None and one_sided_note_expected(r.methods_tried, lambda m: m == "two-sided")
         assert notes(r) == ([NOTE] if expect_note else []), case
         # Entered the wrong way round: flagged only with the note
         # that the other direction fits.

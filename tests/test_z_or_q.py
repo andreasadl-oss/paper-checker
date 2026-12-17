@@ -30,6 +30,7 @@ from dtacheck.errors import InputError
 from dtacheck.recompute import Fit
 from dtacheck.reported import Reported, ReportedP
 from dtacheck.result import Tier
+from honest_p import one_sided_note_expected, printed_p, sidedness, stated_if_against_the_data, true_p, vacuous
 from rounding import round_float
 
 
@@ -331,45 +332,6 @@ def test_experimental():
 # one-sided note appears exactly when nothing was entered and no two-sided
 # reading fits
 # =============================================================================
-def _printed_p(p: float, rng: np.random.Generator) -> str:
-    """p as a paper might print it, honestly, in one of the accepted forms."""
-    rounded = round_float(p, int(rng.integers(1, 5)), str(rng.choice([ROUND_HALF_UP, ROUND_HALF_EVEN])))
-    forms = [f"= {rounded}", f"p = {rounded}", f"≤ {rounded}", f">= {rounded}"]
-    below = [t for t in ("0.001", "0.01", "0.05") if p < float(t)]
-    if below:
-        forms.append(f"< {below[0]}")
-    if p >= 0.05:
-        forms += ["n.s.", "> .05"]
-    return forms[int(rng.integers(len(forms)))]
-
-
-def _vacuous(p_text: str) -> bool:
-    """The claim allows every p: ">= 0.000" (a tiny p rounded to zero) or
-    "≤ 1.0" (a p near 1 rounded up)."""
-    return ReportedP(p_text).conventional() == ReportedP("<= 1").conventional()
-
-
-def _sidedness(rng: np.random.Generator) -> tuple[str, str | None]:
-    """The test the authors ran (two-sided, greater or less) and what the
-    researcher enters: nothing, or a statement true of that test."""
-    truth = str(rng.choice(["two-sided", "greater", "less"]))
-    statements = [None, "two-sided"] if truth == "two-sided" else [None, "one-sided", truth]
-    return truth, statements[int(rng.integers(len(statements)))]
-
-
-def _stated_if_against_the_data(truth: str, entered: str | None, p: float) -> str | None:
-    """A one-sided test whose data went the other way (p above .5) is tried
-    only when the paper states one-sided: an honest paper that ran one
-    says so, so the researcher enters it."""
-    return truth if entered is None and truth != "two-sided" and p > 0.5 else entered
-
-
-def _true_p(truth: str, statistic: float, sf) -> float:
-    if truth == "two-sided":
-        return min(1.0, 2 * float(sf(abs(statistic))))
-    return float(sf(statistic if truth == "greater" else -statistic))
-
-
 def test_property_honest_z_and_p_never_flag():
     from scipy import stats
 
@@ -380,18 +342,18 @@ def test_property_honest_z_and_p_never_flag():
         effect = rng.choice([0.0, 0.2, 0.5, 1.5])
         a, b = rng.normal(effect, 1.0, size=n1), rng.normal(0.0, 1.0, size=n2)
         z = float((a.mean() - b.mean()) / np.sqrt(1 / n1 + 1 / n2))
-        truth, entered = _sidedness(rng)
-        p = _true_p(truth, z, stats.norm.sf)
-        entered = _stated_if_against_the_data(truth, entered, p)
+        truth, entered = sidedness(rng)
+        p = true_p(truth, z, stats.norm.sf)
+        entered = stated_if_against_the_data(truth, entered, p)
         z_text = round_float(z, int(rng.integers(0, 4)), str(rng.choice([ROUND_HALF_UP, ROUND_HALF_EVEN])))
-        p_text = _printed_p(p, rng)
+        p_text = printed_p(p, rng)
         r = check_z_or_q(z=Reported(z_text), p=ReportedP(p_text), sidedness=entered)
         case = (z, p, z_text, p_text, truth, entered)
-        if _vacuous(p_text):
+        if vacuous(p_text):
             assert r.tier is Tier.NOT_CHECKABLE, case
             continue
         assert r.tier is Tier.FEASIBLE, case
-        expect_note = entered is None and "Z two-sided" not in r.matched
+        expect_note = entered is None and one_sided_note_expected(r.methods_tried, lambda m: m == "Z two-sided")
         assert notes(r) == ([NOTE] if expect_note else []), case
         # Entered the wrong way round: flagged only with the note
         # that the other direction fits.
@@ -415,9 +377,9 @@ def test_property_honest_q_and_p_never_flag():
         q = float(np.sum(w * (y - np.sum(w * y) / np.sum(w)) ** 2))
         p = float(stats.chi2.sf(q, k - 1))
         q_text = round_float(q, int(rng.integers(0, 4)), str(rng.choice([ROUND_HALF_UP, ROUND_HALF_EVEN])))
-        p_text = _printed_p(p, rng)
+        p_text = printed_p(p, rng)
         r = check_z_or_q(q=Reported(q_text), df=k - 1, p=ReportedP(p_text))
-        expected = Tier.NOT_CHECKABLE if _vacuous(p_text) else Tier.FEASIBLE
+        expected = Tier.NOT_CHECKABLE if vacuous(p_text) else Tier.FEASIBLE
         assert r.tier is expected, (q, p, q_text, p_text, k)
 
 

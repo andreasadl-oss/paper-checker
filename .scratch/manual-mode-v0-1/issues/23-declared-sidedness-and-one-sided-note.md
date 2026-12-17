@@ -129,3 +129,12 @@ refines the inventory line "direction = sign of Z as printed".
 Closed: all acceptance items met; the follow-ups (shared note wiring and
 |t| ± split, noted above) go with the shared-helpers refactor from
 ticket 11.
+
+**2026-12-17 (agent, ticket 28, decided with the user):** The note now
+follows the best fit. Before, a two-sided reading that fit only if
+truncated silenced it, so a FEASIBLE resting on a one-sided reading that
+fit as rounded carried no caveat (t(8) = -3.00, p = .01). Now the note is
+set when no two-sided reading fits as well as the best one-sided one
+(`sidedness.one_sided_note` takes the methods tried, with their fits).
+Every p-reading check follows; hand examples unchanged, the property
+tests' expectation is `tests/honest_p.py`'s `one_sided_note_expected`.
