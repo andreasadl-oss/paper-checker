@@ -21,7 +21,8 @@ independent-samples t-test, the paired t-test with its implied
 correlation, the one-way ANOVA from group summaries, the χ² tests on
 a table of counts (Pearson, Yates, Fisher), regression statistics
 (coefficient, SE, t or z, p; and odds-ratio CI symmetry), Z or Q
-statistics against their p, GRIM (means of integer data), GRIM on
+statistics against their p, t, χ² or r statistics against their p
+without the data (StatCheck's recalculation), GRIM (means of integer data), GRIM on
 percentages (whole counts out of n, or which n could give a share),
 GRIMMER (SDs of integer data), DEBIT (mean and SD of a binary
 variable) and multiple-testing consistency (adjusted p-values against
@@ -102,6 +103,9 @@ dtacheck odds-ratio-ci --estimate 2.10 --lower 1.14 --upper 3.86 --wald
 dtacheck z-or-q --z 2.10 --p "= .036"
 dtacheck z-or-q --z 2.10 --p "= .018" --sidedness greater
 dtacheck z-or-q --q 6.00 --df 2 --p "= .050"
+dtacheck statistic-to-p --t 2.20 --df 28 --p "= .036"
+dtacheck statistic-to-p --chi2 7.81 --df 2 --p "= .020"
+dtacheck statistic-to-p --r .31 --df 48 --p "= .03"
 dtacheck grim --mean 3.51 --n 30 --integer-data
 dtacheck grimmer --mean .90 --sd 1.87 --n 30 --integer-data
 dtacheck grim-percentage --percentage 49.1% --n 160 --binary-data

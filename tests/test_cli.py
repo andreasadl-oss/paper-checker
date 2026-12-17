@@ -1014,6 +1014,32 @@ def test_z_or_q_from_toml_json(capsys, tmp_path):
     assert result["evidence"]["recomputed"] == "0.04966 to 0.04992"
 
 
+# --- t, χ² or r against p (statistic-to-p) ------------------------------------------
+# Inputs are the hand examples from test_statistic_to_p.py: r(48) = .31 gives
+# two-sided p .02587 to .03127, so p = .05 is infeasible; χ²(2) = 7.81 gives
+# p .02009 to .02020, so p = .020 fits.
+def test_statistic_to_p_from_flags_toml_and_help(capsys, tmp_path):
+    code, out, _ = run(capsys, "statistic-to-p", "--r", ".31", "--df", "48", "--p", "= .05")
+    assert code == 1
+    assert "statistic-to-p [EXPERIMENTAL check]: INFEASIBLE" in out
+    assert "r two-sided: 0.02587 to 0.03127 (fits: no)" in out
+
+    toml = '[[check]]\nlabel = "Table 3"\nkind = "statistic-to-p"\nchi2 = "7.81"\ndf = 2\np = "= .020"\n'
+    code, out, _ = run(capsys, "run", "--json", write(tmp_path, toml))
+    assert code == 0
+    [result] = json.loads(out)["results"]
+    assert result["tier"] == "feasible"
+    assert result["evidence"]["matched"] == ["χ² upper tail"]
+
+    code, out, _ = run(capsys, "statistic-to-p", "--help")
+    assert code == 0
+    flat = " ".join(out.split())
+    assert "§4.3" in flat and "EXPERIMENTAL" in flat
+    assert "Optional inputs: t, chi2, r, df, p, sidedness" in flat
+    assert "one of t, chi2 or r, with df" in flat
+    assert "--percent" not in flat
+
+
 def test_z_or_q_both_statistics_exits_two(capsys):
     code, _, err = run(capsys, "z-or-q", "--z", "2.10", "--q", "6.00", "--df", "2", "--p", ".05")
     assert code == 2

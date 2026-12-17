@@ -18,6 +18,37 @@ GRIM on percentages follows it (`grim_percentage.R`,
 GRIMMER (`grimmer.R`, `grimmer.csv`, `tests/test_grimmer_scrutiny.py`), then
 DEBIT (`debit.R`, `debit.csv`, `tests/test_debit_scrutiny.py`).
 
+## `statcheck` (statistic-to-p)
+
+The same pattern serves R [`statcheck`](https://cran.r-project.org/package=statcheck),
+which overlaps with `statistic-to-p` (t, χ² and r against p):
+
+```
+tests/fixtures/statcheck/statistic_to_p.R    the R script (statcheck >= 1.5.0)
+tests/fixtures/statcheck/statistic_to_p.csv  inputs, the APA string statcheck read, its verdicts
+tests/test_statistic_to_p_statcheck.py       compares dtacheck with the .csv
+```
+
+statcheck is run through its public `statcheck()` on APA strings built
+from whole numbers ("t(28) = 2.20, p = .036"; χ² written "chi2(2)", which
+statcheck reads, so the file stays ASCII under R's C locale). It is asked
+two-tailed and one-tailed with `pZeroError = FALSE`, and with its defaults,
+and the test compares each reading with ours. The deliberate differences
+(one-sided fits accepted with a note, "= .000", a statistic printed as 0,
+truncation) are listed in the test's docstring.
+
+```bash
+Rscript -e 'install.packages("statcheck", repos = "https://cloud.r-project.org")'
+```
+
+```bash
+Rscript tests/fixtures/statcheck/statistic_to_p.R
+```
+
+statcheck pulls in `pdftools` and `rmarkdown`; on Ubuntu the `r-cran-*`
+packages (`r-cran-pdftools`, `r-cran-rmarkdown`, `r-cran-dt`, ...) save
+building them.
+
 ## Regenerating a fixture
 
 Needs R and `scrutiny` (the version the script asserts). From the

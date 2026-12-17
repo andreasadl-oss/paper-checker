@@ -22,14 +22,13 @@ This module is pure: no I/O, no LLM.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from fractions import Fraction
 
 from scipy.stats import f as f_distribution
 
 from dtacheck.errors import InputError, whole_number
-from dtacheck.recompute import Range, Reading, RecomputationResult, compare, monotone_range
+from dtacheck.recompute import RecomputationResult, compare, explained, untested_p, upper_tail
 from dtacheck.registry import REGISTRY
-from dtacheck.reported import Interval, Reported, ReportedP
+from dtacheck.reported import Reported, ReportedP
 from dtacheck.result import Tier
 
 __all__ = ["FToPResult", "check_f_to_p"]
@@ -69,31 +68,14 @@ def check_f_to_p(
         raise InputError(f"an F statistic is not a percent (got {f.text!r})")
     if f.conventional().hi < 0:
         raise InputError(f"an F statistic cannot be negative (got {f.text!r})")
-    if p is None or p.conventional() == Interval(Fraction(0), Fraction(1)):
-        return FToPResult(
-            tier=Tier.NOT_CHECKABLE,
-            experimental=experimental,
-            explanation=(
-                "No p-value was given, so nothing is tested."
-                if p is None
-                else f"The p-value {p.text!r} allows every p from 0 to 1, so nothing is tested."
-            ),
-        )
+    missing = untested_p(p)
+    if missing is not None:
+        return FToPResult(tier=Tier.NOT_CHECKABLE, experimental=experimental, explanation=missing)
+    assert p is not None
 
-    def upper_tail(reading: Reading) -> Range:
-        interval = reading(f)
-        lo = max(interval.lo, Fraction(0))  # an F below 0 is rounding, not data
-        return monotone_range(
-            lambda x: float(f_distribution.sf(x, df1, df2)), Interval(lo, interval.hi)
-        )
-
-    comparison = compare(p, {METHOD: upper_tail})
+    comparison = compare(p, {METHOD: upper_tail(f, lambda x: float(f_distribution.sf(x, df1, df2)))})
     stated = f"F({df1}, {df2}) = {f.text} gives p from {comparison.recomputed}; the reported p {p.text!r} claims {comparison.reported_interval}"
-    explanation = {
-        Tier.FEASIBLE: f"{stated}: they meet.",
-        Tier.UNUSUAL_ROUNDING: f"{stated}: they meet only if F or p was truncated instead of rounded.",
-        Tier.INFEASIBLE: f"{stated}: they do not meet under any conventional rounding or truncation.",
-    }[comparison.tier]
+    explanation = explained(stated, comparison.tier, "F or p")
     return FToPResult(
         tier=comparison.tier,
         inputs_tested=("f", "df1", "df2", "p"),

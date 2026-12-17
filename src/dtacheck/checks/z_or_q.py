@@ -41,18 +41,16 @@ This module is pure: no I/O, no LLM.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from fractions import Fraction
-from typing import Callable
 
 from scipy.stats import chi2 as chi2_distribution
 from scipy.stats import norm
 
 from dtacheck.errors import InputError, whole_number
-from dtacheck.recompute import Method, Range, Reading, RecomputationResult, compare, monotone_range
+from dtacheck.recompute import Method, RecomputationResult, compare, explained, untested_p, upper_tail
 from dtacheck.registry import REGISTRY
-from dtacheck.reported import Interval, Reported, ReportedP
+from dtacheck.reported import Reported, ReportedP
 from dtacheck.result import Tier
-from dtacheck.sidedness import notes_opposite_direction, SIDEDNESS, TWO_SIDED, Tail, abs_range, check_sidedness, either_sign, one_sided_note, p_range, tails
+from dtacheck.sidedness import notes_opposite_direction, SIDEDNESS, TWO_SIDED, check_sidedness, one_sided_note, printed_p_method, tails
 
 __all__ = ["ZOrQResult", "check_z_or_q"]
 
@@ -68,17 +66,6 @@ class ZOrQResult(RecomputationResult):
 def _not_percent(name: str, value: Reported) -> None:
     if value.is_percent:
         raise InputError(f"a {name} statistic is not a percent (got {value.text!r})")
-
-
-def _tail_range(value: Reported, tail: Callable[[float], float]) -> Method:
-    """p over the printed statistic's interval (below 0 is rounding, not data)."""
-
-    def method(reading: Reading) -> Range:
-        interval = reading(value)
-        lo = max(interval.lo, Fraction(0))
-        return monotone_range(tail, Interval(lo, max(interval.hi, lo)))
-
-    return method
 
 
 def _normal_tail(x: float) -> float:
@@ -134,13 +121,7 @@ def check_z_or_q(
     if df is not None:
         whole_number(df, "df", minimum=1, what="a degrees-of-freedom count")
 
-    missing = None
-    if z is None and q is None:
-        missing = "No Z or Q statistic was given, so nothing is tested."
-    elif p is None:
-        missing = "No p-value was given, so nothing is tested."
-    elif p.conventional() == Interval(Fraction(0), Fraction(1)):
-        missing = f"The p-value {p.text!r} allows every p from 0 to 1, so nothing is tested."
+    missing = "No Z or Q statistic was given, so nothing is tested." if z is None and q is None else untested_p(p)
     if missing is not None:
         return ZOrQResult(tier=Tier.NOT_CHECKABLE, experimental=experimental, explanation=missing)
     assert p is not None
@@ -149,25 +130,13 @@ def check_z_or_q(
     inputs: tuple[str, ...]
     tail_of = {}
     if z is not None:
-        printed = z
-
-        def z_method(tail: Tail) -> Method:
-            def method(reading: Reading) -> Range:
-                i = reading(printed)
-                signed = Range(float(i.lo), float(i.hi))
-                if printed.is_negative:  # a minus sign gives the direction
-                    return p_range(tail, signed, [_normal_tail])
-                # Without one, Z may be printed as |Z|: either sign.
-                return p_range(tail, either_sign(abs_range(signed)), [_normal_tail])
-
-            return method
-
+        # A minus sign gives the direction; without one, Z may be |Z|.
         tail_of = {f"Z {tail.value}": tail for tail in tails(sidedness)}
-        methods = {name: z_method(tail) for name, tail in tail_of.items()}
+        methods = {name: printed_p_method(z, tail, [_normal_tail]) for name, tail in tail_of.items()}
         statistic, inputs = f"Z = {z.text}", ("z", "p")
     else:
         assert q is not None and df is not None
-        methods = {Q_METHOD: _tail_range(q, lambda x: float(chi2_distribution.sf(x, df)))}
+        methods = {Q_METHOD: upper_tail(q, lambda x: float(chi2_distribution.sf(x, df)))}
         statistic, inputs = f"Q({df}) = {q.text}", ("q", "df", "p")
 
     comparison = compare(p, methods)
@@ -181,11 +150,7 @@ def check_z_or_q(
         f"{statistic} gives p from {gives}; "
         f"the reported p {p.text!r} claims {comparison.reported_interval}"
     )
-    explanation = {
-        Tier.FEASIBLE: f"{stated}: they meet.",
-        Tier.UNUSUAL_ROUNDING: f"{stated}: they meet only if the statistic or p was truncated instead of rounded.",
-        Tier.INFEASIBLE: f"{stated}: they do not meet under any conventional rounding or truncation.",
-    }[comparison.tier]
+    explanation = explained(stated, comparison.tier, "the statistic or p")
     return ZOrQResult(
         tier=comparison.tier,
         inputs_tested=inputs,

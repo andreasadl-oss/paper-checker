@@ -28,7 +28,7 @@ over the printed statistic) is already there.
 **Blocked by:** none (05's groundwork is done). Best after 21 if the
 one-sided note is to show in the run summary.
 
-**Status:** ready-for-agent (in v0.1.0: blocks 18)
+**Status:** ready-for-human (implemented, in review; in v0.1.0: blocks 18)
 
 Decisions (2026-12-17, with the user):
 - **One new check, `statistic-to-p`,** for t(df), χ²(df) and r(df). F, Z
@@ -54,13 +54,63 @@ Settled details:
 - **Inputs:** the statistic (as printed), df (whole number ≥ 1), p (as
   printed). Without p the result is `NOT_CHECKABLE`.
 
-- [ ] Hand-worked examples written first as tests, arithmetic in comments
+- [x] Hand-worked examples written first as tests, arithmetic in comments
       (the book's §4.3 has no worked numbers, only StatCheck's screenshot)
-- [ ] t, χ² and r each: one infeasible, one feasible, one not-checkable case
-- [ ] Seeded property test: honest statistic and p, conventional rounding,
+- [x] t, χ² and r each: one infeasible, one feasible, one not-checkable case
+- [x] Seeded property test: honest statistic and p, conventional rounding,
       never `INFEASIBLE`
-- [ ] `statcheck` agreement fixture (stored values, R script committed; differences documented)
-- [ ] Registry entry (experimental), CLI subcommand with help, TOML entry
+- [x] `statcheck` agreement fixture (stored values, R script committed; differences documented)
+- [x] Registry entry (experimental), CLI subcommand with help, TOML entry
       kind, one in-process CLI test
-- [ ] Catalogue status for #16 updated; the spec's Out of Scope entry for
+- [x] Catalogue status for #16 updated; the spec's Out of Scope entry for
       #16 removed
+
+## Comments
+
+**2026-12-17 (agent):** Implemented. Ready for human review.
+
+`check_statistic_to_p(t=, chi2=, r=, df=, p=, sidedness=)` in
+`checks/statistic_to_p.py`, registry entry `statistic-to-p` (experimental),
+CLI subcommand and TOML kind from the registry. Shared logic moved into
+`recompute.py` (`upper_tail`, `untested_p`, `explained`) and `sidedness.py`
+(`printed_p_method`: a printed signed statistic's p under one reading),
+and `f-to-p` and `z-or-q` now use them (no behaviour change, their tests
+unchanged). The property tests' p helpers that `test_z_or_q.py` held are
+in `tests/honest_p.py`, shared with the new tests.
+
+Decisions taken, open to review:
+- **r's sign is its direction.** A correlation is printed with its sign,
+  so an r without a minus is positive ("greater" = positive correlation).
+  A t without a minus may be |t| (as Z in `z-or-q`), so it leaves the
+  direction open. Treating an unsigned r as |r| would only ever remove
+  flags, and only for a stated direction.
+- **|r| ≥ 1 is an input error** (as settled), also "1.00", which an honest
+  r of .996 could print as. An r interval that reaches ±1 under
+  truncation (".99" read as [.99, 1.00)) is read as t = ±infinity.
+- **df without a statistic** is NOT_CHECKABLE (nothing to test), as
+  `z-or-q`; a statistic without df is an input error.
+- **The book's rows** (§4.3 p. 20, statcheck's screenshot) are Welch t with
+  fractional df (t(2516.78) = 13.974). df is a whole number here, so they
+  are tests with df rounded down (all fit "< .001" at any df that large).
+- **statcheck fixture.** statcheck 1.6.1 via its public `statcheck()` on
+  APA strings, 1,204 rows (the book's four and invented ones), asked
+  two- and one-tailed with `pZeroError = FALSE` and with its defaults. The
+  test compares each reading (two-sided, one-sided, χ² upper tail) with
+  statcheck's: all agree except a statistic printed as 0, where statcheck
+  reads |0 ± half a unit| and misses the values between (there we are
+  only ever more lenient, asserted). `error_default` differs only on
+  "= .000" rows (asserted). R was installed in the container, so the
+  fixture is generated, not left for the user.
+
+Found, not changed (pre-existing, shared by every p-reading check):
+- **`one_sided_note` counts truncated fits.** When the two-sided reading
+  fits only if truncated and the one-sided one fits as rounded, the tier
+  is FEASIBLE (from the one-sided reading) and there is no
+  `one-sided-not-stated` note, because a two-sided reading is in
+  `matched`. Ticket 23's rule as written ("no note when a two-sided
+  reading fits") allows it, but the FEASIBLE then rests on an unstated
+  one-sided test with no caveat. 16 of the 1,204 fixture rows are like
+  this (e.g. t(8) = -3.00, p = .01). A call for the maintainer.
+- **Fractional df.** Welch t (and statcheck) print fractional df; a whole
+  df means rounding it by hand. Reading t(386.25) as df in [386, 387]
+  would be exact and only ever more lenient. A later ticket, if wanted.

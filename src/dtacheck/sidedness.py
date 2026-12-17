@@ -46,6 +46,13 @@ not its sign, so it stands for two pieces, one of each sign
 (`either_sign`), and narrows a recomputed s to those pieces
 (`narrowed`).
 
+**A printed statistic's p** (`printed_p_method`): the statistic's
+rounding interval, mapped through an increasing function when the
+statistic is not the one whose tail is read (r to t), then read under
+one `Tail`. A Z or t printed without a minus sign may be |s|, so both
+signs are tried; a correlation is printed with its sign, so its sign as
+printed is kept.
+
 **The note.** Each check names its p readings (variants) and maps each
 name to its `Tail`; `one_sided_note` turns the names that matched into
 the `one-sided-not-stated` note.
@@ -61,7 +68,8 @@ from enum import Enum
 from typing import Callable, Iterable, Mapping, ParamSpec, Sequence, TypeVar
 
 from dtacheck.errors import InputError
-from dtacheck.recompute import Range
+from dtacheck.recompute import Method, Range, Reading
+from dtacheck.reported import Reported
 from dtacheck.result import CheckResult, Note, Tier
 
 __all__ = [
@@ -80,6 +88,7 @@ __all__ = [
     "notes_opposite_direction",
     "one_sided_note",
     "p_range",
+    "printed_p_method",
     "tails",
 ]
 
@@ -176,6 +185,33 @@ def p_range(tail: Tail, s: Sequence[Range] | Range, sfs: Sequence[SF]) -> Range:
             values = [sf(-x) for sf in sfs for x in (piece.lo, piece.hi)]
         out.append(Range(min(values), min(1.0, max(values))))
     return Range.union(out)
+
+
+def printed_p_method(
+    printed: Reported,
+    tail: Tail,
+    sfs: Sequence[SF],
+    *,
+    to_statistic: Callable[[float], float] | None = None,
+    sign_as_printed: bool = False,
+) -> Method:
+    """p under one reading of a printed signed statistic: its interval (or,
+    through the increasing `to_statistic`, the interval of the statistic
+    whose tails `sfs` are), as a signed range. A minus sign gives the
+    direction; without one, the value may be |s| and both signs are tried,
+    unless `sign_as_printed` (then an unsigned value is positive)."""
+
+    def method(reading: Reading) -> Range:
+        interval = reading(printed)
+        lo, hi = float(interval.lo), float(interval.hi)
+        if to_statistic is not None:
+            lo, hi = to_statistic(lo), to_statistic(hi)
+        signed = Range(lo, hi)
+        if printed.is_negative or sign_as_printed:
+            return p_range(tail, signed, sfs)
+        return p_range(tail, either_sign(abs_range(signed)), sfs)
+
+    return method
 
 
 def one_sided_note(

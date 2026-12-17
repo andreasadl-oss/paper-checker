@@ -259,7 +259,9 @@ and block ticket 18.
   or labelled SE (implying SD = SE × √n), that the data's bounds (stated in the paper, observed, or
   declared by the user) rule out. Deterministic once the bounds are given.
 - Catalogue #16's recalculation, ticket 28: t(df), χ²(df) and r(df)
-  against p, without the underlying data.
+  against p, without the underlying data (`statistic-to-p`). Values are
+  entered as flags or TOML fields; no APA text is parsed (a later ticket,
+  if ever: the pipeline extracts with an LLM, ADR 0002).
 
 ## Out of Scope
 
@@ -270,9 +272,6 @@ and block ticket 18.
 - Catalogue #11 (STALT): "p < 0.05" with a much smaller true p is
   imprecise but not impossible, so no tier fits it. Ticket 30 proposes it
   as a note (ticket 23's field), not a tier; needs triage.
-- Catalogue #16's PDF parsing: parsing papers is not part of manual
-  mode. Its recalculation is in scope (2026-12-17): t(df), χ²(df) and
-  r(df) against p without the underlying data, ticket 28.
 - Catalogue #19, #20 (SPRITE), #21 (CORVIDS), #23, #24.
 - A web form (stretch goal).
 - The public release itself (pushing to a public remote or publishing to

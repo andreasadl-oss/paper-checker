@@ -58,8 +58,11 @@ __all__ = [
     "RecomputationResult",
     "compare",
     "compare_joint",
+    "explained",
     "meets",
     "monotone_range",
+    "untested_p",
+    "upper_tail",
 ]
 
 REL_TOLERANCE = 1e-9
@@ -151,6 +154,42 @@ def meets(recomputed: Range, claimed: Interval) -> bool:
 
 
 Method = Callable[[Reading], Range]
+
+
+def upper_tail(printed: Reported, sf: Callable[[float], float]) -> Method:
+    """p as the upper tail `sf` of a statistic that cannot be negative (F,
+    chi-squared, Q), over the printed statistic's interval. The tail falls
+    as the statistic rises, so p runs between the tails at the ends; a
+    value below 0 is rounding, not data, and is read as 0."""
+
+    def method(reading: Reading) -> Range:
+        interval = reading(printed)
+        lo = max(interval.lo, Fraction(0))
+        return monotone_range(sf, Interval(lo, max(interval.hi, lo)))
+
+    return method
+
+
+def untested_p(p: Claim | None) -> str | None:
+    """Why a reported p tests nothing (none given, or a claim that allows
+    every p), as an explanation; None when it can be tested."""
+    if p is None:
+        return "No p-value was given, so nothing is tested."
+    if p.conventional() == Interval(Fraction(0), Fraction(1)):
+        return f"The p-value {p.text!r} allows every p from 0 to 1, so nothing is tested."
+    return None
+
+
+def explained(stated: str, tier: Tier, truncated: str) -> str:
+    """The explanation of a recomputation's tier: what was recomputed and
+    claimed (`stated`), then whether they meet; `truncated` names the
+    values that may have been truncated ("F or p")."""
+    return {
+        Tier.FEASIBLE: f"{stated}: they meet.",
+        Tier.UNUSUAL_ROUNDING: f"{stated}: they meet only if {truncated} was truncated instead of rounded.",
+        Tier.INFEASIBLE: f"{stated}: they do not meet under any conventional rounding or truncation.",
+    }[tier]
+
 
 class Fit(Enum):
     """How a method's recomputed values meet the reported value."""

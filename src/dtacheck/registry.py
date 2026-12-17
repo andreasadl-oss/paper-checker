@@ -469,6 +469,42 @@ _SPECS = (
         requires="either z, or q with df; a p-value to test",
     ),
     CheckSpec(
+        name="statistic-to-p",
+        description=(
+            "Does the reported p follow from a t, chi-squared or r statistic and its df, "
+            "as printed without the data (t(28) = 2.20, p = .036)?"
+        ),
+        source="catalogue #16; Heathers (2025) §4.3, StatCheck",
+        thesis_core=False,
+        function="dtacheck.checks.statistic_to_p:check_statistic_to_p",
+        inputs=(
+            Input(
+                "t", "reported",
+                "reported t statistic, as printed; its sign matters only for a stated direction "
+                "(sidedness greater or less)",
+                percent_allowed=False,
+            ),
+            Input(
+                "chi2", "reported",
+                "reported chi-squared statistic, as printed; read as the upper tail of chi-squared(df)",
+                percent_allowed=False,
+            ),
+            Input(
+                "r", "reported",
+                "reported correlation r, as printed, between -1 and 1; read as t = r sqrt(df) / sqrt(1 - r^2)",
+                percent_allowed=False,
+            ),
+            Input("df", "count", "degrees of freedom of the statistic (for r, n - 2)"),
+            Input("p", "p", _P_HELP),
+            _sidedness(
+                "the sign of r, or of t when printed with a minus sign (greater: r > 0 or t > 0); a t "
+                "printed without a minus sign may be |t|, so it leaves the direction open; with "
+                "chi-squared only two-sided applies"
+            ),
+        ),
+        requires="one of t, chi2 or r, with df; a p-value to test",
+    ),
+    CheckSpec(
         name="grim",
         description="Can a mean of integer-scored data take the reported value, given n and the number of items?",
         source="catalogue #7; Heathers (2025) §4.4.1, GRIM: assessing means",
