@@ -29,7 +29,6 @@ least over the rounding intervals of the mean, min and max.
 
 import random
 from fractions import Fraction
-from math import isqrt, sqrt
 
 import pytest
 
@@ -37,7 +36,7 @@ from dtacheck.checks.sd_or_se import check_sd_or_se
 from dtacheck.errors import InputError
 from dtacheck.reported import Reported
 from dtacheck.result import Tier
-from rounding import round_fraction
+from rounding import round_fraction, round_sqrt
 
 
 def sd_or_se(mean, spread, labelled, n, lower=None, upper=None, bounds=None, percent=False):
@@ -57,7 +56,8 @@ def sd_or_se(mean, spread, labelled, n, lower=None, upper=None, bounds=None, per
 #
 # PASI, cyclosporine: 14.0 ± 6.6, n = 42, [0, 72].
 #   As an SE: SD = 6.6 × √42 = 42.77, at least 6.55 × √42 = 42.4489.
-#   Largest SD: Bhatia-Davis at m = 14.0 is sqrt(58 × 14 × 42/41) = 28.84.
+#   Largest SD: Bhatia-Davis at m = 14.0 is sqrt(58 × 14 × 42/41) = 28.84
+#   (the ticket's figure; the book computes no bound, so no slip).
 #   Exactly: mean in [13.95, 14.05], t = 42m/72 in [8.1375, 8.1958], no
 #   integer inside, so the top end: k = 8, f = 0.19583,
 #   8 + 0.03835 - 8.19583^2/42 = 6.43903, × 72^2/41 = 814.13, SD 28.533;
@@ -75,11 +75,13 @@ def test_book_pasi_cyclosporine_impossible_as_se_fits_as_sd():
     assert (r.limits, r.bounds) == ("0 to 72", "stated")
     assert (r.other_label, r.other_label_fits) == ("SD", "yes")
     assert "mislabel" in r.explanation and "fits as an SD" in r.explanation
+    assert [note.code for note in r.notes] == ["other-label-fits"]
     assert r.inputs_tested == ("mean", "spread", "n", "lower_bound", "upper_bound")
 
 
 # PASI, methotrexate: 13.4 ± 3.6, n = 43. As an SE the SD is 3.6 × √43 =
-# 23.61 (at least 3.55 × √43 = 23.279, at most 3.65 × √43 = 23.935). Largest
+# 23.61 (at least 3.55 × √43 = 23.27891, shown rounded down as 23.278; at
+# most 3.65 × √43 = 23.93465, shown rounded up as 23.935). Largest
 # SD: Bhatia-Davis sqrt(58.6 × 13.4 × 43/42) = 28.35; exactly, at m = 13.45,
 # t = 43 × 13.45/72 = 8.0326: 8 + 0.00107 - 1.50052 = 6.50055,
 # × 5184/42 = 802.35, SD 28.326; at m = 13.35, t = 7.9729:
@@ -146,6 +148,8 @@ def test_too_small_not_tested_with_stated_bounds():
     r = sd_or_se("5", "2.0", "sd", 4, "0", "10", "stated")
     assert r.tier is Tier.FEASIBLE
     assert r.smallest_sd == ""
+    assert "too-small SD is not tested" in r.explanation
+    assert r.notes == ()
 
 
 # --- Hand example: fits only if a value was truncated ------------------------------
@@ -168,6 +172,19 @@ def test_impossible_under_both_labels():
     assert r.tier is Tier.INFEASIBLE
     assert r.other_label_fits == "no"
     assert "mislabel" not in r.explanation
+
+
+# Honest data, truncated: n = 2, observed min "70.00", max "79.12", mean
+# "74.5". Two values are the min and max, so the mean is their midpoint:
+# rounded, at most (70.005 + 79.125)/2 = 74.565 and at least 74.555, which
+# "74.5" ([74.45, 74.55]) misses. Truncated (min in [70, 70.01), max in
+# [79.12, 79.13), mean in [74.5, 74.6)) it fits: e.g. 70.009 and 79.129,
+# mean 74.569. So the numbers are possible only if a value was truncated:
+# tier 2, not an input error. SD (79.129 - 70.009)/√2 = 6.449: "6.4" fits.
+def test_extremes_reached_only_by_truncation_is_tier_two():
+    r = sd_or_se("74.5", "6.4", "sd", 2, "70.00", "79.12", "observed")
+    assert r.tier is Tier.UNUSUAL_ROUNDING
+    assert "truncated" in r.explanation
 
 
 # --- Not checkable --------------------------------------------------------------
@@ -255,18 +272,29 @@ def test_largest_variance_against_bhatia_davis_and_brute_force():
         assert exact <= (hi - m) * (m - lo) * n / (n - 1)
 
 
+# The low end of sd-range's bound with a mean: the least, over a mean
+# interval, of the largest variance, against a fine grid of means (the grid
+# can only find values at or above the true least).
+def test_least_largest_variance_against_a_grid():
+    from dtacheck.checks._sd_bounds import largest_variance, least_largest_variance
+    from dtacheck.reported import Interval
+
+    rng = random.Random(2929)
+    for _ in range(150):
+        n = rng.randint(2, 25)
+        lo, hi = Fraction(0), Fraction(rng.randint(1, 20))
+        m_lo = hi * Fraction(rng.randint(0, 90), 100)
+        m_hi = m_lo + hi * Fraction(rng.randint(0, 30), 100)
+        least = least_largest_variance(n, lo, hi, Interval(m_lo, m_hi))
+        grid = [largest_variance(n, lo, hi, Interval(m, m)) for m in
+                (m_lo + (m_hi - m_lo) * Fraction(i, 400) for i in range(401))]
+        assert least <= min(grid)
+        assert min(grid) - least <= (hi * hi) / 1000, (n, hi, m_lo, m_hi)
+
+
 # =============================================================================
 # Property: honest data, correctly labelled and rounded, never flag
 # =============================================================================
-def _round_sqrt_half_up(v: Fraction, decimals: int) -> str:
-    """sqrt(v) rounded half-up to text, exactly (see test_sd_range.py)."""
-    s = 10**decimals
-    y = 4 * v * s * s
-    q = (isqrt(y.numerator // y.denominator) + 1) // 2
-    text = str(q).rjust(decimals + 1, "0")
-    return text if decimals == 0 else f"{text[:-decimals]}.{text[-decimals:]}"
-
-
 def test_property_honest_spreads_never_flag():
     rng = random.Random(20261217)
     for _ in range(1500):
@@ -281,7 +309,7 @@ def test_property_honest_spreads_never_flag():
         var = sum(((x - mean) ** 2 for x in data), Fraction(0)) / (n - 1)
         labelled = rng.choice(["sd", "se"])
         d_mean, d_spread, d_bound = rng.choice([0, 1, 2]), rng.choice([0, 1, 2, 3]), rng.choice([0, 1, 2])
-        spread = _round_sqrt_half_up(var if labelled == "sd" else var / n, d_spread)
+        spread = round_sqrt(var if labelled == "sd" else var / n, d_spread)
         kind = rng.choice(["observed", "stated", "declared"])
         if kind == "observed":
             lower, upper = round_fraction(min(data), d_bound), round_fraction(max(data), d_bound)
@@ -290,3 +318,19 @@ def test_property_honest_spreads_never_flag():
             upper = str(int(hi) + rng.choice([0, 0, 1, 5]) + (hi > int(hi)))
         r = sd_or_se(round_fraction(mean, d_mean), spread, labelled, n, lower, upper, kind)
         assert r.tier is Tier.FEASIBLE, (data, labelled, spread, kind, lower, upper, r.explanation)
+        if kind == "observed":
+            # Truncated (towards zero) instead: never a flag, never an input error.
+            lower, upper = _truncate(min(data), d_bound), _truncate(max(data), d_bound)
+            r = sd_or_se(_truncate(mean, d_mean), spread, labelled, n, lower, upper, kind)
+            assert r.tier is not Tier.INFEASIBLE, (data, labelled, spread, lower, upper)
+
+
+def _truncate(x: Fraction, decimals: int) -> str:
+    """x truncated towards zero to `decimals` places, as text. A negative x
+    keeps its sign even when it truncates to zero ("-0"): printed "0", the
+    value would claim [0, 1) under truncation and miss it."""
+    scaled = abs(x) * 10**decimals
+    q = scaled.numerator // scaled.denominator
+    digits = str(q).rjust(decimals + 1, "0")
+    text = f"{digits[:-decimals]}.{digits[-decimals:]}" if decimals else digits
+    return ("-" if x < 0 else "") + text

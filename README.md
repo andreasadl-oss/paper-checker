@@ -159,10 +159,12 @@ range the paper states, such as a scale's 0 to 72, read exactly) or
 age 0 to 120; shown in the output). The SD is flagged if it is larger
 than any n values within the bounds with that mean can have, or, with
 observed bounds only, smaller than any can have with both the min and max
-present. Without both bounds nothing is tested. The evidence says whether
-the other label fits: "impossible as an SE, fits as an SD" is usually an
-honest mislabel (Heathers 2025 §4.1.4), and still a flag in the numbers
-as printed.
+present. Without both bounds nothing is tested; with stated or declared bounds
+the too-small side is not tested, and the explanation says so. The
+evidence says whether the other label fits: "impossible as an SE, fits as
+an SD" is usually an honest mislabel (Heathers 2025 §4.1.4), and still a
+flag in the numbers as printed; such a result carries the note
+`other-label-fits`.
 A p-value is entered as printed and read as the claim it makes:
 `"= .032"`, `"< .001"`, `"> .05"`, `"= .000"` (below .0005) or `"n.s."`
 (p ≥ .05; for another stated threshold, enter that claim, e.g. `"> .10"`).

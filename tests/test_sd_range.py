@@ -270,25 +270,39 @@ def sd_range_mean(sd: str, mean: str, minimum: str, maximum: str, n: int):
 # mean (bound 5.643) but not with this one. Truncation (mean below 12, max
 # below 21) gives at most t = 20 × 2.5/11.5 = 4.348, g = 3.176, variance
 # 132.25 × 3.176/19 = 22.1, SD 4.70 < 5.1295: tier 1.
-# At the narrowest range [10.5, 19.5], R = 9, t in [1, 11/9]: g(1) = 0.95,
-# g(11/9) = 1 + 4/81 - 121/1620 = 0.97469, variance 81 × 0.97469/19 =
-# 4.1552, SD 2.0384: the low end of the bound.
+# The low end of the bound is its least as the min, max and mean vary: at
+# the narrowest range [10.5, 19.5], R = 9, t in [1, 11/9]. Between 1 and 2
+# g = 1 + (t - 1)^2 - t^2/20 is least where 2(t - 1) = t/10, t = 20/19
+# (inside), g = 1 × 18/19 (below g(1) = 0.95 and g(11/9) = 0.97469):
+# variance 81 × 18/361, SD 9 √18/19 = 2.009672.
 def test_mean_near_an_end_tightens_the_bound():
     r = sd_range_mean("5.130", "11.0", "10", "20", 20)
     assert r.tier is Tier.INFEASIBLE
     assert r.max_sd_high == "3.80409"  # sqrt(5499/380) = 3.8040837..., rounded up
-    assert r.max_sd_low.startswith("2.0384")
+    assert r.max_sd_low == "2.00967"
     assert r.inputs_tested == ("sd", "mean", "minimum", "maximum", "n")
     assert "mean 11.0" in r.explanation
     assert sd_range_mean("3.80", "11.0", "10", "20", 20).tier is Tier.FEASIBLE
 
 
 # Mean "15", in the middle: t in [20 × 5/11, 20 × 6/11] = [9.09, 10.91]
-# holds t = 10 = n/2, so the bound is the one without a mean: 5.64289.
-def test_mean_in_the_middle_leaves_the_bound_unchanged():
+# holds t = 10 = n/2, so the top of the bound is the one without a mean:
+# 5.64289. Its low end drops: at the narrowest range (R = 9) t is in
+# [20 × 4/9, 20 × 5/9] = [8.89, 11.11], which holds the stationary points
+# t = 9 × 20/19 and 10 × 20/19 of g, where g = 9 × 10/19 = 90/19 (below
+# g(9) = 4.95 and the ends, 4.84): SD 9 √90/19 = 4.493763.
+def test_mean_in_the_middle_leaves_the_top_of_the_bound_unchanged():
     r = sd_range_mean("5.130", "15", "10", "20", 20)
     assert r.tier is Tier.FEASIBLE
-    assert (r.max_sd_low, r.max_sd_high) == ("4.61690", "5.64289")
+    assert (r.max_sd_low, r.max_sd_high) == ("4.49376", "5.64289")
+
+
+# Min = max printed "-27", mean "-27.69": no rounded value of the mean
+# lies in [-27.5, -26.5], but truncated towards zero the min may be as low
+# as -28 (exclusive), so honest truncated data can give it: checked, not
+# refused. The SD "0.0" fits.
+def test_mean_reached_only_by_truncation_is_checked():
+    assert sd_range_mean("0.0", "-27.69", "-27", "-27", 3).tier is Tier.FEASIBLE
 
 
 def test_mean_outside_the_range_raises():

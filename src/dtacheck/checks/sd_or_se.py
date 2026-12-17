@@ -40,7 +40,7 @@ from dtacheck.display import shown_decimals
 from dtacheck.errors import InputError, whole_number
 from dtacheck.registry import REGISTRY
 from dtacheck.reported import Interval, Reported
-from dtacheck.result import CheckResult, Tier
+from dtacheck.result import CheckResult, Note, Tier
 
 __all__ = ["SdOrSeResult", "check_sd_or_se", "LABELS", "BOUND_KINDS"]
 
@@ -91,12 +91,16 @@ class _Limits:
 
     largest: Fraction
     smallest: Fraction | None
+    possible: bool = True  # some sample has the mean with both observed extremes present
 
 
 def _verdict(r: _Reading, strict: _Limits, lenient: _Limits) -> tuple[Tier, str]:
-    """The tier of one reading, and which way it fails ("" if it fits)."""
+    """The tier of one reading, and which way it fails ("" if it fits;
+    for a flag, the way it fails even with truncation)."""
 
     def fails(v: Interval, lim: _Limits) -> str:
+        if not lim.possible:
+            return "extremes"
         if v.lo > lim.largest:
             return "large"
         if lim.smallest is not None and v.hi < lim.smallest:
@@ -106,9 +110,10 @@ def _verdict(r: _Reading, strict: _Limits, lenient: _Limits) -> tuple[Tier, str]
     way = fails(r.conventional, strict)
     if not way:
         return Tier.FEASIBLE, ""
-    if not fails(r.lenient, lenient):
+    lenient_way = fails(r.lenient, lenient)
+    if not lenient_way:
         return Tier.UNUSUAL_ROUNDING, way
-    return Tier.INFEASIBLE, way
+    return Tier.INFEASIBLE, lenient_way
 
 
 def check_sd_or_se(
@@ -186,7 +191,9 @@ def check_sd_or_se(
     lower, upper = interval(lower_bound, False), interval(upper_bound, False)
     if lower.lo > upper.hi:
         raise InputError(f"lower bound {lower_bound.text} is above upper bound {upper_bound.text}")
-    if mean.conventional().hi < lower.lo or mean.conventional().lo > upper.hi:
+    # Refused only if no reading, truncation included, puts the mean in bounds.
+    widest_lower, widest_upper = interval(lower_bound, True), interval(upper_bound, True)
+    if mean.rounded_or_truncated().hi < widest_lower.lo or mean.rounded_or_truncated().lo > widest_upper.hi:
         raise InputError(
             f"mean {mean.text} lies outside the bounds {lower_bound.text} to {upper_bound.text}; "
             "check the values (and, for declared bounds, the declaration)"
@@ -199,6 +206,8 @@ def check_sd_or_se(
         if not observed:
             return _Limits(largest, None)
         smallest = smallest_variance_with_extremes(n, lo, hi, m)
+        if smallest is None and not lenient:  # possible only if a value was truncated
+            return _Limits(largest, None, possible=False)
         if smallest is None:
             raise InputError(
                 f"no {n} values with mean {mean.text} have both the minimum {lower_bound.text} and the "
@@ -206,7 +215,8 @@ def check_sd_or_se(
             )
         return _Limits(largest, smallest)
 
-    strict, lenient = limits(False), limits(True)
+    lenient = limits(True)  # first: its input error is the one that holds
+    strict = limits(False)
     readings = {lab: _reading(spread, lab, n) for lab in LABELS}
     tier, way = _verdict(readings[labelled], strict, lenient)
     other_tier, _ = _verdict(readings[other.lower()], strict, lenient)
@@ -237,15 +247,21 @@ def check_sd_or_se(
         Tier.INFEASIBLE: f"it does not fit as an {other}{either}",
     }[other_tier]
     ends = f"both the minimum {lower_bound.text} and the maximum {upper_bound.text} present"
-    if way == "large":
+    if way == "extremes":
+        bound_part = f"no {n} values with mean {mean.text} have {ends}"
+    elif way == "large":
         bound_part = f"no {where} have an SD above {largest_text}"
     else:
         bound_part = f"{n} values with mean {mean.text} and {ends} have an SD of at least {smallest_text}"
 
+    untested = (
+        "A too-small SD is not tested: with stated or declared bounds no value has to lie at a bound. "
+    )
     if tier is Tier.FEASIBLE:
         within = f"of at most {largest_text}" + (f" (and, with {ends}, at least {smallest_text})" if observed else "")
         explanation = (
             f"{implied}; {where} can have an SD {within}, so it fits. "
+            + ("" if observed else untested)
             + ("It fits as an " + other + " too, so the bounds cannot tell which label is right."
                if other_tier is Tier.FEASIBLE else f"{other_part[0].upper()}{other_part[1:]}.")
         )
@@ -265,8 +281,15 @@ def check_sd_or_se(
             f"Impossible as an {label}; {other_part}.{cause}"
         )
 
+    notes: tuple[Note, ...] = ()
+    if tier is not Tier.FEASIBLE and other_tier is Tier.FEASIBLE:
+        notes = (Note(
+            "other-label-fits",
+            f"The spread fits as an {other}: check whether the paper's {label} label is a mislabel (§4.1.4).",
+        ),)
     return SdOrSeResult(
         tier=tier,
+        notes=notes,
         inputs_tested=("mean", "spread", "n", "lower_bound", "upper_bound"),
         experimental=experimental,
         explanation=explanation,

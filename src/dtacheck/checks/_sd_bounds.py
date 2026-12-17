@@ -42,11 +42,11 @@ from __future__ import annotations
 
 from fractions import Fraction
 from itertools import combinations
-from math import floor, isqrt
+from math import ceil, floor, isqrt
 
 from dtacheck.reported import Interval
 
-__all__ = ["largest_variance", "smallest_variance_with_extremes", "sqrt_text"]
+__all__ = ["largest_variance", "least_largest_variance", "smallest_variance_with_extremes", "sqrt_text"]
 
 
 def _g(t: Fraction, n: int) -> Fraction:
@@ -68,13 +68,45 @@ def largest_variance(n: int, lo: Fraction, hi: Fraction, mean: Interval | None =
     r = hi - lo
     if mean is None:
         return Fraction((n // 2) * ((n + 1) // 2), n * (n - 1)) * r * r
-    m_lo, m_hi = max(mean.lo, lo), min(mean.hi, hi)
-    if m_lo > m_hi:
+    ts = _t_range(n, lo, hi, mean)
+    if ts is None:
         return Fraction(0)
-    t_lo, t_hi = n * (m_lo - lo) / r, n * (m_hi - lo) / r
-    inner = [Fraction(j) for j in (-(-t_lo.numerator // t_lo.denominator), floor(t_hi), n // 2, (n + 1) // 2)]
+    t_lo, t_hi = ts
+    inner = [Fraction(j) for j in (ceil(t_lo), floor(t_hi), n // 2, (n + 1) // 2)]
     candidates = [t_lo, t_hi, *(j for j in inner if t_lo <= j <= t_hi)]
     return r * r * max(_g(t, n) for t in candidates) / (n - 1)
+
+
+def least_largest_variance(n: int, lo: Fraction, hi: Fraction, mean: Interval) -> Fraction:
+    """The least, over the mean interval, of `largest_variance` at one
+    mean: the low end of the bound as the true mean varies (display only).
+
+    Between integers k and k + 1, g is convex with its stationary point at
+    t = k n/(n - 1), where g = k (n - 1 - k)/(n - 1); both that and g(j) at
+    the integers are concave in k (j), so only the pieces at each end of
+    the interval need trying, besides its ends.
+    """
+    if hi <= lo:
+        return Fraction(0)
+    ts = _t_range(n, lo, hi, mean)
+    if ts is None:
+        return Fraction(0)
+    t_lo, t_hi = ts
+    ks = {floor(t_lo), floor(t_lo) + 1, floor(t_hi) - 1, floor(t_hi)}
+    inner = [Fraction(j) for j in (ceil(t_lo), floor(t_hi))] + [Fraction(k * n, n - 1) for k in ks]
+    candidates = [t_lo, t_hi, *(t for t in inner if t_lo <= t <= t_hi)]
+    r = hi - lo
+    return r * r * min(_g(t, n) for t in candidates) / (n - 1)
+
+
+def _t_range(n: int, lo: Fraction, hi: Fraction, mean: Interval) -> tuple[Fraction, Fraction] | None:
+    """The sums t = n (m - lo)/(hi - lo) of the mean interval clipped to
+    [lo, hi]; None if none of it is left (the values sit at one end)."""
+    m_lo, m_hi = max(mean.lo, lo), min(mean.hi, hi)
+    if m_lo > m_hi:
+        return None
+    r = hi - lo
+    return n * (m_lo - lo) / r, n * (m_hi - lo) / r
 
 
 Point = tuple[Fraction, Fraction]

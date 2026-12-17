@@ -38,7 +38,8 @@ decisions, see `README.md` and `docs/adr/`.
   size, so a pass says little; `bound-not-exact`: a one-way ANOVA of
   more than 12 groups uses a bound, so a too-large F may pass;
   `p-set-aside`: an r×c χ² p that Pearson does not give is set aside, not
-  tested. Not a tier: it neither makes nor clears a flag, and it is
+  tested; `other-label-fits`: a spread impossible as its SD or SE label
+  fits as the other one (a likely mislabel). Not a tier: it neither makes nor clears a flag, and it is
   carried whatever the tier, a flag included (docs/adr/0013).
 - **Bounds (of the data)**: the range every value must lie in, with
   where it comes from: `observed` (a reported min and max; both values

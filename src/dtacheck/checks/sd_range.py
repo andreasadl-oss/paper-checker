@@ -37,7 +37,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from fractions import Fraction
 
-from dtacheck.checks._sd_bounds import largest_variance, sqrt_text
+from dtacheck.checks._sd_bounds import largest_variance, least_largest_variance, sqrt_text
 from dtacheck.display import shown_decimals
 from dtacheck.errors import InputError, whole_number
 from dtacheck.registry import REGISTRY
@@ -57,7 +57,8 @@ class SdRangeResult(CheckResult):
     # The widest true range: top of the max's interval - bottom of the min's.
     widest_range: str = ""
     # The largest achievable SD lies in [max_sd_low, max_sd_high] as the true
-    # min and max vary within their rounding intervals; shown rounded outwards.
+    # min and max (and mean, if given) vary within their rounding intervals;
+    # shown rounded outwards.
     max_sd_low: str = ""
     max_sd_high: str = ""
 
@@ -108,8 +109,10 @@ def check_sd_range(
             f"minimum {minimum.text} is above maximum {maximum.text}; if the paper "
             "really prints them so, the summary-order check is the one that tests it"
         )
+    # Refused only if no reading, truncation included, puts the mean in range.
     if mean is not None and (
-        mean.conventional().hi < minimum.conventional().lo or mean.conventional().lo > maximum.conventional().hi
+        mean.rounded_or_truncated().hi < minimum.rounded_or_truncated().lo
+        or mean.rounded_or_truncated().lo > maximum.rounded_or_truncated().hi
     ):
         raise InputError(f"mean {mean.text} lies outside the minimum {minimum.text} and maximum {maximum.text}")
     if n == 1:
@@ -123,7 +126,12 @@ def check_sd_range(
     mean_lenient = None if mean is None else mean.rounded_or_truncated()
     widest = maximum.conventional().hi - minimum.conventional().lo
     largest = largest_variance(n, minimum.conventional().lo, maximum.conventional().hi, mean_conv)
-    narrowest = largest_variance(n, minimum.conventional().hi, maximum.conventional().lo, mean_conv)
+    narrow_lo, narrow_hi = minimum.conventional().hi, maximum.conventional().lo
+    narrowest = (
+        largest_variance(n, narrow_lo, narrow_hi)
+        if mean_conv is None
+        else least_largest_variance(n, narrow_lo, narrow_hi, mean_conv)
+    )
     lenient_min, lenient_max = minimum.rounded_or_truncated(), maximum.rounded_or_truncated()
     largest_lenient = largest_variance(n, lenient_min.lo, lenient_max.hi, mean_lenient)
     lenient_closed = lenient_max.hi_closed and lenient_min.lo_closed
@@ -144,7 +152,7 @@ def check_sd_range(
     def result(tier: Tier, explanation: str) -> SdRangeResult:
         return SdRangeResult(
             tier=tier,
-            inputs_tested=("sd", "mean", "minimum", "maximum", "n") if mean else ("sd", "minimum", "maximum", "n"),
+            inputs_tested=("sd", "mean", "minimum", "maximum", "n") if mean is not None else ("sd", "minimum", "maximum", "n"),
             experimental=experimental,
             explanation=explanation,
             reported_sd=sd.text,

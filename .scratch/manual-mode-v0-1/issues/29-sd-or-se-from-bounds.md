@@ -136,3 +136,30 @@ Decisions taken, open to review:
   CLI assertion that said it had none was changed. `test_sd_range.py` is
   unchanged above the new tests.
 - The spec's Out of Scope had no entry for #10 left to remove.
+
+**2026-12-17 (agent, after review):** The standards and spec reviews
+confirmed the bounds' maths (a 6,000-case random test, truncation
+included, found no false flag). Fixed:
+- Honest truncated values were refused as input errors: a mean outside
+  the bounds (both checks) and, with observed bounds, a mean no sample
+  with both extremes can have. Each is now refused only if truncation
+  cannot reach it either; one that only truncation reaches is tier 2.
+  The property test now also truncates.
+- `sd-range` with a mean showed too high a low end (`max_sd_low`): it is
+  now the least, over the mean's interval, of the largest SD at the
+  narrowest range (`least_largest_variance`).
+- With stated or declared bounds the explanation now says the too-small
+  side was not tested (ADR 0012).
+- A flag (or tier 2) whose other label fits carries the note
+  `other-label-fits` (ADR 0013), so it can be counted.
+- A test comment's rounding (23.279 vs the shown 23.278) and the 28.84
+  (Bhatia–Davis, the ticket's figure) vs 28.541 (exact) explained;
+  `math.ceil`; `round_sqrt` moved into `tests/rounding.py`.
+Not changed:
+- Stated and declared bounds stay exact (a scale's "0 to 72" has no
+  rounding slack); this narrows the ticket's "bounds read as rounding
+  intervals" to observed bounds.
+- Open interval ends (truncation) are compared as closed: an exact edge
+  is tier 2, not 1. Lenient, so never a false flag.
+- The labels and kinds are written out in both the module and the
+  registry, as other checks' choices are.
