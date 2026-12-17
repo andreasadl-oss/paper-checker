@@ -250,18 +250,29 @@ paper found during this project.
 plus a seeded no-false-flag property test). Every new check follows that
 file's pattern.
 
+## Added after the first cut (2026-12-17)
+
+Decided with the user: two catalogue entries first left out are in v0.1.0
+and block ticket 18.
+
+- Catalogue #10 (confusing SD and SE), ticket 29: a spread labelled SD,
+  or labelled SE (implying SD = SE × √n), that the data's bounds (stated in the paper, observed, or
+  declared by the user) rule out. Deterministic once the bounds are given.
+- Catalogue #16's recalculation, ticket 28: t(df), χ²(df) and r(df)
+  against p, without the underlying data.
+
 ## Out of Scope
 
 - The pipeline: corpus, adapters (JATS or PDF), LLM extraction, the
   analysis modules.
 - Probabilistic checks (RIVETS, Carlisle-type) and the signal output
   type. They come after the pipeline (ADR 0001).
-- Catalogue #10 (confusing SD and SE): partly judgement-based, with no
-  deterministic rule agreed yet.
 - Catalogue #11 (STALT): "p < 0.05" with a much smaller true p is
-  imprecise but not impossible, so no tier fits it.
-- Catalogue #16 (StatCheck APA-text parsing): its recalculation is covered
-  by #5, #6, #12, #13 and #18. Text parsing is not part of manual mode.
+  imprecise but not impossible, so no tier fits it. Ticket 30 proposes it
+  as a note (ticket 23's field), not a tier; needs triage.
+- Catalogue #16's PDF parsing: parsing papers is not part of manual
+  mode. Its recalculation is in scope (2026-12-17): t(df), χ²(df) and
+  r(df) against p without the underlying data, ticket 28.
 - Catalogue #19, #20 (SPRITE), #21 (CORVIDS), #23, #24.
 - A web form (stretch goal).
 - The public release itself (pushing to a public remote or publishing to
