@@ -169,8 +169,8 @@ def check_debit(*, mean: Reported, sd: Reported, n: int, binary_data: bool = Fal
         reported_sd=sd.text,
         formulas=formulas,
         witnesses=tuple(shown(k, f) for f, ks in fits.items() for k in ks)[:_WITNESSES_KEPT],
-        nearest_sd_below=shown(*below) if below and either_counts else "",
-        nearest_sd_above=shown(*above) if above and either_counts else "",
+        nearest_sd_below=shown(*below) if below else "",
+        nearest_sd_above=shown(*above) if above else "",
     )
 
 

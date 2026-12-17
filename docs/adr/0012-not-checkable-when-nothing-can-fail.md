@@ -15,7 +15,8 @@ are NOT_CHECKABLE. The evidence still shows the nearest achievable means,
 and `inputs_tested` is empty.
 
 Later checks follow the same rule wherever their power can vanish:
-GRIM on percentages, GRIMMER and DEBIT at large n or coarse precision.
+GRIM on percentages and GRIMMER at large n or coarse precision (DEBIT
+turned out never to lose its power; see below).
 Agreement tests against `scrutiny` read its TRUE as NOT_CHECKABLE in
 exactly those cases, and they test the condition itself, so a check that
 gives up too often fails the gate (docs/scrutiny-fixtures.md).
