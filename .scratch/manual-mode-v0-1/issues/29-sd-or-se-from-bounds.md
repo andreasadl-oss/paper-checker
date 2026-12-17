@@ -42,7 +42,7 @@ values are means ±SE"; checked on the rendered page):**
 
 **Blocked by:** none (04's bound is done).
 
-**Status:** needs-triage
+**Status:** needs-triage (in v0.1.0: blocks 18; decided with the user 2026-12-17)
 
 Questions to settle:
 - **New check or an extension of `sd-range`?** It is the same bound. Proposal:

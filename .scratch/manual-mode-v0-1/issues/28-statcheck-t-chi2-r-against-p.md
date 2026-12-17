@@ -28,7 +28,7 @@ over the printed statistic) is already there.
 **Blocked by:** none (05's groundwork is done). Best after 21 if the
 one-sided note is to show in the run summary.
 
-**Status:** needs-triage
+**Status:** needs-triage (in v0.1.0: blocks 18; decided with the user 2026-12-17)
 
 Questions to settle:
 - **One new check or several?** Proposal: one check, `statistic-to-p`,
