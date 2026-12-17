@@ -459,7 +459,75 @@ def test_sd_range_help_cites_the_book(capsys):
     flat = " ".join(out.split())
     assert "§4.1.5" in flat and "EXPERIMENTAL" in flat
     assert "Required inputs: sd, minimum, maximum, n" in flat
-    assert "Optional inputs" not in flat  # none, so not listed
+    assert "Optional inputs: mean" in flat  # the mean came with ticket 29
+
+
+# test_sd_range.py: with mean "11.0" the book's "5.130" is out of reach.
+def test_sd_range_with_mean_flag(capsys):
+    code, out, _ = run(
+        capsys, "sd-range", "--sd", "5.130", "--mean", "11.0", "--minimum", "10", "--maximum", "20", "--n", "20",
+    )
+    assert code == 1
+    assert "max_sd_high: 3.80409" in out
+
+
+# --- SD or SE ----------------------------------------------------------------------
+# Inputs are the book's §4.1.4 example from test_sd_or_se.py: PASI 14.0 ± 6.6
+# (SE), n = 42, scale 0 to 72 (stated): impossible as an SE, fits as an SD.
+SD_OR_SE_FLAGS = [
+    "--mean", "14.0", "--spread", "6.6", "--labelled", "se", "--n", "42",
+    "--lower-bound", "0", "--upper-bound", "72", "--bounds", "stated",
+]
+
+
+def test_sd_or_se_from_flags(capsys):
+    code, out, _ = run(capsys, "sd-or-se", *SD_OR_SE_FLAGS)
+    assert code == 1
+    assert "sd-or-se [EXPERIMENTAL check]: INFEASIBLE" in out
+    assert "largest_sd: 28.541" in out
+    assert "bounds: stated" in out and "limits: 0 to 72" in out
+    assert "other_label_fits: yes" in out
+    assert "mislabel" in out and "not evidence of misconduct" in out
+
+
+def test_sd_or_se_from_toml_json(capsys, tmp_path):
+    toml = (
+        '[[check]]\nlabel = "Table 1, age"\nkind = "sd-or-se"\n'
+        'mean = "41.6"\nspread = "13.0"\nlabelled = "se"\nn = 43\n'
+        'lower_bound = "0"\nupper_bound = "120"\nbounds = "declared"\n'
+        '[[check]]\nlabel = "Table 1, PASI"\nkind = "sd-or-se"\n'
+        'mean = "13.4"\nspread = "3.6"\nlabelled = "se"\nn = 43\n'
+    )
+    code, out, _ = run(capsys, "run", "--json", write(tmp_path, toml))
+    assert code == 1
+    age, pasi = json.loads(out)["results"]
+    assert age["tier"] == "infeasible"
+    assert age["evidence"]["bounds"] == "declared"
+    assert pasi["tier"] == "not_checkable"
+
+
+@pytest.mark.parametrize(
+    "argv, message",
+    [
+        (SD_OR_SE_FLAGS[:-2], "where the bounds come from"),
+        (["--mean", "14.0", "--spread", "6.6", "--n", "42"], "--labelled"),
+        ([*SD_OR_SE_FLAGS[:-1], "guessed"], "invalid choice"),
+    ],
+)
+def test_sd_or_se_bad_input_exits_two(capsys, argv, message):
+    code, out, err = run(capsys, "sd-or-se", *argv)
+    assert code == 2
+    assert message in err
+    assert "Traceback" not in out + err
+
+
+def test_sd_or_se_help(capsys):
+    code, out, _ = run(capsys, "sd-or-se", "--help")
+    assert code == 0
+    flat = " ".join(out.split())
+    assert "§4.1.4" in flat and "EXPERIMENTAL" in flat
+    assert "Required inputs: mean, spread, labelled, n" in flat
+    assert "observed" in flat and "declared" in flat
 
 
 # --- F to p ------------------------------------------------------------------------
