@@ -166,6 +166,10 @@ def _evaluate(entry: Entry) -> Outcome:
             kwargs[name] = _reported(name, raw, entry.percent)
         elif kind == "p":
             kwargs[name] = _reported_p(name, raw)
+        elif kind == "p_list":
+            if not isinstance(raw, list):
+                raise InputError(f'{name} must be a list of p-values, e.g. ["= .012", "< .001"] (got {raw!r})')
+            kwargs[name] = [_reported_p(f"each of {name}", item) for item in raw]
         elif kind == "groups":
             kwargs[name] = _groups(name, raw)
         elif kind == "table":
@@ -349,7 +353,8 @@ def _parser(registry: Mapping[str, CheckSpec]) -> argparse.ArgumentParser:
             "(a check name from `dtacheck list`), an optional label, an "
             "optional percent = true, and the check's inputs. Write reported "
             "values as strings (\"87.0\") so printed precision is kept, "
-            "lists of them as [\"40%\", \"60%\"], counts as whole numbers, "
+            "lists of them as [\"40%\", \"60%\"] (p-values likewise: [\"= .012\", \"< .001\"]), "
+            "counts as whole numbers, "
             "a table of counts as [[9, 57], [117, 325]], "
             "a choice as one of its texts (sidedness = \"two-sided\") "
             "and declarations as true or false."
@@ -385,7 +390,7 @@ def _add_check_parser(sub: Any, spec: CheckSpec) -> None:
         epilog=" ".join(epilog).replace("%", "%%"),
     )
     metavars = {
-        "count": "N", "reported": "TEXT", "reported_list": "TEXT", "p": "TEXT",
+        "count": "N", "reported": "TEXT", "reported_list": "TEXT", "p": "TEXT", "p_list": "TEXT",
         "named-counts": "NAME=N", "relations": "RELATION",
     }
     for i in spec.inputs:
@@ -410,7 +415,7 @@ def _add_check_parser(sub: Any, spec: CheckSpec) -> None:
             )
             continue
         many: dict[str, Any] = {}
-        if i.kind == "reported_list":
+        if i.kind in ("reported_list", "p_list"):
             many = {"nargs": "+"}
         elif i.kind in ("named-counts", "relations"):
             many = {"nargs": "+", "action": "extend"}

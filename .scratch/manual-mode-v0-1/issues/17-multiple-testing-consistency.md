@@ -9,14 +9,25 @@ kind. Labelled experimental (DTA addition; not in the book).
 
 **Blocked by:** 05 (F-to-p and p-value groundwork: p-value reading, interval comparison).
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] One module, one public function, keyword arguments; p-values as reported values including "< .001" forms
-- [ ] Hand-worked examples written first as tests, arithmetic in comments
-- [ ] Adjusted < raw is `INFEASIBLE` only if it holds for every value within both rounding intervals; evidence names the offending pair
-- [ ] BH recomputation over the raw intervals; `INFEASIBLE` only if no raw values within their intervals give adjusted values within the reported intervals; evidence shows the recomputed range per value
-- [ ] Mismatched list lengths → input error; fewer than two tests → `NOT_CHECKABLE`
-- [ ] At least one infeasible, feasible and not-checkable case each
-- [ ] Seeded property test: random raw p, honest BH adjustment, conventional rounding, never `INFEASIBLE`
-- [ ] Registry entry (experimental), CLI subcommand with help, TOML entry kind, one in-process CLI test
-- [ ] Catalogue status for A2 updated
+- [x] One module, one public function, keyword arguments; p-values as reported values including "< .001" forms
+- [x] Hand-worked examples written first as tests, arithmetic in comments
+- [x] Adjusted < raw is `INFEASIBLE` only if it holds for every value within both rounding intervals; evidence names the offending pair
+- [x] BH recomputation over the raw intervals; `INFEASIBLE` only if no raw values within their intervals give adjusted values within the reported intervals; evidence shows the recomputed range per value
+- [x] Mismatched list lengths → input error; fewer than two tests → `NOT_CHECKABLE`
+- [x] At least one infeasible, feasible and not-checkable case each
+- [x] Seeded property test: random raw p, honest BH adjustment, conventional rounding, never `INFEASIBLE`
+- [x] Registry entry (experimental), CLI subcommand with help, TOML entry kind, one in-process CLI test
+- [x] Catalogue status for A2 updated
+
+## Comments
+
+Implemented in `checks/multiple_testing.py` (`multiple-testing`). One
+departure from the ticket text: the BH recomputation runs only when the
+values are declared BH over the whole family (`benjamini_hochberg`), as
+GRIM needs `integer_data`. Without it, honest Bonferroni or Holm values,
+Storey q-values (smaller than BH when π0 < 1) and families shown in part
+would be flagged. Adjusted ≥ raw is always tested. Each BH value is
+compared with its own range; a family that fits value by value but not
+jointly is not flagged (documented in the module, README and catalogue).
