@@ -158,7 +158,8 @@ included, found no false flag). Fixed:
 Not changed:
 - Stated and declared bounds stay exact (a scale's "0 to 72" has no
   rounding slack); this narrows the ticket's "bounds read as rounding
-  intervals" to observed bounds.
+  intervals" to observed bounds. Decided with the user (2026-12-17):
+  they stay exact.
 - Open interval ends (truncation) are compared as closed: an exact edge
   is tier 2, not 1. Lenient, so never a false flag.
 - The labels and kinds are written out in both the module and the
