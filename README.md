@@ -20,8 +20,9 @@ independent-samples t-test, the paired t-test with its implied
 correlation, the one-way ANOVA from group summaries, the χ² tests on
 a table of counts (Pearson, Yates, Fisher), regression statistics
 (coefficient, SE, t or z, p; and odds-ratio CI symmetry), Z or Q
-statistics against their p, GRIM (means of integer data) and GRIM on
-percentages (whole counts out of n, or which n could give a share). See
+statistics against their p, GRIM (means of integer data), GRIM on
+percentages (whole counts out of n, or which n could give a share) and
+GRIMMER (SDs of integer data). See
 [`docs/check-catalogue.md`](docs/check-catalogue.md) for the plan,
 [`docs/adr/`](docs/adr/) for the decisions, and
 [`GLOSSARY.md`](GLOSSARY.md) for the terms.
@@ -96,6 +97,7 @@ dtacheck z-or-q --z 2.10 --p "= .036"
 dtacheck z-or-q --z 2.10 --p "= .018" --sidedness greater
 dtacheck z-or-q --q 6.00 --df 2 --p "= .050"
 dtacheck grim --mean 3.51 --n 30 --integer-data
+dtacheck grimmer --mean .90 --sd 1.87 --n 30 --integer-data
 dtacheck grim-percentage --percentage 49.1% --n 160 --binary-data
 dtacheck grim-percentage --percentage 49.1% --max-n 161 --binary-data
 dtacheck run paper.toml          # many labelled entries for one paper
@@ -206,6 +208,13 @@ or `integer_data = true` in a file): never on age, BMI or lab values. Give
 default, 1, is a single item or a sum score). When n × items is large
 enough that every printed mean is possible, the result is NOT_CHECKABLE,
 not a pass.
+GRIMMER takes the mean and SD (n − 1 denominator) of integer data, with
+the same declaration and `items`. The mean must pass GRIM, and some whole
+sum of squares must give the SD: one with the parity of the sum, at
+least as large as n whole numbers with that sum can have, and, for n ≤ 4,
+one they actually reach. Every sum the mean allows is tried. When neither
+the mean nor the SD could have failed, the result is NOT_CHECKABLE; when
+only the SD could not, the output says only the mean was tested.
 GRIM on percentages reads a share of n participants as a whole count out
 of n (`"49.1%"`, or the proportion `".491"`). Give n, or, when n is not
 reported, `max_n` (at most 100,000): the result then lists every n up to

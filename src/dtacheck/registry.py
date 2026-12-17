@@ -454,6 +454,29 @@ _SPECS = (
         requires="the mean, n and the declaration that the data are integer-valued",
     ),
     CheckSpec(
+        name="grimmer",
+        description="Can a mean and SD of integer-scored data take the reported values, given n and the number of items?",
+        source="catalogue #8; Heathers (2025) §4.6, GRIMMER",
+        thesis_core=False,
+        function="dtacheck.checks.grimmer:check_grimmer",
+        inputs=(
+            Input("mean", "reported", "reported mean, as printed", required=True, percent_allowed=False),
+            Input("sd", "reported", "reported SD (n - 1 denominator), as printed", required=True, percent_allowed=False),
+            Input("n", "count", "number of participants the mean and SD describe (at least 2)", required=True),
+            Input(
+                "items", "count",
+                "number of integer-scored items averaged into each participant's score "
+                "(default 1: a single item or a sum score)",
+            ),
+            Input(
+                "integer_data", "declaration",
+                "declare that every response is a whole number (e.g. a questionnaire item "
+                "scored 1 to 7); never true for age, BMI or lab values; without it nothing is tested",
+            ),
+        ),
+        requires="the mean, the SD, n and the declaration that the data are integer-valued",
+    ),
+    CheckSpec(
         name="grim-percentage",
         description="Can a whole count out of n give the reported percentage, or which n up to a bound can?",
         source="catalogue #4; Heathers (2025) §4.4.2, Reconstructing prevalence (GRIM on percentages)",

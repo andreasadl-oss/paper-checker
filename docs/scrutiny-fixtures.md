@@ -14,7 +14,8 @@ tests/test_<check>_scrutiny.py       compares dtacheck with the .csv
 
 The first one is GRIM (`grim.R`, `grim.csv`, `tests/test_grim_scrutiny.py`).
 GRIM on percentages follows it (`grim_percentage.R`,
-`grim_percentage.csv`, `tests/test_grim_percentage_scrutiny.py`).
+`grim_percentage.csv`, `tests/test_grim_percentage_scrutiny.py`), then
+GRIMMER (`grimmer.R`, `grimmer.csv`, `tests/test_grimmer_scrutiny.py`).
 
 ## Regenerating a fixture
 
@@ -28,6 +29,7 @@ Rscript -e 'install.packages("scrutiny", repos = "https://cloud.r-project.org")'
 ```bash
 Rscript tests/fixtures/scrutiny/grim.R
 Rscript tests/fixtures/scrutiny/grim_percentage.R
+Rscript tests/fixtures/scrutiny/grimmer.R
 ```
 
 The script overwrites the `.csv`. Its first line records the `scrutiny` and
@@ -48,7 +50,12 @@ versions give the same file; review the diff before committing.
 - Ask `scrutiny` for **every reading the check's tiers depend on**. GRIM
   asks `rounding = "up_or_down"` (accepts a tie rounded either way, like
   our closed intervals) and `rounding = "trunc"`, which separates tier 2
-  from tier 1. Always pass the data-type declaration explicitly.
+  from tier 1. Always pass the data-type declaration explicitly. When a
+  tier depends on readings `scrutiny` has no option for (GRIMMER's tier 2
+  covers the mean rounded and the SD truncated, or the reverse, while its
+  `rounding` applies to both), get them another way and say how in the
+  script: `grimmer.R` pins each whole sum with an exact mean printed to
+  10 decimals.
 - Add a `source` column: which book page, or "invented: ...".
 - In the Python test, state the mapping from `scrutiny`'s verdicts to our
   tiers in the module docstring, and assert it for every row. Any row
