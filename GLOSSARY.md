@@ -54,6 +54,9 @@ decisions, see `README.md` and `docs/adr/`.
   Proof of feasibility.
 - **Provenance**: for every extracted value, the source cell or text span
   it came from, verified mechanically against the source.
+- **Extraction failure**: an extracted value whose printed string is not
+  found in the cell or span its provenance points to. It is dropped and
+  counted, never repaired.
 - **Applicability**: share of papers where a check's inputs are present.
   Measured from the inventory.
 - **Inventory**: for every sampled paper, what it contains, recorded
