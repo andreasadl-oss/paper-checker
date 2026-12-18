@@ -55,6 +55,20 @@ decisions, see `README.md` and `docs/adr/`.
 - **Provenance**: for every extracted value, the source cell or text span
   it came from, verified mechanically against the source.
 - **Applicability**: share of papers where a check's inputs are present.
+  Measured from the inventory.
+- **Inventory**: for every sampled paper, what it contains, recorded
+  apart from extraction and whether or not anything is checked: which
+  reported quantities and figure kinds are present (e.g. an empirical or
+  smoothed ROC curve, a flow diagram) and in what form (a table as
+  markup, a table only as an image, a supplement). Gives the
+  denominators: present → extracted → checked → tier.
+- **Paper record**: what extraction produces for one paper: the values
+  it reports, grouped as the paper groups them (e.g. one index test
+  against one reference standard), each with its provenance. What
+  checks are run on is derived from it by code, never chosen by the LLM.
+- **Result vs flag**: a *result* is any outcome of a check on a paper
+  (tier and notes); a *flag* is only a tier-1 result. Statistics are
+  computed on results; only flags count towards prevalence.
 - **Gate**: the conditions a check must pass before its results count
   (see docs/check-catalogue.md).
 - **Pipeline validation**: measuring the sensitivity and specificity of the

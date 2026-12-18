@@ -19,6 +19,14 @@ ADR-0009.
 4. **Second rater.** Optional (ideally quantitative, with a codebook),
    recruited when ready. Their job is to verify extraction, not to find
    errors.
+   **Update 2026-12-18 (user decision).** The model is chosen by
+   measurement in the pilot: the same pilot papers go through one pinned
+   frontier model and one open-weights model (one that is also hosted by
+   an API), and the open-weights model is chosen if its extraction
+   accuracy is within a margin fixed before the pilot. Either way the
+   model is pinned and every output cached; the cache, the prompts and
+   the git tag, not the model, are what make the thesis run
+   reproducible.
 5. **Statistics.** Headline: prevalence corrected for pipeline
    misclassification. Supporting chapters: **pipeline validation** and
    **detectability** theory.
