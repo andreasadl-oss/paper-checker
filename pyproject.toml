@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "dtacheck"
-version = "0.0.1"
+version = "0.1.0"
 description = "Consistency checks for numbers reported in diagnostic-accuracy papers"
 readme = "README.md"
 requires-python = ">=3.11"

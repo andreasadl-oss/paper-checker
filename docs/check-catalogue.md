@@ -106,6 +106,7 @@ straight after the book section it builds on.
 | 8 | 4.2.5 | #5 Chi-squared |
 | 9 | 4.2.6 | #14 Checking regression statistics |
 | 10 | 4.2.7 | #12 Other recalculable statistics |
+| 10b | 4.3 | #16 StatCheck: t, χ² and r against p (added later: ticket 28, after #12, reusing its p machinery) |
 | 11 | 4.4.1 | #7 GRIM |
 | 12 | 4.4.2 | #4 Reconstructing prevalence |
 | 13 | 4.4.3 | #1 Reconstructing contingency tables (implemented; book example is a test) |
@@ -118,8 +119,13 @@ After the deterministic checks and the pipeline: the probabilistic checks
 for manual mode, §4.5 (#22) then §4.7.2–4.7.3 (#23), each with a
 calibration test on simulated data (ADR-0005).
 
-Skipped here (see the table above for why): §4.3 (#16),
-§4.7.1 (#11), §5 (#19, #20), §6.2 (#24).
+Skipped here (see the table above for why): §4.7.1 (#11), §5 (#19,
+#20), §6.2 (#24).
+
+Manual mode v0.1.0 ships every check in the order above, each `impl`;
+none is `gated` yet, since the full gate also needs extraction accuracy
+on held-out papers, which needs the pipeline.
+Only #1 is thesis core until the pilot ranks the rest.
 
 Shared rounding logic (the reported-value module) is first needed at
 step 1, and is built there.

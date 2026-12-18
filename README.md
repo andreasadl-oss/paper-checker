@@ -6,85 +6,166 @@ Given what a paper reports (sample sizes, sensitivity, specificity, PPV, …),
 dtacheck asks whether those numbers can all be true at once. Some can't: if
 50 patients had the condition, sensitivity can be 86% or 88% but never 87%.
 
-A flag means the reported numbers are arithmetically impossible. That's
-a reason to look closer, not evidence of misconduct. Typos and wrong
-denominators produce exactly the same signal.
+Version 0.1.0: **manual mode**. You type in the numbers a paper prints,
+and each check returns a tier with the evidence behind it. It comes as a
+Python library and a `dtacheck` command. The automated pipeline, from
+paper to tier, comes later (see [Goals](#goals)). dtacheck is not yet on
+PyPI.
 
-Status: early. Implemented and tested: 2×2 table reconstruction, the
-95% CI of sensitivity or specificity recomputed from its tables, two
-simple numerical error checks (percentage sums; five-number-summary
-order, within stated eligibility limits), participant-flow
-reconciliation, an SD bounded by the reported range (and mean), an SD
-or SE that the data's bounds rule out, the F-to-p
-conversion (the first statistic-recomputation check), the
-independent-samples t-test, the paired t-test with its implied
-correlation, the one-way ANOVA from group summaries, the χ² tests on
-a table of counts (Pearson, Yates, Fisher), regression statistics
-(coefficient, SE, t or z, p; and odds-ratio CI symmetry), Z or Q
-statistics against their p, t, χ² or r statistics against their p
-without the data (StatCheck's recalculation), GRIM (means of integer data), GRIM on
-percentages (whole counts out of n, or which n could give a share),
-GRIMMER (SDs of integer data), DEBIT (mean and SD of a binary
-variable) and multiple-testing consistency (adjusted p-values against
-raw ones, with a Benjamini–Hochberg recomputation). See
-[`docs/check-catalogue.md`](docs/check-catalogue.md) for the plan,
-[`docs/adr/`](docs/adr/) for the decisions, and
-[`GLOSSARY.md`](GLOSSARY.md) for the terms.
+## What a flag means
 
-## Goals
+A flag (an `INFEASIBLE` result, tier 1) means no reading of the numbers
+fits. No whole-number data, under any conventional rounding and any
+accepted method variant, give everything that was printed. **That's a
+reason to verify, not evidence of misconduct.** Typos, wrong
+denominators, mislabelled metrics and values copied from different
+analyses produce exactly the same signal. Every text output that
+contains a flag ends with that wording and lists those innocent
+explanations; JSON output carries it as `framing`.
 
-The checks are deterministic, following forensic metascience (Heathers
-2025). The project has two goals:
+The guarantee the checks are built around: **a check never flags numbers
+that were computed honestly and rounded in any conventional way.**
 
-1. **Public tool.** First release: **manual mode** (a person enters what
-   a paper reports, and the checks return a tier). Long-term goal: a full
-   **pipeline** that any paper can be run through.
-2. **MSc Statistics thesis** (stat.de, Berlin). The thesis covers a core
-   set of checks, validated end to end through the pipeline.
+- You enter values as printed, as text. "87" and "87.0" are different
+  claims: the printed decimals are the precision the authors claimed.
+- A rounded value stands for its whole rounding interval, both exact
+  halves included (12.5% may be printed as 12% or 13%). A recomputed
+  statistic is flagged only if no inputs within those intervals give what
+  was printed.
+- Every accepted variant is tried before anything is flagged: Student
+  and Welch, Pearson, Yates and Fisher, one- and two-sided, Wald, Wilson
+  and Clopper–Pearson, and so on.
+- Checks that only make sense for some data (GRIM, GRIMMER, DEBIT,
+  percentage sums, …) run only when you declare that the data qualify.
+  They never guess.
+- Each check has a seeded property test: it generates honest data,
+  rounds the reported values conventionally, and fails if the check ever
+  flags them.
 
-## Design
+| Tier | Meaning |
+|---|---|
+| `INFEASIBLE` (1) | No reading fits. The only flag. |
+| `UNUSUAL_ROUNDING` (2) | Fits only if some value was truncated rather than rounded. Not a flag. |
+| `FEASIBLE` (3) | Fits under conventional rounding. The evidence shows how: a witness table, the variant that matched. |
+| `NOT_CHECKABLE` | Nothing was tested: an input or a declaration is missing, or no value could have failed at the printed precision. Never a pass. |
+
+A result may also carry **notes**, such as `one-sided-not-stated`. A note
+is a caveat to check in the paper, not a tier: it neither makes nor
+clears a flag.
+
+## Installing
+
+dtacheck needs Python 3.11 or later; its only runtime dependency is
+SciPy. Until it is on PyPI, install it from a copy of this repository:
 
 ```
-adapters/  -> raw paper (JATS XML now, PDF later) to a normalised document
-extract/   -> LLM maps document to schema, with provenance for every value
-schema/    -> the shared structured paper format (the only thing checks see)
-checks/    -> one module per catalogue check, pure functions, no I/O
-corpus/    -> Europe PMC / PMC OA queries, download, caching
-validation/-> hand labels, planted errors, inter-rater agreement (κ)
-analysis/  -> prevalence (misclassification-corrected), detectability
+pip install .
 ```
 
-Checks never see raw papers or call an LLM. A new input format is a new
-adapter, and nothing downstream changes.
+That gives you the `dtacheck` command and the `dtacheck` Python package.
+To work on dtacheck itself, install it editable with the test
+dependencies and run the tests (R is not needed):
 
-## Try it
-
-```bash
+```
 pip install -e ".[dev]"
 pytest
 ```
 
-```python
-from dtacheck.checks.contingency import check_two_by_two
-from dtacheck.reported import Reported
+## Thesis core and experimental checks
 
-r = check_two_by_two(
-    n_pos=50, n_neg=40,
-    sensitivity=Reported("87", percent=True),
-    specificity=Reported("91", percent=True),
-)
-print(r.tier)  # Tier.INFEASIBLE
+dtacheck is also the software of an MSc Statistics thesis. The **thesis
+core** is the set of checks the thesis validates end to end through the
+pipeline: extraction and check together, measured against hand-verified
+papers. A pilot of about 50 papers will choose the core by how often each
+check applies and how reliably its inputs can be extracted. Until then
+only `two-by-two` is thesis core.
+
+Every other check is **experimental**. Each one passes its hand-worked
+examples (the book's own where they exist) and its property test, and
+agrees with R `scrutiny` or `statcheck` where they overlap (GRIM,
+GRIMMER, GRIM on percentages, DEBIT, `statistic-to-p`). But the thesis
+does not validate it, so its results have not been measured against
+hand-verified papers. The label is shown by `dtacheck list`, in each
+check's `--help`, next to every result, and in JSON as
+`"experimental": true`. Choosing the thesis core changes only the label,
+never what a check computes.
+
+## The checks
+
+| Check | Asks | Source |
+|---|---|---|
+| `two-by-two` | Does a whole-number 2×2 table reproduce every reported metric (sensitivity, specificity, PPV, NPV, accuracy, prevalence)? | §4.4.3 |
+| `sens-spec-ci` | Does a Wald, Wilson (with or without continuity correction) or Clopper–Pearson 95% CI from a fitting 2×2 table give the reported CI for sensitivity or specificity? | DTA addition |
+| `percentage-sum` | Can the percentages of mutually exclusive categories sum to 100%? | §4.1.1 |
+| `summary-order` | Can a reported min, Q1, median, Q3 and max be in order, within stated limits? | §4.1.2 |
+| `participant-flow` | Do the participant-flow counts add up the way the paper says they should? | §4.1.3 |
+| `sd-or-se` | Is a spread labelled SD or SE possible as labelled, given n and the bounds the data lie in? | §4.1.4 |
+| `sd-range` | Can n values between the reported min and max have an SD this large? | §4.1.5 |
+| `independent-t` | Does a Student or Welch t-test reproduce the reported t and p? | §4.2.1 |
+| `paired-t` | Does a correlation in [-1, 1] make a paired t-test reproduce the reported t and p? | §4.2.2 |
+| `one-way-anova` | Does a classic or Welch one-way ANOVA from group summaries reproduce the reported F and p? | §4.2.3 |
+| `f-to-p` | Does the reported p follow from F and its degrees of freedom? | §4.2.4 |
+| `chi-squared` | Does a Pearson, Yates or Fisher test on the table of counts reproduce the reported χ² and p? | §4.2.5 |
+| `regression` | Do a coefficient, its SE, the t or z statistic and p agree (B or odds ratio)? | §4.2.6 |
+| `odds-ratio-ci` | Is a Wald CI symmetric around its estimate (on the log scale for an odds ratio)? | §4.2.6, extended |
+| `z-or-q` | Does the reported p follow from a Z, or a Q and its df? | §4.2.7 |
+| `statistic-to-p` | Does the reported p follow from a t, χ² or r and its df, without the data? | §4.3 |
+| `grim` | Can a mean of integer-scored data take the reported value? | §4.4.1 |
+| `grim-percentage` | Can a whole count out of n give the reported percentage, or which n can? | §4.4.2 |
+| `grimmer` | Can a mean and SD of integer-scored data take the reported values? | §4.6 |
+| `debit` | Can a binary (0/1) variable have the reported mean and SD? | §6.1 |
+| `multiple-testing` | Is every adjusted p at least its raw p, and does a Benjamini–Hochberg recomputation give the adjusted ones? | DTA addition |
+
+§ is the section of Heathers (2025) the check implements (see
+[Credits](#credits)). [`docs/check-catalogue.md`](docs/check-catalogue.md)
+gives each check's status and what it does and does not test;
+[`docs/adr/`](docs/adr/) records the decisions and
+[`GLOSSARY.md`](GLOSSARY.md) the terms.
+
+## Command line
+
+`dtacheck list` shows every check with its one-line question, its status
+and its source:
+
+```
+two-by-two        [thesis core]  Is there a whole-number 2x2 table that reproduces every reported metric?
+                  source: catalogue #1; Heathers (2025) §4.4.3, Reconstructing contingency tables
+sens-spec-ci      [EXPERIMENTAL]  Does a Wald, Wilson (with or without continuity correction) or Clopper-Pearson 95% CI from a fitting 2x2 table give the reported CI for sensitivity or specificity?
+...
 ```
 
-From the command line:
+### One check, inputs as flags
+
+Each check is a subcommand. Its inputs are flags named as in the tables
+of the paper, written as printed:
 
 ```bash
-dtacheck list
 dtacheck two-by-two --n-pos 50 --n-neg 40 --sensitivity 87% --specificity 91%
+```
+
+```
+command line: two-by-two [thesis core]: INFEASIBLE
+  entered: n_pos=50, n_neg=40, sensitivity=87%, specificity=91%
+  tested: sensitivity, specificity
+  No whole-number 2x2 table reproduces every reported value, under conventional rounding or truncation.
+  n_witnesses: 0
+
+An INFEASIBLE (tier 1) result means no reading of the numbers fits. It is a reason to verify, not evidence of misconduct.
+Common innocent explanations: a typo, a wrong denominator (e.g. a subgroup or the number analysed rather than enrolled), a mislabelled metric (e.g. PPV printed as sensitivity), or values taken from different analyses.
+```
+
+`dtacheck <check> --help` names the check's required and optional inputs,
+what each declaration means, and the book section. `--label` sets the
+label shown with the result. One example for every check:
+
+```bash
+dtacheck two-by-two --n-pos 50 --n-neg 40 --sensitivity 86% --specificity 90%
 dtacheck sens-spec-ci --metric sensitivity --lower 68.9% --upper 91.1% \
     --n-pos 50 --n-neg 40 --sensitivity 80%
 dtacheck percentage-sum --percentages 40% 40% 25% --mutually-exclusive
 dtacheck summary-order --lower-bound 30 --minimum 23.0 --median 34.0 --maximum 45.0
+dtacheck participant-flow --counts enrolled=120 excluded=12 analysed=100 \
+    --relations "enrolled = excluded + analysed"
 dtacheck sd-range --sd 6.5 --minimum 10 --maximum 20 --n 20
 dtacheck sd-range --sd 5.130 --mean 11.0 --minimum 10 --maximum 20 --n 20
 dtacheck sd-or-se --mean 14.0 --spread 6.6 --labelled se --n 42 \
@@ -113,8 +194,16 @@ dtacheck grim-percentage --percentage 49.1% --max-n 161 --binary-data
 dtacheck debit --mean 0.01 --sd 0.75 --n 2988 --binary-data
 dtacheck multiple-testing --raw "= .010" "= .020" "= .030" "= .040" \
     --adjusted "= .040" "= .040" "= .040" "= .040" --benjamini-hochberg
+```
+
+### A whole paper from a file
+
+To audit a paper, write everything you enter into one file and run it,
+which also keeps a record of what you entered:
+
+```bash
 dtacheck run paper.toml          # many labelled entries for one paper
-dtacheck run --json paper.toml   # JSON with a schema_version
+dtacheck run --json paper.toml   # the same as JSON
 ```
 
 A `paper.toml` holds one `[[check]]` table per entry. Write reported
@@ -137,6 +226,140 @@ kind = "percentage-sum"
 mutually_exclusive = true
 percentages = ["33.3%", "33.3%", "33.3%"]
 ```
+
+Each entry has a `kind` (a check name from `dtacheck list`), an optional
+`label` that points back to the paper, an optional `percent = true`, and
+the check's inputs, named as in `--help` with underscores (`n_pos` for
+`--n-pos`). Counts are whole numbers; a declaration is `true`. If any
+entry has an input error, all of them are reported and none is run.
+
+`dtacheck run` prints every result, then a summary: the number of results
+per tier (`NOT_CHECKABLE` included) and per note code, with the labels of
+the entries that carry each note, so a `FEASIBLE` result with a note is
+not lost among the rest. For the file above:
+
+```
+Paper: Invented example study
+
+Table 2, row 3: two-by-two [thesis core]: INFEASIBLE
+  entered: n_pos=50, n_neg=40, sensitivity=87%, specificity=91.0%
+  tested: sensitivity, specificity
+  No whole-number 2x2 table reproduces every reported value, under conventional rounding or truncation.
+  n_witnesses: 0
+
+Table 1, ethnicity: percentage-sum [EXPERIMENTAL check]: FEASIBLE
+  entered: mutually_exclusive=True, percentages=[33.3%, 33.3%, 33.3%]
+  tested: percentages
+  Under conventional rounding the true sum is between 99.75% and 100.05%, which includes 100%.
+  sum_low: 99.75%
+  sum_high: 100.05%
+  target: 100%
+
+Summary of 2 results:
+  INFEASIBLE: 1
+  UNUSUAL_ROUNDING: 0
+  FEASIBLE: 1
+  NOT_CHECKABLE: 0
+  notes: none
+
+An INFEASIBLE (tier 1) result means no reading of the numbers fits. It is a reason to verify, not evidence of misconduct.
+Common innocent explanations: a typo, a wrong denominator (e.g. a subgroup or the number analysed rather than enrolled), a mislabelled metric (e.g. PPV printed as sensitivity), or values taken from different analyses.
+```
+
+### JSON output
+
+`--json`, on `run` or on any single check, prints the same results as
+JSON for your own scripts. Shortened, for the file above:
+
+```json
+{
+  "schema_version": 1,
+  "paper": "Invented example study",
+  "results": [
+    {
+      "label": "Table 2, row 3",
+      "check": "two-by-two",
+      "inputs": {"n_pos": 50, "n_neg": 40, "sensitivity": "87%", "specificity": "91.0%"},
+      "values_read_as_percent": false,
+      "tier": "infeasible",
+      "inputs_tested": ["sensitivity", "specificity"],
+      "experimental": false,
+      "explanation": "No whole-number 2x2 table reproduces every reported value, ...",
+      "notes": [],
+      "evidence": {"witnesses": [], "n_witnesses": 0}
+    },
+    ...
+  ],
+  "summary": {
+    "results": 2,
+    "tiers": {"infeasible": 1, "unusual_rounding": 0, "feasible": 1, "not_checkable": 0},
+    "notes": {}
+  },
+  "framing": "An INFEASIBLE (tier 1) result means no reading of the numbers fits. ..."
+}
+```
+
+- `schema_version` is the version of this shape. It goes up when a field
+  is renamed, removed or changes meaning; a new field can appear without
+  it.
+- Each result has the same fields, whatever the check: `inputs` as you
+  entered them, `tier`, `inputs_tested`, `experimental`, `explanation`
+  and `notes` (each a `code` and a `text`). `evidence` holds the
+  check's own fields (witness tables, the variants tried and which
+  matched, recomputed ranges, feasible n, ...), in full where the text
+  output shortens long lists.
+- `summary` (from `run` only) counts results per tier and per note code.
+- `framing` is there when any result is `INFEASIBLE`.
+
+### Exit codes
+
+| Code | Meaning |
+|---|---|
+| 0 | It ran, and no result is `INFEASIBLE`. |
+| 1 | At least one result is `INFEASIBLE`. |
+| 2 | Input or usage error (the message says what to fix). |
+
+## Python
+
+The command line is a thin layer over the library. Every check is one
+function, `check_<name>` in `dtacheck.checks.<module>`, and all of them
+are called the same way: keyword arguments only, printed values as
+`Reported` (a p-value as `ReportedP`), counts as integers, declarations
+as booleans. The names are the command line's inputs (`n_pos` for
+`--n-pos`). Checks are pure functions: no files, no network.
+
+```python
+from dtacheck.checks.contingency import check_two_by_two
+from dtacheck.checks.f_to_p import check_f_to_p
+from dtacheck.reported import Reported, ReportedP
+from dtacheck.result import Tier
+
+# Printed values as text, so their decimals count.
+r = check_two_by_two(
+    n_pos=50, n_neg=40,
+    sensitivity=Reported("87%"),   # or Reported("87", percent=True)
+    specificity=Reported("91%"),
+)
+assert r.tier is Tier.INFEASIBLE
+print(r.explanation)
+
+# A p as printed is read as the claim it makes: "= .021", "< .001", "n.s.".
+r = check_f_to_p(f=Reported("6.193"), df1=1, df2=23, p=ReportedP("= .021"))
+print(r.tier)                      # Tier.FEASIBLE
+print(r.experimental)              # True: outside the thesis core
+print(r.evidence()["recomputed"])  # 0.02049 to 0.02051
+```
+
+Each check returns its own result type. They all share `tier`,
+`inputs_tested`, `experimental`, `explanation` and `notes`, so results
+can be tabulated across checks; `evidence()` returns the check's own
+fields by name. Incomplete or contradictory input raises
+`dtacheck.errors.InputError` (a `ValueError`) with a message written for
+the person who typed it. The modules are in [`src/dtacheck/checks/`](src/dtacheck/checks/),
+one per check (`percentage-sum` and `summary-order` share
+`simple_errors`; `two-by-two` is `contingency`).
+
+## How each check reads its inputs
 
 A 95% CI for sensitivity or specificity (`sens-spec-ci`) is entered with
 `metric`, its limits `lower` and `upper`, and the 2×2 inputs, which must
@@ -301,14 +524,33 @@ relations = [
 ]
 ```
 
-`dtacheck run` ends with a summary: the number of results per tier
-(NOT_CHECKABLE included) and per note code, with the labels of the entries
-that carry each note, so a FEASIBLE result with a note is not lost among
-the rest. In JSON it is `summary`, with `results`, `tiers` and `notes`
-(counts by code).
+## Goals
 
-Exit codes: 0 = ran, no tier-1 result; 1 = at least one tier-1 result;
-2 = input or usage error.
+The checks are deterministic, following forensic metascience (Heathers
+2025). The project has two goals:
+
+1. **Public tool.** First release: **manual mode** (a person enters what
+   a paper reports, and the checks return a tier). Long-term goal: a full
+   **pipeline** that any paper can be run through.
+2. **MSc Statistics thesis** (stat.de, Berlin). The thesis covers a core
+   set of checks, validated end to end through the pipeline.
+
+## Design
+
+```
+adapters/  -> raw paper (JATS XML now, PDF later) to a normalised document
+extract/   -> LLM maps document to schema, with provenance for every value
+schema/    -> the shared structured paper format (the only thing checks see)
+checks/    -> one module per catalogue check, pure functions, no I/O
+corpus/    -> Europe PMC / PMC OA queries, download, caching
+validation/-> hand labels, planted errors, inter-rater agreement (κ)
+analysis/  -> prevalence (misclassification-corrected), detectability
+```
+
+Checks never see raw papers or call an LLM. A new input format is a new
+adapter, and nothing downstream changes. In 0.1.0 only `checks/` is
+built (with the shared reading of printed values, the registry and the
+CLI beside it); the other folders are the plan for the pipeline.
 
 ## Credits
 
