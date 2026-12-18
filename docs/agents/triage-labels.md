@@ -12,4 +12,4 @@ The skills speak in terms of five canonical triage roles. This file maps those r
 
 When a skill mentions a role (e.g. "apply the AFK-ready triage label"), use the corresponding label string from this table.
 
-Edit the "Label in our tracker" column to match whatever vocabulary you actually use.
+These are GitHub labels on the repo. Every triaged issue carries one category label (`bug` or `enhancement`) and one state label. Two more: `spec` marks a spec issue (the parent of a milestone's tickets), and `figures` marks checks that read data from figures.

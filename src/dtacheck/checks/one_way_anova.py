@@ -35,7 +35,7 @@ ends:
   it is bounded by min over c of sum(v_i (|c - mid_i| + width_i / 2)^2),
   the spread from c with each mean at its farther end. The bound is never
   below the true largest value, so it leans towards feasibility, but it
-  can be loose (see `.scratch/manual-mode-v0-1/issues/19-*`), so the
+  can be loose (see issue #21), so the
   result carries the note `bound-not-exact` (a flag still holds).
 
 SSW grows with every SD. Welch's weights w_i fall as sd_i grows; each
