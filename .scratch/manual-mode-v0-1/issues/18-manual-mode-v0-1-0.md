@@ -10,13 +10,13 @@ clearance of early release and for the licence to be confirmed.
 
 **Blocked by:** 01–17, 28 (t, χ², r against p) and 29 (SD or SE from bounds), added 2026-12-17 at the user's request; 20 (r×c Fisher) and 21 (notes and run summary), added the same day at the user's request.
 
-**Status:** needs-info (all built; one fixture, R's `Job` table, awaits the user's confirmation under ADR 0010: see Comments)
+**Status:** done
 
 - [x] Package version is 0.1.0
 - [x] README: installing, `dtacheck list`, a single-check example with flags, a `dtacheck run` example with a TOML file, JSON output and exit codes, and a Python example with the shared calling style
 - [x] README states the no-false-flag guarantee and the framing wording, and explains thesis core vs experimental
 - [x] Every check in this spec (including #10 and #16, tickets 28 and 29) shows `impl` (or later) in the check catalogue; none is marked `gated` unless it passed the full release gate
-- [ ] Every public test fixture comes from the book, invented numbers or already-corrected papers (ADR 0001); audited and noted in the ticket's comments (audited; open until the user confirms the `Job` table, or it is replaced with an invented table above the enumeration cap)
+- [x] Every public test fixture comes from the book, invented numbers or already-corrected papers (ADR 0001); audited and noted in the ticket's comments
 - [x] Full test suite passes without R installed
 
 ## Comments
@@ -66,3 +66,5 @@ checked for named sources:
   the user to confirm.
 
 Not done (out of scope): publishing to a public remote or PyPI.
+
+**2026-12-18, decision (user).** R's built-in example data (the `Job` table from `?fisher.test`) is fine as a public fixture: it ships with R and says nothing about any paper. Ticket closed.
