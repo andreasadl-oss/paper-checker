@@ -21,11 +21,11 @@ match the PDF's page index.
 
 ### Issue tracker
 
-Issues are local markdown files under `.scratch/<feature>/`. See `docs/agents/issue-tracker.md`.
+GitHub issues on this repo (via `gh api`; specs are `spec` issues with sub-issues and a milestone). Never put results on specific papers in an issue (ADR 0010). See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 
-The five default roles, recorded as a `Status:` line in each issue file. See `docs/agents/triage-labels.md`.
+The five default roles, as GitHub labels, plus `bug`/`enhancement`. See `docs/agents/triage-labels.md`.
 
 ### Domain docs
 
