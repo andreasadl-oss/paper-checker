@@ -1,8 +1,9 @@
 """The README's examples run as printed.
 
 A researcher copies these first, so a renamed flag, input or check must
-break a test, not the README. (The sample outputs are not compared: they
-are shortened in places.) Every `dtacheck` command in a ```bash block must run
+break a test, not the README. A sample output shown in full must be what
+its command prints; shortened ones are not compared. Every `dtacheck`
+command in a ```bash block must run
 without an input error (exit 0 or 1, never 2), every ```toml block must be
 a file `dtacheck run` accepts, and every ```python block must run. The
 first TOML block that names a paper is `paper.toml`, which the `dtacheck
@@ -62,8 +63,27 @@ def test_toml_block_runs(toml, tmp_path, capsys):
 
 
 @pytest.mark.parametrize("source", blocks("python"))
-def test_python_block_runs(source, capsys):
+def test_python_block_runs(source):
     exec(compile(source, "README.md", "exec"), {})
+
+
+FULL_OUTPUTS = re.findall(r"^<!-- output of: (.*?) -->\n```\n(.*?)^```", README, flags=re.M | re.S)
+
+
+def test_full_outputs_are_marked():
+    assert len(FULL_OUTPUTS) >= 2
+
+
+@pytest.mark.parametrize("command, shown", FULL_OUTPUTS, ids=[c for c, _ in FULL_OUTPUTS])
+def test_full_output_is_what_the_command_prints(command, shown, tmp_path, monkeypatch, capsys):
+    # A sample output shown in full is marked <!-- output of: COMMAND -->
+    # and must be exactly what COMMAND prints; shortened ones are not marked.
+    (tmp_path / "paper.toml").write_text(PAPER_TOML, encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    words = shlex.split(command)
+    assert words[0] == "dtacheck"
+    main(words[1:])
+    assert capsys.readouterr().out.strip() == shown.strip()
 
 
 def test_every_check_has_a_command_line_example():

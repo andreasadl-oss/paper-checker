@@ -23,8 +23,9 @@ analyses produce exactly the same signal. Every text output that
 contains a flag ends with that wording and lists those innocent
 explanations; JSON output carries it as `framing`.
 
-The guarantee the checks are built around: **a check never flags numbers
-that were computed honestly and rounded in any conventional way.**
+The guarantee the checks are built around: **a check is designed to never
+flag numbers that were computed honestly and rounded in any conventional
+way.**
 
 - You enter values as printed, as text. "87" and "87.0" are different
   claims: the printed decimals are the precision the authors claimed.
@@ -143,6 +144,7 @@ of the paper, written as printed:
 dtacheck two-by-two --n-pos 50 --n-neg 40 --sensitivity 87% --specificity 91%
 ```
 
+<!-- output of: dtacheck two-by-two --n-pos 50 --n-neg 40 --sensitivity 87% --specificity 91% -->
 ```
 command line: two-by-two [thesis core]: INFEASIBLE
   entered: n_pos=50, n_neg=40, sensitivity=87%, specificity=91%
@@ -238,6 +240,7 @@ per tier (`NOT_CHECKABLE` included) and per note code, with the labels of
 the entries that carry each note, so a `FEASIBLE` result with a note is
 not lost among the rest. For the file above:
 
+<!-- output of: dtacheck run paper.toml -->
 ```
 Paper: Invented example study
 
