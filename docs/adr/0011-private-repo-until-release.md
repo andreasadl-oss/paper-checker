@@ -4,5 +4,8 @@ The repo stays on a private remote until the first public release.
 `data/private/` (paper-level outputs) and `notes/private/` (personal and
 thesis-admin notes) are git-ignored, and a pre-commit hook (`.githooks/`)
 blocks both. At first release, publish the history as it is if clean,
-otherwise squash it. Licence: MIT as a placeholder, to confirm before
-release.
+otherwise squash it. Licence: MIT, confirmed by the user on 2026-12-18
+(`LICENSE`).
+
+**Update 2026-12-18.** Manual mode v0.1.0 was the first release. The
+history was audited and found clean, so it is published as it is.

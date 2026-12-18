@@ -12,6 +12,13 @@ writing; most engineering happens before and does not count. Manual mode
 goes public whenever it is ready. All public releases wait until early
 release is cleared with the supervisor or the examination office.
 
+**Update 2026-12-18 (user decision).** The repo, with manual mode, goes
+public now, without waiting for that clearance: the user sees no reason
+to hold it back, and someone taking the idea would be welcome. So the
+pipeline will be public while it is being built, not first at step 3;
+step 3's tag and OSF preregistration still fix the version the thesis
+runs.
+
 ## Considered Options
 
 - **Pipeline released only at submission**: dropped. A public, tagged
