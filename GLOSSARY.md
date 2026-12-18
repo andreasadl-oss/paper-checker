@@ -57,6 +57,10 @@ decisions, see `README.md` and `docs/adr/`.
 - **Extraction failure**: an extracted value whose printed string is not
   found in the cell or span its provenance points to. It is dropped and
   counted, never repaired.
+- **Declaration source**: where a check's declaration comes from in the
+  pipeline: *none* (no declaration needed), *rule* (derived by fixed
+  code from extracted facts) or *judgement* (made by the LLM, quoting its
+  evidence; outside the thesis core). ADR 0014.
 - **Applicability**: share of papers where a check's inputs are present.
   Measured from the inventory.
 - **Inventory**: for every sampled paper, what it contains, recorded
