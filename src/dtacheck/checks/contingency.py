@@ -31,7 +31,10 @@ from dtacheck.registry import REGISTRY
 from dtacheck.reported import Reported
 from dtacheck.result import CheckResult, Tier
 
-__all__ = ["CELLS", "Table", "TwoByTwoResult", "check_two_by_two", "fitting_tables", "group_sizes", "implied_sizes"]
+__all__ = [
+    "CELLS", "Table", "TwoByTwoResult", "cell_conflicts", "check_two_by_two", "fitting_tables",
+    "group_sizes", "implied_sizes",
+]
 
 NAME = "two-by-two"
 
@@ -119,7 +122,7 @@ def implied_sizes(
 ) -> tuple[int | None, int | None, int | None]:
     """The group sizes, with any the printed cells give filled in: n_pos =
     TP + FN, n_neg = FP + TN, n_total = all four. Entered sizes are kept as
-    they are, even when the cells disagree (`_cell_conflicts` says so)."""
+    they are, even when the cells disagree (`cell_conflicts` says so)."""
     if n_pos is None and "tp" in cells and "fn" in cells:
         n_pos = cells["tp"] + cells["fn"]
     if n_neg is None and "fp" in cells and "tn" in cells:
@@ -132,7 +135,7 @@ def implied_sizes(
 _GROUPS = (("n_pos", ("tp", "fn")), ("n_neg", ("fp", "tn")))
 
 
-def _cell_conflicts(
+def cell_conflicts(
     n_pos: int | None, n_neg: int | None, n_total: int | None, cells: dict[str, int]
 ) -> list[str]:
     """Each way the printed cells disagree with the group sizes, with the
@@ -293,7 +296,7 @@ def check_two_by_two(
             n_witnesses=count,
         )
 
-    conflicts = _cell_conflicts(n_pos, n_neg, n_total, cells)
+    conflicts = cell_conflicts(n_pos, n_neg, n_total, cells)
     if conflicts:
         return result(
             Tier.INFEASIBLE, [], 0,

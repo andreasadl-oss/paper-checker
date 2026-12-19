@@ -13,8 +13,9 @@ decisions, see `README.md` and `docs/adr/`.
 - **2×2 table**: TP, FP, FN, TN. All DTA metrics are ratios of these whole
   numbers.
 - **Printed cells**: the 2×2 cells (TP, FP, FN, TN) as a paper prints
-  them, any subset. Entered in `two-by-two` and `sens-spec-ci`, they
-  narrow the tables tried to those with exactly these cells.
+  them, any subset. Entered in `two-by-two` and `sens-spec-ci`, and per
+  row in `cutoff-table`, they narrow the tables tried to those with
+  exactly these cells.
 - **Reported value**: a number *as printed*, kept as a string, because its
   decimals encode the authors' claimed precision.
 - **Manual mode**: a person enters what a paper reports, and the checks

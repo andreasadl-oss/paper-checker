@@ -262,7 +262,8 @@ _SPECS = (
                 "rows", "cutoff_rows",
                 "the table's rows in order, LOOSEST cutoff first (the cutoff is a label, never read as a "
                 "number): each row's cutoff and its sensitivity and specificity as printed; in a file a row "
-                "may also give ppv, npv or accuracy, which narrow its tables",
+                "may also give ppv, npv or accuracy, and the cells tp, fp, fn, tn printed at that cutoff "
+                "(any subset, whole numbers), which narrow its tables",
                 required=True,
             ),
             Input("n_pos", "count", "participants with the target condition (the same for every row)"),

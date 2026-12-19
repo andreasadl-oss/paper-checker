@@ -423,7 +423,9 @@ A table of accuracy at several cutoffs of one test, on the same patients
 (`cutoff-table`), is entered row by row, **loosest cutoff first**:
 `--cutoff ">= 5" 90.0% 50.0%` per row, or in a file
 `rows = [{ cutoff = ">= 5", sensitivity = "90.0%", specificity = "50.0%" }, ...]`
-(a row may also give `ppv`, `npv` or `accuracy`), with n_pos and n_neg, or
+(a row may also give `ppv`, `npv` or `accuracy`, and the cells `tp`, `fp`,
+`fn`, `tn` the paper prints at that cutoff, any subset, in a file only),
+with n_pos and n_neg, or
 n_total and the prevalence, the same for every row. A stricter cutoff can
 only move patients from test-positive to test-negative, so TP can only
 fall or stay and TN only rise or stay. Each row's tables are those
@@ -433,7 +435,9 @@ cannot be ordered. The cutoffs are labels only: the check never reads them
 or guesses the direction of positivity. When the rows fit in the reversed
 order, the flag carries the note `fits-reversed-order`: they may have been
 entered strictest first. A row whose own values fit no table is named, and
-the result is INFEASIBLE.
+the result is INFEASIBLE; when its printed cells disagree with n_pos or
+n_neg, the explanation gives the sum. The cells never give the group
+sizes here: enter those once for the table.
 An SD's bound (`sd-range`) is the exact largest sample SD of n values
 between the min and max; given the mean too, the largest with that mean,
 which is tighter the nearer the mean is to an end.

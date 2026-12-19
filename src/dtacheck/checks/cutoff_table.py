@@ -30,6 +30,14 @@ the other rows and is shown in the evidence.
 one group size), as `two-by-two` takes them: every split is tried with the
 same sizes for every row, and the table is flagged only if no split fits.
 
+**Printed cells.** A row may also give the TP, FP, FN or TN the paper
+prints at that cutoff, any subset, as `two-by-two` takes them: the row's
+tables are then only those with exactly those cells, and a row of cells
+alone (no metric) is fine. Cells that disagree with the group sizes (TP +
+FN is not n_pos, a cell larger than its group) leave the row with no
+table; it is named, with the arithmetic. The group sizes are still
+entered once for the table: the cells do not give them.
+
 Out of scope: the Youden "optimal" cutoff (it needs a declaration that the
 table lists every cutoff). PPV, NPV and accuracy narrow a row's tables but
 are not used for the ordering.
@@ -43,7 +51,7 @@ from bisect import bisect_right
 from dataclasses import dataclass, field
 from typing import Sequence
 
-from dtacheck.checks.contingency import fitting_tables, group_sizes
+from dtacheck.checks.contingency import CELLS, cell_conflicts, fitting_tables, group_sizes
 from dtacheck.errors import InputError, whole_number
 from dtacheck.registry import REGISTRY
 from dtacheck.reported import CUTOFF_METRICS, CutoffRow, Reported
@@ -145,10 +153,13 @@ class _SplitOutcome:
     reversed_fits: bool
 
 
-def _try_split(n_pos: int, n_neg: int, metrics: list[dict[str, Reported]]) -> _SplitOutcome:
+def _try_split(
+    n_pos: int, n_neg: int, metrics: list[dict[str, Reported]], cells: list[dict[str, int]]
+) -> _SplitOutcome:
     def tables(lenient: bool) -> list[frozenset[Pair]]:
         return [
-            frozenset((t.tp, t.tn) for t in fitting_tables(n_pos, n_neg, m, lenient)) for m in metrics
+            frozenset((t.tp, t.tn) for t in fitting_tables(n_pos, n_neg, m, lenient, c))
+            for m, c in zip(metrics, cells)
         ]
 
     rounded, either = tables(False), tables(True)
@@ -191,13 +202,15 @@ def check_cutoff_table(
 
     `rows` are the table's rows in order, loosest cutoff first, each with
     its cutoff as printed (a label) and its sensitivity, specificity and
-    any PPV, NPV or accuracy as printed. Give n_pos and n_neg, or n_total
+    any PPV, NPV or accuracy as printed, and any 2x2 cells printed at that
+    cutoff (`CutoffRow.cells`), which narrow the row's tables. Give n_pos and n_neg, or n_total
     with the prevalence (every split `two-by-two` allows is tried).
 
     INFEASIBLE if a row fits no table, or if no choice of one table per row
     is monotone under any split; the note `fits-reversed-order` is set when
     the rows would fit in the reversed order. Fewer than two rows, a row
-    with no metric or an unknown one, or missing group sizes are input errors.
+    with no metric and no cell, an unknown metric or cell, a cell that is
+    not a whole number, or missing group sizes are input errors.
 
     A DTA addition, building on Heathers (2025) §4.4.3, Reconstructing
     contingency tables.
@@ -214,8 +227,17 @@ def check_cutoff_table(
                 f"{_row_name(rows, i)} has {', '.join(unknown)}; a row takes {', '.join(CUTOFF_METRICS)} "
                 "(give the prevalence once, for the whole table)"
             )
-        if not r.metrics:
-            raise InputError(f"{_row_name(rows, i)} has no metric; give its sensitivity and specificity")
+        unknown_cells = sorted(set(r.cells) - set(CELLS))
+        if unknown_cells:
+            raise InputError(
+                f"{_row_name(rows, i)} has cell {', '.join(unknown_cells)}; the cells are {', '.join(CELLS)}"
+            )
+        for cell, count in r.cells.items():
+            whole_number(count, f"{_row_name(rows, i)} {cell}", minimum=0)
+        if not r.metrics and not r.cells:
+            raise InputError(
+                f"{_row_name(rows, i)} has no metric or printed cell; give its sensitivity and specificity"
+            )
     sizes = list(group_sizes(n_pos, n_neg, n_total))
     shared = {"prevalence": prevalence} if prevalence is not None else {}
     metrics = [{**shared, **r.metrics} for r in rows]
@@ -228,7 +250,8 @@ def check_cutoff_table(
             explanation="The sample sizes contradict each other, so no 2x2 table exists.",
         )
 
-    outcomes = [_try_split(p, n, metrics) for p, n in sizes]
+    cells = [r.cells for r in rows]
+    outcomes = [_try_split(p, n, metrics, cells) for p, n in sizes]
     tier = min((o.tier for o in outcomes), key=_ORDER.index)
     best = next(o for o in outcomes if o.tier is tier)
     several = n_pos is None or n_neg is None
@@ -257,10 +280,18 @@ def check_cutoff_table(
     )
     parts = []
     if rows_without_table:
+        one = len(rows_without_table) == 1
         parts.append(
-            f"{'; '.join(rows_without_table)} fit{'s' if len(rows_without_table) == 1 else ''} no 2x2 table "
-            "on its own, under conventional rounding or truncation"
+            f"{'; '.join(rows_without_table)} fit{'s' if one else ''} no 2x2 table "
+            f"on {'its' if one else 'their'} own, under conventional rounding or truncation"
         )
+        disagree = [
+            f"{_row_name(rows, i)}: {', '.join(found)}"
+            for i in missing_everywhere
+            if (found := cell_conflicts(n_pos, n_neg, n_total, rows[i].cells))
+        ]
+        if disagree:
+            parts.append(f"the printed cells disagree with the group sizes at {'; '.join(disagree)}")
     first = next((o.conflict for o in outcomes if o.conflict is not None), None)
     if first is not None:
         where = f"rows {first.before + 1} ({rows[first.before].cutoff}) and {first.after + 1} ({rows[first.after].cutoff})"

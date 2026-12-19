@@ -21,9 +21,16 @@ from dtacheck.reported import CutoffRow, Reported
 from dtacheck.result import Tier
 
 
-def row(cutoff: str, sensitivity: str | None = None, specificity: str | None = None, **more: str) -> CutoffRow:
+def row(
+    cutoff: str, sensitivity: str | None = None, specificity: str | None = None, **more: str | int
+) -> CutoffRow:
+    cells = {k: v for k, v in more.items() if k in ("tp", "fp", "fn", "tn")}
     metrics = {"sensitivity": sensitivity, "specificity": specificity, **more}
-    return CutoffRow(cutoff, {k: Reported(v) for k, v in metrics.items() if v is not None})
+    return CutoffRow(
+        cutoff,
+        {k: Reported(v) for k, v in metrics.items() if v is not None and k not in cells},  # type: ignore[arg-type]
+        cells,  # type: ignore[arg-type]
+    )
 
 
 def table(*rows: CutoffRow, **sizes):
@@ -142,11 +149,74 @@ def test_fit_only_when_truncated_is_tier_2():
     assert r.witnesses == ("> 1: TP=6 TN=5", "> 2: TP=5 TN=6")
 
 
+# --- Printed cells ---------------------------------------------------------------------
+# A row may give the TP, FP, FN or TN the paper prints at that cutoff (any subset), as in
+# two-by-two: only tables with exactly those cells are that row's tables.
+
+# Cells that agree with the printed metrics change nothing: TP 36 and TN 30 are the only
+# counts "90.0%" and "50.0%" allow (above).
+def test_cells_that_agree_change_nothing():
+    r = table(row("≥ 5", "90.0%", "50.0%", tp=36, tn=30), MIDDLE, FALLS)
+    assert r.tier is Tier.FEASIBLE
+    assert r.witnesses == ("≥ 5: TP=36 TN=30", "≥ 6: TP=34 TN=40", "≥ 7: TP=33 TN=48")
+
+
+# Rows of cells only, no metric: TP 36, 34, 35 rises from row 2 to 3, as in the first test.
+def test_rows_of_cells_only():
+    r = table(row("≥ 5", tp=36, tn=30), row("≥ 6", tp=34, tn=40), row("≥ 7", tp=35, tn=48))
+    assert r.tier is Tier.INFEASIBLE
+    assert r.conflicts == ("rows 2 (≥ 6) and 3 (≥ 7): TP 34 at row 2 but 35 at row 3; TP cannot rise",)
+
+
+# Cells pin a row inside what its metrics allow. n_pos = n_neg = 200: "90%" is
+# [.895, .905] × 200 = [179, 181]: TP 179, 180 or 181; "50%" is [99, 101]: TN 99 to 101.
+# Two equal rows fit (TP 179 twice, say); printed TP 179 then 181 rises.
+def test_cells_pin_a_row_within_its_metrics():
+    sizes = {"n_pos": 200, "n_neg": 200}
+    assert table(row("> 1", "90%", "50%"), row("> 2", "90%", "50%"), **sizes).tier is Tier.FEASIBLE
+    r = table(row("> 1", "90%", "50%", tp=179), row("> 2", "90%", "50%", tp=181), **sizes)
+    assert r.tier is Tier.INFEASIBLE
+    assert r.conflicts == ("rows 1 (> 1) and 2 (> 2): TP 179 at row 1 but 181 at row 2; TP cannot rise",)
+    assert r.witnesses == ()
+
+
+# A cell that disagrees with its row's metric: "85.0%" allows TP 34 only, the row prints
+# TP 35 (35/40 = 87.5%). The row fits no table and is named.
+def test_cell_against_its_metric_is_a_row_without_table():
+    r = table(LOOSE, row("≥ 6", "85.0%", "66.7%", tp=35), FALLS)
+    assert r.tier is Tier.INFEASIBLE
+    assert r.rows_without_table == ("row 2 (≥ 6)",)
+    assert r.witnesses == ("≥ 5: TP=36 TN=30", "≥ 7: TP=33 TN=48")
+
+
+# Cells that disagree with the group sizes: TP + FN = 30 + 12 = 42, but n_pos = 40; and a
+# TN of 61 with n_neg = 60. Each row is named with its arithmetic.
+def test_cells_against_the_group_sizes_give_the_arithmetic():
+    r = table(LOOSE, row("≥ 6", tp=30, fn=12), row("≥ 7", tn=61))
+    assert r.tier is Tier.INFEASIBLE
+    assert r.rows_without_table == ("row 2 (≥ 6)", "row 3 (≥ 7)")
+    assert "TP + FN = 30 + 12 = 42, but n_pos = 40" in r.explanation
+    assert "TN = 61 is more than n_neg = 60" in r.explanation
+
+
+# With n_total and the prevalence, the cells hold in every split tried: the rows of
+# cells only above, n_total = 100 and "40%" (only 40 / 60).
+def test_cells_with_n_total_and_prevalence():
+    r = table(
+        row("≥ 5", tp=36, tn=30), row("≥ 6", tp=34, tn=40), row("≥ 7", tp=33, tn=48),
+        n_total=100, prevalence=Reported("40%"),
+    )
+    assert r.tier is Tier.FEASIBLE
+    assert r.split == "n_pos = 40, n_neg = 60"
+
+
 @pytest.mark.parametrize(
     "rows, sizes, message",
     [
         ([LOOSE], {"n_pos": 40, "n_neg": 60}, "at least two rows"),
-        ([LOOSE, CutoffRow("≥ 6", {})], {"n_pos": 40, "n_neg": 60}, "row 2 .* no metric"),
+        ([LOOSE, CutoffRow("≥ 6", {})], {"n_pos": 40, "n_neg": 60}, "row 2 .* no metric or printed cell"),
+        ([LOOSE, CutoffRow("≥ 6", {}, {"tp": -1})], {"n_pos": 40, "n_neg": 60}, "row 2 .*tp"),
+        ([LOOSE, CutoffRow("≥ 6", {}, {"tq": 3})], {"n_pos": 40, "n_neg": 60}, "row 2 .* tq"),
         (
             [LOOSE, CutoffRow("≥ 6", {"prevalence": Reported("40%")})],
             {"n_pos": 40, "n_neg": 60},
