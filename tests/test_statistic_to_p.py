@@ -57,6 +57,14 @@ def notes(result):
     return [n.code for n in result.notes]
 
 
+def sided_notes(result):
+    """The notes about sidedness alone: an honest tiny p printed as "< .001" or
+    "= .000" rightly carries the STALT note too, and a p flagged on the other
+    side of .05 the decision-error note (tests/test_stalt.py,
+    tests/test_decision_error.py)."""
+    return [code for code in notes(result) if code not in ("p-far-below-threshold", "decision-error")]
+
+
 # --- t(df) ---------------------------------------------------------------------------
 # t(28) = 2.20 stands for t in [2.195, 2.205]:
 #   two-sided p = 2 tail: [2 * .0179178, 2 * .0183096] = [.035836, .036619]
@@ -151,7 +159,8 @@ def test_t_minus_sign_sets_the_direction():
     assert check(t="-2.20", df=28, p="= .018", sidedness="less").tier is Tier.FEASIBLE
     r = check(t="-2.20", df=28, p="= .018", sidedness="greater")
     assert r.tier is Tier.INFEASIBLE
-    assert notes(r) == [OPPOSITE]
+    # .018 is significant and the stated tail, .982, is not: decision-error too
+    assert notes(r) == ["decision-error", OPPOSITE]
 
 
 # The book's StatCheck output (§4.3 p. 20, checked on the rendered page):
@@ -159,13 +168,17 @@ def test_t_minus_sign_sets_the_direction():
 # df here is a whole number, so each is entered rounded down (2516.78 ->
 # 2516): the t tail rises as df falls, so p at the lower df is the larger,
 # and these p are far below .001 at any df above 300 (t = -4.89 at df 386:
-# two-sided p = 1.5e-6).
-@pytest.mark.parametrize("t, df", [("13.974", 2516), ("35.393", 2382), ("-4.89", 386), ("12.655", 359)])
-def test_book_statcheck_output(t, df):
+# two-sided p = 1.5e-6). Three of them are also far below the printed
+# threshold: below .001 × 10^-6 = 1e-9 (STALT, tests/test_stalt.py), so they
+# carry the note p-far-below-threshold; t = -4.89 (1.5e-6) does not.
+@pytest.mark.parametrize(
+    "t, df, stalt", [("13.974", 2516, True), ("35.393", 2382, True), ("-4.89", 386, False), ("12.655", 359, True)]
+)
+def test_book_statcheck_output(t, df, stalt):
     r = check(t=t, df=df, p="< .001")
     assert r.tier is Tier.FEASIBLE
     assert r.matched == ("t two-sided", "t one-sided")
-    assert r.notes == ()
+    assert notes(r) == (["p-far-below-threshold"] if stalt else [])
 
 
 # Declared two-sided: the one-sided p is not the stated test's p.
@@ -271,7 +284,8 @@ def test_r_not_checkable_without_p():
 def test_r_sign_gives_the_direction(value, sidedness, p, tier):
     r = check(r=value, df=48, p=p, sidedness=sidedness)
     assert r.tier is tier
-    assert notes(r) == ([OPPOSITE] if tier is Tier.INFEASIBLE else [])
+    # A flag here (.014 against .984 to .987) also crosses .05: decision-error
+    assert notes(r) == (["decision-error", OPPOSITE] if tier is Tier.INFEASIBLE else [])
 
 
 # The sign does not matter two-sided: r = −.31 fits ".03" as .31 does.
@@ -351,7 +365,7 @@ def _check_honest(name: str, printed: str, df: int, p: float, truth: str, entere
         name != "chi2" and entered is None
         and one_sided_note_expected(result.methods_tried, lambda m: m == f"{name} two-sided")
     )
-    assert notes(result) == ([NOTE] if expect_note else []), case
+    assert sided_notes(result) == ([NOTE] if expect_note else []), case
 
 
 def test_property_honest_t_never_flags():

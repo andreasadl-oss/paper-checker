@@ -1,13 +1,18 @@
-# Generate the statistic-to-p agreement fixture: inputs and R statcheck's
-# verdicts.
+# Generate the statcheck agreement fixture: inputs and R statcheck's
+# verdicts, for every statistic statcheck reads: t, F, chi-squared, r, Z
+# and Q.
 #
-# Run offline, from the repository root (R and statcheck >= 1.5.0 needed):
+# Run offline, from the repository root (R 4.3.3 and statcheck 1.6.1 were
+# used; both are asserted below, so a regeneration records what it used):
 #
-#   Rscript tests/fixtures/statcheck/statistic_to_p.R
+#   Rscript tests/fixtures/statcheck/statcheck.R
 #
-# It overwrites tests/fixtures/statcheck/statistic_to_p.csv.
-# tests/test_statistic_to_p_statcheck.py compares dtacheck with that file,
-# so the tests never need R. See docs/scrutiny-fixtures.md for the pattern.
+# It overwrites tests/fixtures/statcheck/statcheck.csv. The tests compare
+# dtacheck with that file, so they never need R:
+# tests/test_statistic_to_p_statcheck.py (t, chi-squared, r: statistic-to-p),
+# tests/test_f_z_q_statcheck.py (F: f-to-p; Z and Q: z-or-q) and
+# tests/test_decision_error_statcheck.py (the decision-error note). See
+# docs/scrutiny-fixtures.md for the pattern.
 #
 # Inputs (ADR 0001): the four rows of the statcheck output in the book
 # (Heathers 2025, §4.3 p. 20; Welch t with fractional df, entered here with
@@ -26,10 +31,19 @@
 #                    always an error (pZeroError = TRUE)
 # dtacheck reads "= .000" as p below .0005, so it is compared with the
 # pZeroError = FALSE columns; error_default records where the defaults
-# differ.
+# differ. Each run also records statcheck's decision_error (the reported
+# and the computed p on different sides of alpha), with its defaults made
+# explicit and written to the header: alpha = .05 and pEqualAlphaSig =
+# TRUE (a p exactly at alpha counts as significant).
+#
+# The t, chi-squared and r rows come first and are generated exactly as
+# before the F, Z and Q rows were added (same seed, same draws), so they
+# did not change when the fixture was extended.
 
 suppressPackageStartupMessages(library(statcheck))
-stopifnot(packageVersion("statcheck") >= "1.5.0")
+stopifnot(packageVersion("statcheck") == "1.6.1", getRversion() == "4.3.3")
+ALPHA <- 0.05
+P_EQUAL_ALPHA_SIG <- TRUE
 set.seed(20261217)
 
 text_of <- function(m, d) {
@@ -45,9 +59,14 @@ printed <- function(x, d, leading_zero = TRUE) {
   if (!leading_zero) s <- sub("^0\\.", ".", s)
   if (x < 0 && m > 0) paste0("-", s) else s
 }
-p_of <- function(type, stat, df, one_sided) {
+p_of <- function(type, stat, df, one_sided, df2 = NA) {
   # The p of the test, from the true (unrounded) statistic
-  if (type == "chi2") return(pchisq(stat, df, lower.tail = FALSE))
+  if (type %in% c("chi2", "Q")) return(pchisq(stat, df, lower.tail = FALSE))
+  if (type == "F") return(pf(stat, df, df2, lower.tail = FALSE))
+  if (type == "Z") {
+    tail <- pnorm(abs(stat), lower.tail = FALSE)
+    return(if (one_sided) tail else min(1, 2 * tail))
+  }
   t <- if (type == "r") stat * sqrt(df) / sqrt(1 - stat^2) else stat
   tail <- pt(abs(t), df, lower.tail = FALSE)
   if (one_sided) tail else min(1, 2 * tail)
@@ -77,12 +96,19 @@ p_text <- function(p, honest) {
 }
 
 rows <- list()
-add <- function(type, stat_text, df, p_pair, source) {
+add <- function(type, stat_text, df, p_pair, source, df2 = NA) {
   label <- type  # "chi2(2) = 7.81": statcheck reads it, and the .csv stays ASCII
+  apa <- if (type == "Z") {
+    # statcheck finds a Z only after a non-letter, so it is put in brackets
+    paste0("(Z = ", stat_text, ", ", p_pair[2], ")")
+  } else if (type == "F") {
+    paste0("F(", df, ", ", df2, ") = ", stat_text, ", ", p_pair[2])
+  } else {
+    paste0(label, "(", df, ") = ", stat_text, ", ", p_pair[2])
+  }
   rows[[length(rows) + 1]] <<- data.frame(
-    type = type, statistic = stat_text, df = df, p = p_pair[1],
-    apa = paste0(label, "(", df, ") = ", stat_text, ", ", p_pair[2]),
-    source = source, stringsAsFactors = FALSE
+    type = type, statistic = stat_text, df = df, df2 = df2, p = p_pair[1],
+    apa = apa, source = source, stringsAsFactors = FALSE
   )
 }
 
@@ -120,12 +146,35 @@ for (type in c("t", "chi2", "r")) {
   }
 }
 
+# The same for F, Z and Q (Z has no df: entered as NA).
+for (type in c("F", "Z", "Q")) {
+  for (i in 1:400) {
+    df <- switch(type, F = sample(1:6, 1), Z = NA, Q = sample(1:12, 1))
+    df2 <- if (type == "F") sample(c(5:30, 40, 60, 100, 200, 500), 1) else NA
+    stat <- switch(type,
+      F = qf(runif(1, 1e-4, 1), df, df2) * sample(c(1, 1, 1.5, 3), 1),
+      Z = sample(c(-1, 1), 1) * abs(rnorm(1, sample(c(0, 1, 2, 3, 5)), 1)),
+      Q = qchisq(runif(1, 1e-4, 1), df) * sample(c(1, 1, 1.5, 3), 1)
+    )
+    d <- sample(0:3, 1)
+    stat_text <- printed(stat, d)
+    kind <- sample(c("honest", "one-sided", "random"), 1, prob = c(0.55, 0.15, 0.30))
+    if (type != "Z" && kind == "one-sided") kind <- "honest"
+    p <- if (kind == "random") {
+      if (runif(1) < 0.5) runif(1) else 10^-runif(1, 0, 5)
+    } else {
+      p_of(type, stat, df, kind == "one-sided", df2)
+    }
+    add(type, stat_text, df, p_text(p, kind != "random"), paste("invented:", kind), df2)
+  }
+}
+
 fixture <- do.call(rbind, rows)
 fixture$id <- sprintf("r%04d", seq_len(nrow(fixture)))
 texts <- setNames(fixture$apa, fixture$id)
 
 verdict <- function(...) {
-  res <- statcheck(texts, messages = FALSE, ...)
+  res <- statcheck(texts, messages = FALSE, alpha = ALPHA, pEqualAlphaSig = P_EQUAL_ALPHA_SIG, ...)
   stopifnot(nrow(res) == length(texts), setequal(res$source, fixture$id))  # every string read, once
   res[match(fixture$id, res$source), ]
 }
@@ -137,14 +186,21 @@ fixture$statcheck_p <- signif(two$computed_p, 6)
 fixture$error_two_sided <- two$error
 fixture$error_one_sided <- one$error
 fixture$error_default <- default$error
+fixture$decision_error_two_sided <- two$decision_error
+fixture$decision_error_one_sided <- one$decision_error
+fixture$decision_error_default <- default$decision_error
 
-out <- "tests/fixtures/statcheck/statistic_to_p.csv"
+out <- "tests/fixtures/statcheck/statcheck.csv"
 writeLines(
-  sprintf("# statcheck %s, %s", packageVersion("statcheck"), R.version.string),
+  sprintf(
+    "# statcheck %s, %s; alpha = %s, pEqualAlphaSig = %s",
+    packageVersion("statcheck"), R.version.string, ALPHA, P_EQUAL_ALPHA_SIG
+  ),
   out
 )
 suppressWarnings(write.table(
-  fixture[, c("id", "type", "statistic", "df", "p", "apa", "statcheck_p",
-              "error_two_sided", "error_one_sided", "error_default", "source")],
+  fixture[, c("id", "type", "statistic", "df", "df2", "p", "apa", "statcheck_p",
+              "error_two_sided", "error_one_sided", "error_default",
+              "decision_error_two_sided", "decision_error_one_sided", "decision_error_default", "source")],
   out, sep = ",", row.names = FALSE, append = TRUE, fileEncoding = "UTF-8"
 ))

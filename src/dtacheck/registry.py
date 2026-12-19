@@ -19,7 +19,7 @@ from typing import Callable, Literal, Mapping
 from dtacheck.result import CheckResult
 from dtacheck.sidedness import GREATER, ONE_SIDED, SIDEDNESS, TWO_SIDED
 
-__all__ = ["Input", "CheckSpec", "REGISTRY"]
+__all__ = ["Input", "CheckSpec", "REGISTRY", "SETTINGS", "Setting"]
 
 
 @dataclass(frozen=True)
@@ -37,7 +37,8 @@ class Input:
     "groups" is a list of group summaries, each a printed mean and SD and a
     true whole-number n; "table" is a table of true whole-number counts, a
     list of rows; "choice" is one of the fixed texts in `choices` (a str,
-    default None: not given).
+    default None: not given); "cutoff_rows" is a list of rows of a table at
+    several cutoffs, each a cutoff label and printed metrics (`CutoffRow`).
     `percent_allowed` is false for a printed value that is never a
     percentage (a test statistic); the CLI then offers no --percent for it.
     """
@@ -45,7 +46,7 @@ class Input:
     name: str
     kind: Literal[
         "count", "reported", "reported_list", "p", "p_list", "declaration", "named-counts", "relations", "groups", "table",
-        "choice",
+        "choice", "cutoff_rows",
     ]
     help: str
     required: bool = False
@@ -62,6 +63,9 @@ class CheckSpec:
     function: str  # "module:attribute"
     inputs: tuple[Input, ...]
     requires: str = ""  # which inputs are needed, when that is not one fixed set
+    # Run settings the function takes as keywords (see SETTINGS): not values
+    # from the paper, but choices the user makes once for a whole run.
+    settings: tuple[str, ...] = ()
 
     @property
     def experimental(self) -> bool:
@@ -73,9 +77,37 @@ class CheckSpec:
         return fn
 
 
+@dataclass(frozen=True)
+class Setting:
+    """A run setting: a choice the user makes once for a whole run (a
+    command-line option on each check that takes it and on `run`, and a
+    top-level key in a TOML file), passed to each check as a keyword."""
+
+    name: str
+    help: str
+
+
+SETTINGS: Mapping[str, Setting] = {
+    "stalt_k": Setting(
+        "stalt_k",
+        "orders of magnitude for the note p-far-below-threshold (STALT, Heathers 2025 §4.7.1): the note "
+        "fires when a p printed as a threshold (< .05, <= .001, = .000) hides a recomputed p below "
+        "threshold x 10^-k for every reading that fits; a whole number, default 6 (a convention of "
+        "this tool, not the book's)",
+    ),
+    "alpha": Setting(
+        "alpha",
+        "significance level for the note decision-error (statcheck's gross inconsistency: the reported "
+        "and every recomputed p on opposite sides of alpha) and for reading n.s. as p >= alpha; a p "
+        "exactly at alpha counts as significant, as statcheck counts it; default .05",
+    ),
+}
+_P_SETTINGS = ("stalt_k", "alpha")  # the settings of every check that recomputes a p
+
+
 _P_HELP = (
     'reported p-value, as printed: "= .032", "< .001", "> .05", "= .000" '
-    '(below .0005), or "n.s." (read as p >= .05)'
+    '(below .0005), or "n.s." (read as p >= alpha, .05 unless --alpha is set)'
 )
 
 
@@ -158,6 +190,66 @@ _SPECS = (
             "the metric, both CI limits and the reported value of that metric; n_pos and n_neg, or n_total; "
             "any other reported metrics narrow the tables"
         ),
+    ),
+    CheckSpec(
+        name="auc-grain",
+        description="Can an empirical AUC on n_pos and n_neg participants take the reported value (GRIM for the AUC)?",
+        source=(
+            "catalogue A3 (a DTA addition, not in the book: the empirical AUC is Mann-Whitney U over "
+            "n_pos × n_neg, Bamber 1975, Hanley and McNeil 1982; reading it as GRIM, Heathers (2025) "
+            "§4.4.1, is ours)"
+        ),
+        thesis_core=False,
+        function="dtacheck.checks.auc_grain:check_auc_grain",
+        inputs=(
+            Input("auc", "reported", "the AUC as printed, as a proportion (e.g. .873)", required=True),
+            Input("n_pos", "count", "participants with the target condition (at least 1)"),
+            Input("n_neg", "count", "participants without the target condition (at least 1)"),
+            Input("n_total", "count", "total participants, with the prevalence; every split it allows is tried"),
+            _metric("prevalence", "prevalence (with n_total)"),
+            Input(
+                "empirical_auc", "declaration",
+                "declare that the AUC is the apparent, empirical (trapezoidal or Mann-Whitney) AUC on "
+                "exactly these n_pos and n_neg; not a binormal or smoothed AUC, a partial AUC, an "
+                "optimism-corrected (bootstrap), cross-validated or averaged AUC, an AUC on imputed or "
+                "weighted data, or one computed on fewer patients than reported (missing test results); "
+                "without it nothing is tested",
+            ),
+            Input(
+                "no_ties", "declaration",
+                "declare that no participant with and none without the condition can share a test "
+                "value (grain 1/(n_pos × n_neg)); by default ties are possible (grain "
+                "1/(2 × n_pos × n_neg), the weaker check)",
+            ),
+        ),
+        requires="the AUC; n_pos and n_neg, or n_total with the prevalence; the declaration that the AUC is empirical",
+    ),
+    CheckSpec(
+        name="cutoff-table",
+        description=(
+            "Can sensitivity and specificity at several cutoffs of one test, on the same patients, be true "
+            "with TP never rising and TN never falling at stricter cutoffs?"
+        ),
+        source=(
+            "catalogue A4; builds on Heathers (2025) §4.4.3, Reconstructing contingency tables "
+            "(a DTA addition: the book does not cover cutoff tables)"
+        ),
+        thesis_core=False,
+        function="dtacheck.checks.cutoff_table:check_cutoff_table",
+        inputs=(
+            Input(
+                "rows", "cutoff_rows",
+                "the table's rows in order, LOOSEST cutoff first (the cutoff is a label, never read as a "
+                "number): each row's cutoff and its sensitivity and specificity as printed; in a file a row "
+                "may also give ppv, npv or accuracy, which narrow its tables",
+                required=True,
+            ),
+            Input("n_pos", "count", "participants with the target condition (the same for every row)"),
+            Input("n_neg", "count", "participants without the target condition"),
+            Input("n_total", "count", "total participants; if group sizes are unknown, every split is tried"),
+            _metric("prevalence", "prevalence (once, for the whole table)"),
+        ),
+        requires="two or more rows, loosest cutoff first; n_pos and n_neg, or n_total (with the prevalence)",
     ),
     CheckSpec(
         name="percentage-sum",
@@ -284,11 +376,12 @@ _SPECS = (
             Input(
                 "p", "p",
                 'reported p-value, as printed: "= .032", "< .001", "> .05", "= .000" '
-                '(below .0005), or "n.s." (read as p >= .05; for a stated threshold '
-                'enter the claim, e.g. "> .10")',
+                '(below .0005), or "n.s." (read as p >= alpha, .05 unless --alpha is set; for a '
+                'stated threshold enter the claim, e.g. "> .10")',
             ),
         ),
         requires="f, df1 and df2; a p-value to test",
+        settings=_P_SETTINGS,
     ),
     CheckSpec(
         name="independent-t",
@@ -313,6 +406,7 @@ _SPECS = (
             _sidedness("that of mean1 - mean2 (greater: the alternative mean1 > mean2)"),
         ),
         requires="both groups' mean, SD and n; a t or a p-value to test",
+        settings=_P_SETTINGS,
     ),
     CheckSpec(
         name="paired-t",
@@ -342,6 +436,7 @@ _SPECS = (
             _sidedness("that of mean1 - mean2 (greater: the alternative mean1 > mean2)"),
         ),
         requires="both measurements' mean and SD, the number of pairs; a t or a p-value to test",
+        settings=_P_SETTINGS,
     ),
     CheckSpec(
         name="one-way-anova",
@@ -359,6 +454,7 @@ _SPECS = (
             Input("p", "p", _P_HELP),
         ),
         requires="two or more groups' mean, SD and n; an F or a p-value to test",
+        settings=_P_SETTINGS,
     ),
     CheckSpec(
         name="chi-squared",
@@ -377,6 +473,7 @@ _SPECS = (
             _sidedness("", choices=(TWO_SIDED, ONE_SIDED)),
         ),
         requires="a table of counts, at least 2x2; a chi-squared or a p-value to test",
+        settings=_P_SETTINGS,
     ),
     CheckSpec(
         name="regression",
@@ -410,6 +507,7 @@ _SPECS = (
             ),
         ),
         requires="the statistic and p, or the coefficient and SE with the statistic or p",
+        settings=_P_SETTINGS,
     ),
     CheckSpec(
         name="odds-ratio-ci",
@@ -459,7 +557,7 @@ _SPECS = (
             Input(
                 "p", "p",
                 'reported p-value, as printed: "= .032", "< .001", "> .05", "= .000" '
-                '(below .0005), or "n.s." (read as p >= .05)',
+                '(below .0005), or "n.s." (read as p >= alpha, .05 unless --alpha is set)',
             ),
             _sidedness(
                 "the sign of Z as printed (greater: Z > 0); a Z printed without a minus sign may be |Z|, "
@@ -467,6 +565,7 @@ _SPECS = (
             ),
         ),
         requires="either z, or q with df; a p-value to test",
+        settings=_P_SETTINGS,
     ),
     CheckSpec(
         name="statistic-to-p",
@@ -503,6 +602,7 @@ _SPECS = (
             ),
         ),
         requires="one of t, chi2 or r, with df; a p-value to test",
+        settings=_P_SETTINGS,
     ),
     CheckSpec(
         name="grim",
@@ -599,6 +699,30 @@ _SPECS = (
             ),
         ),
         requires="the mean, the SD, n and the declaration that the data are binary",
+    ),
+    CheckSpec(
+        name="scatter-count",
+        description="Does a scatter plot show no more distinct markers than the reported n?",
+        source="catalogue #25; Heathers (2025) §7.1, Scatter plots (XY data)",
+        thesis_core=False,
+        function="dtacheck.checks.scatter_count:check_scatter_count",
+        inputs=(
+            Input(
+                "markers", "count",
+                "the number of distinct markers in the plot: count only markers that are clearly "
+                "separate (a large blob is one marker, not an estimate of several); legend symbols "
+                "are not data",
+                required=True,
+            ),
+            Input("n", "count", "the reported number of participants the plot shows", required=True),
+            Input(
+                "one_sample", "declaration",
+                "declare that the plot shows one sample, one marker per participant: no pooled "
+                "groups, no repeated time points, no plotted summaries such as group means; "
+                "without it nothing is tested",
+            ),
+        ),
+        requires="the marker count, n and the declaration that the plot shows one sample",
     ),
     CheckSpec(
         name="multiple-testing",

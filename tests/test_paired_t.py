@@ -62,6 +62,14 @@ def notes(r):
     return [n.code for n in r.notes]
 
 
+def sided_notes(r):
+    """The notes about sidedness alone: an honest tiny p printed as "< .001" or
+    "= .000" rightly carries the STALT note too, and a p flagged on the other
+    side of .05 the decision-error note (tests/test_stalt.py,
+    tests/test_decision_error.py)."""
+    return [code for code in notes(r) if code not in ("p-far-below-threshold", "decision-error")]
+
+
 def implied(result):
     return {i.variant: i.r for i in result.implied_correlation}
 
@@ -217,11 +225,13 @@ def test_declared_sidedness(p, sidedness, tier):
 
 
 # (f) A p no reading fits: "< .001" needs |t| beyond what the inputs allow
-# in every reading. Flagged, no note.
+# in every reading. Flagged, no sidedness note; every reading's p is above
+# .05 (two-sided .382 at most correlations), so the decision-error note
+# (issue 33).
 def test_no_reading_fits_no_note():
     r = paired(*BOOK, p="< .001")
     assert r.tier is Tier.INFEASIBLE
-    assert r.notes == ()
+    assert notes(r) == ["decision-error"]
 
 
 # With t alone, sidedness is untested: entering one changes nothing.
@@ -399,13 +409,13 @@ def test_property_honest_paired_t_never_flags():
         assert r.tier is Tier.FEASIBLE, case
         p_tested = give != 0 and not vacuous_p
         expect_note = p_tested and entered is None and one_sided_note_expected(r.methods_tried, lambda m: m == "two-sided")
-        assert notes(r) == ([NOTE] if expect_note else []), case
+        assert sided_notes(r) == ([NOTE] if expect_note else []), case
         # Entered the wrong way round: flagged only with the note
         # that the other direction fits.
         if truth != "two-sided":
             wrong = "less" if truth == "greater" else "greater"
             flipped = paired(*summaries, n, t=t_text if give != 1 else None, p=p_text if give != 0 else None, sidedness=wrong)
-            assert flipped.tier is not Tier.INFEASIBLE or notes(flipped) == ["fits-opposite-direction"], case
+            assert flipped.tier is not Tier.INFEASIBLE or sided_notes(flipped) == ["fits-opposite-direction"], case
         # The sample correlation lies in the implied range of the reading that was run.
         sample_r = float(np.corrcoef(x1, x2)[0, 1])
         ranges = implied(r)

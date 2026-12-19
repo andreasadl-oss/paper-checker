@@ -1,0 +1,286 @@
+"""Cutoff tables: sensitivity can only fall and specificity only rise (catalogue A4).
+
+A DTA addition, not in the book. It builds on Heathers (2025) §4.4.3,
+"Reconstructing contingency tables" (`dtacheck.checks.contingency`).
+
+Many DTA papers print sensitivity and specificity at several cutoffs of one
+index test, on the same patients. Moving the cutoff towards stricter
+positivity can only move patients from test-positive to test-negative, so
+TP can only fall (or stay) and TN only rise (or stay). Each row is a 2x2
+table with the same n_pos and n_neg, so `two-by-two`'s search gives every
+(TP, TN) the row allows; the table is flagged only if no choice of one
+table per row is monotone (TP never rising, TN never falling, equal counts
+allowed).
+
+Rows are entered in order, loosest cutoff first. The cutoffs are labels
+only: the check never reads them as numbers or guesses the direction of
+positivity. Entered the wrong way round, an honest table looks reversed in
+every row and is flagged; when the rows fit in the reversed order, the flag
+carries the note `fits-reversed-order` (docs/adr/0013: the tier stands).
+
+**Rounding.** A row's tables are all those its printed values allow, as in
+`two-by-two`. FEASIBLE when a monotone choice exists with every value
+rounded conventionally; UNUSUAL_ROUNDING when one exists only if some value
+was truncated; INFEASIBLE otherwise. A row whose own values fit no table
+makes the result INFEASIBLE and is named (`two-by-two`'s test, reported here
+because the rows are entered only once); the monotone test still runs on
+the other rows and is shown in the evidence.
+
+**Group sizes.** n_pos and n_neg, or n_total with the prevalence (or with
+one group size), as `two-by-two` takes them: every split is tried with the
+same sizes for every row, and the table is flagged only if no split fits.
+
+Out of scope: the Youden "optimal" cutoff (it needs a declaration that the
+table lists every cutoff). PPV, NPV and accuracy narrow a row's tables but
+are not used for the ordering.
+
+This module is pure: no I/O, no LLM, exact rational arithmetic throughout.
+"""
+
+from __future__ import annotations
+
+from bisect import bisect_right
+from dataclasses import dataclass, field
+from typing import Sequence
+
+from dtacheck.checks.contingency import fitting_tables, group_sizes
+from dtacheck.errors import InputError, whole_number
+from dtacheck.registry import REGISTRY
+from dtacheck.reported import CUTOFF_METRICS, CutoffRow, Reported
+from dtacheck.result import CheckResult, Note, Tier
+
+__all__ = ["CutoffTableResult", "check_cutoff_table"]
+
+NAME = "cutoff-table"
+
+Pair = tuple[int, int]  # (TP, TN)
+
+
+@dataclass(kw_only=True)
+class CutoffTableResult(CheckResult):
+    # With n_total: the split the witnesses come from (n_pos, n_neg).
+    split: str = ""
+    # One table per row that is monotone, as "cutoff: TP=.. TN=..": the rows
+    # that fit a table, when one or more does not.
+    witnesses: tuple[str, ...] = ()
+    # Rows whose own values fit no table, under any split tried.
+    rows_without_table: tuple[str, ...] = ()
+    # For each split where no monotone choice exists: the first pair of rows
+    # that cannot be ordered, with their possible TP or TN.
+    conflicts: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class _Conflict:
+    before: int  # row index (0-based) of the earlier row
+    after: int
+    reach: frozenset[Pair]  # the earlier row's tables that the rows before it allow
+    allowed: frozenset[Pair]  # the later row's tables
+
+
+def _chain(rows: Sequence[tuple[int, frozenset[Pair]]]) -> list[Pair] | _Conflict:
+    """A monotone choice of one (TP, TN) per row (TP never rising, TN never
+    falling), or the first pair of rows where none exists."""
+    first, pairs = rows[0]
+    reach: dict[Pair, Pair | None] = {p: None for p in pairs}  # pair -> its predecessor in a chain
+    history: list[dict[Pair, Pair | None]] = [reach]
+    previous = first
+    for index, allowed in rows[1:]:
+        # For each candidate p, a reachable q with q.tp >= p.tp and the least
+        # q.tn among those; p is reachable if that q.tn <= p.tn.
+        by_tp = sorted(reach, key=lambda q: -q[0])
+        neg_tps = [-q[0] for q in by_tp]
+        best: list[Pair] = []
+        for q in by_tp:
+            best.append(q if not best or q[1] < best[-1][1] else best[-1])
+        step: dict[Pair, Pair | None] = {}
+        for p in allowed:
+            k = bisect_right(neg_tps, -p[0])  # reach[:k] have tp >= p.tp
+            if k and best[k - 1][1] <= p[1]:
+                step[p] = best[k - 1]
+        if not step:
+            return _Conflict(previous, index, frozenset(reach), allowed)
+        reach, previous = step, index
+        history.append(step)
+    chain = [min(reach)]
+    for step in reversed(history[1:]):
+        parent = step[chain[-1]]
+        assert parent is not None
+        chain.append(parent)
+    return chain[::-1]
+
+
+def _span(values: set[int]) -> str:
+    lo, hi = min(values), max(values)
+    return str(lo) if lo == hi else f"{lo} to {hi}"
+
+
+def _row_name(rows: Sequence[CutoffRow], i: int) -> str:
+    return f"row {i + 1} ({rows[i].cutoff})"
+
+
+def _conflict_text(rows: Sequence[CutoffRow], c: _Conflict) -> str:
+    a, b = c.before + 1, c.after + 1
+    head = f"rows {a} ({rows[c.before].cutoff}) and {b} ({rows[c.after].cutoff}): "
+    tp_a, tp_b = {p[0] for p in c.reach}, {p[0] for p in c.allowed}
+    tn_a, tn_b = {p[1] for p in c.reach}, {p[1] for p in c.allowed}
+    if min(tp_b) > max(tp_a):
+        return head + f"TP {_span(tp_a)} at row {a} but {_span(tp_b)} at row {b}; TP cannot rise"
+    if max(tn_b) < min(tn_a):
+        return head + f"TN {_span(tn_a)} at row {a} but {_span(tn_b)} at row {b}; TN cannot fall"
+    return head + (
+        f"TP {_span(tp_a)} and TN {_span(tn_a)} at row {a}, TP {_span(tp_b)} and TN {_span(tn_b)} "
+        f"at row {b}; no table at row {b} has TP no higher and TN no lower than one at row {a}"
+    )
+
+
+@dataclass(frozen=True)
+class _SplitOutcome:
+    n_pos: int
+    n_neg: int
+    tier: Tier
+    missing: tuple[int, ...]  # rows that fit no table here
+    chain: tuple[tuple[int, Pair], ...]  # (row index, pair) when a chain exists
+    conflict: _Conflict | None
+    reversed_fits: bool
+
+
+def _try_split(n_pos: int, n_neg: int, metrics: list[dict[str, Reported]]) -> _SplitOutcome:
+    def tables(lenient: bool) -> list[frozenset[Pair]]:
+        return [
+            frozenset((t.tp, t.tn) for t in fitting_tables(n_pos, n_neg, m, lenient)) for m in metrics
+        ]
+
+    rounded, either = tables(False), tables(True)
+    missing = tuple(i for i, s in enumerate(either) if not s)
+    present = [(i, either[i]) for i in range(len(metrics)) if either[i]]
+
+    def found(
+        chain: list[Pair] | _Conflict, rows: list[tuple[int, frozenset[Pair]]]
+    ) -> tuple[tuple[int, Pair], ...]:
+        return tuple((i, p) for (i, _), p in zip(rows, chain)) if isinstance(chain, list) else ()
+
+    if not missing and all(rounded):
+        chain = _chain(list(enumerate(rounded)))
+        if isinstance(chain, list):
+            return _SplitOutcome(
+                n_pos, n_neg, Tier.FEASIBLE, (), found(chain, list(enumerate(rounded))), None, False
+            )
+    chain = _chain(present) if present else _Conflict(0, 0, frozenset(), frozenset())
+    witnesses = found(chain, present)
+    conflict = chain if isinstance(chain, _Conflict) and len(present) > 1 else None
+    if not missing and witnesses:
+        return _SplitOutcome(n_pos, n_neg, Tier.UNUSUAL_ROUNDING, (), witnesses, None, False)
+    reversed_fits = not missing and isinstance(_chain(present[::-1]), list)
+    return _SplitOutcome(n_pos, n_neg, Tier.INFEASIBLE, missing, witnesses, conflict, reversed_fits)
+
+
+_ORDER = (Tier.FEASIBLE, Tier.UNUSUAL_ROUNDING, Tier.INFEASIBLE)
+
+
+def check_cutoff_table(
+    *,
+    rows: Sequence[CutoffRow],
+    n_pos: int | None = None,
+    n_neg: int | None = None,
+    n_total: int | None = None,
+    prevalence: Reported | None = None,
+) -> CutoffTableResult:
+    """Can a table of accuracy at several cutoffs of one test, on the same
+    patients, be true, with TP never rising and TN never falling?
+
+    `rows` are the table's rows in order, loosest cutoff first, each with
+    its cutoff as printed (a label) and its sensitivity, specificity and
+    any PPV, NPV or accuracy as printed. Give n_pos and n_neg, or n_total
+    with the prevalence (every split `two-by-two` allows is tried).
+
+    INFEASIBLE if a row fits no table, or if no choice of one table per row
+    is monotone under any split; the note `fits-reversed-order` is set when
+    the rows would fit in the reversed order. Fewer than two rows, a row
+    with no metric or an unknown one, or missing group sizes are input errors.
+
+    A DTA addition, building on Heathers (2025) §4.4.3, Reconstructing
+    contingency tables.
+    """
+    for count_name, count in (("n_pos", n_pos), ("n_neg", n_neg), ("n_total", n_total)):
+        if count is not None:
+            whole_number(count, count_name, minimum=0)
+    if len(rows) < 2:
+        raise InputError(f"a cutoff table needs at least two rows, got {len(rows)}")
+    for i, r in enumerate(rows):
+        unknown = sorted(set(r.metrics) - set(CUTOFF_METRICS))
+        if unknown:
+            raise InputError(
+                f"{_row_name(rows, i)} has {', '.join(unknown)}; a row takes {', '.join(CUTOFF_METRICS)} "
+                "(give the prevalence once, for the whole table)"
+            )
+        if not r.metrics:
+            raise InputError(f"{_row_name(rows, i)} has no metric; give its sensitivity and specificity")
+    sizes = list(group_sizes(n_pos, n_neg, n_total))
+    shared = {"prevalence": prevalence} if prevalence is not None else {}
+    metrics = [{**shared, **r.metrics} for r in rows]
+    experimental = REGISTRY[NAME].experimental
+    if not sizes:
+        return CutoffTableResult(
+            tier=Tier.INFEASIBLE,
+            inputs_tested=("rows",),
+            experimental=experimental,
+            explanation="The sample sizes contradict each other, so no 2x2 table exists.",
+        )
+
+    outcomes = [_try_split(p, n, metrics) for p, n in sizes]
+    tier = min((o.tier for o in outcomes), key=_ORDER.index)
+    best = next(o for o in outcomes if o.tier is tier)
+    several = n_pos is None or n_neg is None
+    split = f"n_pos = {best.n_pos}, n_neg = {best.n_neg}" if several else ""
+    witnesses = tuple(
+        f"{rows[i].cutoff}: TP={tp} TN={tn}" for i, (tp, tn) in best.chain
+    )
+    notes: tuple[Note, ...] = ()
+    if tier is not Tier.INFEASIBLE:
+        explanation = (
+            f"Some choice of one 2x2 table per row has TP never rising and TN never falling"
+            + (" under conventional rounding." if tier is Tier.FEASIBLE else
+               ", but only if some value was truncated instead of rounded.")
+        )
+        return CutoffTableResult(
+            tier=tier, inputs_tested=("rows",), experimental=experimental, explanation=explanation,
+            split=split, witnesses=witnesses,
+        )
+
+    missing_everywhere = sorted(set.intersection(*(set(o.missing) for o in outcomes)))
+    rows_without_table = tuple(_row_name(rows, i) for i in missing_everywhere)
+    conflicts = tuple(
+        (f"n_pos = {o.n_pos}, n_neg = {o.n_neg}: " if several else "") + _conflict_text(rows, o.conflict)
+        for o in outcomes
+        if o.conflict is not None
+    )
+    parts = []
+    if rows_without_table:
+        parts.append(
+            f"{'; '.join(rows_without_table)} fit{'s' if len(rows_without_table) == 1 else ''} no 2x2 table "
+            "on its own, under conventional rounding or truncation"
+        )
+    first = next((o.conflict for o in outcomes if o.conflict is not None), None)
+    if first is not None:
+        where = f"rows {first.before + 1} ({rows[first.before].cutoff}) and {first.after + 1} ({rows[first.after].cutoff})"
+        parts.append(
+            f"no choice of one table per row has TP never rising and TN never falling ({where} "
+            "cannot be ordered" + (", in the first split shown" if several else "") + ")"
+        )
+    if not parts:  # each split fails for a different reason
+        parts.append("no split of the participants fits every row with TP never rising and TN never falling")
+    explanation = "; ".join(parts)
+    explanation = explanation[0].upper() + explanation[1:] + "."
+    if any(o.reversed_fits for o in outcomes):
+        notes = (Note(
+            "fits-reversed-order",
+            "The rows fit if entered in the reversed order: they may have been entered strictest "
+            "cutoff first. Check the table's order before reading this as an error; rows go "
+            "loosest cutoff first.",
+        ),)
+    return CutoffTableResult(
+        tier=tier, inputs_tested=("rows",), experimental=experimental, explanation=explanation,
+        notes=notes, split=split if witnesses else "", witnesses=witnesses,
+        rows_without_table=rows_without_table, conflicts=conflicts,
+    )

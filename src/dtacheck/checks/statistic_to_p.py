@@ -56,6 +56,8 @@ This module is pure: no I/O, no LLM.
 
 from __future__ import annotations
 
+from fractions import Fraction
+
 import math
 from dataclasses import dataclass
 from typing import Callable
@@ -64,7 +66,10 @@ from scipy.stats import chi2 as chi2_distribution
 from scipy.stats import t as t_distribution
 
 from dtacheck.errors import InputError, whole_number
-from dtacheck.recompute import Method, Range, RecomputationResult, compare, explained, untested_p, upper_tail
+from dtacheck.recompute import (
+    ALPHA, STALT_K, Method, PSettings, Range, RecomputationResult, compare, explained, untested_p,
+    upper_tail,
+)
 from dtacheck.registry import REGISTRY
 from dtacheck.reported import Reported, ReportedP
 from dtacheck.result import Tier
@@ -110,6 +115,7 @@ def check_statistic_to_p(
     df: int | None = None,
     p: ReportedP | None = None,
     sidedness: str | None = None,
+    stalt_k: int = STALT_K, alpha: Fraction | float | str = ALPHA,
 ) -> StatisticToPResult:
     """Does the reported `p` follow from `t`, `chi2` or `r` with `df`
     degrees of freedom (for r, df = n − 2)?
@@ -133,6 +139,8 @@ def check_statistic_to_p(
     Implements Heathers (2025) §4.3, StatCheck.
     """
     experimental = REGISTRY[NAME].experimental
+    settings = PSettings.checked(stalt_k, alpha)
+    p = settings.read(p)
     given = {name: value for name, value in (("t", t), ("chi2", chi2), ("r", r)) if value is not None}
     if len(given) > 1:
         raise InputError(f"give only one statistic (t, chi2 or r), not {' and '.join(given)}")
@@ -182,11 +190,13 @@ def check_statistic_to_p(
     comparison = compare(p, methods)
     gives = readings_text(comparison.methods_tried, tail_of) if tail_of else comparison.recomputed
     stated = f"{statistic} gives p from {gives}; the reported p {p.text!r} claims {comparison.reported_interval}"
+    gap, p_notes = settings.notes(p, comparison.readings())
     return StatisticToPResult(
         tier=comparison.tier,
         inputs_tested=(name, "df", "p"),
         experimental=experimental,
         explanation=explained(stated, comparison.tier, "the statistic or p"),
-        notes=one_sided_note(sidedness, comparison.methods_tried, tail_of),
+        notes=one_sided_note(sidedness, comparison.methods_tried, tail_of) + p_notes,
+        threshold_gap=gap,
         **comparison.evidence(),
     )

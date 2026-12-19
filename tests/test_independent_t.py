@@ -67,6 +67,14 @@ def notes(r):
     return [n.code for n in r.notes]
 
 
+def sided_notes(r):
+    """The notes about sidedness alone: an honest tiny p printed as "< .001" or
+    "= .000" rightly carries the STALT note too, and a p flagged on the other
+    side of .05 the decision-error note (tests/test_stalt.py,
+    tests/test_decision_error.py)."""
+    return [code for code in notes(r) if code not in ("p-far-below-threshold", "decision-error")]
+
+
 # --- Book example, §4.2.1 (pp. 11-13) ----------------------------------------
 # Afsharpour et al. (2019), Table 2, energy at baseline: propolis
 # 2060.10 ± 411.40 (n = 30), placebo 2115.03 ± 457.96 (n = 30), P1 = 0.311.
@@ -457,22 +465,23 @@ def test_property_honest_t_and_p_never_flag():
             give != 0 and not vacuous_p and entered is None
             and one_sided_note_expected(r.methods_tried, lambda m: m.endswith("two-sided"))
         )
-        assert notes(r) == ([NOTE] if expect_note else []), case
+        assert sided_notes(r) == ([NOTE] if expect_note else []), case
         # Entered the wrong way round: flagged only with the note
         # that the other direction fits.
         if truth != "two-sided":
             wrong = "less" if truth == "greater" else "greater"
             flipped = ttest(*groups, t=t_text if give != 1 else None, p=p_text if give != 0 else None, sidedness=wrong)
-            assert flipped.tier is not Tier.INFEASIBLE or notes(flipped) == ["fits-opposite-direction"], case
+            assert flipped.tier is not Tier.INFEASIBLE or sided_notes(flipped) == ["fits-opposite-direction"], case
 
 
 # --- A stated direction against the data -----------------------------------
 # SPLIT has mean1 < mean2, so t < 0. "p = .043" fits Welch one-sided (less)
 # ([.04223, .04418]); entered as "greater" (the tail is .956) it is flagged,
 # with a note that the groups the other way round fit. "p = .05" fits
-# neither direction: flagged, no note.
+# neither direction: flagged, no note. ".043" against a recomputed .956 is
+# also on the other side of .05: decision-error (issue 33).
 @pytest.mark.parametrize("p, sidedness, note", [
-    (".043", "greater", ["fits-opposite-direction"]),
+    (".043", "greater", ["decision-error", "fits-opposite-direction"]),
     (".043", "less", []),
     (".05", "greater", []),
     (".05", "less", []),

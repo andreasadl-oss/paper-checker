@@ -83,7 +83,9 @@ from scipy.stats import t as t_distribution
 
 from dtacheck.checks._t_tests import Unsigned
 from dtacheck.errors import InputError, whole_number
-from dtacheck.recompute import Claim, Method, Range, Reading, RecomputationResult, compare_joint
+from dtacheck.recompute import (
+    ALPHA, STALT_K, Claim, Method, PSettings, Range, Reading, RecomputationResult, compare_joint,
+)
 from dtacheck.registry import REGISTRY
 from dtacheck.reported import Interval, Reported, ReportedP
 from dtacheck.result import Tier
@@ -285,6 +287,7 @@ def check_regression(
     p: ReportedP | None = None,
     df: int | None = None,
     sidedness: str | None = None,
+    stalt_k: int = STALT_K, alpha: Fraction | float | str = ALPHA,
 ) -> RegressionResult:
     """Do a regression row's `coefficient`, `se`, test `statistic` (t or z)
     and `p` agree?
@@ -309,6 +312,8 @@ def check_regression(
     Implements Heathers (2025) §4.2.6, Checking regression statistics.
     """
     experimental = REGISTRY[NAME].experimental
+    settings = PSettings.checked(stalt_k, alpha)
+    p = settings.read(p)
     sidedness = check_sidedness(sidedness)
     for name, value in (("coefficient", coefficient), ("se", se), ("statistic", statistic)):
         _not_percent(name, value)
@@ -424,11 +429,13 @@ def check_regression(
         given = "coefficient" if coefficient is not None else "SE"
         missing = "its SE" if coefficient is not None else "its coefficient"
         explanation += f" The {given} was given without {missing}, so it is not tested."
+    gap, p_notes = settings.notes(p, comparison.readings())
     return RegressionResult(
         tier=comparison.tier,
         inputs_tested=tested,
         experimental=experimental,
         explanation=explanation,
-        notes=one_sided_note(sidedness, comparison.methods_tried, tail_of),
+        notes=one_sided_note(sidedness, comparison.methods_tried, tail_of) + p_notes,
+        threshold_gap=gap,
         **comparison.evidence(),
     )

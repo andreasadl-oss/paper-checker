@@ -31,22 +31,62 @@ variant fits only as well as its worst-fitting value.
 **Evidence.** A `RecomputationResult` carries the reported text, the
 interval it claims, the recomputed range next to it, every method tried
 with its own range and fit, and the methods that matched.
+
+**A recomputed p against a threshold.** `side_of` says whether a whole
+recomputed p range lies below or above a threshold (leaning towards
+neither, so floating-point error never makes a note). The notes that rest
+on such a comparison use it: `p-far-below-threshold` (`stalt`, catalogue
+#11), and, with α as the threshold, `decision-error`. Each takes each
+method's own p range (`Comparison.readings`), not the span over all of
+them.
+
+**STALT** (Heathers 2025, §4.7.1). A p printed as a threshold ("< .05",
+"<= .001", "= .000") may hide a far smaller recomputed p. That is true,
+not impossible, so it is a note, never a tier (docs/adr/0003, 0013). The
+criterion is this project's convention, not the book's (which calls for
+"a good deal of subjective judgment") nor, as far as could be checked, the
+STALT preprint's: the note fires when every reading that fits the reported
+p has its whole recomputed p range below threshold × 10^-k, with k =
+`STALT_K` (6) unless set per run. The evidence carries the gap
+(`threshold_gap`) whenever the p is a threshold claim and a reading fits,
+whether or not the note fires. A tiny p is often honest (a large study, a
+real effect): the note says the threshold hides a far smaller p, not that
+the p is suspect.
+
+**Decision errors.** statcheck's "gross inconsistency": the reported and
+the recomputed p fall on different sides of the significance level α, so
+the paper's conclusion may change, not only a digit. A note,
+`decision-error` (`decision_error`), never a tier. It fires only when no
+reading fits the reported p (so the p is part of a flag), the whole
+claim lies on one side of α (a claim that straddles α, such as "< .10" at
+α = .05, never fires), and **every** reading tried, one- and two-sided,
+lies wholly on the other side; if any reading keeps the conclusion, there
+is no note. A p exactly at α counts as significant, as statcheck's default
+(`pEqualAlphaSig = TRUE`) counts it. α is .05 unless set per run, and
+"n.s." is read as p >= α (`ReportedP.at_alpha`).
 """
 
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, field, fields
 from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal
 from fractions import Fraction
 from enum import Enum
-from typing import Any, Callable, Mapping, Protocol, Sequence
+from typing import Any, Callable, Literal, Mapping, Protocol, Sequence
 
-from dtacheck.reported import Interval, Reported, decimal_text
-from dtacheck.result import CheckResult, Tier
+from dtacheck.errors import InputError, whole_number
+from dtacheck.reported import Interval, Reported, ReportedP, decimal_text
+from dtacheck.result import CheckResult, Note, Tier
 
 __all__ = [
     "ABS_TOLERANCE",
+    "ALPHA",
+    "DECISION_ERROR",
+    "P_FAR_BELOW_THRESHOLD",
+    "PReading",
+    "PSettings",
+    "STALT_K",
     "REL_TOLERANCE",
     "Claim",
     "Comparison",
@@ -58,9 +98,14 @@ __all__ = [
     "RecomputationResult",
     "compare",
     "compare_joint",
+    "decision_error",
     "explained",
     "meets",
     "monotone_range",
+    "side_of",
+    "stalt",
+    "valid_alpha",
+    "valid_stalt_k",
     "untested_p",
     "upper_tail",
 ]
@@ -221,6 +266,19 @@ class RecomputationResult(CheckResult):
     recomputed: str = ""  # recomputed values over all methods, rounded outwards
     methods_tried: tuple[MethodTried, ...] = ()
     matched: tuple[str, ...] = ()  # methods that fit, rounded or truncated
+    # When p is printed as a threshold and a reading fits: how far below the
+    # threshold the recomputed p lies (STALT), whether or not the note fires.
+    threshold_gap: str = ""
+
+
+@dataclass(frozen=True)
+class PReading:
+    """One method's recomputed range for one reported value (under
+    conventional rounding of the inputs), and how it fits that value alone."""
+
+    method: str
+    range: Range
+    fit: Fit
 
 
 @dataclass(frozen=True)
@@ -233,10 +291,21 @@ class Comparison:
     recomputed: str
     methods_tried: tuple[MethodTried, ...]
     matched: tuple[str, ...]
+    # Per reported value (by claim name; "" from `compare`), each method's
+    # own range and fit to that value alone. Not evidence: the notes that
+    # compare a p with a threshold read it.
+    per_claim: Mapping[str, tuple[PReading, ...]] = field(default_factory=dict, repr=False)
 
     def evidence(self) -> dict[str, Any]:
         """The `RecomputationResult` evidence fields, by name."""
-        return {f.name: getattr(self, f.name) for f in fields(self) if f.name != "tier"}
+        return {f.name: getattr(self, f.name) for f in fields(self) if f.name not in ("tier", "per_claim")}
+
+    def readings(self, claim: str = "p") -> tuple[PReading, ...]:
+        """Each method's own range and fit for one reported value: `claim`
+        from `compare_joint`, the only one from `compare`."""
+        if claim in self.per_claim:
+            return self.per_claim[claim]
+        return self.per_claim.get("", ())
 
 
 def _fit(method: Method, claim: Claim) -> tuple[Range, Fit]:
@@ -270,12 +339,14 @@ def _compare(
 
     tried: list[MethodTried] = []
     ranges: dict[str, list[Range]] = {name: [] for name in claims}
+    readings: dict[str, list[PReading]] = {name: [] for name in claims}
     for variant, per_claim in methods.items():
         fits: list[Fit] = []
         shown: dict[str, str] = {}
         for name, claim in claims.items():
             rng, fit = _fit(per_claim[name], claim)
             ranges[name].append(rng)
+            readings[name].append(PReading(variant, rng, fit))
             fits.append(fit)
             shown[name] = str(rng)
         # A variant fits only as well as its worst-fitting value.
@@ -297,6 +368,7 @@ def _compare(
         }),
         methods_tried=tuple(tried),
         matched=tuple(m.method for m in tried if m.fit is not Fit.NONE),
+        per_claim={name: tuple(rs) for name, rs in readings.items()},
     )
 
 
@@ -316,3 +388,138 @@ def compare_joint(
     fits at least that way. The evidence labels each value with its name:
     "t: 2.10; p: .041"."""
     return _compare(claims, methods, labelled=True)
+
+
+def side_of(recomputed: Range, threshold: float) -> Literal["below", "above"] | None:
+    """Whether the whole recomputed range lies below or above `threshold`,
+    or None when it touches or straddles it. The comparison leans towards
+    None by the floating-point tolerance, so a note resting on it is never
+    produced by rounding error in the last bits."""
+    slack = max(ABS_TOLERANCE, REL_TOLERANCE * abs(threshold))
+    if recomputed.hi < threshold - slack:
+        return "below"
+    if recomputed.lo > threshold + slack:
+        return "above"
+    return None
+
+
+STALT_K = 6  # default orders of magnitude for p-far-below-threshold
+
+
+def _sci(x: float) -> str:
+    return f"{x:.2g}" if x >= 1e-4 else f"{x:.2e}"
+
+
+def valid_stalt_k(value: object) -> int:
+    """The STALT cut-off k (orders of magnitude) as entered: a whole number, at least 1."""
+    return whole_number(value, "stalt_k", minimum=1, what="the orders of magnitude for the STALT note")
+
+
+def stalt(p: ReportedP | None, readings: Sequence[PReading], k: int = STALT_K) -> tuple[str, tuple[Note, ...]]:
+    """The STALT gap (evidence text) and the `p-far-below-threshold` note
+    for a reported p and each method's recomputed p (`readings`).
+
+    Nothing unless p is printed as a threshold (`ReportedP.threshold`) and
+    some reading fits the reported p (no fitting reading, no recomputed p
+    to compare: on a flag resting on p, never). The note fires when every
+    fitting reading lies wholly below threshold × 10^-k (`side_of`)."""
+    threshold = p.threshold() if p is not None else None
+    fitting = [r for r in readings if r.fit is not Fit.NONE]
+    if p is None or threshold is None or not fitting:
+        return "", ()
+    largest = max(r.range.hi for r in fitting)
+    cut = threshold / 10**k
+    stated = f"the threshold {decimal_text(threshold)} that {p.text!r} states"
+    if largest > 0:
+        orders = math.log10(float(threshold) / largest)
+        gap = f"recomputes p at most {_sci(largest)}, {orders:.1f} orders of magnitude below {stated}"
+    else:
+        gap = f"recomputes p too small to compute (it underflows to 0), far below {stated}"
+    text = (
+        f"every fitting reading {gap}; the note's cut-off is threshold × 10^-{k} = {_sci(float(cut))}"
+    )
+    if all(side_of(r.range, float(cut)) == "below" for r in fitting):
+        return text, (Note(
+            P_FAR_BELOW_THRESHOLD,
+            f"p is printed as {p.text!r}, but every reading that fits recomputes p below "
+            f"{_sci(float(cut))} (more than {k} orders of magnitude lower): the threshold hides a far "
+            "smaller p. Not an error, and common in large studies with real effects; check whether "
+            "the effect is plausible for the sample and setting (STALT, Heathers 2025 §4.7.1)",
+        ),)
+    return text, ()
+
+
+P_FAR_BELOW_THRESHOLD = "p-far-below-threshold"
+
+
+ALPHA = Fraction(5, 100)  # default significance level for decision-error
+DECISION_ERROR = "decision-error"
+
+
+def valid_alpha(value: object) -> Fraction:
+    """α as entered (a Fraction, a number, or text such as ".01"), exactly;
+    between 0 and 1 (both excluded), else an input error."""
+    if isinstance(value, bool):
+        raise InputError(f"alpha must be a number between 0 and 1, got {value!r}")
+    try:
+        alpha = Fraction(value) if isinstance(value, (Fraction, int)) else Fraction(str(value).strip())
+    except (ValueError, ZeroDivisionError):
+        raise InputError(f"alpha must be a number between 0 and 1, got {value!r}") from None
+    if not 0 < alpha < 1:
+        raise InputError(f"alpha must be between 0 and 1 (both excluded), got {value!r}")
+    return alpha
+
+
+def _claimed_side(claim: Interval, alpha: Fraction) -> Literal["significant", "not significant"] | None:
+    """Which side of α the whole claim lies on, or None if it straddles α.
+    A p at α is significant, so "< .05" (up to .05) is significant; a claim
+    that starts at α ("> .05", "n.s.") is read as not significant."""
+    if claim.hi <= alpha:
+        return "significant"
+    if claim.lo >= alpha:
+        return "not significant"
+    return None
+
+
+def decision_error(p: ReportedP | None, readings: Sequence[PReading], alpha: Fraction = ALPHA) -> tuple[Note, ...]:
+    """The `decision-error` note for a reported p and each method's
+    recomputed p (`readings`, every method tried), at significance level
+    `alpha` (see the module docstring for when it fires)."""
+    if p is None or not readings or any(r.fit is not Fit.NONE for r in readings):
+        return ()
+    side = _claimed_side(p.conventional(), alpha)
+    if side is None:
+        return ()
+    other = "above" if side == "significant" else "below"
+    if not all(side_of(r.range, float(alpha)) == other for r in readings):
+        return ()
+    shown = decimal_text(alpha) if (alpha * 10**6).denominator == 1 else str(alpha)
+    return (Note(
+        DECISION_ERROR,
+        f"the reported p {p.text!r} is {side} at alpha = {shown}, but every reading tried recomputes p "
+        f"{other} {shown}: the paper's conclusion about significance may change, not only a digit. "
+        "Check which test was run (one- or two-sided, the test's variant) before reading more into it",
+    ),)
+
+
+@dataclass(frozen=True)
+class PSettings:
+    """The run settings of every check that recomputes p, checked: k for
+    `p-far-below-threshold` and alpha for `decision-error`."""
+
+    stalt_k: int = STALT_K
+    alpha: Fraction = ALPHA
+
+    @classmethod
+    def checked(cls, stalt_k: object = STALT_K, alpha: object = ALPHA) -> PSettings:
+        """The settings as entered, or an input error."""
+        return cls(valid_stalt_k(stalt_k), valid_alpha(alpha))
+
+    def read(self, p: ReportedP | None) -> ReportedP | None:
+        """The reported p, with "n.s." read at this alpha."""
+        return p.at_alpha(self.alpha) if p is not None else None
+
+    def notes(self, p: ReportedP | None, readings: Sequence[PReading]) -> tuple[str, tuple[Note, ...]]:
+        """The STALT gap (evidence) and the p notes: STALT, then decision error."""
+        gap, notes = stalt(p, readings, self.stalt_k)
+        return gap, notes + decision_error(p, readings, self.alpha)
