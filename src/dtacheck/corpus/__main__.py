@@ -2,7 +2,8 @@
 
     frame     query Europe PMC and save the sampling frame
     sample    draw the seeded held-out, pilot and full samples from it
-    download  fetch JATS XML (and figure images) for a sample, resumably
+    download  fetch JATS XML for a sample, resumably (figure images with
+              --figures, whose source is not yet found)
 
 Everything is written under data/private/corpus/ (git-ignored; ADR 0010,
 0011). Run from the repository root, or pass --root.
@@ -38,7 +39,8 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--force", action="store_true", help="replace an existing samples.json")
     d = sub.add_parser("download", help="fetch the papers of one sample")
     d.add_argument("set", choices=SET_ORDER, help="which sample")
-    d.add_argument("--no-figures", action="store_true", help="XML only")
+    d.add_argument("--figures", action="store_true",
+                   help="also fetch figure images (their URL is unverified: 403 so far)")
     return p
 
 
@@ -73,7 +75,7 @@ def main(argv: Sequence[str] | None = None, http: Http | None = None) -> int:
         print(f"{samples_path} was drawn from another frame than {frame_path}", file=sys.stderr)
         return 2
     report = download(http or PoliteHttp(), samples.sets[args.set], root / "papers",
-                      figures=not args.no_figures)
+                      figures=args.figures)
     xml = Counter(r.xml for r in report)
     figs = Counter(state for r in report for state in r.figures.values())
     print(f"XML: {dict(xml)}; figures: {dict(figs)}")

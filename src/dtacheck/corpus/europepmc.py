@@ -23,6 +23,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable
 
+from dtacheck.adapters.jats import XLINK_HREF
 from dtacheck.corpus.http import Http, HttpError
 
 __all__ = [
@@ -106,9 +107,6 @@ def fetch_frame(
 
 # --- Download ------------------------------------------------------------------
 
-_XLINK = "{http://www.w3.org/1999/xlink}href"
-
-
 def figure_hrefs(xml: bytes) -> list[str]:
     """The image files a JATS article points to from figures and from
     tables printed as images (`<graphic>` in `<fig>` or `<table-wrap>`),
@@ -120,7 +118,7 @@ def figure_hrefs(xml: bytes) -> list[str]:
         if parent.tag not in ("fig", "table-wrap"):
             continue
         for g in parent.iter("graphic"):
-            href = g.get(_XLINK)
+            href = g.get(XLINK_HREF)
             if href and href not in found:
                 found.append(href)
     return found
@@ -137,8 +135,8 @@ def figure_url(pmcid: str, href: str) -> str:
     UNVERIFIED: in a smoke test on 2026-12-19 this URL returned 403 for
     every figure tried (full-text XML downloaded fine). Until the right
     source is found (europepmc.org's bin/ path, the REST
-    supplementaryFiles zip, or the PMC OA package), figure downloads are
-    recorded as failed; the XML is unaffected."""
+    supplementaryFiles zip, or the PMC OA package), `download` fetches
+    figures only when asked (`--figures`)."""
     name = href if re.search(r"\.(jpe?g|png|gif|tiff?)$", href, re.I) else f"{href}.jpg"
     return f"https://europepmc.org/articles/{pmcid}/bin/{name}"
 
@@ -152,8 +150,27 @@ def write_atomic(path: Path, data: bytes) -> None:
     os.replace(tmp, path)
 
 
-def _safe_name(href: str) -> str:
-    return re.sub(r"[^A-Za-z0-9._-]", "_", href.rsplit("/", 1)[-1])
+def _figure_file(pmcid: str, href: str) -> str:
+    """A file name of its own for each href: the name `figure_url` asks
+    for, with the href's folders kept and any character a file name cannot
+    hold replaced. When that changed the name, a short hash of the href is
+    added, so `fig 1` and `fig_1` (or `a/fig1` and `a_fig1`) stay apart."""
+    name = figure_url(pmcid, href).split("/bin/", 1)[1]
+    safe = re.sub(r"[^A-Za-z0-9._-]", "_", name)
+    if safe == name:
+        return safe
+    stem, dot, ext = safe.rpartition(".")
+    tag = hashlib.sha256(href.encode()).hexdigest()[:8]
+    return f"{stem}-{tag}.{ext}" if dot else f"{safe}-{tag}"
+
+
+def _well_formed(xml: bytes) -> str | None:
+    """None if `xml` parses, else why not."""
+    try:
+        ET.fromstring(xml)
+    except ET.ParseError as e:
+        return str(e)
+    return None
 
 
 @dataclass
@@ -166,44 +183,43 @@ class PaperDownload:
     errors: list[str] = field(default_factory=list)
 
 
-def download(
-    http: Http, ids: list[str], root: Path, figures: bool = True,
-    progress: Callable[[PaperDownload], None] | None = None,
-) -> list[PaperDownload]:
-    """Fetch each paper's JATS XML, and its figure images, into
+def download(http: Http, ids: list[str], root: Path, figures: bool = False) -> list[PaperDownload]:
+    """Fetch each paper's JATS XML, and with `figures` its figure images
+    (off by default until their source is found: see `figure_url`), into
     `root/<PMCID>/`. A file already there is kept and not fetched again, so
-    an interrupted or failed run is resumed by running it again. Failures
+    an interrupted or failed run is resumed by running it again; an XML
+    file that does not parse is neither kept nor taken as done. Failures
     are recorded, not raised, and are retried on the next run."""
     report = []
     for pmcid in ids:
         folder = root / pmcid
         xml_path = folder / f"{pmcid}.xml"
-        done = PaperDownload(pmcid, "cached")
-        if not xml_path.exists():
+        paper = PaperDownload(pmcid, "cached")
+        if not xml_path.exists() or _well_formed(xml_path.read_bytes()) is not None:
             try:
-                write_atomic(xml_path, http.get(fulltext_url(pmcid)))
-                done.xml = "downloaded"
+                body = http.get(fulltext_url(pmcid))
             except HttpError as e:
-                done.xml = "failed"
-                done.errors.append(str(e))
-        if figures and done.xml != "failed":
-            try:
-                hrefs = figure_hrefs(xml_path.read_bytes())
-            except ET.ParseError as e:
-                hrefs = []
-                done.errors.append(f"{xml_path.name} is not well-formed XML: {e}")
-            for href in hrefs:
-                path = folder / "figures" / _safe_name(figure_url(pmcid, href).rsplit("/", 1)[-1])
+                paper.xml = "failed"
+                paper.errors.append(str(e))
+            else:
+                if (why := _well_formed(body)) is None:
+                    write_atomic(xml_path, body)
+                    paper.xml = "downloaded"
+                else:
+                    xml_path.unlink(missing_ok=True)
+                    paper.xml = "failed"
+                    paper.errors.append(f"{fulltext_url(pmcid)} gave XML that is not well-formed: {why}")
+        if figures and paper.xml != "failed":
+            for href in figure_hrefs(xml_path.read_bytes()):
+                path = folder / "figures" / _figure_file(pmcid, href)
                 if path.exists():
-                    done.figures[href] = "cached"
+                    paper.figures[href] = "cached"
                     continue
                 try:
                     write_atomic(path, http.get(figure_url(pmcid, href)))
-                    done.figures[href] = "downloaded"
+                    paper.figures[href] = "downloaded"
                 except HttpError as e:
-                    done.figures[href] = "failed"
-                    done.errors.append(str(e))
-        report.append(done)
-        if progress:
-            progress(done)
+                    paper.figures[href] = "failed"
+                    paper.errors.append(str(e))
+        report.append(paper)
     return report

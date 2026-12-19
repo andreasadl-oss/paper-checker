@@ -126,26 +126,30 @@ def implied_sizes(
     return n_pos, n_neg, n_total
 
 
+_GROUPS = (("n_pos", ("tp", "fn")), ("n_neg", ("fp", "tn")))
+
+
 def _cell_conflicts(
     n_pos: int | None, n_neg: int | None, n_total: int | None, cells: dict[str, int]
 ) -> list[str]:
-    """Each way the printed cells disagree with the entered group sizes,
-    with the arithmetic."""
+    """Each way the printed cells disagree with the group sizes, with the
+    arithmetic. A size is the one entered, else the one its pair of cells
+    gives, else n_total minus the other group."""
     found: list[str] = []
-    derived: dict[str, str] = {}  # size name -> how the cells give it
-    for size_name, size, (a, b) in (("n_pos", n_pos, ("tp", "fn")), ("n_neg", n_neg, ("fp", "tn"))):
+    # size name -> (value, how it is known, whether the cells give it)
+    known: dict[str, tuple[int, str, bool]] = {}
+    entered = {"n_pos": n_pos, "n_neg": n_neg}
+    for size_name, (a, b) in _GROUPS:
+        size = entered[size_name]
         if a in cells and b in cells:
             total = cells[a] + cells[b]
             sum_text = f"{a.upper()} + {b.upper()} = {cells[a]} + {cells[b]} = {total}"
             if size is None:
-                derived[size_name] = sum_text
+                known[size_name] = (total, sum_text, True)
             elif total != size:
                 found.append(f"{sum_text}, but {size_name} = {size}")
-        elif size is not None:
-            found += [
-                f"{c.upper()} = {cells[c]} is more than {size_name} = {size}"
-                for c in (a, b) if c in cells and cells[c] > size
-            ]
+        if size is not None:
+            known.setdefault(size_name, (size, f"{size_name} = {size}", False))
     if n_total is not None:
         if len(cells) == 4:
             total = sum(cells.values())
@@ -155,17 +159,28 @@ def _cell_conflicts(
         elif sum(cells.values()) > n_total:
             names = " + ".join(c.upper() for c in CELLS if c in cells)
             found.append(f"{names} = {sum(cells.values())} is more than n_total = {n_total}")
-        elif derived:
+        elif len(known) == 2:
             # One group from the cells (both would be all four), the other
-            # entered: do they make n_total?
-            pos, neg = implied_sizes(n_pos, n_neg, None, cells)[:2]
-            if pos is not None and neg is not None and pos + neg != n_total:
-                if "n_pos" in derived:
-                    found.append(f"n_pos = {derived['n_pos']}, and {pos} + n_neg {neg} = {pos + neg}, "
-                                 f"but n_total = {n_total}")
-                else:
-                    found.append(f"n_neg = {derived['n_neg']}, and n_pos {pos} + {neg} = {pos + neg}, "
-                                 f"but n_total = {n_total}")
+            # entered: do they make n_total? (Two entered sizes that miss
+            # n_total are not about the cells.)
+            (pos, pos_how, pos_cells), (neg, neg_how, neg_cells) = known["n_pos"], known["n_neg"]
+            if (pos_cells or neg_cells) and pos + neg != n_total:
+                found.append(f"{pos_how} and {neg_how}, which make {pos + neg}, but n_total = {n_total}")
+        elif len(known) == 1:
+            ((size_name, (value, _, from_cells)),) = known.items()
+            other = "n_neg" if size_name == "n_pos" else "n_pos"
+            pair_sum = " + ".join(c.upper() for c in dict(_GROUPS)[size_name])
+            subtracted = f"({pair_sum})" if from_cells else size_name
+            if 0 <= value <= n_total:
+                known[other] = (
+                    n_total - value,
+                    f"{other} = n_total - {subtracted} = {n_total} - {value} = {n_total - value}",
+                    from_cells,
+                )
+    for size_name, pair in _GROUPS:
+        if size_name in known and not all(c in cells for c in pair):
+            value, how, _ = known[size_name]
+            found += [f"{c.upper()} = {cells[c]} is more than {how}" for c in pair if c in cells and cells[c] > value]
     return found
 
 
@@ -272,7 +287,12 @@ def check_two_by_two(
     # Cells are tested against the sizes only where a size was entered,
     # not where the cells themselves give it.
     cells_tested = bool(cells) and any(v is not None for v in (n_pos, n_neg, n_total))
-    sizes = list(_group_sizes(*implied_sizes(n_pos, n_neg, n_total, cells)))
+    pos, neg, total = implied_sizes(n_pos, n_neg, n_total, cells)
+    if total is None and n_pos is None and pos is not None and neg is None:
+        raise InputError("TP + FN give n_pos; give n_neg or n_total")
+    if total is None and n_neg is None and neg is not None and pos is None:
+        raise InputError("FP + TN give n_neg; give n_pos or n_total")
+    sizes = list(_group_sizes(pos, neg, total))
     if not reported and sizes and not cells_tested:
         return TwoByTwoResult(
             tier=Tier.NOT_CHECKABLE,

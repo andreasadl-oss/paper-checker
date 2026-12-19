@@ -563,23 +563,27 @@ analysis/  -> prevalence (misclassification-corrected), detectability
 ```
 
 Checks never see raw papers or call an LLM. A new input format is a new
-adapter, and nothing downstream changes. In 0.1.0 only `checks/` is
+adapter, and nothing downstream changes. In 0.1.0 only `checks/` was
 built (with the shared reading of printed values, the registry and the
-CLI beside it); the other folders are the plan for the pipeline.
+CLI beside it). The pipeline (spec *Pipeline v1*) has since added
+`corpus/` and the JATS adapter, `adapters/jats.py`; the other folders
+are still the plan.
 
 The pipeline is being built (spec *Pipeline v1*). `corpus/` draws the
 thesis corpus: `python -m dtacheck.corpus frame` queries Europe PMC
 (ADR 0004) and saves the sampling frame with its query, date and hit
 count; `sample` draws the seeded held-out, pilot and full samples,
 disjoint, held-out first so it never moves; `download <set>` fetches each
-paper's JATS XML and figure images, cached and resumable. All of it is
+paper's JATS XML, cached and resumable. Figure images are fetched only
+with `--figures`, because the URL they come from is not yet verified
+(it gave 403 so far). All of it is
 written under `data/private/corpus/`, which is never committed (ADR 0010,
 0011).
 `adapters/jats.py` turns a JATS article into the normalised document
-that extraction reads and provenance points into: paragraphs with ids and
-character offsets, table cells addressed by (table, row, column) with
-their headers, spans and footnotes, and tables printed only as images,
-figures and supplements listed but not read. Its tests use hand-written
+that extraction reads and provenance points into: sections and
+paragraphs with ids and character offsets, table cells addressed by
+(table, row, column) with their headers, spans and footnotes, and tables
+printed only as images, figures and supplements listed but not read. Its tests use hand-written
 JATS only (`tests/fixtures/jats/`).
 
 ## Credits

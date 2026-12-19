@@ -49,6 +49,20 @@ def test_paragraphs_with_ids_and_offsets():
     assert d.paragraphs[1].start == d.paragraphs[0].end + 2
 
 
+# A section's offsets cover its paragraphs and its subsections': s2 runs from
+# its own paragraph to the end of s2.1's.
+def test_sections_have_offsets():
+    d = doc("simple_table.xml")
+    by_id = {s.id: s for s in d.sections}
+    s2, s21 = by_id["s2"], by_id["s2.1"]
+    assert (s2.start, s2.end) == (d.paragraph("s2.p1").start, d.paragraph("s2.1.p1").end)
+    assert (s21.start, s21.end) == (d.paragraph("s2.1.p1").start, d.paragraph("s2.1.p1").end)
+    assert d.text[by_id["s1"].start:by_id["s1"].end] == d.paragraph("p1").text
+    # A section with no text of its own or below has no offsets.
+    section_only_tables = doc("merged_headers.xml").sections[0]
+    assert (section_only_tables.start, section_only_tables.end) == (None, None)
+
+
 # A span inside a paragraph is addressed by paragraph id and offsets.
 def test_span_lookup():
     d = doc("simple_table.xml")
@@ -78,6 +92,10 @@ def test_simple_table_cells_and_headers():
     assert t.column_headers(1) == ("Reference positive",)
     assert t.row_label(2) == "Negative"
     assert [c.text for c in t.row(1)] == ["Positive", "43", "4"]
+    # A slot outside the table is a KeyError, however it is asked for.
+    for ask in (lambda: t.cell(3, 0), lambda: t.row(3), lambda: t.row_label(-1)):
+        with pytest.raises(KeyError):
+            ask()
 
 
 # --- Merged headers and spans ------------------------------------------------------------

@@ -32,17 +32,20 @@ class Http(Protocol):
 
 class PoliteHttp:
     """urllib with a minimum gap between requests and a few retries, with
-    backoff, on 429, 5xx and network errors. A 404 is not retried."""
+    backoff, on 429, 5xx and network errors. A 404 is not retried. A
+    Retry-After in seconds (429, 503) is waited out, up to `max_wait`."""
 
     def __init__(
         self,
         min_interval: float = 0.2,
         retries: int = 4,
         timeout: float = 60.0,
+        max_wait: float = 300.0,
         sleep: Callable[[float], None] = time.sleep,
         clock: Callable[[], float] = time.monotonic,
     ):
         self.min_interval, self.retries, self.timeout = min_interval, retries, timeout
+        self.max_wait = max_wait
         self._sleep, self._clock = sleep, clock
         self._last = float("-inf")
 
@@ -57,6 +60,7 @@ class PoliteHttp:
         request = urllib.request.Request(full, headers={"User-Agent": USER_AGENT})
         for attempt in range(self.retries + 1):
             self._wait()
+            backoff = 2.0 ** attempt
             try:
                 with urllib.request.urlopen(request, timeout=self.timeout) as response:
                     body: bytes = response.read()
@@ -64,8 +68,18 @@ class PoliteHttp:
             except urllib.error.HTTPError as e:
                 if e.code != 429 and e.code < 500 or attempt == self.retries:
                     raise HttpError(full, e.code, str(e.reason)) from e
+                backoff = max(backoff, min(_retry_after(e), self.max_wait))
             except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
                 if attempt == self.retries:
                     raise HttpError(full, None, str(e)) from e
-            self._sleep(2.0 ** attempt)
+            self._sleep(backoff)
         raise AssertionError("unreachable")
+
+
+def _retry_after(e: urllib.error.HTTPError) -> float:
+    """The server's Retry-After in seconds, or 0 if it gave none (or a date)."""
+    value = e.headers.get("Retry-After") if e.headers is not None else None
+    try:
+        return max(0.0, float(value)) if value is not None else 0.0
+    except ValueError:
+        return 0.0

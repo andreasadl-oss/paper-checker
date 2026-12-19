@@ -1,7 +1,8 @@
 """Tests for corpus/ (issue #41): query, frame, seeded samples, download.
 
 No test touches the network: `FakeHttp` answers from a dict and records
-every request. Ids are invented (PMC9000001 ...) and the XML is
+every request. Ids are invented and cannot exist (PMC0000001 ...: real PMCIDs
+have no leading zero) and the XML is
 hand-written (ADR 0010).
 """
 
@@ -56,9 +57,9 @@ def test_query_is_adr_0004():
 
 
 def test_frame_pages_through_every_hit_and_records_the_query():
-    http = FakeHttp(search_pages([["PMC9000003", "PMC9000001"], ["PMC9000002", None]], hit_count=4))
+    http = FakeHttp(search_pages([["PMC0000003", "PMC0000001"], ["PMC0000002", None]], hit_count=4))
     frame = fetch_frame(http, now=lambda: datetime(2026, 12, 19, 12, 0, tzinfo=timezone.utc))
-    assert frame.ids == ["PMC9000001", "PMC9000002", "PMC9000003"]  # sorted
+    assert frame.ids == ["PMC0000001", "PMC0000002", "PMC0000003"]  # sorted
     assert frame.hit_count == 4
     assert frame.without_pmcid == 1
     assert frame.query == build_query()
@@ -138,8 +139,8 @@ ARTICLE = b"""<?xml version="1.0"?>
 
 def test_figure_hrefs_from_figures_and_table_images():
     assert figure_hrefs(ARTICLE) == ["fig1", "tab1.png"]
-    assert figure_url("PMC9", "fig1") == "https://europepmc.org/articles/PMC9/bin/fig1.jpg"
-    assert figure_url("PMC9", "tab1.png") == "https://europepmc.org/articles/PMC9/bin/tab1.png"
+    assert figure_url("PMC0000009", "fig1") == "https://europepmc.org/articles/PMC0000009/bin/fig1.jpg"
+    assert figure_url("PMC0000009", "tab1.png") == "https://europepmc.org/articles/PMC0000009/bin/tab1.png"
 
 
 def answers_for(*pmcids):
@@ -153,7 +154,7 @@ def answers_for(*pmcids):
 
 def test_download_writes_xml_and_figures(tmp_path):
     http = FakeHttp(answers_for("PMC1"))
-    [r] = download(http, ["PMC1"], tmp_path)
+    [r] = download(http, ["PMC1"], tmp_path, figures=True)
     assert r.xml == "downloaded" and r.figures == {"fig1": "downloaded", "tab1.png": "downloaded"}
     assert (tmp_path / "PMC1" / "PMC1.xml").read_bytes() == ARTICLE
     assert (tmp_path / "PMC1" / "figures" / "fig1.jpg").read_bytes() == b"JPEG"
@@ -163,9 +164,9 @@ def test_download_writes_xml_and_figures(tmp_path):
 
 # A second run fetches nothing already there.
 def test_download_is_cached(tmp_path):
-    download(FakeHttp(answers_for("PMC1")), ["PMC1"], tmp_path)
+    download(FakeHttp(answers_for("PMC1")), ["PMC1"], tmp_path, figures=True)
     http = FakeHttp(answers_for("PMC1"))
-    [r] = download(http, ["PMC1"], tmp_path)
+    [r] = download(http, ["PMC1"], tmp_path, figures=True)
     assert http.calls == []
     assert r.xml == "cached" and set(r.figures.values()) == {"cached"}
 
@@ -175,21 +176,49 @@ def test_download_is_cached(tmp_path):
 def test_download_resumes_after_failures(tmp_path):
     answers = answers_for("PMC1", "PMC2")
     first = download(FakeHttp(answers, fail={fulltext_url("PMC1"), figure_url("PMC2", "fig1")}),
-                     ["PMC1", "PMC2"], tmp_path)
+                     ["PMC1", "PMC2"], tmp_path, figures=True)
     assert first[0].xml == "failed" and first[0].errors
     assert first[1].figures == {"fig1": "failed", "tab1.png": "downloaded"}
     http = FakeHttp(answers)
-    second = download(http, ["PMC1", "PMC2"], tmp_path)
+    second = download(http, ["PMC1", "PMC2"], tmp_path, figures=True)
     fetched = {url for url, _ in http.calls}
     assert fetched == {fulltext_url("PMC1"), figure_url("PMC1", "fig1"), figure_url("PMC1", "tab1.png"),
                        figure_url("PMC2", "fig1")}
     assert all(not r.errors for r in second)
 
 
-def test_download_xml_only(tmp_path):
+# Figures are opt-in until their source is found (europepmc.figure_url).
+def test_download_xml_only_by_default(tmp_path):
     http = FakeHttp(answers_for("PMC1"))
-    [r] = download(http, ["PMC1"], tmp_path, figures=False)
+    [r] = download(http, ["PMC1"], tmp_path)
     assert r.figures == {} and len(http.calls) == 1
+
+
+# A body that is not well-formed XML (an error page served with 200) is not
+# saved, so the next run fetches it again; one already saved by an older run
+# is fetched again too.
+def test_download_does_not_keep_xml_that_does_not_parse(tmp_path):
+    [r] = download(FakeHttp({fulltext_url("PMC1"): b"<html>busy"}), ["PMC1"], tmp_path)
+    assert r.xml == "failed" and "not well-formed" in r.errors[0]
+    assert not (tmp_path / "PMC1" / "PMC1.xml").exists()
+    (tmp_path / "PMC1").mkdir()
+    (tmp_path / "PMC1" / "PMC1.xml").write_bytes(b"")
+    [r] = download(FakeHttp(answers_for("PMC1")), ["PMC1"], tmp_path)
+    assert r.xml == "downloaded" and (tmp_path / "PMC1" / "PMC1.xml").read_bytes() == ARTICLE
+
+
+# Hrefs that differ only in folder or in characters a file name cannot hold
+# get files of their own.
+def test_figure_files_do_not_collide(tmp_path):
+    article = ARTICLE.replace(b'"fig1"', b'"a/fig1"').replace(b'"tab1.png"', b'"b/fig1"')
+    article = article.replace(b'</body>', b'<fig><graphic xlink:href="fig 2"/></fig>'
+                              b'<fig><graphic xlink:href="fig_2"/></fig></body>')
+    hrefs = ["a/fig1", "b/fig1", "fig 2", "fig_2"]
+    answers = {fulltext_url("PMC1"): article} | {figure_url("PMC1", h): h.encode() for h in hrefs}
+    [r] = download(FakeHttp(answers), ["PMC1"], tmp_path, figures=True)
+    assert r.figures == dict.fromkeys(hrefs, "downloaded")
+    contents = {f.read_bytes() for f in (tmp_path / "PMC1" / "figures").iterdir()}
+    assert contents == {h.encode() for h in hrefs}
 
 
 # --- Polite HTTP ------------------------------------------------------------------------
@@ -214,10 +243,41 @@ def test_polite_http_spaces_requests(monkeypatch):
     assert slept == [0.5]
 
 
+# A 429 or 503 with Retry-After waits at least that long before retrying.
+def test_polite_http_honours_retry_after(monkeypatch):
+    import email.message
+    import urllib.error
+
+    slept = []
+    http = PoliteHttp(min_interval=0, sleep=slept.append)
+    headers = email.message.Message()
+    headers["Retry-After"] = "7"
+    answers = [urllib.error.HTTPError("u", 429, "Too Many Requests", headers, None)]
+
+    class Response:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def read(self):
+            return b"ok"
+
+    def urlopen(req, timeout):
+        if answers:
+            raise answers.pop()
+        return Response()
+
+    monkeypatch.setattr("urllib.request.urlopen", urlopen)
+    assert http.get("https://example.invalid/a") == b"ok"
+    assert slept == [7.0]
+
+
 # --- Command line ----------------------------------------------------------------------
 def test_cli_frame_sample_download(tmp_path, capsys):
     root = ["--root", str(tmp_path)]
-    pmcids = [f"PMC{9000000 + i}" for i in range(30)]
+    pmcids = [f"PMC{i:07d}" for i in range(30)]
     http = FakeHttp(search_pages([pmcids], hit_count=30) | answers_for(*pmcids))
     assert main([*root, "frame"], http=http) == 0
     assert main([*root, "sample", "--seed", "5", "--held-out", "10", "--pilot", "5", "--full", "10"]) == 0

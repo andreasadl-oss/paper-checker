@@ -3,6 +3,8 @@
 The normalised document is what extraction reads and what provenance
 points into, so every piece of it has a stable address:
 
+- **sections** by id, with the offsets of the text they cover (their
+  paragraphs and their subsections');
 - **paragraphs** by id (the `<p>`'s own id, else `<section id>.p<k>`), with
   their character offsets into `Document.text` (paragraphs joined by a
   blank line); a span is (paragraph id, start, end) within the paragraph;
@@ -28,13 +30,13 @@ from __future__ import annotations
 
 import re
 import xml.etree.ElementTree as ET
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import PurePosixPath
 from typing import Iterator, Literal
 
-__all__ = ["Cell", "Document", "Figure", "Footnote", "Paragraph", "Section", "Supplement", "Table", "parse_jats"]
+__all__ = ["Cell", "Document", "Figure", "Footnote", "Paragraph", "Section", "Supplement", "Table", "XLINK_HREF", "parse_jats"]
 
-_XLINK = "{http://www.w3.org/1999/xlink}href"
+XLINK_HREF = "{http://www.w3.org/1999/xlink}href"
 # Elements whose text is not running text of the section they sit in.
 _FLOATS = {"table-wrap", "fig", "supplementary-material", "table-wrap-group", "fig-group", "boxed-text"}
 _PARAGRAPH_JOIN = "\n\n"
@@ -48,6 +50,8 @@ class Section:
     title: str
     parent: str | None  # enclosing section's id
     part: Literal["abstract", "body"]
+    start: int | None = None  # offsets into Document.text of its paragraphs and its
+    end: int | None = None  # subsections'; None when it has no text
 
 
 @dataclass(frozen=True)
@@ -98,8 +102,13 @@ class Table:
             raise KeyError(f"{self.id} has no cell at row {row}, column {col}")
         return self.cells[self._grid[row][col]]
 
+    def _check_row(self, row: int) -> None:
+        if not 0 <= row < self.n_rows:
+            raise KeyError(f"{self.id} has no row {row}")
+
     def row(self, row: int) -> list[Cell]:
         """The cells covering a row, left to right, each once."""
+        self._check_row(row)
         seen: list[Cell] = []
         for col in range(self.n_cols):
             if self._grid[row][col] >= 0 and (c := self.cells[self._grid[row][col]]) not in seen:
@@ -122,6 +131,7 @@ class Table:
 
     def row_label(self, row: int) -> str:
         """The text in column 0 covering this row, the usual row label."""
+        self._check_row(row)
         return self.cell(row, 0).text if self.n_cols and self._grid[row][0] >= 0 else ""
 
     def footnote(self, id: str) -> Footnote:
@@ -237,7 +247,7 @@ def _rows(table: ET.Element) -> Iterator[tuple[ET.Element, bool]]:
 
 def _table(wrap: ET.Element, id: str, section: str | None) -> Table:
     graphic = wrap.find(".//graphic")
-    image = None if graphic is None else graphic.get(_XLINK)
+    image = None if graphic is None else graphic.get(XLINK_HREF)
     footnotes = []
     foot = wrap.find("table-wrap-foot")
     if foot is not None:
@@ -318,12 +328,12 @@ class _Builder:
             graphic = el.find(".//graphic")
             self.figures.append(Figure(
                 el.get("id") or f"figure-{self._next('fig')}", _label(el), _caption(el),
-                None if graphic is None else graphic.get(_XLINK),
+                None if graphic is None else graphic.get(XLINK_HREF),
             ))
             return
         if el.tag == "supplementary-material":
             media = el.find(".//media")
-            href = (media if media is not None else el).get(_XLINK)
+            href = (media if media is not None else el).get(XLINK_HREF)
             ext = PurePosixPath(href).suffix.lstrip(".").lower() if href else ""
             subtype = media.get("mime-subtype") if media is not None else None
             self.supplements.append(Supplement(
@@ -364,6 +374,20 @@ class _Builder:
             self.running(child, section)
 
 
+def _with_offsets(sections: list[Section], paragraphs: list[Paragraph]) -> tuple[Section, ...]:
+    """Each section with the span of document text its paragraphs and its
+    subsections' paragraphs cover."""
+    parent = {s.id: s.parent for s in sections}
+    spans: dict[str, tuple[int, int]] = {}
+    for p in paragraphs:
+        sid: str | None = p.section
+        while sid is not None:
+            lo, hi = spans.get(sid, (p.start, p.end))
+            spans[sid] = (min(lo, p.start), max(hi, p.end))
+            sid = parent.get(sid)
+    return tuple(replace(s, start=spans[s.id][0], end=spans[s.id][1]) if s.id in spans else s for s in sections)
+
+
 def parse_jats(xml: bytes, source: str = "") -> Document:
     """The normalised document of a JATS article. `source` names it (a file
     name) when the article gives no PMCID."""
@@ -388,11 +412,12 @@ def parse_jats(xml: bytes, source: str = "") -> Document:
         el = root.find(part)
         if el is not None:
             b.floats(el, None)
+    sections = _with_offsets(b.sections, b.paragraphs)
     pmcid_text = None if pmcid is None or not pmcid.text else pmcid.text.strip()
     return Document(
         id=pmcid_text or source, source=source,
         title="" if title_el is None else _text(title_el, skip=set()),
-        sections=tuple(b.sections), paragraphs=tuple(b.paragraphs), tables=tuple(b.tables),
+        sections=sections, paragraphs=tuple(b.paragraphs), tables=tuple(b.tables),
         figures=tuple(b.figures), supplements=tuple(b.supplements),
         text=_PARAGRAPH_JOIN.join(p.text for p in b.paragraphs),
     )

@@ -340,7 +340,17 @@ def test_one_cell_larger_than_its_group():
 def test_cells_and_other_size_against_n_total():
     r = check_two_by_two(n_neg=40, n_total=95, tp=43, fn=7)
     assert r.tier is Tier.INFEASIBLE
-    assert "n_pos = TP + FN = 43 + 7 = 50, and 50 + n_neg 40 = 90, but n_total = 95" in r.explanation
+    assert "TP + FN = 43 + 7 = 50 and n_neg = 40, which make 90, but n_total = 95" in r.explanation
+
+
+# A cell larger than a group size that n_total gives: n_neg = 60 - 50 = 10,
+# so FP = 15 cannot fit. The sum is shown, not a generic "no table".
+def test_cell_larger_than_size_from_n_total():
+    r = check_two_by_two(n_pos=50, n_total=60, fp=15)
+    assert r.tier is Tier.INFEASIBLE
+    assert "FP = 15 is more than n_neg = n_total - n_pos = 60 - 50 = 10" in r.explanation
+    r = check_two_by_two(n_pos=50, n_total=60, fp=15, specificity=Reported("90%"))
+    assert "FP = 15 is more than n_neg = n_total - n_pos = 60 - 50 = 10" in r.explanation
 
 
 # --- Some of the cells -----------------------------------------------------------
@@ -390,8 +400,10 @@ def test_bad_cell_raises(kwargs):
 
 # Two cells of one group are not enough for the sizes of the other.
 def test_cells_of_one_group_need_the_other_size():
-    with pytest.raises(InputError):
+    with pytest.raises(InputError, match=r"TP \+ FN give n_pos; give n_neg or n_total"):
         check_two_by_two(tp=43, fn=7, sensitivity=Reported("86%"))
+    with pytest.raises(InputError, match=r"FP \+ TN give n_neg; give n_pos or n_total"):
+        check_two_by_two(fp=4, tn=36, specificity=Reported("90%"))
 
 
 # --- Property: honest cells never flag -----------------------------------------------
