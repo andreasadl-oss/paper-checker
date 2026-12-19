@@ -6,6 +6,7 @@ the 2x2 inputs used here are the hand examples from test_contingency.py
 """
 
 import json
+import re
 
 import pytest
 
@@ -1423,6 +1424,35 @@ def test_cutoff_table_percent_flag(capsys):
         "--cutoff", ">= 5", "90.0", "50.0", "--cutoff", ">= 6", "85.0", "66.7",
     )
     assert code == 0 and "FEASIBLE" in out
+
+
+# Printed cells in a file row (test_cutoff_table.py: rows of cells only, TP 36, 34, 35).
+def test_cutoff_table_rows_with_printed_cells(capsys, tmp_path):
+    toml = (
+        '[[check]]\nkind = "cutoff-table"\nn_pos = 40\nn_neg = 60\n'
+        'rows = [\n'
+        '  { cutoff = ">= 5", sensitivity = "90.0%", tp = 36, tn = 30 },\n'
+        '  { cutoff = ">= 6", tp = 34, tn = 40 },\n'
+        '  { cutoff = ">= 7", tp = 35, tn = 48 },\n'
+        ']\n'
+    )
+    code, out, _ = run(capsys, "run", write(tmp_path, toml))
+    assert code == 1
+    assert "rows 2 (>= 6) and 3 (>= 7): TP 34 at row 2 but 35 at row 3; TP cannot rise" in out
+
+
+@pytest.mark.parametrize(
+    "extra, message",
+    [('tq = 3', "row 2 has tq; a row takes cutoff, .* tp, fp, fn, tn"), ('tp = "3.5"', "row 2 tp must be a whole number")],
+)
+def test_cutoff_table_bad_cell_in_file(capsys, tmp_path, extra, message):
+    toml = (
+        '[[check]]\nkind = "cutoff-table"\nn_pos = 40\nn_neg = 60\n'
+        f'rows = [{{ cutoff = ">= 5", tp = 36 }}, {{ cutoff = ">= 6", {extra} }}]\n'
+    )
+    code, _, err = run(capsys, "run", write(tmp_path, toml))
+    assert code == 2
+    assert re.search(message, err)
 
 
 def test_cutoff_table_from_toml_json_with_note(capsys, tmp_path):

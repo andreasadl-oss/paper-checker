@@ -285,11 +285,16 @@ CUTOFF_METRICS = ("sensitivity", "specificity", "ppv", "npv", "accuracy")
 class CutoffRow:
     """One row of a table of accuracy at several cutoffs: the cutoff as
     printed (a label only, never read as a number) and the row's metrics as
-    printed, by name (CUTOFF_METRICS)."""
+    printed, by name (CUTOFF_METRICS), and any 2x2 cells the paper prints
+    at that cutoff, by name (tp, fp, fn, tn)."""
 
     cutoff: str
     metrics: dict[str, Reported] = field(default_factory=dict)
+    cells: dict[str, int] = field(default_factory=dict)
 
     def __str__(self) -> str:
-        shown = ", ".join(f"{name}={rep.text}" for name, rep in self.metrics.items())
+        shown = ", ".join(
+            [f"{name}={rep.text}" for name, rep in self.metrics.items()]
+            + [f"{name}={count}" for name, count in self.cells.items()]
+        )
         return f"{self.cutoff}: {shown}"
