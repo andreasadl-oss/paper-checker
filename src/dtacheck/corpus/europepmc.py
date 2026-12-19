@@ -132,7 +132,13 @@ def fulltext_url(pmcid: str) -> str:
 
 def figure_url(pmcid: str, href: str) -> str:
     """Where Europe PMC serves an article's image. JATS hrefs usually carry
-    no extension; the rendered images are JPEGs."""
+    no extension; the rendered images are JPEGs.
+
+    UNVERIFIED: in a smoke test on 2026-12-19 this URL returned 403 for
+    every figure tried (full-text XML downloaded fine). Until the right
+    source is found (europepmc.org's bin/ path, the REST
+    supplementaryFiles zip, or the PMC OA package), figure downloads are
+    recorded as failed; the XML is unaffected."""
     name = href if re.search(r"\.(jpe?g|png|gif|tiff?)$", href, re.I) else f"{href}.jpg"
     return f"https://europepmc.org/articles/{pmcid}/bin/{name}"
 
