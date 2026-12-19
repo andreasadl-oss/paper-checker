@@ -70,7 +70,9 @@ from dtacheck.checks._t_tests import (
     t_tails,
 )
 from dtacheck.errors import InputError, whole_number
-from dtacheck.recompute import Claim, Method, Range, Reading, RecomputationResult, compare_joint
+from dtacheck.recompute import (
+    STALT_K, Claim, Method, Range, Reading, RecomputationResult, compare_joint, stalt, valid_stalt_k,
+)
 from dtacheck.registry import REGISTRY
 from dtacheck.reported import Interval, Reported, ReportedP
 from dtacheck.result import Tier
@@ -268,6 +270,7 @@ def check_paired_t(
     t: Reported | None = None,
     p: ReportedP | None = None,
     sidedness: str | None = None,
+    stalt_k: int = STALT_K,
 ) -> PairedTResult:
     """Is there a correlation between the two measurements, in [-1, 1],
     that makes a paired t-test on these means, SDs and n give the reported
@@ -290,6 +293,7 @@ def check_paired_t(
     Implements Heathers (2025) §4.2.2, Within-subjects t-tests.
     """
     experimental = REGISTRY[NAME].experimental
+    stalt_k = valid_stalt_k(stalt_k)
     sidedness = check_sidedness(sidedness)
     pair = _Pair(
         _not_percent("mean1", mean1), _not_percent("sd1", sd1),
@@ -355,12 +359,14 @@ def check_paired_t(
             f"reproduce the reported {what}, under any conventional rounding or truncation."
         ),
     }[comparison.tier]
+    gap, far_below = stalt(p, comparison.readings(), stalt_k)
     return PairedTResult(
         tier=comparison.tier,
         inputs_tested=SUMMARY_INPUTS + tested,
         experimental=experimental,
         explanation=explanation,
-        notes=one_sided_note(sidedness, comparison.methods_tried, tail_of),
+        notes=one_sided_note(sidedness, comparison.methods_tried, tail_of) + far_below,
+        threshold_gap=gap,
         implied_correlation=implied,
         **comparison.evidence(),
     )

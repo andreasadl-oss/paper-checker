@@ -19,7 +19,7 @@ from typing import Callable, Literal, Mapping
 from dtacheck.result import CheckResult
 from dtacheck.sidedness import GREATER, ONE_SIDED, SIDEDNESS, TWO_SIDED
 
-__all__ = ["Input", "CheckSpec", "REGISTRY"]
+__all__ = ["Input", "CheckSpec", "REGISTRY", "SETTINGS", "Setting"]
 
 
 @dataclass(frozen=True)
@@ -63,6 +63,9 @@ class CheckSpec:
     function: str  # "module:attribute"
     inputs: tuple[Input, ...]
     requires: str = ""  # which inputs are needed, when that is not one fixed set
+    # Run settings the function takes as keywords (see SETTINGS): not values
+    # from the paper, but choices the user makes once for a whole run.
+    settings: tuple[str, ...] = ()
 
     @property
     def experimental(self) -> bool:
@@ -72,6 +75,28 @@ class CheckSpec:
         module, attr = self.function.split(":")
         fn: Callable[..., CheckResult] = getattr(import_module(module), attr)
         return fn
+
+
+@dataclass(frozen=True)
+class Setting:
+    """A run setting: a choice the user makes once for a whole run (a
+    command-line option on each check that takes it and on `run`, and a
+    top-level key in a TOML file), passed to each check as a keyword."""
+
+    name: str
+    help: str
+
+
+SETTINGS: Mapping[str, Setting] = {
+    "stalt_k": Setting(
+        "stalt_k",
+        "orders of magnitude for the note p-far-below-threshold (STALT, Heathers 2025 §4.7.1): the note "
+        "fires when a p printed as a threshold (< .05, <= .001, = .000) hides a recomputed p below "
+        "threshold x 10^-k for every reading that fits; a whole number, default 6 (a convention of "
+        "this tool, not the book's)",
+    ),
+}
+_P_SETTINGS = ("stalt_k",)  # the settings of every check that recomputes a p
 
 
 _P_HELP = (
@@ -350,6 +375,7 @@ _SPECS = (
             ),
         ),
         requires="f, df1 and df2; a p-value to test",
+        settings=_P_SETTINGS,
     ),
     CheckSpec(
         name="independent-t",
@@ -374,6 +400,7 @@ _SPECS = (
             _sidedness("that of mean1 - mean2 (greater: the alternative mean1 > mean2)"),
         ),
         requires="both groups' mean, SD and n; a t or a p-value to test",
+        settings=_P_SETTINGS,
     ),
     CheckSpec(
         name="paired-t",
@@ -403,6 +430,7 @@ _SPECS = (
             _sidedness("that of mean1 - mean2 (greater: the alternative mean1 > mean2)"),
         ),
         requires="both measurements' mean and SD, the number of pairs; a t or a p-value to test",
+        settings=_P_SETTINGS,
     ),
     CheckSpec(
         name="one-way-anova",
@@ -420,6 +448,7 @@ _SPECS = (
             Input("p", "p", _P_HELP),
         ),
         requires="two or more groups' mean, SD and n; an F or a p-value to test",
+        settings=_P_SETTINGS,
     ),
     CheckSpec(
         name="chi-squared",
@@ -438,6 +467,7 @@ _SPECS = (
             _sidedness("", choices=(TWO_SIDED, ONE_SIDED)),
         ),
         requires="a table of counts, at least 2x2; a chi-squared or a p-value to test",
+        settings=_P_SETTINGS,
     ),
     CheckSpec(
         name="regression",
@@ -471,6 +501,7 @@ _SPECS = (
             ),
         ),
         requires="the statistic and p, or the coefficient and SE with the statistic or p",
+        settings=_P_SETTINGS,
     ),
     CheckSpec(
         name="odds-ratio-ci",
@@ -528,6 +559,7 @@ _SPECS = (
             ),
         ),
         requires="either z, or q with df; a p-value to test",
+        settings=_P_SETTINGS,
     ),
     CheckSpec(
         name="statistic-to-p",
@@ -564,6 +596,7 @@ _SPECS = (
             ),
         ),
         requires="one of t, chi2 or r, with df; a p-value to test",
+        settings=_P_SETTINGS,
     ),
     CheckSpec(
         name="grim",

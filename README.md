@@ -241,6 +241,11 @@ Each entry has a `kind` (a check name from `dtacheck list`), an optional
 the check's inputs, named as in `--help` with underscores (`n_pos` for
 `--n-pos`). Counts are whole numbers; a declaration is `true`. If any
 entry has an input error, all of them are reported and none is run.
+Run settings, such as `stalt_k` (see [p printed as a
+threshold](#how-each-check-reads-its-inputs)), go at the top of the file,
+above the first `[[check]]`, and apply to every entry whose check takes
+them; the same option on the command line (`dtacheck run --stalt-k 8
+paper.toml`) overrides the file.
 
 `dtacheck run` prints every result, then a summary: the number of results
 per tier (`NOT_CHECKABLE` included) and per note code, with the labels of
@@ -462,6 +467,21 @@ whatever the tier, a flag included (docs/adr/0013). Notes are
 shown under the explanation and in JSON as `notes`, a list of `code` and
 `text`. A χ² has no sign, so it takes only `two-sided` or `one-sided`;
 an F has one tail and takes none.
+A p printed as a threshold (`"< .05"`, `"<= .001"`, or `"= .000"`, read
+as below .0005) may hide a far smaller p (STALT, "Smaller Than A Lowest
+Threshold", Heathers 2025 §4.7.1). Every check that recomputes a p
+(`independent-t`, `paired-t`, `one-way-anova`, `chi-squared`, `f-to-p`,
+`z-or-q`, `regression`, `statistic-to-p`) then shows how far below the
+threshold the recomputed p lies (`threshold_gap`), and adds the note
+`p-far-below-threshold` when every reading that fits the reported p lies
+wholly below threshold × 10^-k, with k = 6 unless you set `--stalt-k`
+(`stalt_k` at the top of a file). The cut-off is this tool's convention,
+not the book's, which leaves the call to "a good deal of subjective
+judgment", and, as far as we could check, not the STALT preprint's. A
+tiny p is often honest, in a large study with a real effect: the note
+says the threshold hides a far smaller p, not that the p is suspect, and
+it never changes the tier. With no reading that fits the reported p there
+is no recomputed p to compare, so no note.
 An independent-samples t-test is tried as Student and Welch, two-sided
 and one-sided, and flagged only if no variant reproduces the reported t
 and p together; the output lists every variant with its recomputed range.

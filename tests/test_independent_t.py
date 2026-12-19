@@ -67,6 +67,12 @@ def notes(r):
     return [n.code for n in r.notes]
 
 
+def sided_notes(r):
+    """The notes about sidedness alone: an honest tiny p printed as "< .001" or
+    "= .000" rightly carries the STALT note too (tests/test_stalt.py)."""
+    return [code for code in notes(r) if code != "p-far-below-threshold"]
+
+
 # --- Book example, §4.2.1 (pp. 11-13) ----------------------------------------
 # Afsharpour et al. (2019), Table 2, energy at baseline: propolis
 # 2060.10 ± 411.40 (n = 30), placebo 2115.03 ± 457.96 (n = 30), P1 = 0.311.
@@ -457,7 +463,7 @@ def test_property_honest_t_and_p_never_flag():
             give != 0 and not vacuous_p and entered is None
             and one_sided_note_expected(r.methods_tried, lambda m: m.endswith("two-sided"))
         )
-        assert notes(r) == ([NOTE] if expect_note else []), case
+        assert sided_notes(r) == ([NOTE] if expect_note else []), case
         # Entered the wrong way round: flagged only with the note
         # that the other direction fits.
         if truth != "two-sided":

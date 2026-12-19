@@ -46,7 +46,7 @@ from scipy.stats import chi2 as chi2_distribution
 from scipy.stats import norm
 
 from dtacheck.errors import InputError, whole_number
-from dtacheck.recompute import Method, RecomputationResult, compare, explained, untested_p, upper_tail
+from dtacheck.recompute import STALT_K, Method, RecomputationResult, compare, explained, stalt, untested_p, upper_tail, valid_stalt_k
 from dtacheck.registry import REGISTRY
 from dtacheck.reported import Reported, ReportedP
 from dtacheck.result import Tier
@@ -80,6 +80,7 @@ def check_z_or_q(
     df: int | None = None,
     p: ReportedP | None = None,
     sidedness: str | None = None,
+    stalt_k: int = STALT_K,
 ) -> ZOrQResult:
     """Does the reported `p` follow from `z`, or from `q` with `df` degrees
     of freedom?
@@ -101,6 +102,7 @@ def check_z_or_q(
     Implements Heathers (2025) §4.2.7, Other recalculable statistics.
     """
     experimental = REGISTRY[NAME].experimental
+    stalt_k = valid_stalt_k(stalt_k)
     if z is not None and q is not None:
         raise InputError("give either a Z or a Q statistic, not both")
     if z is not None:
@@ -146,11 +148,13 @@ def check_z_or_q(
         f"the reported p {p.text!r} claims {comparison.reported_interval}"
     )
     explanation = explained(stated, comparison.tier, "the statistic or p")
+    gap, far_below = stalt(p, comparison.readings(), stalt_k)
     return ZOrQResult(
         tier=comparison.tier,
         inputs_tested=inputs,
         experimental=experimental,
         explanation=explanation,
-        notes=one_sided_note(sidedness, comparison.methods_tried, tail_of),
+        notes=one_sided_note(sidedness, comparison.methods_tried, tail_of) + far_below,
+        threshold_gap=gap,
         **comparison.evidence(),
     )

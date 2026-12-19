@@ -1624,3 +1624,72 @@ def test_single_check_has_no_summary(capsys):
     assert "Summary" not in out
     _, out, _ = run(capsys, "two-by-two", "--json", *FEASIBLE_FLAGS)
     assert "summary" not in json.loads(out)
+
+
+# --- Run settings: STALT's k -----------------------------------------------------------
+# Inputs from test_stalt.py: F(1, 100) = 120.5 gives p ≈ 7e-19, 15 orders of magnitude
+# below "< .001": the note at k = 6, none at k = 20.
+F_FAR_BELOW = ["f-to-p", "--f", "120.5", "--df1", "1", "--df2", "100", "--p", "< .001"]
+
+
+def test_stalt_note_and_k_option(capsys):
+    code, out, _ = run(capsys, *F_FAR_BELOW)
+    assert code == 0
+    assert "[p-far-below-threshold]" in out
+    assert "threshold_gap: every fitting reading recomputes p at most 7.30e-19" in out
+    code, out, _ = run(capsys, *F_FAR_BELOW, "--stalt-k", "20")
+    assert code == 0
+    assert "p-far-below-threshold" not in out
+
+
+@pytest.mark.parametrize("k, message", [("0", "must be at least 1"), ("x", "stalt_k must be a whole number")])
+def test_bad_stalt_k_exits_two(capsys, k, message):
+    code, _, err = run(capsys, *F_FAR_BELOW, "--stalt-k", k)
+    assert code == 2
+    assert message in err
+
+
+def test_stalt_k_only_where_a_p_is_recomputed(capsys):
+    code, out, _ = run(capsys, "f-to-p", "--help")
+    assert "--stalt-k" in out and "STALT" in out
+    code, out, _ = run(capsys, "grim", "--help")
+    assert "--stalt-k" not in out
+
+
+STALT_PAPER = """
+paper = "Invented"
+stalt_k = 20
+
+[[check]]
+label = "Table 2"
+kind = "f-to-p"
+f = "120.5"
+df1 = 1
+df2 = 100
+p = "< .001"
+
+[[check]]
+label = "Table 1"
+kind = "grim"
+mean = "3.5"
+n = 10
+integer_data = true
+"""
+
+
+def test_stalt_k_in_toml_and_run_option(capsys, tmp_path):
+    path = write(tmp_path, STALT_PAPER)
+    code, out, _ = run(capsys, "run", "--json", path)
+    assert code == 0
+    doc = json.loads(out)
+    assert doc["settings"] == {"stalt_k": 20}
+    assert doc["summary"]["notes"] == {}
+    # The command line overrides the file; the note is counted in the summary.
+    code, out, _ = run(capsys, "run", "--stalt-k", "6", path)
+    assert "p-far-below-threshold: 1 (Table 2)" in out
+
+
+def test_unknown_top_level_key_names_settings(capsys, tmp_path):
+    code, _, err = run(capsys, "run", write(tmp_path, 'stalt = 3\n[[check]]\nkind = "grim"\n'))
+    assert code == 2
+    assert "stalt_k" in err

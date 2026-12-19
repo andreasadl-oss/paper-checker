@@ -234,6 +234,20 @@ class ReportedP:
             return _clip(Interval(number.conventional().lo, Fraction(1)))
         return _clip(number.conventional())
 
+    def threshold(self) -> Fraction | None:
+        """The threshold a p printed as a threshold claim states, or None for
+        any other claim: "< .05" and "<= .05" state .05; "= .000" states
+        .0005 (half a unit: p below it printed as zero). Used for the
+        `p-far-below-threshold` note (STALT), never for the tier."""
+        op, number = self._claim()
+        if number is None:
+            return None
+        if op in ("<", "<=") and number.exact().lo > 0:
+            return number.exact().lo
+        if op == "=" and number.exact().lo == 0:
+            return number.conventional().hi
+        return None
+
     def rounded_or_truncated(self) -> Interval:
         """As `conventional()`, but an "=" value may also have been truncated."""
         op, number = self._claim()

@@ -69,6 +69,12 @@ def notes(r):
     return [n.code for n in r.notes]
 
 
+def sided_notes(r):
+    """The notes about sidedness alone: an honest tiny p printed as "< .001" or
+    "= .000" rightly carries the STALT note too (tests/test_stalt.py)."""
+    return [code for code in notes(r) if code != "p-far-below-threshold"]
+
+
 # --- A linear regression row, all four values ------------------------------
 # B = 0.52, SE = 0.21, t = 2.48, df = 96, p = .015.
 #   B in [.515, .525], SE in [.205, .215], so B / SE in
@@ -491,13 +497,13 @@ def test_property_honest_rows_never_flag():
             "p" in r.inputs_tested and entered is None and r.tier is not Tier.NOT_CHECKABLE
             and one_sided_note_expected(r.methods_tried, lambda m: m.endswith("two-sided"))
         )
-        assert notes(r) == ([NOTE] if expect_note else []), case
+        assert sided_notes(r) == ([NOTE] if expect_note else []), case
         # Entered the wrong way round: flagged only with the note
         # that the other direction fits.
         if truth != "two-sided":
             wrong = "less" if truth == "greater" else "greater"
             flipped = regression(**values, df=df_given, sidedness=wrong)
-            assert flipped.tier is not Tier.INFEASIBLE or notes(flipped) == ["fits-opposite-direction"], case
+            assert flipped.tier is not Tier.INFEASIBLE or sided_notes(flipped) == ["fits-opposite-direction"], case
 
 
 # --- A stated direction against the data -----------------------------------

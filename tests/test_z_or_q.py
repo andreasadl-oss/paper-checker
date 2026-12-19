@@ -55,6 +55,12 @@ def notes(r):
     return [n.code for n in r.notes]
 
 
+def sided_notes(r):
+    """The notes about sidedness alone: an honest tiny p printed as "< .001" or
+    "= .000" rightly carries the STALT note too (tests/test_stalt.py)."""
+    return [code for code in notes(r) if code != "p-far-below-threshold"]
+
+
 # --- Z: two-sided and one-sided ------------------------------------------------
 # Z = 2.10 stands for Z in [2.095, 2.105]:
 #   two-sided p = 2 tail: [2 * .0176457, 2 * .0180855] = [.035291, .036171]
@@ -354,13 +360,13 @@ def test_property_honest_z_and_p_never_flag():
             continue
         assert r.tier is Tier.FEASIBLE, case
         expect_note = entered is None and one_sided_note_expected(r.methods_tried, lambda m: m == "Z two-sided")
-        assert notes(r) == ([NOTE] if expect_note else []), case
+        assert sided_notes(r) == ([NOTE] if expect_note else []), case
         # Entered the wrong way round: flagged only with the note
         # that the other direction fits.
         if truth != "two-sided":
             wrong = "less" if truth == "greater" else "greater"
             flipped = check_z_or_q(z=Reported(z_text), p=ReportedP(p_text), sidedness=wrong)
-            assert flipped.tier is not Tier.INFEASIBLE or notes(flipped) == ["fits-opposite-direction"], case
+            assert flipped.tier is not Tier.INFEASIBLE or sided_notes(flipped) == ["fits-opposite-direction"], case
 
 
 def test_property_honest_q_and_p_never_flag():
