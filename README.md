@@ -97,6 +97,7 @@ never what a check computes.
 |---|---|---|
 | `two-by-two` | Does a whole-number 2×2 table reproduce every reported metric (sensitivity, specificity, PPV, NPV, accuracy, prevalence)? | §4.4.3 |
 | `sens-spec-ci` | Does a Wald, Wilson (with or without continuity correction) or Clopper–Pearson 95% CI from a fitting 2×2 table give the reported CI for sensitivity or specificity? | DTA addition |
+| `auc-grain` | Can an empirical AUC on n_pos and n_neg participants take the reported value (GRIM for the AUC)? | DTA addition |
 | `percentage-sum` | Can the percentages of mutually exclusive categories sum to 100%? | §4.1.1 |
 | `summary-order` | Can a reported min, Q1, median, Q3 and max be in order, within stated limits? | §4.1.2 |
 | `participant-flow` | Do the participant-flow counts add up the way the paper says they should? | §4.1.3 |
@@ -165,6 +166,7 @@ label shown with the result. One example for every check:
 dtacheck two-by-two --n-pos 50 --n-neg 40 --sensitivity 86% --specificity 90%
 dtacheck sens-spec-ci --metric sensitivity --lower 68.9% --upper 91.1% \
     --n-pos 50 --n-neg 40 --sensitivity 80%
+dtacheck auc-grain --auc .873 --n-pos 10 --n-neg 10 --empirical-auc
 dtacheck percentage-sum --percentages 40% 40% 25% --mutually-exclusive
 dtacheck summary-order --lower-bound 30 --minimum 23.0 --median 34.0 --maximum 45.0
 dtacheck participant-flow --counts enrolled=120 excluded=12 analysed=100 \
@@ -379,6 +381,24 @@ out of more than one group size, the result keeps its tier and carries the
 note `fits-several-n`, naming those sizes. If no table fits the metrics at all, the CI is NOT_CHECKABLE and the
 flag belongs to `two-by-two`.
 
+An AUC (`auc-grain`) is entered as printed, with n_pos and n_neg, or
+n_total and the prevalence (then every split the prevalence allows is
+tried, and the AUC is flagged only if none fits). The area under the
+empirical (trapezoidal) ROC curve is the Mann–Whitney U over
+n_pos × n_neg, ties counting ½ (Bamber 1975, *J. Math. Psychol.*
+12:387–415; Hanley and McNeil 1982, *Radiology* 143:29–36), so it steps
+by 1/(2 n_pos n_neg), or 1/(n_pos n_neg) when you declare that no
+positive and negative participant can share a test value (`--no-ties`).
+Testing the AUC as GRIM tests a mean is our own reading, as far as we know
+unpublished. Only the apparent, empirical AUC on exactly these
+participants is on that grid, so the check runs only when you declare it
+is one (`--empirical-auc`, or `empirical_auc = true` in a file). Off the
+grid: binormal or smoothed AUCs, partial AUCs, optimism-corrected
+(bootstrap) AUCs, cross-validated or averaged AUCs, AUCs on imputed or
+weighted data, and an AUC computed on fewer patients than reported
+(missing test results). The power goes fast: at three decimals an AUC can
+fail only when n_pos × n_neg is below 500 (1,000 without ties); above
+that the result is NOT_CHECKABLE.
 An SD's bound (`sd-range`) is the exact largest sample SD of n values
 between the min and max; given the mean too, the largest with that mean,
 which is tighter the nearer the mean is to an end.
@@ -584,6 +604,6 @@ The book is licensed under
 independent implementation and is not affiliated with or endorsed by the
 author.
 
-Two checks are DTA-specific additions that are not in the book:
-confidence-interval recomputation for sensitivity/specificity, and
-multiple-testing consistency.
+Some checks are DTA-specific additions that are not in the book:
+confidence-interval recomputation for sensitivity/specificity, the AUC
+grain, the cutoff table, and multiple-testing consistency.

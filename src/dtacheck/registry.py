@@ -160,6 +160,39 @@ _SPECS = (
         ),
     ),
     CheckSpec(
+        name="auc-grain",
+        description="Can an empirical AUC on n_pos and n_neg participants take the reported value (GRIM for the AUC)?",
+        source=(
+            "catalogue A3 (a DTA addition, not in the book: the empirical AUC is Mann-Whitney U over "
+            "n_pos × n_neg, Bamber 1975, Hanley and McNeil 1982; reading it as GRIM, Heathers (2025) "
+            "§4.4.1, is ours)"
+        ),
+        thesis_core=False,
+        function="dtacheck.checks.auc_grain:check_auc_grain",
+        inputs=(
+            Input("auc", "reported", "the AUC as printed, as a proportion (e.g. .873)", required=True),
+            Input("n_pos", "count", "participants with the target condition (at least 1)"),
+            Input("n_neg", "count", "participants without the target condition (at least 1)"),
+            Input("n_total", "count", "total participants, with the prevalence; every split it allows is tried"),
+            _metric("prevalence", "prevalence (with n_total)"),
+            Input(
+                "empirical_auc", "declaration",
+                "declare that the AUC is the apparent, empirical (trapezoidal or Mann-Whitney) AUC on "
+                "exactly these n_pos and n_neg; not a binormal or smoothed AUC, a partial AUC, an "
+                "optimism-corrected (bootstrap), cross-validated or averaged AUC, an AUC on imputed or "
+                "weighted data, or one computed on fewer patients than reported (missing test results); "
+                "without it nothing is tested",
+            ),
+            Input(
+                "no_ties", "declaration",
+                "declare that no participant with and none without the condition can share a test "
+                "value (grain 1/(n_pos × n_neg)); by default ties are possible (grain "
+                "1/(2 × n_pos × n_neg), the weaker check)",
+            ),
+        ),
+        requires="the AUC; n_pos and n_neg, or n_total with the prevalence; the declaration that the AUC is empirical",
+    ),
+    CheckSpec(
         name="percentage-sum",
         description="Can the percentages of mutually exclusive categories sum to 100%?",
         source="catalogue #3; Heathers (2025) §4.1.1, Simple numerical errors: summation",

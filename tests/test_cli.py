@@ -1330,6 +1330,38 @@ def test_debit_help(capsys):
     assert "§6.1" in flat and "EXPERIMENTAL" in flat
 
 
+# --- AUC grain -----------------------------------------------------------------------
+# Inputs from test_auc_grain.py: with n_pos = n_neg = 10 and ties possible, AUCs step
+# by 1/200, so .873 is impossible and .875 fits.
+def test_auc_grain_from_flags(capsys):
+    code, out, _ = run(capsys, "auc-grain", "--auc", ".873", "--n-pos", "10", "--n-neg", "10", "--empirical-auc")
+    assert code == 1
+    assert "auc-grain [EXPERIMENTAL check]: INFEASIBLE" in out
+    assert "nearest_above: 175/200 = 0.875" in out
+
+
+def test_auc_grain_from_toml_json(capsys, tmp_path):
+    toml = (
+        '[[check]]\nlabel = "Table 3, AUC"\nkind = "auc-grain"\nauc = ".874"\n'
+        'n_total = 20\nprevalence = "0.5"\nempirical_auc = true\n'
+    )
+    code, out, _ = run(capsys, "run", "--json", write(tmp_path, toml))
+    assert code == 0
+    [result] = json.loads(out)["results"]
+    assert result["tier"] == "feasible"
+    assert len(result["evidence"]["splits"]) == 3
+
+
+def test_auc_grain_help_names_off_grid_aucs(capsys):
+    code, out, _ = run(capsys, "auc-grain", "--help")
+    assert code == 0
+    flat = " ".join(out.split())
+    assert "Bamber 1975" in flat and "EXPERIMENTAL" in flat and "is ours" in flat
+    for off_grid in ("binormal", "partial AUC", "bootstrap", "cross-validated", "imputed", "fewer patients"):
+        assert off_grid in flat
+    assert "--no-ties" in flat
+
+
 # --- Scatter-plot marker count --------------------------------------------------------
 # Inputs from test_scatter_count.py: 26 markers with n = 25 is one too many.
 def test_scatter_count_from_flags(capsys):
