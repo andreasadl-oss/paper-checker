@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<article xmlns:xlink="http://www.w3.org/1999/xlink">
+  <body>
+    <sec id="s1">
+      <title>Results</title>
+      <p>Figure 1 shows the ROC curve.</p>
+      <fig id="f1">
+        <label>Figure 1</label>
+        <caption><title>ROC curve of test X.</title><p>Area under the curve 0.91 (invented).</p></caption>
+        <graphic xlink:href="inv-f1"/>
+      </fig>
+    </sec>
+  </body>
+</article>

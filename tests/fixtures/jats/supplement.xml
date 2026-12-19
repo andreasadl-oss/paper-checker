@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<article xmlns:xlink="http://www.w3.org/1999/xlink">
+  <body>
+    <sec id="s1">
+      <title>Results</title>
+      <p>Per-patient data are in Additional file 1.</p>
+    </sec>
+  </body>
+  <back>
+    <sec sec-type="supplementary-material">
+      <supplementary-material id="sup1" content-type="local-data">
+        <label>Additional file 1</label>
+        <caption><p>Per-patient results (invented).</p></caption>
+        <media xlink:href="inv-s1.xlsx" mimetype="application" mime-subtype="vnd.openxmlformats-officedocument.spreadsheetml.sheet"/>
+      </supplementary-material>
+      <supplementary-material id="sup2">
+        <label>Additional file 2</label>
+        <media xlink:href="inv-s2.pdf"/>
+      </supplementary-material>
+    </sec>
+  </back>
+</article>

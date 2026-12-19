@@ -12,12 +12,27 @@ decisions, see `README.md` and `docs/adr/`.
   the reference standard.
 - **2×2 table**: TP, FP, FN, TN. All DTA metrics are ratios of these whole
   numbers.
+- **Printed cells**: the 2×2 cells (TP, FP, FN, TN) as a paper prints
+  them, any subset. Entered in `two-by-two` and `sens-spec-ci`, they
+  narrow the tables tried to those with exactly these cells.
 - **Reported value**: a number *as printed*, kept as a string, because its
   decimals encode the authors' claimed precision.
 - **Manual mode**: a person enters what a paper reports, and the checks
   return a tier. No extraction step.
 - **Pipeline**: the automated path from paper to tier: corpus, adapter,
   extraction, checks, analysis. What the thesis validates.
+- **Sampling frame**: every paper the corpus query (ADR 0004) returned on
+  the day it was run, kept with the query, that date and the hit count.
+  The samples are drawn from it.
+- **Held-out / pilot / full sample**: disjoint seeded random draws from
+  the frame. The held-out set is used only to validate the pipeline
+  (ADR 0007), never in development; the pilot (about 50 papers) chooses
+  the thesis core; the full sample (about 1,000) goes through the
+  full-corpus run.
+- **Normalised document**: what an adapter makes of a paper (JATS XML
+  now): sections and paragraphs with ids and character offsets, table
+  cells by (table, row, column), and figures, supplements and tables
+  printed as images listed. Extraction reads it; provenance points into it.
 - **Thesis core**: the checks the thesis validates through the pipeline.
   Any other check in the tool is *experimental*.
 - **Check**: a pure, deterministic function from schema objects to a tier.

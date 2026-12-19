@@ -261,3 +261,171 @@ def test_property_no_false_flags():
             kwargs["npv"] = pct(tn, tn + fn)
         r = check_two_by_two(**kwargs)
         assert r.tier is Tier.FEASIBLE, (n_pos, n_neg, tp, tn, d, kwargs)
+
+
+# =============================================================================
+# Printed cells (TP, FP, FN, TN): issue #44. Many DTA papers print the 2x2
+# table itself. Any subset of the cells may be given; with all four the
+# table is fixed. Cells must agree with the group sizes, and the metrics are
+# then tested against the tables that have exactly those cells.
+# =============================================================================
+def cells(r):
+    return [(w.tp, w.fp, w.fn, w.tn) for w in r.witnesses]
+
+
+# --- All four cells, fitting -------------------------------------------------
+# Hand example 2's table, printed: TP 43, FP 4, FN 7, TN 36.
+#   n_pos = TP + FN = 43 + 7 = 50; n_neg = FP + TN = 4 + 36 = 40.
+#   sensitivity 43/50 = 86%; specificity 36/40 = 90%;
+#   PPV 43/47 = .914894 -> 91.5%.
+def test_all_four_cells_fit():
+    r = check_two_by_two(
+        n_pos=50, n_neg=40, tp=43, fp=4, fn=7, tn=36,
+        sensitivity=Reported("86%"), specificity=Reported("90%"), ppv=Reported("91.5%"),
+    )
+    assert r.tier is Tier.FEASIBLE
+    assert cells(r) == [(43, 4, 7, 36)]
+    assert r.given_cells == {"tp": 43, "fp": 4, "fn": 7, "tn": 36}
+    assert r.inputs_tested == ("tp", "fp", "fn", "tn", "sensitivity", "specificity", "ppv")
+
+
+# The four cells fix the group sizes, so none need be entered.
+def test_all_four_cells_without_group_sizes():
+    r = check_two_by_two(tp=43, fp=4, fn=7, tn=36, sensitivity=Reported("86%"))
+    assert r.tier is Tier.FEASIBLE
+    assert cells(r) == [(43, 4, 7, 36)]
+
+
+# --- A sensitivity that does not match TP / (TP + FN) --------------------------
+# TP 43, FN 7: 43/50 = 86%. A printed sensitivity of 88% is 44/50, a table
+# that exists, so without the cells it passes; with them it is flagged.
+def test_sensitivity_not_matching_cells():
+    assert check_two_by_two(n_pos=50, n_neg=40, sensitivity=Reported("88%")).tier is Tier.FEASIBLE
+    r = check_two_by_two(n_pos=50, n_neg=40, tp=43, fp=4, fn=7, tn=36, sensitivity=Reported("88%"))
+    assert r.tier is Tier.INFEASIBLE
+    assert r.witnesses == []
+    assert r.given_cells == {"tp": 43, "fp": 4, "fn": 7, "tn": 36}
+
+
+# --- Cells that do not sum to n_pos ---------------------------------------------
+# TP 43 + FN 8 = 51 participants with the condition, but n_pos = 50. A
+# reported inconsistency, not a typing mistake: INFEASIBLE, with the sum.
+def test_cells_not_summing_to_n_pos():
+    r = check_two_by_two(n_pos=50, n_neg=40, tp=43, fp=4, fn=8, tn=36, sensitivity=Reported("86%"))
+    assert r.tier is Tier.INFEASIBLE
+    assert "TP + FN = 43 + 8 = 51, but n_pos = 50" in r.explanation
+
+
+def test_cells_not_summing_to_n_neg():
+    r = check_two_by_two(n_pos=50, n_neg=40, fp=5, tn=36)
+    assert r.tier is Tier.INFEASIBLE
+    assert "FP + TN = 5 + 36 = 41, but n_neg = 40" in r.explanation
+
+
+# All four sum to 43 + 4 + 7 + 36 = 90, but the paper says 91 took part.
+def test_cells_not_summing_to_n_total():
+    r = check_two_by_two(n_total=91, tp=43, fp=4, fn=7, tn=36, sensitivity=Reported("86%"))
+    assert r.tier is Tier.INFEASIBLE
+    assert "TP + FP + FN + TN = 43 + 4 + 7 + 36 = 90, but n_total = 91" in r.explanation
+
+
+# One cell larger than its group: FN would be 50 - 51 = -1.
+def test_one_cell_larger_than_its_group():
+    r = check_two_by_two(n_pos=50, n_neg=40, tp=51)
+    assert r.tier is Tier.INFEASIBLE
+    assert "TP = 51 is more than n_pos = 50" in r.explanation
+
+
+# The cells give n_pos = 43 + 7 = 50; with n_neg = 40 that is 90, not 95.
+def test_cells_and_other_size_against_n_total():
+    r = check_two_by_two(n_neg=40, n_total=95, tp=43, fn=7)
+    assert r.tier is Tier.INFEASIBLE
+    assert "TP + FN = 43 + 7 = 50 and n_neg = 40, which make 90, but n_total = 95" in r.explanation
+
+
+# A cell larger than a group size that n_total gives: n_neg = 60 - 50 = 10,
+# so FP = 15 cannot fit. The sum is shown, not a generic "no table".
+def test_cell_larger_than_size_from_n_total():
+    r = check_two_by_two(n_pos=50, n_total=60, fp=15)
+    assert r.tier is Tier.INFEASIBLE
+    assert "FP = 15 is more than n_neg = n_total - n_pos = 60 - 50 = 10" in r.explanation
+    r = check_two_by_two(n_pos=50, n_total=60, fp=15, specificity=Reported("90%"))
+    assert "FP = 15 is more than n_neg = n_total - n_pos = 60 - 50 = 10" in r.explanation
+
+
+# --- Some of the cells -----------------------------------------------------------
+# Only TP = 40 printed, n_pos 50, n_neg 40: sensitivity must be 40/50 = 80%,
+# and any TN still fits the specificity: 90% is 36/40.
+def test_some_cells_narrow_the_tables():
+    r = check_two_by_two(n_pos=50, n_neg=40, tp=40, sensitivity=Reported("80%"), specificity=Reported("90%"))
+    assert r.tier is Tier.FEASIBLE
+    assert cells(r) == [(40, 4, 10, 36)]
+    assert r.given_cells == {"tp": 40}
+    r = check_two_by_two(n_pos=50, n_neg=40, tp=41, sensitivity=Reported("80%"))
+    assert r.tier is Tier.INFEASIBLE  # 41/50 = 82%
+
+
+# With only n_total, the cells narrow the splits too. Hand example 7: N = 20,
+# sensitivity 85%. With TP = 17 printed, 17/n_pos in [.845, .855] only for
+# n_pos = 20 (17/20 = .85; 17/19 = .895, 17/21 = .810). With prevalence 50%
+# as well, n_pos = 10 < TP: no table.
+def test_cells_with_total_only():
+    r = check_two_by_two(n_total=20, tp=17, sensitivity=Reported("85%"))
+    assert r.tier is Tier.FEASIBLE
+    assert cells(r) == [(17, 0, 3, 0)]
+    r = check_two_by_two(n_total=20, tp=17, sensitivity=Reported("85%"), prevalence=Reported("50%"))
+    assert r.tier is Tier.INFEASIBLE
+
+
+# --- Cells and sizes without a metric ----------------------------------------------
+# Cells that agree with the sizes were tested (they could have disagreed), so
+# FEASIBLE. Cells alone are not tested against anything: NOT_CHECKABLE.
+def test_cells_and_sizes_without_metrics():
+    r = check_two_by_two(n_pos=50, n_neg=40, tp=43, fp=4, fn=7, tn=36)
+    assert r.tier is Tier.FEASIBLE
+    assert r.inputs_tested == ("tp", "fp", "fn", "tn")
+    assert check_two_by_two(tp=43, fp=4, fn=7, tn=36).tier is Tier.NOT_CHECKABLE
+
+
+# --- Cells as input ----------------------------------------------------------------
+@pytest.mark.parametrize("kwargs", [
+    dict(tp=-1),
+    dict(tn=3.0),
+    dict(fp=True),
+])
+def test_bad_cell_raises(kwargs):
+    with pytest.raises(InputError):
+        check_two_by_two(n_pos=50, n_neg=40, sensitivity=Reported("86%"), **kwargs)
+
+
+# Two cells of one group are not enough for the sizes of the other.
+def test_cells_of_one_group_need_the_other_size():
+    with pytest.raises(InputError, match=r"TP \+ FN give n_pos; give n_neg or n_total"):
+        check_two_by_two(tp=43, fn=7, sensitivity=Reported("86%"))
+    with pytest.raises(InputError, match=r"FP \+ TN give n_neg; give n_pos or n_total"):
+        check_two_by_two(fp=4, tn=36, specificity=Reported("90%"))
+
+
+# --- Property: honest cells never flag -----------------------------------------------
+# As above, with a random subset of the true cells printed as well, and the
+# group sizes sometimes left for the cells to give.
+def test_property_honest_cells_no_false_flags():
+    rng = random.Random(20261219)
+    for _ in range(500):
+        n_pos, n_neg = rng.randint(1, 80), rng.randint(1, 80)
+        tp, tn = rng.randint(0, n_pos), rng.randint(0, n_neg)
+        truth = {"tp": tp, "fp": n_neg - tn, "fn": n_pos - tp, "tn": tn}
+        d = rng.choice([0, 1, 2])
+        pct = lambda num, den: Reported(round_fraction(Fraction(100 * num, den), d), percent=True)  # noqa: E731
+        kwargs = {k: v for k, v in truth.items() if rng.random() < 0.5}
+        sizes = rng.choice(["both", "total", "none"])
+        if sizes == "both" or len(kwargs) < 4 and sizes == "none":
+            kwargs |= dict(n_pos=n_pos, n_neg=n_neg)
+        elif sizes == "total":
+            kwargs["n_total"] = n_pos + n_neg
+        kwargs |= dict(sensitivity=pct(tp, n_pos), specificity=pct(tn, n_neg))
+        if tp + truth["fp"]:
+            kwargs["ppv"] = pct(tp, tp + truth["fp"])
+        r = check_two_by_two(**kwargs)
+        assert r.tier is Tier.FEASIBLE, kwargs
+        assert (tp, truth["fp"], truth["fn"], tn) in cells(r) or r.n_witnesses > len(r.witnesses), kwargs

@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<article xmlns:xlink="http://www.w3.org/1999/xlink" article-type="research-article">
+  <front>
+    <article-meta>
+      <article-id pub-id-type="pmcid">PMC0000001</article-id>
+      <title-group><article-title>An invented accuracy study of test X</article-title></title-group>
+      <abstract><p>Test X had a sensitivity of 86.0% and a specificity of 90.0%.</p></abstract>
+    </article-meta>
+  </front>
+  <body>
+    <sec id="s1">
+      <title>Methods</title>
+      <p id="p1">We enrolled   90
+        patients; 50 had the target condition by the reference standard [<xref ref-type="bibr" rid="r1">1</xref>].</p>
+    </sec>
+    <sec id="s2">
+      <title>Results</title>
+      <p>Table 1 gives the cross-classification.</p>
+      <table-wrap id="t1">
+        <label>Table 1</label>
+        <caption><p>Test X against the reference standard.</p></caption>
+        <table>
+          <thead>
+            <tr><th>Test X</th><th>Reference positive</th><th>Reference negative</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>Positive</td><td>43</td><td>4</td></tr>
+            <tr><td>Negative</td><td>7</td><td>36</td></tr>
+          </tbody>
+        </table>
+      </table-wrap>
+      <sec id="s2.1">
+        <title>Accuracy</title>
+        <p>Sensitivity was 86.0% (43/50) and specificity 90.0% (36/40).</p>
+      </sec>
+    </sec>
+  </body>
+</article>

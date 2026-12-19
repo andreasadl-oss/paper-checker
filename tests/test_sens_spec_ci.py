@@ -213,6 +213,44 @@ def test_known_n_has_no_several_n_note():
     assert r.notes == ()
 
 
+# --- Printed cells (issue #44) -----------------------------------------------------
+# The same coarse CI with TP 40 and FN 10 printed: n_pos = 40 + 10 = 50, so
+# only 40/50 is tried (Wald .68913 to .91087: 69%, 91%), and no note.
+def test_printed_cells_fix_the_count():
+    r = ci("sensitivity", "69%", "91%", n_total=110, tp=40, fn=10, sensitivity="80%")
+    assert r.tier is Tier.FEASIBLE
+    assert r.counts == ("40/50",)
+    assert r.matched == (f"{WALD}, 40/50",)
+    assert r.notes == ()
+    assert r.inputs_tested == ("tp", "fn", "sensitivity", "lower", "upper")
+
+
+# All four cells and no group sizes: TN 36 of FP 4 + TN 36 = 40, so the
+# specificity CI is that of 36/40 = .9. Wald: SE = sqrt(.9 × .1 / 40) =
+# .047434; z SE = .092969: .807031 to .992969, printed 80.7% to 99.3%.
+def test_all_four_cells_without_group_sizes():
+    r = ci("specificity", "80.7%", "99.3%", tp=43, fp=4, fn=7, tn=36, specificity="90%")
+    assert r.tier is Tier.FEASIBLE
+    assert r.matched == (f"{WALD}, 36/40",)
+
+
+# The CI 68.9% to 91.1% is Wald for 40/50, but the cells print TP 45 of 50
+# (sensitivity 90%): the CI is that of another count, so flagged, as in
+# test_ci_of_another_count_is_infeasible.
+def test_printed_cells_flag_a_ci_of_another_count():
+    r = ci("sensitivity", "68.9%", "91.1%", tp=45, fp=4, fn=5, tn=36, sensitivity="90%")
+    assert r.tier is Tier.INFEASIBLE
+    assert r.counts == ("45/50",)
+
+
+# Cells that disagree with the metric (TP 43 of 50 is 86%, not 80%) fit no
+# table: the flag is the 2x2 check's, so the CI is NOT_CHECKABLE.
+def test_cells_that_contradict_the_metric_make_the_ci_not_checkable():
+    r = ci("sensitivity", "68.9%", "91.1%", n_pos=50, n_neg=40, tp=43, sensitivity="80%")
+    assert r.tier is Tier.NOT_CHECKABLE
+    assert "two-by-two" in r.explanation
+
+
 # --- Not checkable ---------------------------------------------------------------
 # Sensitivity 87% of 50 fits no table (43/50 = 86%, 44/50 = 88%; README
 # example): the 2x2 check flags it, so the CI is not flagged again.
@@ -288,6 +326,9 @@ def test_property_honest_cis_never_flag():
         inputs = {"sensitivity": printed(tp / n_pos), "specificity": printed(tn / n_neg)}
         if tp + (n_neg - tn) and rng.integers(2):
             inputs["ppv"] = printed(tp / (tp + n_neg - tn))
+        truth = {"tp": tp, "fp": n_neg - tn, "fn": n_pos - tp, "tn": tn}
+        if rng.integers(3) == 0:  # issue #44: some of the true cells printed as well
+            inputs |= {k: v for k, v in truth.items() if rng.integers(2)}
         if rng.integers(4):
             inputs |= {"n_pos": n_pos, "n_neg": n_neg}
         else:

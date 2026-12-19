@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<article xmlns:xlink="http://www.w3.org/1999/xlink">
+  <body>
+    <sec id="s1">
+      <title>Results</title>
+      <table-wrap id="t3">
+        <label>Table 3</label>
+        <caption><p>Accuracy of test Y (invented).</p></caption>
+        <table>
+          <thead><tr><th>Metric</th><th>Value</th></tr></thead>
+          <tbody>
+            <tr><td>Sensitivity</td><td>81.3%<sup><xref ref-type="table-fn" rid="tf1">a</xref></sup></td></tr>
+            <tr><td>Specificity</td><td>92.5%</td></tr>
+          </tbody>
+        </table>
+        <table-wrap-foot>
+          <fn id="tf1"><label>a</label><p>Of the 48 patients with a valid index test result.</p></fn>
+          <fn><p>CI, confidence interval.</p></fn>
+        </table-wrap-foot>
+      </table-wrap>
+    </sec>
+  </body>
+</article>

@@ -178,6 +178,21 @@ def test_experimental_label_in_list_text_json_and_help(capsys, tmp_path):
     assert "EXPERIMENTAL" in out
 
 
+# --- Printed cells (issue #44) ------------------------------------------------
+# Flags --tp etc. and TOML keys tp etc. TP 43 + FN 8 = 51, not n_pos = 50
+# (test_contingency.py): a flag, with the sum in the output.
+def test_printed_cells_as_flags_and_toml(capsys, tmp_path):
+    code, out, _ = run(capsys, "two-by-two", "--n-pos", "50", "--n-neg", "40", "--tp", "43", "--fn", "8")
+    assert code == 1
+    assert "TP + FN = 43 + 8 = 51, but n_pos = 50" in out
+    toml = '[[check]]\nkind = "two-by-two"\ntp = 43\nfp = 4\nfn = 7\ntn = 36\nsensitivity = "86%"\n'
+    code, out, _ = run(capsys, "run", write(tmp_path, toml))
+    assert code == 0
+    assert "TP=43 FP=4 FN=7 TN=36" in out
+    code, out, _ = run(capsys, "two-by-two", "--help")
+    assert "--tp" in out and "true positives" in " ".join(out.split())
+
+
 # --- Help ---------------------------------------------------------------------
 def test_check_help_names_inputs_and_cites_the_book(capsys):
     code, out, _ = run(capsys, "two-by-two", "--help")

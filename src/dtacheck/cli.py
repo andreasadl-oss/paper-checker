@@ -346,7 +346,7 @@ def _text(outcomes: Sequence[Outcome], paper: str | None, summary: bool) -> str:
         lines.append(f"  {r.explanation}")
         lines += [f"  note: {note}" for note in r.notes]
         for key, value in r.evidence().items():
-            if value == "":  # evidence that does not apply to this result; JSON keeps it
+            if value == "" or value == {}:  # evidence that does not apply to this result; JSON keeps it
                 continue
             if isinstance(value, (list, tuple)):
                 if not value:

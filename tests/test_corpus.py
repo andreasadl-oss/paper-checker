@@ -1,0 +1,289 @@
+"""Tests for corpus/ (issue #41): query, frame, seeded samples, download.
+
+No test touches the network: `FakeHttp` answers from a dict and records
+every request. Ids are invented and cannot exist (PMC0000001 ...: real PMCIDs
+have no leading zero) and the XML is
+hand-written (ADR 0010).
+"""
+
+import json
+from datetime import datetime, timezone
+
+import pytest
+
+from dtacheck.corpus.__main__ import main
+from dtacheck.corpus.europepmc import (
+    POPULATION, Frame, build_query, download, fetch_frame, figure_hrefs, figure_url, fulltext_url,
+)
+from dtacheck.corpus.http import HttpError, PoliteHttp
+from dtacheck.corpus.sample import draw_samples
+
+
+class FakeHttp:
+    def __init__(self, answers=None, fail=()):
+        self.answers = answers or {}
+        self.fail = set(fail)
+        self.calls = []
+
+    def get(self, url, params=None):
+        self.calls.append((url, dict(params or {})))
+        if url in self.fail:
+            raise HttpError(url, 404, "Not Found")
+        if callable(self.answers.get(url)):
+            return self.answers[url](params)
+        return self.answers[url]
+
+
+SEARCH = "https://www.ebi.ac.uk/europepmc/webservices/rest/search"
+
+
+def search_pages(pages, hit_count):
+    """Europe PMC idlist pages: each a list of (pmcid or None); cursors c1, c2, ..."""
+    def answer(params):
+        i = 0 if params["cursorMark"] == "*" else int(params["cursorMark"][1:])
+        results = [{"id": str(k), "source": "MED", **({"pmcid": p} if p else {})}
+                   for k, p in enumerate(pages[i] if i < len(pages) else [])]
+        nxt = f"c{i + 1}" if i < len(pages) else params["cursorMark"]
+        return json.dumps({"hitCount": hit_count, "nextCursorMark": nxt,
+                           "resultList": {"result": results}}).encode()
+    return {SEARCH: answer}
+
+
+# --- Query and frame -------------------------------------------------------------
+def test_query_is_adr_0004():
+    assert build_query() == (
+        'MESH:"Sensitivity and Specificity" AND PUB_YEAR:[2015 TO 2025] AND OPEN_ACCESS:Y AND IN_EPMC:Y'
+    )
+
+
+def test_frame_pages_through_every_hit_and_records_the_query():
+    http = FakeHttp(search_pages([["PMC0000003", "PMC0000001"], ["PMC0000002", None]], hit_count=4))
+    frame = fetch_frame(http, now=lambda: datetime(2026, 12, 19, 12, 0, tzinfo=timezone.utc))
+    assert frame.ids == ["PMC0000001", "PMC0000002", "PMC0000003"]  # sorted
+    assert frame.hit_count == 4
+    assert frame.without_pmcid == 1
+    assert frame.query == build_query()
+    assert frame.run_at == "2026-12-19T12:00:00+00:00"
+    assert "JATS full text" in frame.population and frame.population == POPULATION
+    cursors = [params["cursorMark"] for _, params in http.calls]
+    assert cursors == ["*", "c1", "c2"]
+    assert all(p["resultType"] == "idlist" and p["query"] == build_query() for _, p in http.calls)
+
+
+def test_frame_round_trips(tmp_path):
+    frame = Frame("q", "2026-12-19T12:00:00+00:00", 2, POPULATION, ["PMC1", "PMC2"])
+    frame.save(tmp_path / "frame.json")
+    assert Frame.load(tmp_path / "frame.json") == frame
+
+
+# --- Samples -----------------------------------------------------------------------
+FRAME = Frame("q", "2026-12-19", 500, POPULATION, [f"PMC{9000000 + i}" for i in range(500)])
+
+
+def test_same_seed_same_samples():
+    a = draw_samples(FRAME, 42, held_out=50, pilot=20, full=100)
+    b = draw_samples(FRAME, 42, held_out=50, pilot=20, full=100)
+    assert a == b
+    assert draw_samples(FRAME, 43, held_out=50, pilot=20, full=100).sets != a.sets
+
+
+def test_samples_are_disjoint_and_sized():
+    s = draw_samples(FRAME, 7, held_out=150, pilot=50, full=300)
+    assert {k: len(v) for k, v in s.sets.items()} == {"held_out": 150, "pilot": 50, "full": 300}
+    every = [i for ids in s.sets.values() for i in ids]
+    assert len(set(every)) == len(every) == 500
+    assert set(every) <= set(FRAME.ids)
+    assert s.frame_digest == FRAME.digest() and s.seed == 7
+
+
+# Growing the pilot or the full sample never moves a held-out paper.
+def test_held_out_does_not_depend_on_other_sizes():
+    a = draw_samples(FRAME, 7, held_out=100, pilot=10, full=50)
+    b = draw_samples(FRAME, 7, held_out=100, pilot=60, full=300)
+    assert a.sets["held_out"] == b.sets["held_out"]
+    assert b.sets["pilot"][:10] == a.sets["pilot"]
+
+
+# The frame's order as returned does not matter, only its ids.
+def test_samples_do_not_depend_on_frame_order():
+    shuffled = Frame("q", "x", 500, POPULATION, list(reversed(FRAME.ids)))
+    assert draw_samples(shuffled, 3, held_out=5, pilot=5, full=5).sets == \
+        draw_samples(FRAME, 3, held_out=5, pilot=5, full=5).sets
+
+
+def test_samples_larger_than_frame_refused():
+    with pytest.raises(ValueError, match="frame has 500"):
+        draw_samples(FRAME, 1, held_out=200, pilot=200, full=200)
+
+
+def test_a_drawn_sample_is_not_overwritten(tmp_path):
+    s = draw_samples(FRAME, 1, held_out=5, pilot=5, full=5)
+    s.save(tmp_path / "samples.json")
+    with pytest.raises(FileExistsError):
+        draw_samples(FRAME, 2, held_out=5, pilot=5, full=5).save(tmp_path / "samples.json")
+    s.save(tmp_path / "samples.json", overwrite=True)
+
+
+# --- Download ------------------------------------------------------------------------
+# An invented article: one figure, one table printed as an image, one table
+# in XML, an inline graphic and a supplement (neither fetched).
+ARTICLE = b"""<?xml version="1.0"?>
+<article xmlns:xlink="http://www.w3.org/1999/xlink"><body>
+<p>Text <inline-graphic xlink:href="inl1"/></p>
+<fig id="f1"><label>Figure 1</label><graphic xlink:href="fig1"/></fig>
+<table-wrap id="t1"><graphic xlink:href="tab1.png"/></table-wrap>
+<table-wrap id="t2"><table><tr><td>1</td></tr></table></table-wrap>
+<supplementary-material><media xlink:href="supp.docx"/></supplementary-material>
+</body></article>"""
+
+
+def test_figure_hrefs_from_figures_and_table_images():
+    assert figure_hrefs(ARTICLE) == ["fig1", "tab1.png"]
+    assert figure_url("PMC0000009", "fig1") == "https://europepmc.org/articles/PMC0000009/bin/fig1.jpg"
+    assert figure_url("PMC0000009", "tab1.png") == "https://europepmc.org/articles/PMC0000009/bin/tab1.png"
+
+
+def answers_for(*pmcids):
+    out = {}
+    for p in pmcids:
+        out[fulltext_url(p)] = ARTICLE
+        out[figure_url(p, "fig1")] = b"JPEG"
+        out[figure_url(p, "tab1.png")] = b"PNG"
+    return out
+
+
+def test_download_writes_xml_and_figures(tmp_path):
+    http = FakeHttp(answers_for("PMC1"))
+    [r] = download(http, ["PMC1"], tmp_path, figures=True)
+    assert r.xml == "downloaded" and r.figures == {"fig1": "downloaded", "tab1.png": "downloaded"}
+    assert (tmp_path / "PMC1" / "PMC1.xml").read_bytes() == ARTICLE
+    assert (tmp_path / "PMC1" / "figures" / "fig1.jpg").read_bytes() == b"JPEG"
+    assert (tmp_path / "PMC1" / "figures" / "tab1.png").read_bytes() == b"PNG"
+    assert not list(tmp_path.rglob("*.part"))
+
+
+# A second run fetches nothing already there.
+def test_download_is_cached(tmp_path):
+    download(FakeHttp(answers_for("PMC1")), ["PMC1"], tmp_path, figures=True)
+    http = FakeHttp(answers_for("PMC1"))
+    [r] = download(http, ["PMC1"], tmp_path, figures=True)
+    assert http.calls == []
+    assert r.xml == "cached" and set(r.figures.values()) == {"cached"}
+
+
+# A failure is recorded, the rest goes on, and the next run retries only
+# what is missing.
+def test_download_resumes_after_failures(tmp_path):
+    answers = answers_for("PMC1", "PMC2")
+    first = download(FakeHttp(answers, fail={fulltext_url("PMC1"), figure_url("PMC2", "fig1")}),
+                     ["PMC1", "PMC2"], tmp_path, figures=True)
+    assert first[0].xml == "failed" and first[0].errors
+    assert first[1].figures == {"fig1": "failed", "tab1.png": "downloaded"}
+    http = FakeHttp(answers)
+    second = download(http, ["PMC1", "PMC2"], tmp_path, figures=True)
+    fetched = {url for url, _ in http.calls}
+    assert fetched == {fulltext_url("PMC1"), figure_url("PMC1", "fig1"), figure_url("PMC1", "tab1.png"),
+                       figure_url("PMC2", "fig1")}
+    assert all(not r.errors for r in second)
+
+
+# Figures are opt-in until their source is found (europepmc.figure_url).
+def test_download_xml_only_by_default(tmp_path):
+    http = FakeHttp(answers_for("PMC1"))
+    [r] = download(http, ["PMC1"], tmp_path)
+    assert r.figures == {} and len(http.calls) == 1
+
+
+# A body that is not well-formed XML (an error page served with 200) is not
+# saved, so the next run fetches it again; one already saved by an older run
+# is fetched again too.
+def test_download_does_not_keep_xml_that_does_not_parse(tmp_path):
+    [r] = download(FakeHttp({fulltext_url("PMC1"): b"<html>busy"}), ["PMC1"], tmp_path)
+    assert r.xml == "failed" and "not well-formed" in r.errors[0]
+    assert not (tmp_path / "PMC1" / "PMC1.xml").exists()
+    (tmp_path / "PMC1").mkdir()
+    (tmp_path / "PMC1" / "PMC1.xml").write_bytes(b"")
+    [r] = download(FakeHttp(answers_for("PMC1")), ["PMC1"], tmp_path)
+    assert r.xml == "downloaded" and (tmp_path / "PMC1" / "PMC1.xml").read_bytes() == ARTICLE
+
+
+# Hrefs that differ only in folder or in characters a file name cannot hold
+# get files of their own.
+def test_figure_files_do_not_collide(tmp_path):
+    article = ARTICLE.replace(b'"fig1"', b'"a/fig1"').replace(b'"tab1.png"', b'"b/fig1"')
+    article = article.replace(b'</body>', b'<fig><graphic xlink:href="fig 2"/></fig>'
+                              b'<fig><graphic xlink:href="fig_2"/></fig></body>')
+    hrefs = ["a/fig1", "b/fig1", "fig 2", "fig_2"]
+    answers = {fulltext_url("PMC1"): article} | {figure_url("PMC1", h): h.encode() for h in hrefs}
+    [r] = download(FakeHttp(answers), ["PMC1"], tmp_path, figures=True)
+    assert r.figures == dict.fromkeys(hrefs, "downloaded")
+    contents = {f.read_bytes() for f in (tmp_path / "PMC1" / "figures").iterdir()}
+    assert contents == {h.encode() for h in hrefs}
+
+
+# --- Polite HTTP ------------------------------------------------------------------------
+def test_polite_http_spaces_requests(monkeypatch):
+    slept, now = [], [0.0]
+    http = PoliteHttp(min_interval=0.5, sleep=lambda s: (slept.append(s), now.__setitem__(0, now[0] + s)),
+                      clock=lambda: now[0])
+
+    class Response:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def read(self):
+            return b"ok"
+
+    monkeypatch.setattr("urllib.request.urlopen", lambda req, timeout: Response())
+    assert http.get("https://example.invalid/a") == b"ok"
+    assert http.get("https://example.invalid/b", {"q": "x y"}) == b"ok"
+    assert slept == [0.5]
+
+
+# A 429 or 503 with Retry-After waits at least that long before retrying.
+def test_polite_http_honours_retry_after(monkeypatch):
+    import email.message
+    import urllib.error
+
+    slept = []
+    http = PoliteHttp(min_interval=0, sleep=slept.append)
+    headers = email.message.Message()
+    headers["Retry-After"] = "7"
+    answers = [urllib.error.HTTPError("u", 429, "Too Many Requests", headers, None)]
+
+    class Response:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def read(self):
+            return b"ok"
+
+    def urlopen(req, timeout):
+        if answers:
+            raise answers.pop()
+        return Response()
+
+    monkeypatch.setattr("urllib.request.urlopen", urlopen)
+    assert http.get("https://example.invalid/a") == b"ok"
+    assert slept == [7.0]
+
+
+# --- Command line ----------------------------------------------------------------------
+def test_cli_frame_sample_download(tmp_path, capsys):
+    root = ["--root", str(tmp_path)]
+    pmcids = [f"PMC{i:07d}" for i in range(30)]
+    http = FakeHttp(search_pages([pmcids], hit_count=30) | answers_for(*pmcids))
+    assert main([*root, "frame"], http=http) == 0
+    assert main([*root, "sample", "--seed", "5", "--held-out", "10", "--pilot", "5", "--full", "10"]) == 0
+    samples = json.loads((tmp_path / "samples.json").read_text())
+    assert samples["seed"] == 5
+    # Drawing again would replace the held-out set: refused without --force.
+    assert main([*root, "sample", "--seed", "6"]) == 2
+    assert main([*root, "download", "pilot"], http=http) == 0
+    assert sorted(p.name for p in (tmp_path / "papers").iterdir()) == sorted(samples["sets"]["pilot"])

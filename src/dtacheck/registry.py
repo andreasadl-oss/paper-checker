@@ -137,6 +137,21 @@ def _metric(name: str, what: str) -> Input:
     return Input(name, "reported", f"reported {what}, as printed (e.g. 87, 87.0%, .87)")
 
 
+def _cells() -> tuple[Input, ...]:
+    """The 2x2 cells a paper prints, if any (issue #44)."""
+    what = {
+        "tp": "true positives: positive by the index test and by the reference standard",
+        "fp": "false positives: positive by the index test, negative by the reference standard",
+        "fn": "false negatives: negative by the index test, positive by the reference standard",
+        "tn": "true negatives: negative by the index test and by the reference standard",
+    }
+    return tuple(
+        Input(name, "count", f"{text}, if the paper prints the cell; any of the four may be given, "
+              "and then only tables with exactly those cells are tried")
+        for name, text in what.items()
+    )
+
+
 _SPECS = (
     CheckSpec(
         name="two-by-two",
@@ -154,8 +169,12 @@ _SPECS = (
             _metric("npv", "negative predictive value"),
             _metric("accuracy", "accuracy"),
             _metric("prevalence", "prevalence"),
+            *_cells(),
         ),
-        requires="n_pos and n_neg, or n_total; at least one metric to test",
+        requires=(
+            "n_pos and n_neg, or n_total (printed cells may give them: n_pos = tp + fn, n_neg = fp + tn); "
+            "at least one metric, or printed cells and a group size, to test"
+        ),
     ),
     CheckSpec(
         name="sens-spec-ci",
@@ -185,9 +204,11 @@ _SPECS = (
             _metric("npv", "negative predictive value"),
             _metric("accuracy", "accuracy"),
             _metric("prevalence", "prevalence"),
+            *_cells(),
         ),
         requires=(
-            "the metric, both CI limits and the reported value of that metric; n_pos and n_neg, or n_total; "
+            "the metric, both CI limits and the reported value of that metric; n_pos and n_neg, or n_total "
+            "(or printed cells that give them); "
             "any other reported metrics narrow the tables"
         ),
     ),
