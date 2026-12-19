@@ -9,3 +9,7 @@ otherwise squash it. Licence: MIT, confirmed by the user on 2026-12-18
 
 **Update 2026-12-18.** Manual mode v0.1.0 was the first release. The
 history was audited and found clean, so it is published as it is.
+
+**Update 2026-12-19.** The user made the GitHub repo public on
+2026-12-19; until then it stayed private, although the update above
+already cleared it.

@@ -18,6 +18,13 @@ time (CET, 21:30 UTC)**, through press coverage of it. Everything up to
 and including commit `bce2692` (2026-12-18 16:32 UTC, "Merge issue-tracker
 move …") was written without knowledge of it.
 
+Commit dates can be set by their author, so they prove nothing on their
+own. The independent record is GitHub's push log for the repo
+(`GET /repos/andreasadl-oss/paper-checker/activity`), which shows
+`bce2692` pushed to `main` at 2026-12-18 16:32:59 UTC, about five hours
+before we learned of the toolkit. The repo was private until 2026-12-19,
+when it was made public.
+
 On 2026-12-19 we read their README, `docs/errorlevels.md`,
 `eval/PREREGISTRATION.md`, `docs/GRIM_CONTEXT_DEPENDENCY.md`, the file
 listings of their package, and the public tools page. We have not read

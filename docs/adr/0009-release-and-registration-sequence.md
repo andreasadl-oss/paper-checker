@@ -17,7 +17,7 @@ public now, without waiting for that clearance: the user sees no reason
 to hold it back, and someone taking the idea would be welcome. So the
 pipeline will be public while it is being built, not first at step 3;
 step 3's tag and OSF preregistration still fix the version the thesis
-runs.
+runs. The repo was made public on 2026-12-19.
 
 ## Considered Options
 
