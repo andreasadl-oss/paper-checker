@@ -61,8 +61,10 @@ def test_book_example_1_hides_a_p_of_1e_48():
 # 16.17 (5.14) against 9.98 (3.50), both n = 66, "p < 0.001". The book's code (Welch's
 # SE with Student's df, erratum 8; equal n, so Student's SE is the same) gives
 # t = 8.09, p = 3.734256e-13. Welch (df ≈ 115) gives 7.1e-13. Every reading fits
-# "< 0.001", and the largest p over the rounding intervals is 7.99e-13 (Welch
-# two-sided): 9.1 orders of magnitude below .001, below the cut 1e-9. Note.
+# "< 0.001". Over the rounding intervals the largest Welch two-sided p is 7.92e-13;
+# the check bounds it at 7.99e-13, as it takes t and Welch's df as independent
+# ranges (independent_t.py), which errs towards no note: 9.1 orders of magnitude
+# below .001, below the cut 1e-9. Note.
 MOHAMMADI = dict(mean1=R("16.17"), sd1=R("5.14"), n1=66, mean2=R("9.98"), sd2=R("3.50"), n2=66, p=P("< 0.001"))
 
 
@@ -176,6 +178,17 @@ def test_no_fitting_reading_gets_no_note():
     assert r.tier is Tier.INFEASIBLE
     assert STALT not in notes(r)
     assert r.threshold_gap == ""
+
+
+# A recomputed p below the smallest double (t = 100 with df 1000) underflows to 0:
+# the gap says so instead of counting orders of magnitude, and the note fires.
+def test_underflowing_p_is_far_below():
+    r = check_statistic_to_p(t=R("100.0"), df=1000, p=P("< .05"))
+    assert notes(r) == [STALT]
+    assert r.threshold_gap.startswith(
+        "every fitting reading recomputes p too small to compute (it underflows to 0), "
+        "far below the threshold 0.05 that '< .05' states;"
+    )
 
 
 # A p printed as a value, not a threshold, makes no STALT claim: no gap.

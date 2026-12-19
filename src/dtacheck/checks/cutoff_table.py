@@ -46,13 +46,12 @@ from typing import Sequence
 from dtacheck.checks.contingency import fitting_tables, group_sizes
 from dtacheck.errors import InputError, whole_number
 from dtacheck.registry import REGISTRY
-from dtacheck.reported import CutoffRow, Reported
+from dtacheck.reported import CUTOFF_METRICS, CutoffRow, Reported
 from dtacheck.result import CheckResult, Note, Tier
 
 __all__ = ["CutoffTableResult", "check_cutoff_table"]
 
 NAME = "cutoff-table"
-ROW_METRICS = ("sensitivity", "specificity", "ppv", "npv", "accuracy")
 
 Pair = tuple[int, int]  # (TP, TN)
 
@@ -83,7 +82,7 @@ def _chain(rows: Sequence[tuple[int, frozenset[Pair]]]) -> list[Pair] | _Conflic
     """A monotone choice of one (TP, TN) per row (TP never rising, TN never
     falling), or the first pair of rows where none exists."""
     first, pairs = rows[0]
-    reach = {p: None for p in pairs}  # pair -> its predecessor in a chain
+    reach: dict[Pair, Pair | None] = {p: None for p in pairs}  # pair -> its predecessor in a chain
     history: list[dict[Pair, Pair | None]] = [reach]
     previous = first
     for index, allowed in rows[1:]:
@@ -156,7 +155,9 @@ def _try_split(n_pos: int, n_neg: int, metrics: list[dict[str, Reported]]) -> _S
     missing = tuple(i for i, s in enumerate(either) if not s)
     present = [(i, either[i]) for i in range(len(metrics)) if either[i]]
 
-    def found(chain: list[Pair] | _Conflict, rows: list[tuple[int, frozenset[Pair]]]) -> tuple:
+    def found(
+        chain: list[Pair] | _Conflict, rows: list[tuple[int, frozenset[Pair]]]
+    ) -> tuple[tuple[int, Pair], ...]:
         return tuple((i, p) for (i, _), p in zip(rows, chain)) if isinstance(chain, list) else ()
 
     if not missing and all(rounded):
@@ -207,10 +208,10 @@ def check_cutoff_table(
     if len(rows) < 2:
         raise InputError(f"a cutoff table needs at least two rows, got {len(rows)}")
     for i, r in enumerate(rows):
-        unknown = sorted(set(r.metrics) - set(ROW_METRICS))
+        unknown = sorted(set(r.metrics) - set(CUTOFF_METRICS))
         if unknown:
             raise InputError(
-                f"{_row_name(rows, i)} has {', '.join(unknown)}; a row takes {', '.join(ROW_METRICS)} "
+                f"{_row_name(rows, i)} has {', '.join(unknown)}; a row takes {', '.join(CUTOFF_METRICS)} "
                 "(give the prevalence once, for the whole table)"
             )
         if not r.metrics:

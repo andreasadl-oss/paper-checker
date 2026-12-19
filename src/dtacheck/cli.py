@@ -22,7 +22,7 @@ from typing import Any, Mapping, Sequence
 
 from dtacheck.errors import InputError
 from dtacheck.registry import REGISTRY, SETTINGS, CheckSpec
-from dtacheck.reported import CutoffRow, Group, Reported, ReportedP
+from dtacheck.reported import CUTOFF_METRICS, CutoffRow, Group, Reported, ReportedP
 from dtacheck.result import CheckResult, Tier
 
 __all__ = ["main"]
@@ -118,9 +118,6 @@ def _groups(name: str, raw: object) -> list[Group]:
     return groups
 
 
-_CUTOFF_METRICS = ("sensitivity", "specificity", "ppv", "npv", "accuracy")
-
-
 def _cutoff_rows(name: str, raw: object, percent: bool) -> list[CutoffRow]:
     example = '[{ cutoff = ">= 5", sensitivity = "90.0%", specificity = "50.0%" }]'
     if not isinstance(raw, list):
@@ -132,10 +129,10 @@ def _cutoff_rows(name: str, raw: object, percent: bool) -> list[CutoffRow]:
         cutoff = item["cutoff"]
         if not isinstance(cutoff, str):
             raise InputError(f'row {i}: cutoff must be text, as printed (e.g. ">= 5"), got {cutoff!r}')
-        unknown = sorted(set(item) - {"cutoff", *_CUTOFF_METRICS})
+        unknown = sorted(set(item) - {"cutoff", *CUTOFF_METRICS})
         if unknown:
             raise InputError(
-                f"row {i} has {', '.join(unknown)}; a row takes cutoff and {', '.join(_CUTOFF_METRICS)}"
+                f"row {i} has {', '.join(unknown)}; a row takes cutoff and {', '.join(CUTOFF_METRICS)}"
             )
         metrics = {k: _reported(f"row {i} {k}", v, percent) for k, v in item.items() if k != "cutoff"}
         rows.append(CutoffRow(cutoff, metrics))

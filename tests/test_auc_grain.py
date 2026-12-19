@@ -110,13 +110,15 @@ def test_without_declaration_not_checkable():
 # Ties possible: N = 2 × 9 × 11 = 198 for 9/11 and 11/9, 200 for 10/10.
 # ".874" is [0.8735, 0.8745]: × 198 = [172.953, 173.151] holds 173 (173/198 ≈ 0.87374);
 # × 200 = [174.7, 174.9] holds none. One split fits and one does not: FEASIBLE.
+# Each split shows its grain and the nearest AUCs at or below and at or above .874:
+# 173/198 ≈ .87374 and 174/198 ≈ .87879; 174/200 = .870 and 175/200 = .875.
 def test_prevalence_one_split_fits_is_feasible():
     r = auc(".874", n_total=20, prevalence=Reported("0.5"))
     assert r.tier is Tier.FEASIBLE
     assert r.splits == (
-        "n_pos = 9, n_neg = 11: grain 1/198, FEASIBLE",
-        "n_pos = 10, n_neg = 10: grain 1/200, INFEASIBLE",
-        "n_pos = 11, n_neg = 9: grain 1/198, FEASIBLE",
+        "n_pos = 9, n_neg = 11: grain 1/198, nearest 173/198 ≈ 0.87374 and 174/198 ≈ 0.87879, FEASIBLE",
+        "n_pos = 10, n_neg = 10: grain 1/200, nearest 174/200 = 0.87 and 175/200 = 0.875, INFEASIBLE",
+        "n_pos = 11, n_neg = 9: grain 1/198, nearest 173/198 ≈ 0.87374 and 174/198 ≈ 0.87879, FEASIBLE",
     )
     assert r.inputs_tested == ("auc", "n_total", "prevalence")
 
@@ -144,6 +146,13 @@ def test_splits_are_those_two_by_two_allows(prevalence, n_total):
     assert tried == allowed
 
 
+# When a split's AUC hits the printed value exactly, one nearest value is shown:
+# ".875" with n_total = 20 and "0.5": 175/200 = .875 for 10/10.
+def test_split_with_exact_auc_shows_one_nearest():
+    r = auc(".875", n_total=20, prevalence=Reported("0.5"))
+    assert r.splits[1] == "n_pos = 10, n_neg = 10: grain 1/200, nearest 175/200 = 0.875, FEASIBLE"
+
+
 # n_total = 12, prevalence "0.1": [0.05, 0.15] × 12 = [0.6, 1.8] gives n_pos = 1; truncated,
 # [0.05, 0.2) × 12 = [0.6, 2.4) also gives 2. AUC ".02" is [0.015, 0.025]: × 22 (1 × 11)
 # = [0.33, 0.55], none, truncated [0.33, 0.66), none; × 40 (2 × 10) = [0.6, 1.0] holds
@@ -151,7 +160,10 @@ def test_splits_are_those_two_by_two_allows(prevalence, n_total):
 def test_split_from_truncated_prevalence_is_tier_2():
     r = auc(".02", n_total=12, prevalence=Reported("0.1"))
     assert r.tier is Tier.UNUSUAL_ROUNDING
-    assert r.splits[1] == "n_pos = 2, n_neg = 10: grain 1/40, UNUSUAL_ROUNDING (prevalence fits only truncated)"
+    assert r.splits[1] == (
+        "n_pos = 2, n_neg = 10: grain 1/40, nearest 0/40 = 0 and 1/40 = 0.025, "
+        "UNUSUAL_ROUNDING (prevalence fits only truncated)"
+    )
 
 
 # "50%" with n_total = 21: [0.495, 0.505] × 21 = [10.395, 10.605], no split (not even

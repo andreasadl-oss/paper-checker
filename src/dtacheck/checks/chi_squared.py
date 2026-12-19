@@ -79,7 +79,7 @@ from scipy.stats import hypergeom
 from dtacheck.checks._fisher_rxc import MAX_TABLES, R_TIE_TOLERANCE, fisher_rxc_p
 from dtacheck.errors import InputError, whole_number
 from dtacheck.recompute import (
-    ALPHA, STALT_K, decision_error, valid_alpha, Comparison, Method, MethodTried, Range, RecomputationResult, compare, stalt, valid_stalt_k,
+    ALPHA, STALT_K, Comparison, Method, MethodTried, PSettings, Range, RecomputationResult, compare,
 )
 from dtacheck.registry import REGISTRY
 from dtacheck.reported import Interval, Reported, ReportedP
@@ -251,8 +251,8 @@ def check_chi_squared(
     Implements Heathers (2025) §4.2.5, Chi-squared.
     """
     experimental = REGISTRY[NAME].experimental
-    stalt_k, alpha = valid_stalt_k(stalt_k), valid_alpha(alpha)
-    p = p.at_alpha(alpha) if p is not None else None
+    settings = PSettings.checked(stalt_k, alpha)
+    p = settings.read(p)
     counts = _table(table)
     two_by_two = len(counts) == 2 and len(counts[0]) == 2
     sidedness = check_sidedness(
@@ -364,8 +364,8 @@ def check_chi_squared(
     gap = ""
     if "p" in comparisons:
         notes += one_sided_note(sidedness, comparisons["p"].methods_tried, tail_of)
-        gap, p_notes = stalt(p, comparisons["p"].readings(), stalt_k)
-        notes += p_notes + decision_error(p, comparisons["p"].readings(), alpha)
+        gap, p_notes = settings.notes(p, comparisons["p"].readings())
+        notes += p_notes
     return ChiSquaredResult(
         tier=comparison.tier,
         inputs_tested=("table",) + tested,

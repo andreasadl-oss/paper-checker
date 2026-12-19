@@ -211,8 +211,13 @@ def check_auc_grain(
             nearest_above=ratio_text(s.fit.nearest_above, s.n_values, decimals),
         )
 
+    def nearest(s: _Split) -> str:
+        below = ratio_text(s.fit.nearest_below, s.n_values, decimals)
+        above = ratio_text(s.fit.nearest_above, s.n_values, decimals)
+        return f"nearest {below}" if below == above else f"nearest {below} and {above}"
+
     shown = tuple(
-        f"n_pos = {s.n_pos}, n_neg = {s.n_neg}: grain 1/{s.n_values}, {s.tier().name}"
+        f"n_pos = {s.n_pos}, n_neg = {s.n_neg}: grain 1/{s.n_values}, {nearest(s)}, {s.tier().name}"
         + (" (prevalence fits only truncated)" if s.prevalence_truncated else "")
         for s in tried
     )

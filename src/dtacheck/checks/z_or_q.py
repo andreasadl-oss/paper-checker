@@ -48,7 +48,10 @@ from scipy.stats import chi2 as chi2_distribution
 from scipy.stats import norm
 
 from dtacheck.errors import InputError, whole_number
-from dtacheck.recompute import ALPHA, STALT_K, decision_error, valid_alpha, Method, RecomputationResult, compare, explained, stalt, untested_p, upper_tail, valid_stalt_k
+from dtacheck.recompute import (
+    ALPHA, STALT_K, Method, PSettings, RecomputationResult, compare, explained, untested_p,
+    upper_tail,
+)
 from dtacheck.registry import REGISTRY
 from dtacheck.reported import Reported, ReportedP
 from dtacheck.result import Tier
@@ -104,8 +107,8 @@ def check_z_or_q(
     Implements Heathers (2025) §4.2.7, Other recalculable statistics.
     """
     experimental = REGISTRY[NAME].experimental
-    stalt_k, alpha = valid_stalt_k(stalt_k), valid_alpha(alpha)
-    p = p.at_alpha(alpha) if p is not None else None
+    settings = PSettings.checked(stalt_k, alpha)
+    p = settings.read(p)
     if z is not None and q is not None:
         raise InputError("give either a Z or a Q statistic, not both")
     if z is not None:
@@ -151,8 +154,7 @@ def check_z_or_q(
         f"the reported p {p.text!r} claims {comparison.reported_interval}"
     )
     explanation = explained(stated, comparison.tier, "the statistic or p")
-    gap, p_notes = stalt(p, comparison.readings(), stalt_k)
-    p_notes += decision_error(p, comparison.readings(), alpha)
+    gap, p_notes = settings.notes(p, comparison.readings())
     return ZOrQResult(
         tier=comparison.tier,
         inputs_tested=inputs,

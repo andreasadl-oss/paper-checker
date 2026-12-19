@@ -74,7 +74,7 @@ from scipy.stats import f as f_distribution
 
 from dtacheck.errors import InputError, whole_number
 from dtacheck.recompute import (
-    ALPHA, STALT_K, decision_error, valid_alpha, Claim, Method, Range, Reading, RecomputationResult, compare_joint, stalt, valid_stalt_k,
+    ALPHA, STALT_K, Claim, Method, PSettings, Range, Reading, RecomputationResult, compare_joint,
 )
 from dtacheck.registry import REGISTRY
 from dtacheck.reported import Group, Interval, Reported, ReportedP
@@ -312,7 +312,8 @@ def _p_method(variant: str, groups: Sequence[Group], f: Reported | None) -> Meth
 
 
 def check_one_way_anova(
-    *, groups: Sequence[Group], f: Reported | None = None, p: ReportedP | None = None, stalt_k: int = STALT_K, alpha: Fraction | float | str = ALPHA
+    *, groups: Sequence[Group], f: Reported | None = None, p: ReportedP | None = None,
+    stalt_k: int = STALT_K, alpha: Fraction | float | str = ALPHA,
 ) -> OneWayAnovaResult:
     """Does a one-way ANOVA (classic or Welch), recomputed from each group's
     mean, SD and size, reproduce the reported `f` and/or `p`?
@@ -329,8 +330,8 @@ def check_one_way_anova(
     Implements Heathers (2025) §4.2.3, One-way ANOVA.
     """
     experimental = REGISTRY[NAME].experimental
-    stalt_k, alpha = valid_stalt_k(stalt_k), valid_alpha(alpha)
-    p = p.at_alpha(alpha) if p is not None else None
+    settings = PSettings.checked(stalt_k, alpha)
+    p = settings.read(p)
     groups = [_validated(i, g) for i, g in enumerate(groups, start=1)]
     if f is not None:
         if f.is_percent:
@@ -386,8 +387,7 @@ def check_one_way_anova(
             "under any conventional rounding or truncation."
         ),
     }[comparison.tier]
-    gap, p_notes = stalt(p, comparison.readings(), stalt_k)
-    p_notes += decision_error(p, comparison.readings(), alpha)
+    gap, p_notes = settings.notes(p, comparison.readings())
     return OneWayAnovaResult(
         tier=comparison.tier,
         inputs_tested=("groups", *(name.lower() for name in claims)),

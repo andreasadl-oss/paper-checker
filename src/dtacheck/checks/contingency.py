@@ -68,7 +68,7 @@ def group_sizes(
     n_pos: int | None, n_neg: int | None, n_total: int | None
 ) -> Iterable[tuple[int, int]]:
     """The (n_pos, n_neg) splits to try: the one given, those n_total
-    allows with one group size, or every split of n_total. None when the
+    allows with one group size, or every split of n_total. Empty when the
     sizes contradict each other; an input error when none is given."""
     if n_pos is not None and n_neg is not None:
         if n_total is not None and n_pos + n_neg != n_total:

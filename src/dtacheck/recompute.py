@@ -85,6 +85,7 @@ __all__ = [
     "DECISION_ERROR",
     "P_FAR_BELOW_THRESHOLD",
     "PReading",
+    "PSettings",
     "STALT_K",
     "REL_TOLERANCE",
     "Claim",
@@ -428,14 +429,14 @@ def stalt(p: ReportedP | None, readings: Sequence[PReading], k: int = STALT_K) -
         return "", ()
     largest = max(r.range.hi for r in fitting)
     cut = threshold / 10**k
+    stated = f"the threshold {decimal_text(threshold)} that {p.text!r} states"
     if largest > 0:
         orders = math.log10(float(threshold) / largest)
-        gap = f"{orders:.1f} orders of magnitude below the threshold"
+        gap = f"recomputes p at most {_sci(largest)}, {orders:.1f} orders of magnitude below {stated}"
     else:
-        gap = "below the smallest p the computation can show (it underflows to 0)"
+        gap = f"recomputes p too small to compute (it underflows to 0), far below {stated}"
     text = (
-        f"every fitting reading recomputes p at most {_sci(largest)}, {gap} {decimal_text(threshold)} "
-        f"that {p.text!r} states; the note's cut-off is threshold × 10^-{k} = {_sci(float(cut))}"
+        f"every fitting reading {gap}; the note's cut-off is threshold × 10^-{k} = {_sci(float(cut))}"
     )
     if all(side_of(r.range, float(cut)) == "below" for r in fitting):
         return text, (Note(
@@ -493,10 +494,32 @@ def decision_error(p: ReportedP | None, readings: Sequence[PReading], alpha: Fra
     if not all(side_of(r.range, float(alpha)) == other for r in readings):
         return ()
     shown = decimal_text(alpha) if (alpha * 10**6).denominator == 1 else str(alpha)
-    recomputed = "above" if other == "above" else "below"
     return (Note(
         DECISION_ERROR,
         f"the reported p {p.text!r} is {side} at alpha = {shown}, but every reading tried recomputes p "
-        f"{recomputed} {shown}: the paper's conclusion about significance may change, not only a digit. "
+        f"{other} {shown}: the paper's conclusion about significance may change, not only a digit. "
         "Check which test was run (one- or two-sided, the test's variant) before reading more into it",
     ),)
+
+
+@dataclass(frozen=True)
+class PSettings:
+    """The run settings of every check that recomputes p, checked: k for
+    `p-far-below-threshold` and alpha for `decision-error`."""
+
+    stalt_k: int = STALT_K
+    alpha: Fraction = ALPHA
+
+    @classmethod
+    def checked(cls, stalt_k: object = STALT_K, alpha: object = ALPHA) -> PSettings:
+        """The settings as entered, or an input error."""
+        return cls(valid_stalt_k(stalt_k), valid_alpha(alpha))
+
+    def read(self, p: ReportedP | None) -> ReportedP | None:
+        """The reported p, with "n.s." read at this alpha."""
+        return p.at_alpha(self.alpha) if p is not None else None
+
+    def notes(self, p: ReportedP | None, readings: Sequence[PReading]) -> tuple[str, tuple[Note, ...]]:
+        """The STALT gap (evidence) and the p notes: STALT, then decision error."""
+        gap, notes = stalt(p, readings, self.stalt_k)
+        return gap, notes + decision_error(p, readings, self.alpha)

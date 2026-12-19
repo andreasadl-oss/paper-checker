@@ -16,7 +16,7 @@ from fractions import Fraction
 
 from dtacheck.errors import InputError
 
-__all__ = ["CutoffRow", "Group", "Interval", "Reported", "ReportedP", "decimal_text"]
+__all__ = ["CUTOFF_METRICS", "CutoffRow", "Group", "Interval", "Reported", "ReportedP", "decimal_text"]
 
 # Digits with an optional decimal point, or a leading-dot form (".87").
 # Exponents are refused: papers do not print them, and their precision is
@@ -271,11 +271,15 @@ class Group:
     n: int
 
 
+# The metrics a cutoff-table row may give, in the order they are shown.
+CUTOFF_METRICS = ("sensitivity", "specificity", "ppv", "npv", "accuracy")
+
+
 @dataclass(frozen=True)
 class CutoffRow:
     """One row of a table of accuracy at several cutoffs: the cutoff as
     printed (a label only, never read as a number) and the row's metrics as
-    printed, by name (sensitivity, specificity, ppv, npv, accuracy)."""
+    printed, by name (CUTOFF_METRICS)."""
 
     cutoff: str
     metrics: dict[str, Reported] = field(default_factory=dict)
