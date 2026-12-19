@@ -1362,6 +1362,72 @@ def test_auc_grain_help_names_off_grid_aucs(capsys):
     assert "--no-ties" in flat
 
 
+# --- Cutoff table ------------------------------------------------------------------------
+# Inputs from test_cutoff_table.py: with n_pos = 40, TP is 36, 34, 35 at stricter
+# cutoffs (rises from row 2 to 3); with row 3 at 82.5%, TP 33, it fits.
+CUTOFFS = ["--cutoff", ">= 5", "90.0%", "50.0%", "--cutoff", ">= 6", "85.0%", "66.7%"]
+
+
+def test_cutoff_table_from_flags(capsys):
+    code, out, _ = run(
+        capsys, "cutoff-table", "--n-pos", "40", "--n-neg", "60", *CUTOFFS, "--cutoff", ">= 7", "87.5%", "80.0%"
+    )
+    assert code == 1
+    assert "cutoff-table [EXPERIMENTAL check]: INFEASIBLE" in out
+    assert "rows 2 (>= 6) and 3 (>= 7): TP 34 at row 2 but 35 at row 3; TP cannot rise" in out
+
+
+def test_cutoff_table_percent_flag(capsys):
+    code, out, _ = run(
+        capsys, "cutoff-table", "--percent", "--n-pos", "40", "--n-neg", "60",
+        "--cutoff", ">= 5", "90.0", "50.0", "--cutoff", ">= 6", "85.0", "66.7",
+    )
+    assert code == 0 and "FEASIBLE" in out
+
+
+def test_cutoff_table_from_toml_json_with_note(capsys, tmp_path):
+    toml = (
+        '[[check]]\nlabel = "Table 4"\nkind = "cutoff-table"\nn_total = 100\nprevalence = "40%"\n'
+        'rows = [\n'
+        '  { cutoff = ">= 7", sensitivity = "82.5%", specificity = "80.0%" },\n'
+        '  { cutoff = ">= 6", sensitivity = "85.0%", specificity = "66.7%", ppv = "63.0%" },\n'
+        '  { cutoff = ">= 5", sensitivity = "90.0%", specificity = "50.0%" },\n'
+        ']\n'
+    )
+    code, out, _ = run(capsys, "run", "--json", write(tmp_path, toml))
+    assert code == 1
+    doc = json.loads(out)
+    [result] = doc["results"]
+    assert result["tier"] == "infeasible"
+    assert [n["code"] for n in result["notes"]] == ["fits-reversed-order"]
+    assert doc["summary"]["notes"] == {"fits-reversed-order": 1}
+
+
+@pytest.mark.parametrize(
+    "rows, message",
+    [
+        ('[{ sensitivity = "90%" }, { cutoff = "b", sensitivity = "80%" }]', "row 1 must give its cutoff"),
+        ('[{ cutoff = 5, sensitivity = "90%" }, { cutoff = "b", sensitivity = "80%" }]', "cutoff must be text"),
+        ('[{ cutoff = "a", sens = "90%" }, { cutoff = "b", sensitivity = "80%" }]', "row 1 has sens"),
+        ('[{ cutoff = "a", sensitivity = 0.9 }, { cutoff = "b", sensitivity = "80%" }]', "as printed"),
+        ('[{ cutoff = "a", sensitivity = "90%" }]', "at least two rows"),
+    ],
+)
+def test_cutoff_table_bad_rows_in_toml(capsys, tmp_path, rows, message):
+    toml = f'[[check]]\nkind = "cutoff-table"\nn_pos = 40\nn_neg = 60\nrows = {rows}\n'
+    code, _, err = run(capsys, "run", write(tmp_path, toml))
+    assert code == 2
+    assert message in err
+
+
+def test_cutoff_table_help(capsys):
+    code, out, _ = run(capsys, "cutoff-table", "--help")
+    assert code == 0
+    flat = " ".join(out.split())
+    assert "§4.4.3" in flat and "EXPERIMENTAL" in flat and "LOOSEST cutoff first" in flat
+    assert "--cutoff CUTOFF SENSITIVITY SPECIFICITY" in flat
+
+
 # --- Scatter-plot marker count --------------------------------------------------------
 # Inputs from test_scatter_count.py: 26 markers with n = 25 is one too many.
 def test_scatter_count_from_flags(capsys):

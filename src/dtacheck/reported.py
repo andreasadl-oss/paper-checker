@@ -11,12 +11,12 @@ A printed number is a claim about precision as well as value: "87" says
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from fractions import Fraction
 
 from dtacheck.errors import InputError
 
-__all__ = ["Group", "Interval", "Reported", "ReportedP", "decimal_text"]
+__all__ = ["CutoffRow", "Group", "Interval", "Reported", "ReportedP", "decimal_text"]
 
 # Digits with an optional decimal point, or a leading-dot form (".87").
 # Exponents are refused: papers do not print them, and their precision is
@@ -250,3 +250,17 @@ class Group:
     mean: Reported
     sd: Reported
     n: int
+
+
+@dataclass(frozen=True)
+class CutoffRow:
+    """One row of a table of accuracy at several cutoffs: the cutoff as
+    printed (a label only, never read as a number) and the row's metrics as
+    printed, by name (sensitivity, specificity, ppv, npv, accuracy)."""
+
+    cutoff: str
+    metrics: dict[str, Reported] = field(default_factory=dict)
+
+    def __str__(self) -> str:
+        shown = ", ".join(f"{name}={rep.text}" for name, rep in self.metrics.items())
+        return f"{self.cutoff}: {shown}"

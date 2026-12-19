@@ -40,7 +40,9 @@ decisions, see `README.md` and `docs/adr/`.
   `p-set-aside`: an r×c χ² p that Pearson does not give, for a table too
   large for Fisher's exact test to be enumerated, is set aside, not
   tested; `other-label-fits`: a spread impossible as its SD or SE label
-  fits as the other one (a likely mislabel). Not a tier: it neither makes nor clears a flag, and it is
+  fits as the other one (a likely mislabel); `fits-reversed-order`: a
+  cutoff table that is flagged fits with its rows reversed (entered
+  strictest cutoff first?). Not a tier: it neither makes nor clears a flag, and it is
   carried whatever the tier, a flag included (docs/adr/0013).
 - **Bounds (of the data)**: the range every value must lie in, with
   where it comes from: `observed` (a reported min and max; both values

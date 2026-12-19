@@ -22,7 +22,7 @@ from typing import Any, Mapping, Sequence
 
 from dtacheck.errors import InputError
 from dtacheck.registry import REGISTRY, CheckSpec
-from dtacheck.reported import Group, Reported, ReportedP
+from dtacheck.reported import CutoffRow, Group, Reported, ReportedP
 from dtacheck.result import CheckResult, Tier
 
 __all__ = ["main"]
@@ -117,6 +117,30 @@ def _groups(name: str, raw: object) -> list[Group]:
     return groups
 
 
+_CUTOFF_METRICS = ("sensitivity", "specificity", "ppv", "npv", "accuracy")
+
+
+def _cutoff_rows(name: str, raw: object, percent: bool) -> list[CutoffRow]:
+    example = '[{ cutoff = ">= 5", sensitivity = "90.0%", specificity = "50.0%" }]'
+    if not isinstance(raw, list):
+        raise InputError(f"{name} must be a list of rows, e.g. {example} (got {raw!r})")
+    rows = []
+    for i, item in enumerate(raw, start=1):
+        if not isinstance(item, Mapping) or "cutoff" not in item:
+            raise InputError(f"row {i} must give its cutoff and metrics, e.g. {example} (got {item!r})")
+        cutoff = item["cutoff"]
+        if not isinstance(cutoff, str):
+            raise InputError(f'row {i}: cutoff must be text, as printed (e.g. ">= 5"), got {cutoff!r}')
+        unknown = sorted(set(item) - {"cutoff", *_CUTOFF_METRICS})
+        if unknown:
+            raise InputError(
+                f"row {i} has {', '.join(unknown)}; a row takes cutoff and {', '.join(_CUTOFF_METRICS)}"
+            )
+        metrics = {k: _reported(f"row {i} {k}", v, percent) for k, v in item.items() if k != "cutoff"}
+        rows.append(CutoffRow(cutoff, metrics))
+    return rows
+
+
 def _table(name: str, raw: object) -> list[list[int]]:
     if not isinstance(raw, list):
         raise InputError(f"{name} must be a list of rows of counts, e.g. [[9, 57], [117, 325]] (got {raw!r})")
@@ -174,6 +198,8 @@ def _evaluate(entry: Entry) -> Outcome:
             kwargs[name] = _groups(name, raw)
         elif kind == "table":
             kwargs[name] = _table(name, raw)
+        elif kind == "cutoff_rows":
+            kwargs[name] = _cutoff_rows(name, raw, entry.percent)
         elif kind == "reported_list":
             if not isinstance(raw, list):
                 raise InputError(f"{name} must be a list of values, e.g. [\"40%\", \"60%\"] (got {raw!r})")
@@ -447,6 +473,13 @@ def _add_check_parser(sub: Any, spec: CheckSpec) -> None:
                 required=i.required, help=help_ + "; give --group once per group",
             )
             continue
+        if i.kind == "cutoff_rows":
+            p.add_argument(
+                "--cutoff", dest=i.name, nargs=3, action="append",
+                metavar=("CUTOFF", "SENSITIVITY", "SPECIFICITY"), required=i.required,
+                help=help_ + "; give --cutoff once per row, loosest first",
+            )
+            continue
         if i.kind == "table":
             p.add_argument(
                 "--row", dest=i.name, nargs="+", action="append", metavar="N",
@@ -466,7 +499,7 @@ def _add_check_parser(sub: Any, spec: CheckSpec) -> None:
             help=help_,
             **many,
         )
-    if any(i.kind in ("reported", "reported_list") and i.percent_allowed for i in spec.inputs):
+    if any(i.kind in ("reported", "reported_list", "cutoff_rows") and i.percent_allowed for i in spec.inputs):
         p.add_argument("--percent", action="store_true", help="read values without a %% sign as percentages")
     p.add_argument("--label", default="command line", help="label to show with the result")
     _add_json_flag(p)
@@ -493,6 +526,9 @@ def main(
                 values[i.name] = _pairs(i.name, values[i.name])
             if i.kind == "groups" and i.name in values:
                 values[i.name] = [dict(zip(_GROUP_KEYS, triple)) for triple in values[i.name]]
+            if i.kind == "cutoff_rows" and i.name in values:
+                keys = ("cutoff", "sensitivity", "specificity")
+                values[i.name] = [dict(zip(keys, triple)) for triple in values[i.name]]
         percent = getattr(args, "percent", False)
         outcomes = _evaluate_all([Entry(args.label, spec, values, percent)])
         return _report(outcomes, as_json=args.json)

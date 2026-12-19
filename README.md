@@ -98,6 +98,7 @@ never what a check computes.
 | `two-by-two` | Does a whole-number 2×2 table reproduce every reported metric (sensitivity, specificity, PPV, NPV, accuracy, prevalence)? | §4.4.3 |
 | `sens-spec-ci` | Does a Wald, Wilson (with or without continuity correction) or Clopper–Pearson 95% CI from a fitting 2×2 table give the reported CI for sensitivity or specificity? | DTA addition |
 | `auc-grain` | Can an empirical AUC on n_pos and n_neg participants take the reported value (GRIM for the AUC)? | DTA addition |
+| `cutoff-table` | Can sensitivity and specificity at several cutoffs of one test be true, with TP never rising and TN never falling at stricter cutoffs? | DTA addition |
 | `percentage-sum` | Can the percentages of mutually exclusive categories sum to 100%? | §4.1.1 |
 | `summary-order` | Can a reported min, Q1, median, Q3 and max be in order, within stated limits? | §4.1.2 |
 | `participant-flow` | Do the participant-flow counts add up the way the paper says they should? | §4.1.3 |
@@ -167,6 +168,8 @@ dtacheck two-by-two --n-pos 50 --n-neg 40 --sensitivity 86% --specificity 90%
 dtacheck sens-spec-ci --metric sensitivity --lower 68.9% --upper 91.1% \
     --n-pos 50 --n-neg 40 --sensitivity 80%
 dtacheck auc-grain --auc .873 --n-pos 10 --n-neg 10 --empirical-auc
+dtacheck cutoff-table --n-pos 40 --n-neg 60 --cutoff ">= 5" 90.0% 50.0% \
+    --cutoff ">= 6" 85.0% 66.7% --cutoff ">= 7" 87.5% 80.0%
 dtacheck percentage-sum --percentages 40% 40% 25% --mutually-exclusive
 dtacheck summary-order --lower-bound 30 --minimum 23.0 --median 34.0 --maximum 45.0
 dtacheck participant-flow --counts enrolled=120 excluded=12 analysed=100 \
@@ -399,6 +402,21 @@ weighted data, and an AUC computed on fewer patients than reported
 (missing test results). The power goes fast: at three decimals an AUC can
 fail only when n_pos × n_neg is below 500 (1,000 without ties); above
 that the result is NOT_CHECKABLE.
+A table of accuracy at several cutoffs of one test, on the same patients
+(`cutoff-table`), is entered row by row, **loosest cutoff first**:
+`--cutoff ">= 5" 90.0% 50.0%` per row, or in a file
+`rows = [{ cutoff = ">= 5", sensitivity = "90.0%", specificity = "50.0%" }, ...]`
+(a row may also give `ppv`, `npv` or `accuracy`), with n_pos and n_neg, or
+n_total and the prevalence, the same for every row. A stricter cutoff can
+only move patients from test-positive to test-negative, so TP can only
+fall or stay and TN only rise or stay. Each row's tables are those
+`two-by-two` allows, and the table is flagged only if no choice of one
+table per row is in that order; the evidence names the first two rows that
+cannot be ordered. The cutoffs are labels only: the check never reads them
+or guesses the direction of positivity. When the rows fit in the reversed
+order, the flag carries the note `fits-reversed-order`: they may have been
+entered strictest first. A row whose own values fit no table is named, and
+the result is INFEASIBLE.
 An SD's bound (`sd-range`) is the exact largest sample SD of n values
 between the min and max; given the mean too, the largest with that mean,
 which is tighter the nearer the mean is to an end.

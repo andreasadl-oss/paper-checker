@@ -37,7 +37,8 @@ class Input:
     "groups" is a list of group summaries, each a printed mean and SD and a
     true whole-number n; "table" is a table of true whole-number counts, a
     list of rows; "choice" is one of the fixed texts in `choices` (a str,
-    default None: not given).
+    default None: not given); "cutoff_rows" is a list of rows of a table at
+    several cutoffs, each a cutoff label and printed metrics (`CutoffRow`).
     `percent_allowed` is false for a printed value that is never a
     percentage (a test statistic); the CLI then offers no --percent for it.
     """
@@ -45,7 +46,7 @@ class Input:
     name: str
     kind: Literal[
         "count", "reported", "reported_list", "p", "p_list", "declaration", "named-counts", "relations", "groups", "table",
-        "choice",
+        "choice", "cutoff_rows",
     ]
     help: str
     required: bool = False
@@ -191,6 +192,33 @@ _SPECS = (
             ),
         ),
         requires="the AUC; n_pos and n_neg, or n_total with the prevalence; the declaration that the AUC is empirical",
+    ),
+    CheckSpec(
+        name="cutoff-table",
+        description=(
+            "Can sensitivity and specificity at several cutoffs of one test, on the same patients, be true "
+            "with TP never rising and TN never falling at stricter cutoffs?"
+        ),
+        source=(
+            "catalogue A4; builds on Heathers (2025) §4.4.3, Reconstructing contingency tables "
+            "(a DTA addition: the book does not cover cutoff tables)"
+        ),
+        thesis_core=False,
+        function="dtacheck.checks.cutoff_table:check_cutoff_table",
+        inputs=(
+            Input(
+                "rows", "cutoff_rows",
+                "the table's rows in order, LOOSEST cutoff first (the cutoff is a label, never read as a "
+                "number): each row's cutoff and its sensitivity and specificity as printed; in a file a row "
+                "may also give ppv, npv or accuracy, which narrow its tables",
+                required=True,
+            ),
+            Input("n_pos", "count", "participants with the target condition (the same for every row)"),
+            Input("n_neg", "count", "participants without the target condition"),
+            Input("n_total", "count", "total participants; if group sizes are unknown, every split is tried"),
+            _metric("prevalence", "prevalence (once, for the whole table)"),
+        ),
+        requires="two or more rows, loosest cutoff first; n_pos and n_neg, or n_total (with the prevalence)",
     ),
     CheckSpec(
         name="percentage-sum",
