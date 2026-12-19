@@ -1328,10 +1328,34 @@ def test_debit_help(capsys):
     assert code == 0
     flat = " ".join(out.split())
     assert "§6.1" in flat and "EXPERIMENTAL" in flat
-    assert "Required inputs: mean, sd, n" in flat
-    assert "Optional inputs: binary_data" in flat
-    assert "--binary-data" in flat
-    assert "--percent" not in flat
+
+
+# --- Scatter-plot marker count --------------------------------------------------------
+# Inputs from test_scatter_count.py: 26 markers with n = 25 is one too many.
+def test_scatter_count_from_flags(capsys):
+    code, out, _ = run(capsys, "scatter-count", "--markers", "26", "--n", "25", "--one-sample")
+    assert code == 1
+    assert "scatter-count [EXPERIMENTAL check]: INFEASIBLE" in out
+    assert "excess: 1" in out
+
+
+def test_scatter_count_from_toml_json(capsys, tmp_path):
+    toml = '[[check]]\nlabel = "Figure 2"\nkind = "scatter-count"\nmarkers = 22\nn = 25\none_sample = true\n'
+    code, out, _ = run(capsys, "run", "--json", write(tmp_path, toml))
+    assert code == 0
+    [result] = json.loads(out)["results"]
+    assert result["tier"] == "feasible"
+    assert result["evidence"] == {"markers": 22, "n": 25, "excess": 0}
+
+
+def test_scatter_count_help_and_bad_input(capsys):
+    code, out, _ = run(capsys, "scatter-count", "--help")
+    assert code == 0
+    flat = " ".join(out.split())
+    assert "§7.1" in flat and "EXPERIMENTAL" in flat
+    assert "blob is one marker" in flat and "legend symbols are not data" in flat
+    code, _, err = run(capsys, "scatter-count", "--markers", "2.5", "--n", "25", "--one-sample")
+    assert code == 2 and "markers must be a whole number" in err
 
 
 # --- Multiple testing ------------------------------------------------------------

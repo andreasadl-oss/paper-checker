@@ -78,6 +78,7 @@ Extraction: how hard it is to pull the inputs reliably (easy / medium / hard).
 | 22 | RIVETS | 4.5 | Recalculated statistics more consistent than chance suggests | P | L | hard | later | Probabilistic: manual mode only, as a signal (ADR-0005). Needs FDR control across papers. |
 | 23 | Table 1 p-value tests (incl. Carlisle-Stouffer-Fisher, Bayesian) | 4.7.2–4.7.3 | Baseline p-values too homogeneous for randomisation | P | — | — | later | Manual mode only, as a signal (ADR-0005). Assumes randomisation, so it refuses to run on other designs: in case-control DTA designs, cases and controls are *meant* to differ, and these tests would flag honest papers. |
 | 24 | MVRNORM correlation reconstruction | 6.2 | Simulates data from a correlation matrix | ✗ | L | hard | out | Exploratory, not a check. |
+| 25 | Scatter plots: marker count | 7.1 | A scatter plot of one sample shows no more distinct markers than the reported n | ✓ | L | hard | **impl** | DTA papers plot an index test against a reference measure; scatter plots are commoner outside DTA. `checks/scatter_count.py` (`scatter-count`): the number of distinct markers, counted by a person (later, possibly by the figure reader of issue 36: an adapter, ADR 0002), and n. Overplotting and identical values only hide markers, so markers > n is INFEASIBLE and markers ≤ n FEASIBLE; fewer than n is never a flag. Runs only when the plot is declared one sample, one marker per participant (`one_sample`: no pooled groups, repeated time points or plotted summaries), else NOT_CHECKABLE. Only clearly separate markers count (a blob is one; legend symbols are not data). Extraction is "hard": counting is by hand until a figure reader exists. Recomputing statistics from the points is issue 38. Experimental; invented hand-worked examples (the book has no worked count). |
 
 ### DTA-specific additions (not in the book)
 
@@ -114,6 +115,7 @@ straight after the book section it builds on.
 | 15 | 4.6 | #8 GRIMMER |
 | 16 | 6.1 | #15 DEBIT |
 | 17 | — | A2 Multiple-testing consistency |
+| 18 | 7.1 | #25 Scatter plots: marker count (added in Checks v0.2) |
 
 After the deterministic checks and the pipeline: the probabilistic checks
 for manual mode, §4.5 (#22) then §4.7.2–4.7.3 (#23), each with a

@@ -115,6 +115,7 @@ never what a check computes.
 | `grim-percentage` | Can a whole count out of n give the reported percentage, or which n can? | §4.4.2 |
 | `grimmer` | Can a mean and SD of integer-scored data take the reported values? | §4.6 |
 | `debit` | Can a binary (0/1) variable have the reported mean and SD? | §6.1 |
+| `scatter-count` | Does a scatter plot of one sample show no more distinct markers than the reported n? | §7.1 |
 | `multiple-testing` | Is every adjusted p at least its raw p, and does a Benjamini–Hochberg recomputation give the adjusted ones? | DTA addition |
 
 § is the section of Heathers (2025) the check implements (see
@@ -194,6 +195,7 @@ dtacheck grimmer --mean .90 --sd 1.87 --n 30 --integer-data
 dtacheck grim-percentage --percentage 49.1% --n 160 --binary-data
 dtacheck grim-percentage --percentage 49.1% --max-n 161 --binary-data
 dtacheck debit --mean 0.01 --sd 0.75 --n 2988 --binary-data
+dtacheck scatter-count --markers 26 --n 25 --one-sample
 dtacheck multiple-testing --raw "= .010" "= .020" "= .030" "= .040" \
     --adjusted "= .040" "= .040" "= .040" "= .040" --benjamini-hochberg
 ```
@@ -497,6 +499,15 @@ round to the printed one with the denominator n − 1 or n (papers rarely
 say which; the output lists the ones that fit). It runs only when you
 declare the data binary (`--binary-data`, or `binary_data = true` in a
 file): each participant counted once, never a weighted or imputed mean.
+A scatter plot's marker count (`scatter-count`) takes the number of
+distinct markers in the plot and the reported n. Overplotting and
+identical values only ever hide markers, so more markers than n is
+flagged and fewer never is. Count only markers that are clearly separate:
+a large blob is one marker, not an estimate of several, and legend symbols
+are not data. The count is yours (a figure reader may supply it later),
+and the check runs only when you declare that the plot shows one sample,
+one marker per participant (`--one-sample`, or `one_sample = true` in a
+file): no pooled groups, repeated time points or plotted group means.
 Multiple-testing consistency takes a family of raw p-values and the
 adjusted values printed for them, in the same order, as printed
 (`raw = ["= .010", "< .001"]` in a file). Every adjusted value must be

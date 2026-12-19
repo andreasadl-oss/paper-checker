@@ -601,6 +601,30 @@ _SPECS = (
         requires="the mean, the SD, n and the declaration that the data are binary",
     ),
     CheckSpec(
+        name="scatter-count",
+        description="Does a scatter plot show no more distinct markers than the reported n?",
+        source="catalogue #25; Heathers (2025) §7.1, Scatter plots (XY data)",
+        thesis_core=False,
+        function="dtacheck.checks.scatter_count:check_scatter_count",
+        inputs=(
+            Input(
+                "markers", "count",
+                "the number of distinct markers in the plot: count only markers that are clearly "
+                "separate (a large blob is one marker, not an estimate of several); legend symbols "
+                "are not data",
+                required=True,
+            ),
+            Input("n", "count", "the reported number of participants the plot shows", required=True),
+            Input(
+                "one_sample", "declaration",
+                "declare that the plot shows one sample, one marker per participant: no pooled "
+                "groups, no repeated time points, no plotted summaries such as group means; "
+                "without it nothing is tested",
+            ),
+        ),
+        requires="the marker count, n and the declaration that the plot shows one sample",
+    ),
+    CheckSpec(
         name="multiple-testing",
         description=(
             "Is every adjusted p at least its raw p, and does a Benjamini-Hochberg recomputation "
