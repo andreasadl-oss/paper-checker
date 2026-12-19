@@ -21,12 +21,14 @@ This module is pure: no I/O, no LLM.
 
 from __future__ import annotations
 
+from fractions import Fraction
+
 from dataclasses import dataclass
 
 from scipy.stats import f as f_distribution
 
 from dtacheck.errors import InputError, whole_number
-from dtacheck.recompute import STALT_K, RecomputationResult, compare, explained, stalt, untested_p, upper_tail, valid_stalt_k
+from dtacheck.recompute import ALPHA, STALT_K, decision_error, valid_alpha, RecomputationResult, compare, explained, stalt, untested_p, upper_tail, valid_stalt_k
 from dtacheck.registry import REGISTRY
 from dtacheck.reported import Reported, ReportedP
 from dtacheck.result import Tier
@@ -47,7 +49,7 @@ def _df(name: str, value: int) -> int:
 
 
 def check_f_to_p(
-    *, f: Reported, df1: int, df2: int, p: ReportedP | None = None, stalt_k: int = STALT_K
+    *, f: Reported, df1: int, df2: int, p: ReportedP | None = None, stalt_k: int = STALT_K, alpha: Fraction | float | str = ALPHA
 ) -> FToPResult:
     """Does the reported `p` follow from `f` with `df1` and `df2` degrees of
     freedom (numerator and denominator)?
@@ -63,7 +65,8 @@ def check_f_to_p(
     Implements Heathers (2025) §4.2.4, Two-way ANOVAs etc.
     """
     experimental = REGISTRY[NAME].experimental
-    stalt_k = valid_stalt_k(stalt_k)
+    stalt_k, alpha = valid_stalt_k(stalt_k), valid_alpha(alpha)
+    p = p.at_alpha(alpha) if p is not None else None
     df1, df2 = _df("df1", df1), _df("df2", df2)
     if f.is_percent:
         raise InputError(f"an F statistic is not a percent (got {f.text!r})")
@@ -78,6 +81,7 @@ def check_f_to_p(
     stated = f"F({df1}, {df2}) = {f.text} gives p from {comparison.recomputed}; the reported p {p.text!r} claims {comparison.reported_interval}"
     explanation = explained(stated, comparison.tier, "F or p")
     gap, notes = stalt(p, comparison.readings(), stalt_k)
+    notes += decision_error(p, comparison.readings(), alpha)
     return FToPResult(
         tier=comparison.tier,
         inputs_tested=("f", "df1", "df2", "p"),

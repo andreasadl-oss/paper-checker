@@ -185,14 +185,19 @@ class ReportedP:
     - "<= .001", "≤ .001": usually a rounded p ("p ≤ .001" written for a
       printed ".001"), so the number is read as rounded: p in [0, .0015].
       Likewise ">=", "≥": "≥ .05" is p in [.045, 1].
-    - "n.s.", "ns": not significant at the conventional .05, so p in
-      [.05, 1]. When a paper states another threshold, enter that claim
-      instead (e.g. "> .10").
+    - "n.s.", "ns": not significant at `alpha` (the conventional .05
+      unless set), so p in [alpha, 1]. When a paper states another
+      threshold, enter that claim instead (e.g. "> .10").
 
     Every interval is limited to [0, 1].
     """
 
     text: str
+    alpha: Fraction = _CONVENTIONAL_ALPHA
+
+    def at_alpha(self, alpha: Fraction) -> ReportedP:
+        """The same printed p, with "n.s." read at `alpha`."""
+        return self if alpha == self.alpha else ReportedP(self.text, alpha)
 
     def __post_init__(self) -> None:
         self._claim()  # fail early, with the printed text in the message
@@ -223,7 +228,7 @@ class ReportedP:
         """The p-values this text claims, under conventional rounding."""
         op, number = self._claim()
         if number is None:
-            return Interval(_CONVENTIONAL_ALPHA, Fraction(1))
+            return Interval(self.alpha, Fraction(1))
         if op == "<":
             return Interval(Fraction(0), number.exact().hi)
         if op == ">":

@@ -59,8 +59,10 @@ def notes(result):
 
 def sided_notes(result):
     """The notes about sidedness alone: an honest tiny p printed as "< .001" or
-    "= .000" rightly carries the STALT note too (tests/test_stalt.py)."""
-    return [code for code in notes(result) if code != "p-far-below-threshold"]
+    "= .000" rightly carries the STALT note too, and a p flagged on the other
+    side of .05 the decision-error note (tests/test_stalt.py,
+    tests/test_decision_error.py)."""
+    return [code for code in notes(result) if code not in ("p-far-below-threshold", "decision-error")]
 
 
 # --- t(df) ---------------------------------------------------------------------------
@@ -157,7 +159,8 @@ def test_t_minus_sign_sets_the_direction():
     assert check(t="-2.20", df=28, p="= .018", sidedness="less").tier is Tier.FEASIBLE
     r = check(t="-2.20", df=28, p="= .018", sidedness="greater")
     assert r.tier is Tier.INFEASIBLE
-    assert notes(r) == [OPPOSITE]
+    # .018 is significant and the stated tail, .982, is not: decision-error too
+    assert notes(r) == ["decision-error", OPPOSITE]
 
 
 # The book's StatCheck output (§4.3 p. 20, checked on the rendered page):
@@ -281,7 +284,8 @@ def test_r_not_checkable_without_p():
 def test_r_sign_gives_the_direction(value, sidedness, p, tier):
     r = check(r=value, df=48, p=p, sidedness=sidedness)
     assert r.tier is tier
-    assert notes(r) == ([OPPOSITE] if tier is Tier.INFEASIBLE else [])
+    # A flag here (.014 against .984 to .987) also crosses .05: decision-error
+    assert notes(r) == (["decision-error", OPPOSITE] if tier is Tier.INFEASIBLE else [])
 
 
 # The sign does not matter two-sided: r = −.31 fits ".03" as .31 does.

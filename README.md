@@ -241,8 +241,8 @@ Each entry has a `kind` (a check name from `dtacheck list`), an optional
 the check's inputs, named as in `--help` with underscores (`n_pos` for
 `--n-pos`). Counts are whole numbers; a declaration is `true`. If any
 entry has an input error, all of them are reported and none is run.
-Run settings, such as `stalt_k` (see [p printed as a
-threshold](#how-each-check-reads-its-inputs)), go at the top of the file,
+Run settings, such as `stalt_k` and `alpha` (see [how each check reads its
+inputs](#how-each-check-reads-its-inputs)), go at the top of the file,
 above the first `[[check]]`, and apply to every entry whose check takes
 them; the same option on the command line (`dtacheck run --stalt-k 8
 paper.toml`) overrides the file.
@@ -442,7 +442,8 @@ flag in the numbers as printed; such a result carries the note
 `other-label-fits`.
 A p-value is entered as printed and read as the claim it makes:
 `"= .032"`, `"< .001"`, `"> .05"`, `"= .000"` (below .0005) or `"n.s."`
-(p ≥ .05; for another stated threshold, enter that claim, e.g. `"> .10"`).
+(p ≥ alpha: .05 unless you set `--alpha`; for another stated threshold,
+enter that claim, e.g. `"> .10"`).
 After `≤` or `≥` the number is read as rounded (`"≤ .001"` allows up to
 .0015); after `<` or `>` it is read exactly.
 A rounded statistic stands for its whole rounding interval, so it is
@@ -482,6 +483,21 @@ tiny p is often honest, in a large study with a real effect: the note
 says the threshold hides a far smaller p, not that the p is suspect, and
 it never changes the tier. With no reading that fits the reported p there
 is no recomputed p to compare, so no note.
+When no reading fits and the misfit crosses alpha, the result carries the
+note `decision-error` (statcheck's "decision error", or gross
+inconsistency): the reported p claims one side of alpha (`"< .05"`,
+`"= .03"`, `"n.s."`) and **every** reading tried, two- and one-sided, over
+the statistic's whole rounding interval, recomputes p on the other side,
+so the paper's conclusion about significance may change, not only a
+digit. A claim that straddles alpha (`"< .10"` at .05) makes none; a p
+exactly at alpha counts as significant, as statcheck counts it. Alpha is
+.05 unless you set `--alpha` (`alpha` at the top of a file), which also
+sets what `"n.s."` means. Like every note, it never changes the tier. It is
+stricter than statcheck's, which reads one value and, by default, one
+tail: on statcheck's own output for 2,404 generated t, F, χ², r, Z and Q
+results, every result with the note is a statcheck decision error, and
+every statcheck decision error without it has a reading that fits or keeps
+the conclusion, or touches alpha (`tests/test_decision_error_statcheck.py`).
 An independent-samples t-test is tried as Student and Welch, two-sided
 and one-sided, and flagged only if no variant reproduces the reported t
 and p together; the output lists every variant with its recomputed range.

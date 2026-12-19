@@ -69,7 +69,7 @@ from dtacheck.checks._t_tests import (
 )
 from dtacheck.errors import InputError, whole_number
 from dtacheck.recompute import (
-    STALT_K, Claim, Method, Range, Reading, RecomputationResult, compare_joint, stalt, valid_stalt_k,
+    ALPHA, STALT_K, decision_error, valid_alpha, Claim, Method, Range, Reading, RecomputationResult, compare_joint, stalt, valid_stalt_k,
 )
 from dtacheck.registry import REGISTRY
 from dtacheck.reported import Interval, Reported, ReportedP
@@ -193,7 +193,7 @@ def check_independent_t(
     t: Reported | None = None,
     p: ReportedP | None = None,
     sidedness: str | None = None,
-    stalt_k: int = STALT_K,
+    stalt_k: int = STALT_K, alpha: Fraction | float | str = ALPHA,
 ) -> IndependentTResult:
     """Does any standard independent-samples t-test (Student or Welch, one-
     or two-sided) reproduce the reported `t` and/or `p` from each group's
@@ -216,7 +216,8 @@ def check_independent_t(
     Implements Heathers (2025) §4.2.1, Independent-sample t-tests.
     """
     experimental = REGISTRY[NAME].experimental
-    stalt_k = valid_stalt_k(stalt_k)
+    stalt_k, alpha = valid_stalt_k(stalt_k), valid_alpha(alpha)
+    p = p.at_alpha(alpha) if p is not None else None
     sidedness = check_sidedness(sidedness)
     one = _Group(_not_percent("mean1", mean1), _not_percent("sd1", sd1), _n("n1", n1))
     two = _Group(_not_percent("mean2", mean2), _not_percent("sd2", sd2), _n("n2", n2))
@@ -275,13 +276,14 @@ def check_independent_t(
             "under any conventional rounding or truncation."
         ),
     }[comparison.tier]
-    gap, far_below = stalt(p, comparison.readings(), stalt_k)
+    gap, p_notes = stalt(p, comparison.readings(), stalt_k)
+    p_notes += decision_error(p, comparison.readings(), alpha)
     return IndependentTResult(
         tier=comparison.tier,
         inputs_tested=GROUP_INPUTS + tested,
         experimental=experimental,
         explanation=explanation,
-        notes=one_sided_note(sidedness, comparison.methods_tried, tail_of) + far_below,
+        notes=one_sided_note(sidedness, comparison.methods_tried, tail_of) + p_notes,
         threshold_gap=gap,
         **comparison.evidence(),
     )

@@ -95,13 +95,19 @@ SETTINGS: Mapping[str, Setting] = {
         "threshold x 10^-k for every reading that fits; a whole number, default 6 (a convention of "
         "this tool, not the book's)",
     ),
+    "alpha": Setting(
+        "alpha",
+        "significance level for the note decision-error (statcheck's gross inconsistency: the reported "
+        "and every recomputed p on opposite sides of alpha) and for reading n.s. as p >= alpha; a p "
+        "exactly at alpha counts as significant, as statcheck counts it; default .05",
+    ),
 }
-_P_SETTINGS = ("stalt_k",)  # the settings of every check that recomputes a p
+_P_SETTINGS = ("stalt_k", "alpha")  # the settings of every check that recomputes a p
 
 
 _P_HELP = (
     'reported p-value, as printed: "= .032", "< .001", "> .05", "= .000" '
-    '(below .0005), or "n.s." (read as p >= .05)'
+    '(below .0005), or "n.s." (read as p >= alpha, .05 unless --alpha is set)'
 )
 
 
@@ -370,8 +376,8 @@ _SPECS = (
             Input(
                 "p", "p",
                 'reported p-value, as printed: "= .032", "< .001", "> .05", "= .000" '
-                '(below .0005), or "n.s." (read as p >= .05; for a stated threshold '
-                'enter the claim, e.g. "> .10")',
+                '(below .0005), or "n.s." (read as p >= alpha, .05 unless --alpha is set; for a '
+                'stated threshold enter the claim, e.g. "> .10")',
             ),
         ),
         requires="f, df1 and df2; a p-value to test",
@@ -551,7 +557,7 @@ _SPECS = (
             Input(
                 "p", "p",
                 'reported p-value, as printed: "= .032", "< .001", "> .05", "= .000" '
-                '(below .0005), or "n.s." (read as p >= .05)',
+                '(below .0005), or "n.s." (read as p >= alpha, .05 unless --alpha is set)',
             ),
             _sidedness(
                 "the sign of Z as printed (greater: Z > 0); a Z printed without a minus sign may be |Z|, "

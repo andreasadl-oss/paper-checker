@@ -71,8 +71,10 @@ def notes(r):
 
 def sided_notes(r):
     """The notes about sidedness alone: an honest tiny p printed as "< .001" or
-    "= .000" rightly carries the STALT note too (tests/test_stalt.py)."""
-    return [code for code in notes(r) if code != "p-far-below-threshold"]
+    "= .000" rightly carries the STALT note too, and a p flagged on the other
+    side of .05 the decision-error note (tests/test_stalt.py,
+    tests/test_decision_error.py)."""
+    return [code for code in notes(r) if code not in ("p-far-below-threshold", "decision-error")]
 
 
 # --- A linear regression row, all four values ------------------------------
@@ -263,7 +265,9 @@ def test_unsigned_statistic_leaves_the_direction_open(p):
 def test_negative_statistic_gives_the_direction(sidedness, p, tier):
     r = regression(statistic="-1.96", p=p, sidedness=sidedness)
     assert r.tier is tier
-    assert notes(r) == (["fits-opposite-direction"] if tier is Tier.INFEASIBLE and sidedness in ("greater", "less") else [])
+    # "greater" with ".025" also crosses .05 (every p .85 to .975): decision-error,
+    # tested in tests/test_decision_error.py
+    assert sided_notes(r) == (["fits-opposite-direction"] if tier is Tier.INFEASIBLE and sidedness in ("greater", "less") else [])
 
 
 # Without df, any df is possible. t = 2.50 from a model with 13 residual df:

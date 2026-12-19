@@ -227,6 +227,10 @@ def _setting(name: str, raw: object) -> object:
     read; the check validates its range."""
     if name == "stalt_k":
         return _count(name, raw)
+    if name == "alpha":
+        if isinstance(raw, bool) or not isinstance(raw, (int, float, str)):
+            raise InputError(f"alpha must be a number such as .01, got {raw!r}")
+        return raw if isinstance(raw, str) else str(raw)  # the check reads the text exactly
     raise AssertionError(f"unknown setting {name!r}")
 
 
@@ -460,7 +464,8 @@ def _add_settings(p: argparse.ArgumentParser, names: Sequence[str], run_level: b
         help_ = SETTINGS[name].help
         if run_level:
             help_ += "; for every entry that takes it, overriding the file's top-level key"
-        p.add_argument("--" + name.replace("_", "-"), dest=name, metavar="N", help=help_.replace("%", "%%"))
+        metavar = "ALPHA" if name == "alpha" else "N"
+        p.add_argument("--" + name.replace("_", "-"), dest=name, metavar=metavar, help=help_.replace("%", "%%"))
 
 
 def _settings_given(args: argparse.Namespace, names: Sequence[str]) -> dict[str, object]:

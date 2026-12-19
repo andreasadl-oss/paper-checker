@@ -79,7 +79,7 @@ from scipy.stats import hypergeom
 from dtacheck.checks._fisher_rxc import MAX_TABLES, R_TIE_TOLERANCE, fisher_rxc_p
 from dtacheck.errors import InputError, whole_number
 from dtacheck.recompute import (
-    STALT_K, Comparison, Method, MethodTried, Range, RecomputationResult, compare, stalt, valid_stalt_k,
+    ALPHA, STALT_K, decision_error, valid_alpha, Comparison, Method, MethodTried, Range, RecomputationResult, compare, stalt, valid_stalt_k,
 )
 from dtacheck.registry import REGISTRY
 from dtacheck.reported import Interval, Reported, ReportedP
@@ -225,7 +225,7 @@ def check_chi_squared(
     chi2: Reported | None = None,
     p: ReportedP | None = None,
     sidedness: str | None = None,
-    stalt_k: int = STALT_K,
+    stalt_k: int = STALT_K, alpha: Fraction | float | str = ALPHA,
 ) -> ChiSquaredResult:
     """Does any test a paper may mean by "chi squared" (Pearson, Yates-
     corrected, or Fisher's exact test, one- or two-sided) reproduce the
@@ -251,7 +251,8 @@ def check_chi_squared(
     Implements Heathers (2025) §4.2.5, Chi-squared.
     """
     experimental = REGISTRY[NAME].experimental
-    stalt_k = valid_stalt_k(stalt_k)
+    stalt_k, alpha = valid_stalt_k(stalt_k), valid_alpha(alpha)
+    p = p.at_alpha(alpha) if p is not None else None
     counts = _table(table)
     two_by_two = len(counts) == 2 and len(counts[0]) == 2
     sidedness = check_sidedness(
@@ -363,8 +364,8 @@ def check_chi_squared(
     gap = ""
     if "p" in comparisons:
         notes += one_sided_note(sidedness, comparisons["p"].methods_tried, tail_of)
-        gap, far_below = stalt(p, comparisons["p"].readings(), stalt_k)
-        notes += far_below
+        gap, p_notes = stalt(p, comparisons["p"].readings(), stalt_k)
+        notes += p_notes + decision_error(p, comparisons["p"].readings(), alpha)
     return ChiSquaredResult(
         tier=comparison.tier,
         inputs_tested=("table",) + tested,

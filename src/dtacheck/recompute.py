@@ -52,6 +52,18 @@ p has its whole recomputed p range below threshold × 10^-k, with k =
 whether or not the note fires. A tiny p is often honest (a large study, a
 real effect): the note says the threshold hides a far smaller p, not that
 the p is suspect.
+
+**Decision errors.** statcheck's "gross inconsistency": the reported and
+the recomputed p fall on different sides of the significance level α, so
+the paper's conclusion may change, not only a digit. A note,
+`decision-error` (`decision_error`), never a tier. It fires only when no
+reading fits the reported p (so the p is part of a flag), the whole
+claim lies on one side of α (a claim that straddles α, such as "< .10" at
+α = .05, never fires), and **every** reading tried, one- and two-sided,
+lies wholly on the other side; if any reading keeps the conclusion, there
+is no note. A p exactly at α counts as significant, as statcheck's default
+(`pEqualAlphaSig = TRUE`) counts it. α is .05 unless set per run, and
+"n.s." is read as p >= α (`ReportedP.at_alpha`).
 """
 
 from __future__ import annotations
@@ -63,12 +75,14 @@ from fractions import Fraction
 from enum import Enum
 from typing import Any, Callable, Literal, Mapping, Protocol, Sequence
 
-from dtacheck.errors import whole_number
+from dtacheck.errors import InputError, whole_number
 from dtacheck.reported import Interval, Reported, ReportedP, decimal_text
 from dtacheck.result import CheckResult, Note, Tier
 
 __all__ = [
     "ABS_TOLERANCE",
+    "ALPHA",
+    "DECISION_ERROR",
     "P_FAR_BELOW_THRESHOLD",
     "PReading",
     "STALT_K",
@@ -83,11 +97,13 @@ __all__ = [
     "RecomputationResult",
     "compare",
     "compare_joint",
+    "decision_error",
     "explained",
     "meets",
     "monotone_range",
     "side_of",
     "stalt",
+    "valid_alpha",
     "valid_stalt_k",
     "untested_p",
     "upper_tail",
@@ -433,3 +449,54 @@ def stalt(p: ReportedP | None, readings: Sequence[PReading], k: int = STALT_K) -
 
 
 P_FAR_BELOW_THRESHOLD = "p-far-below-threshold"
+
+
+ALPHA = Fraction(5, 100)  # default significance level for decision-error
+DECISION_ERROR = "decision-error"
+
+
+def valid_alpha(value: object) -> Fraction:
+    """α as entered (a Fraction, a number, or text such as ".01"), exactly;
+    between 0 and 1 (both excluded), else an input error."""
+    if isinstance(value, bool):
+        raise InputError(f"alpha must be a number between 0 and 1, got {value!r}")
+    try:
+        alpha = Fraction(value) if isinstance(value, (Fraction, int)) else Fraction(str(value).strip())
+    except (ValueError, ZeroDivisionError):
+        raise InputError(f"alpha must be a number between 0 and 1, got {value!r}") from None
+    if not 0 < alpha < 1:
+        raise InputError(f"alpha must be between 0 and 1 (both excluded), got {value!r}")
+    return alpha
+
+
+def _claimed_side(claim: Interval, alpha: Fraction) -> Literal["significant", "not significant"] | None:
+    """Which side of α the whole claim lies on, or None if it straddles α.
+    A p at α is significant, so "< .05" (up to .05) is significant; a claim
+    that starts at α ("> .05", "n.s.") is read as not significant."""
+    if claim.hi <= alpha:
+        return "significant"
+    if claim.lo >= alpha:
+        return "not significant"
+    return None
+
+
+def decision_error(p: ReportedP | None, readings: Sequence[PReading], alpha: Fraction = ALPHA) -> tuple[Note, ...]:
+    """The `decision-error` note for a reported p and each method's
+    recomputed p (`readings`, every method tried), at significance level
+    `alpha` (see the module docstring for when it fires)."""
+    if p is None or not readings or any(r.fit is not Fit.NONE for r in readings):
+        return ()
+    side = _claimed_side(p.conventional(), alpha)
+    if side is None:
+        return ()
+    other = "above" if side == "significant" else "below"
+    if not all(side_of(r.range, float(alpha)) == other for r in readings):
+        return ()
+    shown = decimal_text(alpha) if (alpha * 10**6).denominator == 1 else str(alpha)
+    recomputed = "above" if other == "above" else "below"
+    return (Note(
+        DECISION_ERROR,
+        f"the reported p {p.text!r} is {side} at alpha = {shown}, but every reading tried recomputes p "
+        f"{recomputed} {shown}: the paper's conclusion about significance may change, not only a digit. "
+        "Check which test was run (one- or two-sided, the test's variant) before reading more into it",
+    ),)

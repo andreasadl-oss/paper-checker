@@ -168,12 +168,13 @@ def test_threshold_near_its_recomputed_p_gets_no_note():
     assert "0.7 orders of magnitude below the threshold 0.01" in r.threshold_gap
 
 
-# No reading fits the p: no recomputed p to compare, so no note and no gap.
-# F(1, 100) = 1.00 gives p ≈ .32, not "< .001".
+# No reading fits the p: no recomputed p to compare, so no STALT note and no
+# gap. F(1, 100) = 1.00 gives p ≈ .32, not "< .001" (and across .05: the
+# decision-error note, issue 33).
 def test_no_fitting_reading_gets_no_note():
     r = check_f_to_p(f=R("1.00"), df1=1, df2=100, p=P("< .001"))
     assert r.tier is Tier.INFEASIBLE
-    assert notes(r) == []
+    assert STALT not in notes(r)
     assert r.threshold_gap == ""
 
 

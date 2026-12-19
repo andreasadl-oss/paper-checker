@@ -1592,6 +1592,7 @@ def test_run_text_ends_with_summary_of_tiers_and_notes(capsys, tmp_path):
         "  FEASIBLE: 2\n"
         "  NOT_CHECKABLE: 1\n"
         "  notes:\n"
+        "    decision-error: 1 (Stated greater)\n"
         "    fits-opposite-direction: 1 (Stated greater)\n"
         "    one-sided-not-stated: 1 (AUC comparison)\n"
         "    p-set-aside: 1 (Table 3)"
@@ -1614,7 +1615,7 @@ def test_run_json_has_summary(capsys, tmp_path):
     assert doc["summary"] == {
         "results": 5,
         "tiers": {"infeasible": 2, "unusual_rounding": 0, "feasible": 2, "not_checkable": 1},
-        "notes": {"fits-opposite-direction": 1, "one-sided-not-stated": 1, "p-set-aside": 1},
+        "notes": {"decision-error": 1, "fits-opposite-direction": 1, "one-sided-not-stated": 1, "p-set-aside": 1},
     }
 
 
@@ -1693,3 +1694,35 @@ def test_unknown_top_level_key_names_settings(capsys, tmp_path):
     code, _, err = run(capsys, "run", write(tmp_path, 'stalt = 3\n[[check]]\nkind = "grim"\n'))
     assert code == 2
     assert "stalt_k" in err
+
+
+# --- Run settings: alpha ---------------------------------------------------------------
+# Inputs from test_decision_error.py: F(1, 100) = 4.00 gives p ≈ .048: "< .01" is
+# a misfit either way, but crosses alpha only at alpha = .01.
+F_NEAR = ["f-to-p", "--f", "4.00", "--df1", "1", "--df2", "100", "--p", "< .01"]
+
+
+def test_alpha_option(capsys):
+    code, out, _ = run(capsys, *F_NEAR)
+    assert code == 1
+    assert "decision-error" not in out
+    code, out, _ = run(capsys, *F_NEAR, "--alpha", ".01")
+    assert code == 1
+    assert "[decision-error]" in out and "alpha = 0.01" in out
+
+
+@pytest.mark.parametrize("alpha", ["0", "1.5", "x"])
+def test_bad_alpha_exits_two(capsys, alpha):
+    code, _, err = run(capsys, *F_NEAR, "--alpha", alpha)
+    assert code == 2
+    assert "alpha" in err
+
+
+def test_alpha_in_toml(capsys, tmp_path):
+    body = 'alpha = 0.01\n[[check]]\nlabel = "Table 3"\nkind = "f-to-p"\nf = "4.00"\ndf1 = 1\ndf2 = 100\np = "< .01"\n'
+    code, out, _ = run(capsys, "run", "--json", write(tmp_path, body))
+    doc = json.loads(out)
+    assert doc["settings"] == {"alpha": 0.01}
+    assert doc["summary"]["notes"] == {"decision-error": 1}
+    code, out, _ = run(capsys, "run", "--alpha", ".05", write(tmp_path, body))
+    assert "decision-error" not in out

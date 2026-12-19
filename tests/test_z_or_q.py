@@ -57,8 +57,10 @@ def notes(r):
 
 def sided_notes(r):
     """The notes about sidedness alone: an honest tiny p printed as "< .001" or
-    "= .000" rightly carries the STALT note too (tests/test_stalt.py)."""
-    return [code for code in notes(r) if code != "p-far-below-threshold"]
+    "= .000" rightly carries the STALT note too, and a p flagged on the other
+    side of .05 the decision-error note (tests/test_stalt.py,
+    tests/test_decision_error.py)."""
+    return [code for code in notes(r) if code not in ("p-far-below-threshold", "decision-error")]
 
 
 # --- Z: two-sided and one-sided ------------------------------------------------
@@ -97,12 +99,14 @@ def test_z_one_sided_only_carries_a_note():
 
 # The opposite tail: "p = .982" ([.9815, .9825]) would be a one-sided test
 # whose data point against its hypothesis. A paper that ran one has to say
-# so: with nothing entered it is not tried, and the p is flagged (no note:
-# no reading fits). Entered as one-sided (or "less"), it fits.
+# so: with nothing entered it is not tried, and the p is flagged (no
+# sidedness note: no reading fits). Every reading tried (.036, .018) is
+# significant and .982 is not: decision-error (issue 33), whose text says to
+# check which test was run. Entered as one-sided (or "less"), it fits.
 def test_z_opposite_tail_only_when_stated():
     r = z_or_q(z="2.10", p="= .982")
     assert r.tier is Tier.INFEASIBLE
-    assert r.notes == ()
+    assert notes(r) == ["decision-error"]
     assert z_or_q(z="2.10", p="= .982", sidedness="one-sided").tier is Tier.FEASIBLE
     assert z_or_q(z="2.10", p="= .982", sidedness="less").tier is Tier.FEASIBLE
 
@@ -117,13 +121,14 @@ def test_z_one_sided_truncated_is_tier_two_with_a_note():
 
 
 # Declared two-sided: a p that fits only one-sided is not the stated
-# test's p. Flagged, and no note (the paper did say).
+# test's p. Flagged, and no sidedness note (the paper did say); ".982"
+# against .036 also crosses .05 (decision-error), ".018" does not.
 @pytest.mark.parametrize("p", ["= .018", "= .982"])
 def test_z_declared_two_sided_flags_a_one_sided_p(p):
     r = z_or_q(z="2.10", p=p, sidedness="two-sided")
     assert r.tier is Tier.INFEASIBLE
     assert [m.method for m in r.methods_tried] == ["Z two-sided"]
-    assert r.notes == ()
+    assert notes(r) == (["decision-error"] if p == "= .982" else [])
 
 
 def test_z_declared_two_sided_accepts_a_two_sided_p():
@@ -159,7 +164,8 @@ def test_z_declared_direction(z, sidedness, p, tier):
     r = z_or_q(z=z, p=p, sidedness=sidedness)
     assert r.tier is tier
     assert len(r.methods_tried) == 1
-    assert notes(r) == (["fits-opposite-direction"] if tier is Tier.INFEASIBLE and sidedness in ("greater", "less") else [])
+    # Each flag here also crosses .05 (decision-error, tests/test_decision_error.py)
+    assert sided_notes(r) == (["fits-opposite-direction"] if tier is Tier.INFEASIBLE and sidedness in ("greater", "less") else [])
 
 
 # A Z printed without a sign may be |Z| (a DeLong Z's sign depends on which
@@ -398,8 +404,8 @@ def test_property_honest_q_and_p_never_flag():
 def test_stated_direction_against_the_data_keeps_the_flag_with_a_note():
     r = z_or_q(z="-2.10", p="= .018", sidedness="greater")
     assert r.tier is Tier.INFEASIBLE
-    assert notes(r) == ["fits-opposite-direction"]
-    assert "other way round" in r.notes[0].text
+    assert notes(r) == ["decision-error", "fits-opposite-direction"]  # .018 vs .982 crosses .05 too
+    assert "other way round" in r.notes[1].text
 
 
 # No note when the other direction does not fit either ("p = .30"), nor when
