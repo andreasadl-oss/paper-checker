@@ -1,9 +1,10 @@
 """statistic-to-p agrees with R `statcheck` (release gate, ADR 0007).
 
-tests/fixtures/statcheck/statistic_to_p.csv holds t, χ² and r results
-with a p, the APA string statcheck read ("t(28) = 2.20, p = .036") and its
-verdicts, generated offline by tests/fixtures/statcheck/statistic_to_p.R
-(see docs/scrutiny-fixtures.md). R is not needed to run this test.
+tests/fixtures/statcheck/statcheck.csv holds results with a p, the APA
+string statcheck read ("t(28) = 2.20, p = .036") and its verdicts,
+generated offline by tests/fixtures/statcheck/statcheck.R (see
+docs/scrutiny-fixtures.md). R is not needed to run this test. This file
+checks its t, χ² and r rows; F, Z and Q are tests/test_f_z_q_statcheck.py.
 
 statcheck 1.6.1 reads each statistic as its rounding interval, as
 `check_statistic_to_p` does, and asks whether the reported p fits the p
@@ -57,12 +58,13 @@ from dtacheck.recompute import Fit
 from dtacheck.reported import Reported, ReportedP
 from dtacheck.result import Tier
 
-FIXTURE = Path(__file__).parent / "fixtures" / "statcheck" / "statistic_to_p.csv"
+FIXTURE = Path(__file__).parent / "fixtures" / "statcheck" / "statcheck.csv"
+TYPES = ("t", "chi2", "r")
 
 
 def _rows() -> list[dict[str, str]]:
     with FIXTURE.open(encoding="utf-8") as f:
-        return list(csv.DictReader(line for line in f if not line.startswith("#")))
+        return [r for r in csv.DictReader(line for line in f if not line.startswith("#")) if r["type"] in TYPES]
 
 
 ROWS = _rows()

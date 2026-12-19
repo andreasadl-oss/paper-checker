@@ -73,7 +73,9 @@ from scipy.optimize import minimize_scalar
 from scipy.stats import f as f_distribution
 
 from dtacheck.errors import InputError, whole_number
-from dtacheck.recompute import Claim, Method, Range, Reading, RecomputationResult, compare_joint
+from dtacheck.recompute import (
+    ALPHA, STALT_K, Claim, Method, PSettings, Range, Reading, RecomputationResult, compare_joint,
+)
 from dtacheck.registry import REGISTRY
 from dtacheck.reported import Group, Interval, Reported, ReportedP
 from dtacheck.result import Note, Tier
@@ -310,7 +312,8 @@ def _p_method(variant: str, groups: Sequence[Group], f: Reported | None) -> Meth
 
 
 def check_one_way_anova(
-    *, groups: Sequence[Group], f: Reported | None = None, p: ReportedP | None = None
+    *, groups: Sequence[Group], f: Reported | None = None, p: ReportedP | None = None,
+    stalt_k: int = STALT_K, alpha: Fraction | float | str = ALPHA,
 ) -> OneWayAnovaResult:
     """Does a one-way ANOVA (classic or Welch), recomputed from each group's
     mean, SD and size, reproduce the reported `f` and/or `p`?
@@ -327,6 +330,8 @@ def check_one_way_anova(
     Implements Heathers (2025) §4.2.3, One-way ANOVA.
     """
     experimental = REGISTRY[NAME].experimental
+    settings = PSettings.checked(stalt_k, alpha)
+    p = settings.read(p)
     groups = [_validated(i, g) for i, g in enumerate(groups, start=1)]
     if f is not None:
         if f.is_percent:
@@ -382,11 +387,13 @@ def check_one_way_anova(
             "under any conventional rounding or truncation."
         ),
     }[comparison.tier]
+    gap, p_notes = settings.notes(p, comparison.readings())
     return OneWayAnovaResult(
         tier=comparison.tier,
         inputs_tested=("groups", *(name.lower() for name in claims)),
         experimental=experimental,
         explanation=explanation,
-        notes=(BOUND_NOT_EXACT,) if k > EXACT_GROUPS else (),
+        notes=((BOUND_NOT_EXACT,) if k > EXACT_GROUPS else ()) + p_notes,
+        threshold_gap=gap,
         **comparison.evidence(),
     )

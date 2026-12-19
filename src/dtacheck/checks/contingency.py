@@ -24,14 +24,14 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from fractions import Fraction
-from typing import Callable, Iterable
+from typing import Callable, Iterable, Iterator
 
 from dtacheck.errors import InputError, whole_number
 from dtacheck.registry import REGISTRY
 from dtacheck.reported import Reported
 from dtacheck.result import CheckResult, Tier
 
-__all__ = ["CELLS", "Table", "TwoByTwoResult", "check_two_by_two", "implied_sizes"]
+__all__ = ["CELLS", "Table", "TwoByTwoResult", "check_two_by_two", "fitting_tables", "group_sizes", "implied_sizes"]
 
 NAME = "two-by-two"
 
@@ -77,9 +77,12 @@ def _accepts(rep: Reported, lenient: bool) -> Callable[[Fraction | None], bool]:
     return lambda x: x is not None and x in interval
 
 
-def _group_sizes(
+def group_sizes(
     n_pos: int | None, n_neg: int | None, n_total: int | None
 ) -> Iterable[tuple[int, int]]:
+    """The (n_pos, n_neg) splits to try: the one given, those n_total
+    allows with one group size, or every split of n_total. Empty when the
+    sizes contradict each other; an input error when none is given."""
     if n_pos is not None and n_neg is not None:
         if n_total is not None and n_pos + n_neg != n_total:
             return []  # the sizes themselves disagree
@@ -184,37 +187,49 @@ def _cell_conflicts(
     return found
 
 
+def fitting_tables(
+    n_pos: int, n_neg: int, reported: dict[str, Reported], lenient: bool,
+    cells: dict[str, int] | None = None,
+) -> Iterator[Table]:
+    """Every table with these group sizes that reproduces every reported
+    value (`lenient`: rounded or truncated) and has the printed `cells`,
+    uncapped. `check_two_by_two` keeps only the first few as witnesses;
+    checks built on it (a cutoff table) need them all."""
+    ok = {name: _accepts(rep, lenient) for name, rep in reported.items()}
+    given = cells or {}
+    # Sensitivity depends on TP only and specificity on TN only, so
+    # filter each margin first; the full product is then small. A
+    # printed cell fixes its margin's count.
+    tps = [
+        tp
+        for tp in range(n_pos + 1)
+        if given.get("tp", tp) == tp and given.get("fn", n_pos - tp) == n_pos - tp
+        and ("sensitivity" not in ok or ok["sensitivity"](_ratio(tp, n_pos)))
+    ]
+    tns = [
+        tn
+        for tn in range(n_neg + 1)
+        if given.get("tn", tn) == tn and given.get("fp", n_neg - tn) == n_neg - tn
+        and ("specificity" not in ok or ok["specificity"](_ratio(tn, n_neg)))
+    ]
+    for tp in tps:
+        for tn in tns:
+            t = Table(tp=tp, fp=n_neg - tn, fn=n_pos - tp, tn=tn)
+            if all(fn(METRICS[name](t)) for name, fn in ok.items()):
+                yield t
+
+
 def _search(
     sizes: list[tuple[int, int]], reported: dict[str, Reported], lenient: bool,
     cells: dict[str, int] | None = None,
 ) -> tuple[list[Table], int]:
-    ok = {name: _accepts(rep, lenient) for name, rep in reported.items()}
-    given = cells or {}
     witnesses: list[Table] = []
     count = 0
     for n_pos, n_neg in sizes:
-        # Sensitivity depends on TP only and specificity on TN only, so
-        # filter each margin first; the full product is then small. A
-        # printed cell fixes its margin's count.
-        tps = [
-            tp
-            for tp in range(n_pos + 1)
-            if given.get("tp", tp) == tp and given.get("fn", n_pos - tp) == n_pos - tp
-            and ("sensitivity" not in ok or ok["sensitivity"](_ratio(tp, n_pos)))
-        ]
-        tns = [
-            tn
-            for tn in range(n_neg + 1)
-            if given.get("tn", tn) == tn and given.get("fp", n_neg - tn) == n_neg - tn
-            and ("specificity" not in ok or ok["specificity"](_ratio(tn, n_neg)))
-        ]
-        for tp in tps:
-            for tn in tns:
-                t = Table(tp=tp, fp=n_neg - tn, fn=n_pos - tp, tn=tn)
-                if all(fn(METRICS[name](t)) for name, fn in ok.items()):
-                    count += 1
-                    if len(witnesses) < _MAX_WITNESSES:
-                        witnesses.append(t)
+        for t in fitting_tables(n_pos, n_neg, reported, lenient, cells):
+            count += 1
+            if len(witnesses) < _MAX_WITNESSES:
+                witnesses.append(t)
     return witnesses, count
 
 
@@ -292,7 +307,7 @@ def check_two_by_two(
         raise InputError("TP + FN give n_pos; give n_neg or n_total")
     if total is None and n_neg is None and neg is not None and pos is None:
         raise InputError("FP + TN give n_neg; give n_pos or n_total")
-    sizes = list(_group_sizes(pos, neg, total))
+    sizes = list(group_sizes(pos, neg, total))
     if not reported and sizes and not cells_tested:
         return TwoByTwoResult(
             tier=Tier.NOT_CHECKABLE,

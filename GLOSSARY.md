@@ -55,8 +55,18 @@ decisions, see `README.md` and `docs/adr/`.
   `p-set-aside`: an r×c χ² p that Pearson does not give, for a table too
   large for Fisher's exact test to be enumerated, is set aside, not
   tested; `other-label-fits`: a spread impossible as its SD or SE label
-  fits as the other one (a likely mislabel). Not a tier: it neither makes nor clears a flag, and it is
+  fits as the other one (a likely mislabel); `fits-reversed-order`: a
+  cutoff table that is flagged fits with its rows reversed (entered
+  strictest cutoff first?). `p-far-below-threshold`: a p printed as a
+  threshold ("< .05") hides a recomputed p more than k orders of
+  magnitude smaller (STALT; k = 6 by default, a run setting);
+  `decision-error`: no reading fits and every reading tried recomputes p
+  on the other side of alpha (a run setting, .05 by default) from the
+  reported claim (statcheck's "decision error"). Not a tier: it neither makes nor clears a flag, and it is
   carried whatever the tier, a flag included (docs/adr/0013).
+- **Run setting**: a choice made once for a whole run, not a value from
+  the paper (e.g. `stalt_k`, `alpha`): a command-line option on each check that
+  takes it and on `run`, and a top-level key in a TOML file.
 - **Bounds (of the data)**: the range every value must lie in, with
   where it comes from: `observed` (a reported min and max; both values
   occur in the sample), `stated` (a range the paper states: a scale's

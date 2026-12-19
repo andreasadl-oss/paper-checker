@@ -71,6 +71,14 @@ def notes(r):
     return [n.code for n in r.notes]
 
 
+def sided_notes(r):
+    """The notes about sidedness alone: an honest tiny p printed as "< .001" or
+    "= .000" rightly carries the STALT note too, and a p flagged on the other
+    side of .05 the decision-error note (tests/test_stalt.py,
+    tests/test_decision_error.py)."""
+    return [code for code in notes(r) if code not in ("p-far-below-threshold", "decision-error")]
+
+
 # --- Book example, §4.2.5 (pp. 18-19) ------------------------------------------
 # "a catchment of n=382 people were identified drinking from Water Source A,
 # n=57 of which showed symptoms ... Only n=9 citizens who drank bottled
@@ -146,7 +154,9 @@ def test_opposite_tails_only_when_one_sided_is_stated(p, method):
 # Declared two-sided: only Pearson, Yates and Fisher's two-sided p. A
 # one-sided p (".012", Pearson halved) is then flagged. Declared one-sided:
 # only the six one-sided readings, and ".024" (Pearson two-sided) is
-# flagged. No note either way.
+# flagged. No sidedness note either way; ".994" declared two-sided is
+# not significant while every two-sided p (.0225 to .0358) is, so it carries
+# the decision-error note (issue 33).
 @pytest.mark.parametrize("sidedness, p, tier", [
     ("two-sided", ".024", Tier.FEASIBLE),
     ("two-sided", ".012", Tier.INFEASIBLE),
@@ -158,7 +168,7 @@ def test_opposite_tails_only_when_one_sided_is_stated(p, method):
 def test_declared_sidedness(sidedness, p, tier):
     r = chi_squared(BOOK, p=p, sidedness=sidedness)
     assert r.tier is tier
-    assert r.notes == ()
+    assert notes(r) == (["decision-error"] if (sidedness, p) == ("two-sided", ".994") else [])
     two_sided = [PEARSON, YATES, FISHER_2]
     expected = two_sided if sidedness == "two-sided" else [m for m in ALL_P_METHODS if m not in two_sided]
     assert [m.method for m in r.methods_tried] == expected
@@ -641,5 +651,5 @@ def test_property_honest_tables_never_flag():
             lambda m: m.removeprefix("p: ") in {PEARSON, YATES, FISHER_2, FISHER_RXC},
             lambda m: chi2_text is None or m.startswith("p: "),
         )
-        assert notes(r) == ([NOTE] if expect_note else []), case
+        assert sided_notes(r) == ([NOTE] if expect_note else []), case
     assert fisher_rxc_cases >= 30  # the r×c Fisher p is exercised

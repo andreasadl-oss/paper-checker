@@ -21,8 +21,8 @@ from dataclasses import dataclass
 from typing import Any, Mapping, Sequence
 
 from dtacheck.errors import InputError
-from dtacheck.registry import REGISTRY, CheckSpec
-from dtacheck.reported import Group, Reported, ReportedP
+from dtacheck.registry import REGISTRY, SETTINGS, CheckSpec
+from dtacheck.reported import CUTOFF_METRICS, CutoffRow, Group, Reported, ReportedP
 from dtacheck.result import CheckResult, Tier
 
 __all__ = ["main"]
@@ -52,6 +52,7 @@ class Entry:
     spec: CheckSpec
     values: Mapping[str, object]  # input name -> int or printed text
     percent: bool = False
+    settings: Mapping[str, object] = dataclasses.field(default_factory=dict)  # run settings, as typed
 
 
 @dataclass(frozen=True)
@@ -117,6 +118,27 @@ def _groups(name: str, raw: object) -> list[Group]:
     return groups
 
 
+def _cutoff_rows(name: str, raw: object, percent: bool) -> list[CutoffRow]:
+    example = '[{ cutoff = ">= 5", sensitivity = "90.0%", specificity = "50.0%" }]'
+    if not isinstance(raw, list):
+        raise InputError(f"{name} must be a list of rows, e.g. {example} (got {raw!r})")
+    rows = []
+    for i, item in enumerate(raw, start=1):
+        if not isinstance(item, Mapping) or "cutoff" not in item:
+            raise InputError(f"row {i} must give its cutoff and metrics, e.g. {example} (got {item!r})")
+        cutoff = item["cutoff"]
+        if not isinstance(cutoff, str):
+            raise InputError(f'row {i}: cutoff must be text, as printed (e.g. ">= 5"), got {cutoff!r}')
+        unknown = sorted(set(item) - {"cutoff", *CUTOFF_METRICS})
+        if unknown:
+            raise InputError(
+                f"row {i} has {', '.join(unknown)}; a row takes cutoff and {', '.join(CUTOFF_METRICS)}"
+            )
+        metrics = {k: _reported(f"row {i} {k}", v, percent) for k, v in item.items() if k != "cutoff"}
+        rows.append(CutoffRow(cutoff, metrics))
+    return rows
+
+
 def _table(name: str, raw: object) -> list[list[int]]:
     if not isinstance(raw, list):
         raise InputError(f"{name} must be a list of rows of counts, e.g. [[9, 57], [117, 325]] (got {raw!r})")
@@ -174,6 +196,8 @@ def _evaluate(entry: Entry) -> Outcome:
             kwargs[name] = _groups(name, raw)
         elif kind == "table":
             kwargs[name] = _table(name, raw)
+        elif kind == "cutoff_rows":
+            kwargs[name] = _cutoff_rows(name, raw, entry.percent)
         elif kind == "reported_list":
             if not isinstance(raw, list):
                 raise InputError(f"{name} must be a list of values, e.g. [\"40%\", \"60%\"] (got {raw!r})")
@@ -189,7 +213,22 @@ def _evaluate(entry: Entry) -> Outcome:
             kwargs[name] = raw
         else:
             raise AssertionError(f"unknown input kind {kind!r}")
+    for name, raw in entry.settings.items():
+        if name in entry.spec.settings:
+            kwargs[name] = _setting(name, raw)
     return Outcome(entry, entry.spec.load()(**kwargs))
+
+
+def _setting(name: str, raw: object) -> object:
+    """A run setting as typed (text from the command line, a TOML value),
+    read; the check validates its range."""
+    if name == "stalt_k":
+        return _count(name, raw)
+    if name == "alpha":
+        if isinstance(raw, bool) or not isinstance(raw, (int, float, str)):
+            raise InputError(f"alpha must be a number such as .01, got {raw!r}")
+        return raw if isinstance(raw, str) else str(raw)  # the check reads the text exactly
+    raise AssertionError(f"unknown setting {name!r}")
 
 
 def _shown(value: object) -> str:
@@ -203,7 +242,9 @@ def _shown(value: object) -> str:
     return str(value)
 
 
-def _read_paper(path: str, registry: Mapping[str, CheckSpec]) -> tuple[str | None, list[Entry]]:
+def _read_paper(
+    path: str, registry: Mapping[str, CheckSpec], overrides: Mapping[str, object]
+) -> tuple[str | None, list[Entry]]:
     """Read a TOML file of labelled check entries for one paper."""
     try:
         with open(path, "rb") as f:
@@ -212,9 +253,14 @@ def _read_paper(path: str, registry: Mapping[str, CheckSpec]) -> tuple[str | Non
         raise InputError(f"cannot read {path}: {e.strerror}") from None
     except tomllib.TOMLDecodeError as e:
         raise InputError(f"{path} is not valid TOML: {e}") from None
-    extra = sorted(set(doc) - {"paper", "check"})
+    extra = sorted(set(doc) - {"paper", "check", *SETTINGS})
     if extra:
-        raise InputError(f"{path}: unknown top-level key(s) {', '.join(extra)}; expected paper and [[check]]")
+        raise InputError(
+            f"{path}: unknown top-level key(s) {', '.join(extra)}; expected paper, [[check]] "
+            f"and the run settings {', '.join(SETTINGS)}"
+        )
+    settings = {name: doc[name] for name in SETTINGS if name in doc}
+    settings.update(overrides)  # the command line wins
     paper = doc.get("paper")
     if paper is not None and not isinstance(paper, str):
         raise InputError(f"{path}: paper must be text")
@@ -236,7 +282,7 @@ def _read_paper(path: str, registry: Mapping[str, CheckSpec]) -> tuple[str | Non
             raise InputError(f"{where}: kind must be one of {', '.join(registry)} (got {kind!r})")
         if not isinstance(percent, bool):
             raise InputError(f"{where}: percent must be true or false")
-        entries.append(Entry(label, registry[kind], values, percent))
+        entries.append(Entry(label, registry[kind], values, percent, settings))
     return paper, entries
 
 
@@ -351,6 +397,9 @@ def _json(outcomes: Sequence[Outcome], paper: str | None, summary: bool) -> str:
         for o in outcomes
     ]
     doc: dict[str, object] = {"schema_version": SCHEMA_VERSION, "paper": paper, "results": results}
+    settings = {name: value for o in outcomes for name, value in o.entry.settings.items()}
+    if settings:  # the run settings given (by the file or the command line), as typed
+        doc["settings"] = settings
     if summary:
         doc["summary"] = _summary_json(outcomes)
     if any(o.result.tier is Tier.INFEASIBLE for o in outcomes):
@@ -401,9 +450,23 @@ def _parser(registry: Mapping[str, CheckSpec]) -> argparse.ArgumentParser:
     )
     run.add_argument("file", help="path to the TOML file")
     _add_json_flag(run)
+    _add_settings(run, tuple(SETTINGS), run_level=True)
     for spec in registry.values():
         _add_check_parser(sub, spec)
     return parser
+
+
+def _add_settings(p: argparse.ArgumentParser, names: Sequence[str], run_level: bool = False) -> None:
+    for name in names:
+        help_ = SETTINGS[name].help
+        if run_level:
+            help_ += "; for every entry that takes it, overriding the file's top-level key"
+        metavar = "ALPHA" if name == "alpha" else "N"
+        p.add_argument("--" + name.replace("_", "-"), dest=name, metavar=metavar, help=help_.replace("%", "%%"))
+
+
+def _settings_given(args: argparse.Namespace, names: Sequence[str]) -> dict[str, object]:
+    return {name: getattr(args, name) for name in names if getattr(args, name, None) is not None}
 
 
 def _add_json_flag(p: argparse.ArgumentParser) -> None:
@@ -447,6 +510,13 @@ def _add_check_parser(sub: Any, spec: CheckSpec) -> None:
                 required=i.required, help=help_ + "; give --group once per group",
             )
             continue
+        if i.kind == "cutoff_rows":
+            p.add_argument(
+                "--cutoff", dest=i.name, nargs=3, action="append",
+                metavar=("CUTOFF", "SENSITIVITY", "SPECIFICITY"), required=i.required,
+                help=help_ + "; give --cutoff once per row, loosest first",
+            )
+            continue
         if i.kind == "table":
             p.add_argument(
                 "--row", dest=i.name, nargs="+", action="append", metavar="N",
@@ -466,9 +536,10 @@ def _add_check_parser(sub: Any, spec: CheckSpec) -> None:
             help=help_,
             **many,
         )
-    if any(i.kind in ("reported", "reported_list") and i.percent_allowed for i in spec.inputs):
+    if any(i.kind in ("reported", "reported_list", "cutoff_rows") and i.percent_allowed for i in spec.inputs):
         p.add_argument("--percent", action="store_true", help="read values without a %% sign as percentages")
     p.add_argument("--label", default="command line", help="label to show with the result")
+    _add_settings(p, spec.settings)
     _add_json_flag(p)
     p.set_defaults(spec=spec)
 
@@ -484,7 +555,7 @@ def main(
         if args.command == "list":
             return _list(registry)
         if args.command == "run":
-            paper, entries = _read_paper(args.file, registry)
+            paper, entries = _read_paper(args.file, registry, _settings_given(args, tuple(SETTINGS)))
             return _report(_evaluate_all(entries), as_json=args.json, paper=paper, summary=True)
         spec: CheckSpec = args.spec
         values = {i.name: getattr(args, i.name) for i in spec.inputs if getattr(args, i.name) is not None}
@@ -493,8 +564,11 @@ def main(
                 values[i.name] = _pairs(i.name, values[i.name])
             if i.kind == "groups" and i.name in values:
                 values[i.name] = [dict(zip(_GROUP_KEYS, triple)) for triple in values[i.name]]
+            if i.kind == "cutoff_rows" and i.name in values:
+                keys = ("cutoff", "sensitivity", "specificity")
+                values[i.name] = [dict(zip(keys, triple)) for triple in values[i.name]]
         percent = getattr(args, "percent", False)
-        outcomes = _evaluate_all([Entry(args.label, spec, values, percent)])
+        outcomes = _evaluate_all([Entry(args.label, spec, values, percent, _settings_given(args, spec.settings))])
         return _report(outcomes, as_json=args.json)
     except InputError as e:
         print(f"dtacheck: error: {e}", file=sys.stderr)

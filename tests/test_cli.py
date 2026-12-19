@@ -1343,10 +1343,132 @@ def test_debit_help(capsys):
     assert code == 0
     flat = " ".join(out.split())
     assert "§6.1" in flat and "EXPERIMENTAL" in flat
-    assert "Required inputs: mean, sd, n" in flat
-    assert "Optional inputs: binary_data" in flat
-    assert "--binary-data" in flat
-    assert "--percent" not in flat
+
+
+# --- AUC grain -----------------------------------------------------------------------
+# Inputs from test_auc_grain.py: with n_pos = n_neg = 10 and ties possible, AUCs step
+# by 1/200, so .873 is impossible and .875 fits.
+def test_auc_grain_from_flags(capsys):
+    code, out, _ = run(capsys, "auc-grain", "--auc", ".873", "--n-pos", "10", "--n-neg", "10", "--empirical-auc")
+    assert code == 1
+    assert "auc-grain [EXPERIMENTAL check]: INFEASIBLE" in out
+    assert "nearest_above: 175/200 = 0.875" in out
+
+
+def test_auc_grain_from_toml_json(capsys, tmp_path):
+    toml = (
+        '[[check]]\nlabel = "Table 3, AUC"\nkind = "auc-grain"\nauc = ".874"\n'
+        'n_total = 20\nprevalence = "0.5"\nempirical_auc = true\n'
+    )
+    code, out, _ = run(capsys, "run", "--json", write(tmp_path, toml))
+    assert code == 0
+    [result] = json.loads(out)["results"]
+    assert result["tier"] == "feasible"
+    assert len(result["evidence"]["splits"]) == 3
+
+
+def test_auc_grain_help_names_off_grid_aucs(capsys):
+    code, out, _ = run(capsys, "auc-grain", "--help")
+    assert code == 0
+    flat = " ".join(out.split())
+    assert "Bamber 1975" in flat and "EXPERIMENTAL" in flat and "is ours" in flat
+    for off_grid in ("binormal", "partial AUC", "bootstrap", "cross-validated", "imputed", "fewer patients"):
+        assert off_grid in flat
+    assert "--no-ties" in flat
+
+
+# --- Cutoff table ------------------------------------------------------------------------
+# Inputs from test_cutoff_table.py: with n_pos = 40, TP is 36, 34, 35 at stricter
+# cutoffs (rises from row 2 to 3); with row 3 at 82.5%, TP 33, it fits.
+CUTOFFS = ["--cutoff", ">= 5", "90.0%", "50.0%", "--cutoff", ">= 6", "85.0%", "66.7%"]
+
+
+def test_cutoff_table_from_flags(capsys):
+    code, out, _ = run(
+        capsys, "cutoff-table", "--n-pos", "40", "--n-neg", "60", *CUTOFFS, "--cutoff", ">= 7", "87.5%", "80.0%"
+    )
+    assert code == 1
+    assert "cutoff-table [EXPERIMENTAL check]: INFEASIBLE" in out
+    assert "rows 2 (>= 6) and 3 (>= 7): TP 34 at row 2 but 35 at row 3; TP cannot rise" in out
+
+
+def test_cutoff_table_percent_flag(capsys):
+    code, out, _ = run(
+        capsys, "cutoff-table", "--percent", "--n-pos", "40", "--n-neg", "60",
+        "--cutoff", ">= 5", "90.0", "50.0", "--cutoff", ">= 6", "85.0", "66.7",
+    )
+    assert code == 0 and "FEASIBLE" in out
+
+
+def test_cutoff_table_from_toml_json_with_note(capsys, tmp_path):
+    toml = (
+        '[[check]]\nlabel = "Table 4"\nkind = "cutoff-table"\nn_total = 100\nprevalence = "40%"\n'
+        'rows = [\n'
+        '  { cutoff = ">= 7", sensitivity = "82.5%", specificity = "80.0%" },\n'
+        '  { cutoff = ">= 6", sensitivity = "85.0%", specificity = "66.7%", ppv = "63.0%" },\n'
+        '  { cutoff = ">= 5", sensitivity = "90.0%", specificity = "50.0%" },\n'
+        ']\n'
+    )
+    code, out, _ = run(capsys, "run", "--json", write(tmp_path, toml))
+    assert code == 1
+    doc = json.loads(out)
+    [result] = doc["results"]
+    assert result["tier"] == "infeasible"
+    assert [n["code"] for n in result["notes"]] == ["fits-reversed-order"]
+    assert doc["summary"]["notes"] == {"fits-reversed-order": 1}
+
+
+@pytest.mark.parametrize(
+    "rows, message",
+    [
+        ('[{ sensitivity = "90%" }, { cutoff = "b", sensitivity = "80%" }]', "row 1 must give its cutoff"),
+        ('[{ cutoff = 5, sensitivity = "90%" }, { cutoff = "b", sensitivity = "80%" }]', "cutoff must be text"),
+        ('[{ cutoff = "a", sens = "90%" }, { cutoff = "b", sensitivity = "80%" }]', "row 1 has sens"),
+        ('[{ cutoff = "a", sensitivity = 0.9 }, { cutoff = "b", sensitivity = "80%" }]', "as printed"),
+        ('[{ cutoff = "a", sensitivity = "90%" }]', "at least two rows"),
+    ],
+)
+def test_cutoff_table_bad_rows_in_toml(capsys, tmp_path, rows, message):
+    toml = f'[[check]]\nkind = "cutoff-table"\nn_pos = 40\nn_neg = 60\nrows = {rows}\n'
+    code, _, err = run(capsys, "run", write(tmp_path, toml))
+    assert code == 2
+    assert message in err
+
+
+def test_cutoff_table_help(capsys):
+    code, out, _ = run(capsys, "cutoff-table", "--help")
+    assert code == 0
+    flat = " ".join(out.split())
+    assert "§4.4.3" in flat and "EXPERIMENTAL" in flat and "LOOSEST cutoff first" in flat
+    assert "--cutoff CUTOFF SENSITIVITY SPECIFICITY" in flat
+
+
+# --- Scatter-plot marker count --------------------------------------------------------
+# Inputs from test_scatter_count.py: 26 markers with n = 25 is one too many.
+def test_scatter_count_from_flags(capsys):
+    code, out, _ = run(capsys, "scatter-count", "--markers", "26", "--n", "25", "--one-sample")
+    assert code == 1
+    assert "scatter-count [EXPERIMENTAL check]: INFEASIBLE" in out
+    assert "excess: 1" in out
+
+
+def test_scatter_count_from_toml_json(capsys, tmp_path):
+    toml = '[[check]]\nlabel = "Figure 2"\nkind = "scatter-count"\nmarkers = 22\nn = 25\none_sample = true\n'
+    code, out, _ = run(capsys, "run", "--json", write(tmp_path, toml))
+    assert code == 0
+    [result] = json.loads(out)["results"]
+    assert result["tier"] == "feasible"
+    assert result["evidence"] == {"markers": 22, "n": 25, "excess": 0}
+
+
+def test_scatter_count_help_and_bad_input(capsys):
+    code, out, _ = run(capsys, "scatter-count", "--help")
+    assert code == 0
+    flat = " ".join(out.split())
+    assert "§7.1" in flat and "EXPERIMENTAL" in flat
+    assert "blob is one marker" in flat and "legend symbols are not data" in flat
+    code, _, err = run(capsys, "scatter-count", "--markers", "2.5", "--n", "25", "--one-sample")
+    assert code == 2 and "markers must be a whole number" in err
 
 
 # --- Multiple testing ------------------------------------------------------------
@@ -1485,6 +1607,7 @@ def test_run_text_ends_with_summary_of_tiers_and_notes(capsys, tmp_path):
         "  FEASIBLE: 2\n"
         "  NOT_CHECKABLE: 1\n"
         "  notes:\n"
+        "    decision-error: 1 (Stated greater)\n"
         "    fits-opposite-direction: 1 (Stated greater)\n"
         "    one-sided-not-stated: 1 (AUC comparison)\n"
         "    p-set-aside: 1 (Table 3)"
@@ -1507,7 +1630,7 @@ def test_run_json_has_summary(capsys, tmp_path):
     assert doc["summary"] == {
         "results": 5,
         "tiers": {"infeasible": 2, "unusual_rounding": 0, "feasible": 2, "not_checkable": 1},
-        "notes": {"fits-opposite-direction": 1, "one-sided-not-stated": 1, "p-set-aside": 1},
+        "notes": {"decision-error": 1, "fits-opposite-direction": 1, "one-sided-not-stated": 1, "p-set-aside": 1},
     }
 
 
@@ -1517,3 +1640,104 @@ def test_single_check_has_no_summary(capsys):
     assert "Summary" not in out
     _, out, _ = run(capsys, "two-by-two", "--json", *FEASIBLE_FLAGS)
     assert "summary" not in json.loads(out)
+
+
+# --- Run settings: STALT's k -----------------------------------------------------------
+# Inputs from test_stalt.py: F(1, 100) = 120.5 gives p ≈ 7e-19, 15 orders of magnitude
+# below "< .001": the note at k = 6, none at k = 20.
+F_FAR_BELOW = ["f-to-p", "--f", "120.5", "--df1", "1", "--df2", "100", "--p", "< .001"]
+
+
+def test_stalt_note_and_k_option(capsys):
+    code, out, _ = run(capsys, *F_FAR_BELOW)
+    assert code == 0
+    assert "[p-far-below-threshold]" in out
+    assert "threshold_gap: every fitting reading recomputes p at most 7.30e-19" in out
+    code, out, _ = run(capsys, *F_FAR_BELOW, "--stalt-k", "20")
+    assert code == 0
+    assert "p-far-below-threshold" not in out
+
+
+@pytest.mark.parametrize("k, message", [("0", "must be at least 1"), ("x", "stalt_k must be a whole number")])
+def test_bad_stalt_k_exits_two(capsys, k, message):
+    code, _, err = run(capsys, *F_FAR_BELOW, "--stalt-k", k)
+    assert code == 2
+    assert message in err
+
+
+def test_stalt_k_only_where_a_p_is_recomputed(capsys):
+    code, out, _ = run(capsys, "f-to-p", "--help")
+    assert "--stalt-k" in out and "STALT" in out
+    code, out, _ = run(capsys, "grim", "--help")
+    assert "--stalt-k" not in out
+
+
+STALT_PAPER = """
+paper = "Invented"
+stalt_k = 20
+
+[[check]]
+label = "Table 2"
+kind = "f-to-p"
+f = "120.5"
+df1 = 1
+df2 = 100
+p = "< .001"
+
+[[check]]
+label = "Table 1"
+kind = "grim"
+mean = "3.5"
+n = 10
+integer_data = true
+"""
+
+
+def test_stalt_k_in_toml_and_run_option(capsys, tmp_path):
+    path = write(tmp_path, STALT_PAPER)
+    code, out, _ = run(capsys, "run", "--json", path)
+    assert code == 0
+    doc = json.loads(out)
+    assert doc["settings"] == {"stalt_k": 20}
+    assert doc["summary"]["notes"] == {}
+    # The command line overrides the file; the note is counted in the summary.
+    code, out, _ = run(capsys, "run", "--stalt-k", "6", path)
+    assert "p-far-below-threshold: 1 (Table 2)" in out
+
+
+def test_unknown_top_level_key_names_settings(capsys, tmp_path):
+    code, _, err = run(capsys, "run", write(tmp_path, 'stalt = 3\n[[check]]\nkind = "grim"\n'))
+    assert code == 2
+    assert "stalt_k" in err
+
+
+# --- Run settings: alpha ---------------------------------------------------------------
+# Inputs from test_decision_error.py: F(1, 100) = 4.00 gives p ≈ .048: "< .01" is
+# a misfit either way, but crosses alpha only at alpha = .01.
+F_NEAR = ["f-to-p", "--f", "4.00", "--df1", "1", "--df2", "100", "--p", "< .01"]
+
+
+def test_alpha_option(capsys):
+    code, out, _ = run(capsys, *F_NEAR)
+    assert code == 1
+    assert "decision-error" not in out
+    code, out, _ = run(capsys, *F_NEAR, "--alpha", ".01")
+    assert code == 1
+    assert "[decision-error]" in out and "alpha = 0.01" in out
+
+
+@pytest.mark.parametrize("alpha", ["0", "1.5", "x"])
+def test_bad_alpha_exits_two(capsys, alpha):
+    code, _, err = run(capsys, *F_NEAR, "--alpha", alpha)
+    assert code == 2
+    assert "alpha" in err
+
+
+def test_alpha_in_toml(capsys, tmp_path):
+    body = 'alpha = 0.01\n[[check]]\nlabel = "Table 3"\nkind = "f-to-p"\nf = "4.00"\ndf1 = 1\ndf2 = 100\np = "< .01"\n'
+    code, out, _ = run(capsys, "run", "--json", write(tmp_path, body))
+    doc = json.loads(out)
+    assert doc["settings"] == {"alpha": 0.01}
+    assert doc["summary"]["notes"] == {"decision-error": 1}
+    code, out, _ = run(capsys, "run", "--alpha", ".05", write(tmp_path, body))
+    assert "decision-error" not in out

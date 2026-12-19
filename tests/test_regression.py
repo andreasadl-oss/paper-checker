@@ -69,6 +69,14 @@ def notes(r):
     return [n.code for n in r.notes]
 
 
+def sided_notes(r):
+    """The notes about sidedness alone: an honest tiny p printed as "< .001" or
+    "= .000" rightly carries the STALT note too, and a p flagged on the other
+    side of .05 the decision-error note (tests/test_stalt.py,
+    tests/test_decision_error.py)."""
+    return [code for code in notes(r) if code not in ("p-far-below-threshold", "decision-error")]
+
+
 # --- A linear regression row, all four values ------------------------------
 # B = 0.52, SE = 0.21, t = 2.48, df = 96, p = .015.
 #   B in [.515, .525], SE in [.205, .215], so B / SE in
@@ -257,7 +265,9 @@ def test_unsigned_statistic_leaves_the_direction_open(p):
 def test_negative_statistic_gives_the_direction(sidedness, p, tier):
     r = regression(statistic="-1.96", p=p, sidedness=sidedness)
     assert r.tier is tier
-    assert notes(r) == (["fits-opposite-direction"] if tier is Tier.INFEASIBLE and sidedness in ("greater", "less") else [])
+    # "greater" with ".025" also crosses .05 (every p .85 to .975): decision-error,
+    # tested in tests/test_decision_error.py
+    assert sided_notes(r) == (["fits-opposite-direction"] if tier is Tier.INFEASIBLE and sidedness in ("greater", "less") else [])
 
 
 # Without df, any df is possible. t = 2.50 from a model with 13 residual df:
@@ -491,13 +501,13 @@ def test_property_honest_rows_never_flag():
             "p" in r.inputs_tested and entered is None and r.tier is not Tier.NOT_CHECKABLE
             and one_sided_note_expected(r.methods_tried, lambda m: m.endswith("two-sided"))
         )
-        assert notes(r) == ([NOTE] if expect_note else []), case
+        assert sided_notes(r) == ([NOTE] if expect_note else []), case
         # Entered the wrong way round: flagged only with the note
         # that the other direction fits.
         if truth != "two-sided":
             wrong = "less" if truth == "greater" else "greater"
             flipped = regression(**values, df=df_given, sidedness=wrong)
-            assert flipped.tier is not Tier.INFEASIBLE or notes(flipped) == ["fits-opposite-direction"], case
+            assert flipped.tier is not Tier.INFEASIBLE or sided_notes(flipped) == ["fits-opposite-direction"], case
 
 
 # --- A stated direction against the data -----------------------------------

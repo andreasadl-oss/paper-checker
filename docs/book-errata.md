@@ -179,8 +179,9 @@ point to it from the test comment.
   18.39, two-sided p = 1.3e-48. Welch gives t = 18.35, p = 3.9e-48 (SciPy
   `ttest_ind_from_stats`). No reading gives 18.79 or 3e-50. The point the
   book makes (p is far below .05) stands.
-- **Effect on us:** the STALT ticket (30) uses this example. Its test
-  should expect t = 18.39 and p ≈ 1.3e-48 and point here.
+- **Effect on us:** none on the verdict. `tests/test_stalt.py` (STALT,
+  issue 30) uses this example with t = 18.39 and p ≈ 1.3e-48, and points
+  here.
 - **Status:** not reported.
 
 ## Out of date

@@ -323,9 +323,9 @@ def test_many_groups_note_that_the_check_is_weaker():
     assert [n.code for n in passed.notes] == ["bound-not-exact"]
     assert "more than 12 groups" in passed.notes[0].text
     assert "more than 12 groups" not in passed.explanation  # said once, in the note
-    flagged = anova(MANY, p="< .001")
+    flagged = anova(MANY, p="< .001")  # recomputed p ≈ .937: across .05 too (issue 33)
     assert flagged.tier is Tier.INFEASIBLE
-    assert [n.code for n in flagged.notes] == ["bound-not-exact"]
+    assert [n.code for n in flagged.notes] == ["bound-not-exact", "decision-error"]
     assert anova(MANY[:12], p="0.937").notes == ()
 
 

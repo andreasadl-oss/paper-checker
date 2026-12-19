@@ -97,6 +97,8 @@ never what a check computes.
 |---|---|---|
 | `two-by-two` | Does a whole-number 2×2 table reproduce every reported metric (sensitivity, specificity, PPV, NPV, accuracy, prevalence)? | §4.4.3 |
 | `sens-spec-ci` | Does a Wald, Wilson (with or without continuity correction) or Clopper–Pearson 95% CI from a fitting 2×2 table give the reported CI for sensitivity or specificity? | DTA addition |
+| `auc-grain` | Can an empirical AUC on n_pos and n_neg participants take the reported value (GRIM for the AUC)? | DTA addition |
+| `cutoff-table` | Can sensitivity and specificity at several cutoffs of one test be true, with TP never rising and TN never falling at stricter cutoffs? | DTA addition |
 | `percentage-sum` | Can the percentages of mutually exclusive categories sum to 100%? | §4.1.1 |
 | `summary-order` | Can a reported min, Q1, median, Q3 and max be in order, within stated limits? | §4.1.2 |
 | `participant-flow` | Do the participant-flow counts add up the way the paper says they should? | §4.1.3 |
@@ -115,6 +117,7 @@ never what a check computes.
 | `grim-percentage` | Can a whole count out of n give the reported percentage, or which n can? | §4.4.2 |
 | `grimmer` | Can a mean and SD of integer-scored data take the reported values? | §4.6 |
 | `debit` | Can a binary (0/1) variable have the reported mean and SD? | §6.1 |
+| `scatter-count` | Does a scatter plot of one sample show no more distinct markers than the reported n? | §7.1 |
 | `multiple-testing` | Is every adjusted p at least its raw p, and does a Benjamini–Hochberg recomputation give the adjusted ones? | DTA addition |
 
 § is the section of Heathers (2025) the check implements (see
@@ -165,6 +168,9 @@ dtacheck two-by-two --n-pos 50 --n-neg 40 --sensitivity 86% --specificity 90%
 dtacheck two-by-two --tp 43 --fp 4 --fn 7 --tn 36 --sensitivity 86% --specificity 90%
 dtacheck sens-spec-ci --metric sensitivity --lower 68.9% --upper 91.1% \
     --n-pos 50 --n-neg 40 --sensitivity 80%
+dtacheck auc-grain --auc .873 --n-pos 10 --n-neg 10 --empirical-auc
+dtacheck cutoff-table --n-pos 40 --n-neg 60 --cutoff ">= 5" 90.0% 50.0% \
+    --cutoff ">= 6" 85.0% 66.7% --cutoff ">= 7" 87.5% 80.0%
 dtacheck percentage-sum --percentages 40% 40% 25% --mutually-exclusive
 dtacheck summary-order --lower-bound 30 --minimum 23.0 --median 34.0 --maximum 45.0
 dtacheck participant-flow --counts enrolled=120 excluded=12 analysed=100 \
@@ -195,6 +201,7 @@ dtacheck grimmer --mean .90 --sd 1.87 --n 30 --integer-data
 dtacheck grim-percentage --percentage 49.1% --n 160 --binary-data
 dtacheck grim-percentage --percentage 49.1% --max-n 161 --binary-data
 dtacheck debit --mean 0.01 --sd 0.75 --n 2988 --binary-data
+dtacheck scatter-count --markers 26 --n 25 --one-sample
 dtacheck multiple-testing --raw "= .010" "= .020" "= .030" "= .040" \
     --adjusted "= .040" "= .040" "= .040" "= .040" --benjamini-hochberg
 ```
@@ -235,6 +242,11 @@ Each entry has a `kind` (a check name from `dtacheck list`), an optional
 the check's inputs, named as in `--help` with underscores (`n_pos` for
 `--n-pos`). Counts are whole numbers; a declaration is `true`. If any
 entry has an input error, all of them are reported and none is run.
+Run settings, such as `stalt_k` and `alpha` (see [how each check reads its
+inputs](#how-each-check-reads-its-inputs)), go at the top of the file,
+above the first `[[check]]`, and apply to every entry whose check takes
+them; the same option on the command line (`dtacheck run --stalt-k 8
+paper.toml`) overrides the file.
 
 `dtacheck run` prints every result, then a summary: the number of results
 per tier (`NOT_CHECKABLE` included) and per note code, with the labels of
@@ -389,6 +401,39 @@ out of more than one group size, the result keeps its tier and carries the
 note `fits-several-n`, naming those sizes. If no table fits the metrics at all, the CI is NOT_CHECKABLE and the
 flag belongs to `two-by-two`.
 
+An AUC (`auc-grain`) is entered as printed, with n_pos and n_neg, or
+n_total and the prevalence (then every split the prevalence allows is
+tried, and the AUC is flagged only if none fits). The area under the
+empirical (trapezoidal) ROC curve is the Mann–Whitney U over
+n_pos × n_neg, ties counting ½ (Bamber 1975, *J. Math. Psychol.*
+12:387–415; Hanley and McNeil 1982, *Radiology* 143:29–36), so it steps
+by 1/(2 n_pos n_neg), or 1/(n_pos n_neg) when you declare that no
+positive and negative participant can share a test value (`--no-ties`).
+Testing the AUC as GRIM tests a mean is our own reading, as far as we know
+unpublished. Only the apparent, empirical AUC on exactly these
+participants is on that grid, so the check runs only when you declare it
+is one (`--empirical-auc`, or `empirical_auc = true` in a file). Off the
+grid: binormal or smoothed AUCs, partial AUCs, optimism-corrected
+(bootstrap) AUCs, cross-validated or averaged AUCs, AUCs on imputed or
+weighted data, and an AUC computed on fewer patients than reported
+(missing test results). The power goes fast: at three decimals an AUC can
+fail only when n_pos × n_neg is below 500 (1,000 without ties); above
+that the result is NOT_CHECKABLE.
+A table of accuracy at several cutoffs of one test, on the same patients
+(`cutoff-table`), is entered row by row, **loosest cutoff first**:
+`--cutoff ">= 5" 90.0% 50.0%` per row, or in a file
+`rows = [{ cutoff = ">= 5", sensitivity = "90.0%", specificity = "50.0%" }, ...]`
+(a row may also give `ppv`, `npv` or `accuracy`), with n_pos and n_neg, or
+n_total and the prevalence, the same for every row. A stricter cutoff can
+only move patients from test-positive to test-negative, so TP can only
+fall or stay and TN only rise or stay. Each row's tables are those
+`two-by-two` allows, and the table is flagged only if no choice of one
+table per row is in that order; the evidence names the first two rows that
+cannot be ordered. The cutoffs are labels only: the check never reads them
+or guesses the direction of positivity. When the rows fit in the reversed
+order, the flag carries the note `fits-reversed-order`: they may have been
+entered strictest first. A row whose own values fit no table is named, and
+the result is INFEASIBLE.
 An SD's bound (`sd-range`) is the exact largest sample SD of n values
 between the min and max; given the mean too, the largest with that mean,
 which is tighter the nearer the mean is to an end.
@@ -409,7 +454,8 @@ flag in the numbers as printed; such a result carries the note
 `other-label-fits`.
 A p-value is entered as printed and read as the claim it makes:
 `"= .032"`, `"< .001"`, `"> .05"`, `"= .000"` (below .0005) or `"n.s."`
-(p ≥ .05; for another stated threshold, enter that claim, e.g. `"> .10"`).
+(p ≥ alpha: .05 unless you set `--alpha`; for another stated threshold,
+enter that claim, e.g. `"> .10"`).
 After `≤` or `≥` the number is read as rounded (`"≤ .001"` allows up to
 .0015); after `<` or `>` it is read exactly.
 A rounded statistic stands for its whole rounding interval, so it is
@@ -434,6 +480,36 @@ whatever the tier, a flag included (docs/adr/0013). Notes are
 shown under the explanation and in JSON as `notes`, a list of `code` and
 `text`. A χ² has no sign, so it takes only `two-sided` or `one-sided`;
 an F has one tail and takes none.
+A p printed as a threshold (`"< .05"`, `"<= .001"`, or `"= .000"`, read
+as below .0005) may hide a far smaller p (STALT, "Smaller Than A Lowest
+Threshold", Heathers 2025 §4.7.1). Every check that recomputes a p
+(`independent-t`, `paired-t`, `one-way-anova`, `chi-squared`, `f-to-p`,
+`z-or-q`, `regression`, `statistic-to-p`) then shows how far below the
+threshold the recomputed p lies (`threshold_gap`), and adds the note
+`p-far-below-threshold` when every reading that fits the reported p lies
+wholly below threshold × 10^-k, with k = 6 unless you set `--stalt-k`
+(`stalt_k` at the top of a file). The cut-off is this tool's convention,
+not the book's, which leaves the call to "a good deal of subjective
+judgment", and, as far as we could check, not the STALT preprint's. A
+tiny p is often honest, in a large study with a real effect: the note
+says the threshold hides a far smaller p, not that the p is suspect, and
+it never changes the tier. With no reading that fits the reported p there
+is no recomputed p to compare, so no note.
+When no reading fits and the misfit crosses alpha, the result carries the
+note `decision-error` (statcheck's "decision error", or gross
+inconsistency): the reported p claims one side of alpha (`"< .05"`,
+`"= .03"`, `"n.s."`) and **every** reading tried, two- and one-sided, over
+the statistic's whole rounding interval, recomputes p on the other side,
+so the paper's conclusion about significance may change, not only a
+digit. A claim that straddles alpha (`"< .10"` at .05) makes none; a p
+exactly at alpha counts as significant, as statcheck counts it. Alpha is
+.05 unless you set `--alpha` (`alpha` at the top of a file), which also
+sets what `"n.s."` means. Like every note, it never changes the tier. It is
+stricter than statcheck's, which reads one value and, by default, one
+tail: on statcheck's own output for 2,404 generated t, F, χ², r, Z and Q
+results, every result with the note is a statcheck decision error, and
+every statcheck decision error without it has a reading that fits or keeps
+the conclusion, or touches alpha (`tests/test_decision_error_statcheck.py`).
 An independent-samples t-test is tried as Student and Welch, two-sided
 and one-sided, and flagged only if no variant reproduces the reported t
 and p together; the output lists every variant with its recomputed range.
@@ -509,6 +585,15 @@ round to the printed one with the denominator n − 1 or n (papers rarely
 say which; the output lists the ones that fit). It runs only when you
 declare the data binary (`--binary-data`, or `binary_data = true` in a
 file): each participant counted once, never a weighted or imputed mean.
+A scatter plot's marker count (`scatter-count`) takes the number of
+distinct markers in the plot and the reported n. Overplotting and
+identical values only ever hide markers, so more markers than n is
+flagged and fewer never is. Count only markers that are clearly separate:
+a large blob is one marker, not an estimate of several, and legend symbols
+are not data. The count is yours (a figure reader may supply it later),
+and the check runs only when you declare that the plot shows one sample,
+one marker per participant (`--one-sample`, or `one_sample = true` in a
+file): no pooled groups, repeated time points or plotted group means.
 Multiple-testing consistency takes a family of raw p-values and the
 adjusted values printed for them, in the same order, as printed
 (`raw = ["= .010", "< .001"]` in a file). Every adjusted value must be
@@ -604,6 +689,6 @@ The book is licensed under
 independent implementation and is not affiliated with or endorsed by the
 author.
 
-Two checks are DTA-specific additions that are not in the book:
-confidence-interval recomputation for sensitivity/specificity, and
-multiple-testing consistency.
+Some checks are DTA-specific additions that are not in the book:
+confidence-interval recomputation for sensitivity/specificity, the AUC
+grain, the cutoff table, and multiple-testing consistency.

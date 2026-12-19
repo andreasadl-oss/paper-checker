@@ -18,20 +18,26 @@ GRIM on percentages follows it (`grim_percentage.R`,
 GRIMMER (`grimmer.R`, `grimmer.csv`, `tests/test_grimmer_scrutiny.py`), then
 DEBIT (`debit.R`, `debit.csv`, `tests/test_debit_scrutiny.py`).
 
-## `statcheck` (statistic-to-p)
+## `statcheck` (statistic-to-p, f-to-p, z-or-q, decision errors)
 
 The same pattern serves R [`statcheck`](https://cran.r-project.org/package=statcheck),
-which overlaps with `statistic-to-p` (t, χ² and r against p):
+which overlaps with `statistic-to-p` (t, χ² and r against p), `f-to-p`,
+`z-or-q` and the note `decision-error`:
 
 ```
-tests/fixtures/statcheck/statistic_to_p.R    the R script (statcheck >= 1.5.0)
-tests/fixtures/statcheck/statistic_to_p.csv  inputs, the APA string statcheck read, its verdicts
-tests/test_statistic_to_p_statcheck.py       compares dtacheck with the .csv
+tests/fixtures/statcheck/statcheck.R          the R script (asserts statcheck 1.6.1, R 4.3.3)
+tests/fixtures/statcheck/statcheck.csv        inputs, the APA string statcheck read, its verdicts
+tests/test_statistic_to_p_statcheck.py        compares statistic-to-p with the t, χ² and r rows
+tests/test_f_z_q_statcheck.py                 compares f-to-p and z-or-q with the F, Z and Q rows
+tests/test_decision_error_statcheck.py        compares the note decision-error with statcheck's decision errors
 ```
 
 statcheck is run through its public `statcheck()` on APA strings built
 from whole numbers ("t(28) = 2.20, p = .036"; χ² written "chi2(2)", which
-statcheck reads, so the file stays ASCII under R's C locale). It is asked
+statcheck reads, so the file stays ASCII under R's C locale; a Z inside
+parentheses, "(Z = 2.10, p = .036)", since statcheck finds a Z only after a
+non-letter). The header line records the versions, alpha (.05) and
+`pEqualAlphaSig = TRUE`; the decision-error columns come from the same runs. It is asked
 two-tailed and one-tailed with `pZeroError = FALSE`, and with its defaults,
 and the test compares each reading with ours. The deliberate differences
 (one-sided fits accepted with a note, "= .000", a statistic printed as 0,
@@ -42,12 +48,14 @@ Rscript -e 'install.packages("statcheck", repos = "https://cloud.r-project.org")
 ```
 
 ```bash
-Rscript tests/fixtures/statcheck/statistic_to_p.R
+Rscript tests/fixtures/statcheck/statcheck.R
 ```
 
 statcheck pulls in `pdftools` and `rmarkdown`; on Ubuntu the `r-cran-*`
 packages (`r-cran-pdftools`, `r-cran-rmarkdown`, `r-cran-dt`, ...) save
-building them.
+building them; built from CRAN instead, they need `libuv1-dev`,
+`libcurl4-openssl-dev`, `libssl-dev`, `libxml2-dev`, `libpoppler-cpp-dev`
+and `libqpdf-dev`.
 
 ## Regenerating a fixture
 

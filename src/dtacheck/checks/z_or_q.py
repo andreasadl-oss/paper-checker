@@ -40,13 +40,18 @@ This module is pure: no I/O, no LLM.
 
 from __future__ import annotations
 
+from fractions import Fraction
+
 from dataclasses import dataclass
 
 from scipy.stats import chi2 as chi2_distribution
 from scipy.stats import norm
 
 from dtacheck.errors import InputError, whole_number
-from dtacheck.recompute import Method, RecomputationResult, compare, explained, untested_p, upper_tail
+from dtacheck.recompute import (
+    ALPHA, STALT_K, Method, PSettings, RecomputationResult, compare, explained, untested_p,
+    upper_tail,
+)
 from dtacheck.registry import REGISTRY
 from dtacheck.reported import Reported, ReportedP
 from dtacheck.result import Tier
@@ -80,6 +85,7 @@ def check_z_or_q(
     df: int | None = None,
     p: ReportedP | None = None,
     sidedness: str | None = None,
+    stalt_k: int = STALT_K, alpha: Fraction | float | str = ALPHA,
 ) -> ZOrQResult:
     """Does the reported `p` follow from `z`, or from `q` with `df` degrees
     of freedom?
@@ -101,6 +107,8 @@ def check_z_or_q(
     Implements Heathers (2025) §4.2.7, Other recalculable statistics.
     """
     experimental = REGISTRY[NAME].experimental
+    settings = PSettings.checked(stalt_k, alpha)
+    p = settings.read(p)
     if z is not None and q is not None:
         raise InputError("give either a Z or a Q statistic, not both")
     if z is not None:
@@ -146,11 +154,13 @@ def check_z_or_q(
         f"the reported p {p.text!r} claims {comparison.reported_interval}"
     )
     explanation = explained(stated, comparison.tier, "the statistic or p")
+    gap, p_notes = settings.notes(p, comparison.readings())
     return ZOrQResult(
         tier=comparison.tier,
         inputs_tested=inputs,
         experimental=experimental,
         explanation=explanation,
-        notes=one_sided_note(sidedness, comparison.methods_tried, tail_of),
+        notes=one_sided_note(sidedness, comparison.methods_tried, tail_of) + p_notes,
+        threshold_gap=gap,
         **comparison.evidence(),
     )
