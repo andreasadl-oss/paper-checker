@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<article xmlns:xlink="http://www.w3.org/1999/xlink">
+  <body>
+    <sec id="s1">
+      <title>Results</title>
+      <p>The results are in Table 4.</p>
+      <table-wrap id="t4" position="float">
+        <label>Table 4</label>
+        <caption><p>Diagnostic accuracy (invented), printed as an image.</p></caption>
+        <graphic xlink:href="inv-t4"/>
+      </table-wrap>
+    </sec>
+  </body>
+</article>

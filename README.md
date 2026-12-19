@@ -575,6 +575,12 @@ disjoint, held-out first so it never moves; `download <set>` fetches each
 paper's JATS XML and figure images, cached and resumable. All of it is
 written under `data/private/corpus/`, which is never committed (ADR 0010,
 0011).
+`adapters/jats.py` turns a JATS article into the normalised document
+that extraction reads and provenance points into: paragraphs with ids and
+character offsets, table cells addressed by (table, row, column) with
+their headers, spans and footnotes, and tables printed only as images,
+figures and supplements listed but not read. Its tests use hand-written
+JATS only (`tests/fixtures/jats/`).
 
 ## Credits
 
