@@ -162,6 +162,7 @@ label shown with the result. One example for every check:
 
 ```bash
 dtacheck two-by-two --n-pos 50 --n-neg 40 --sensitivity 86% --specificity 90%
+dtacheck two-by-two --tp 43 --fp 4 --fn 7 --tn 36 --sensitivity 86% --specificity 90%
 dtacheck sens-spec-ci --metric sensitivity --lower 68.9% --upper 91.1% \
     --n-pos 50 --n-neg 40 --sensitivity 80%
 dtacheck percentage-sum --percentages 40% 40% 25% --mutually-exclusive
@@ -289,7 +290,7 @@ JSON for your own scripts. Shortened, for the file above:
       "experimental": false,
       "explanation": "No whole-number 2x2 table reproduces every reported value, ...",
       "notes": [],
-      "evidence": {"witnesses": [], "n_witnesses": 0}
+      "evidence": {"given_cells": {}, "witnesses": [], "n_witnesses": 0}
     },
     ...
   ],
@@ -363,6 +364,17 @@ one per check (`percentage-sum` and `summary-order` share
 `simple_errors`; `two-by-two` is `contingency`).
 
 ## How each check reads its inputs
+
+A 2×2 table the paper prints is entered as its cells, `tp`, `fp`, `fn`
+and `tn` (`--tp` etc.), whole numbers, in `two-by-two` and
+`sens-spec-ci`. Any of them may be given; only tables with exactly those
+cells are then tried, so with all four the metrics are checked against
+that one table. TP + FN gives n_pos and FP + TN gives n_neg when those
+are not entered. Cells that disagree with the entered group sizes (TP +
+FN is not n_pos, a cell larger than its group, the four not summing to
+n_total) are INFEASIBLE, with the sum in the explanation: that is an
+inconsistency in the paper, not an input error. The result lists the
+cells given (`given_cells`) beside the tables that fit.
 
 A 95% CI for sensitivity or specificity (`sens-spec-ci`) is entered with
 `metric`, its limits `lower` and `upper`, and the 2×2 inputs, which must

@@ -31,6 +31,10 @@ round to. That pins the count, so the 2x2 check says whether a table with
 exactly this count fits every other reported value, and no list of
 witness tables is ever cut short.
 
+**Printed cells** (issue #44). TP, FP, FN and TN, where the paper prints
+them, go to the 2x2 check with the metrics, so only tables with exactly
+those cells are tried, and TP + FN or FP + TN give the group size.
+
 **Rounding.** Each printed limit stands for its rounding interval (closed,
 with the floating-point tolerance of `dtacheck.recompute`). A (count,
 method) pair fits as well as its worst part: the table, the metric and
@@ -50,7 +54,7 @@ from typing import Callable
 
 from scipy import stats
 
-from dtacheck.checks.contingency import check_two_by_two
+from dtacheck.checks.contingency import CELLS, check_two_by_two, implied_sizes
 from dtacheck.errors import InputError
 from dtacheck.recompute import Fit, MethodTried, Range, RecomputationResult, meets
 from dtacheck.registry import REGISTRY
@@ -145,12 +149,15 @@ def _counts(interval: Interval, n: int) -> range:
     return range(max(0, math.ceil(interval.lo * n)), min(n, math.floor(interval.hi * n)) + 1)
 
 
-def _two_by_two(sizes: dict[str, int | None], metrics: dict[str, Reported | None]) -> Tier:
+def _two_by_two(
+    sizes: dict[str, int | None], metrics: dict[str, Reported | None], cells: dict[str, int | None]
+) -> Tier:
     """The 2x2 check's tier, through its public function."""
     return check_two_by_two(
         n_pos=sizes["n_pos"], n_neg=sizes["n_neg"], n_total=sizes["n_total"],
         sensitivity=metrics["sensitivity"], specificity=metrics["specificity"], ppv=metrics["ppv"],
         npv=metrics["npv"], accuracy=metrics["accuracy"], prevalence=metrics["prevalence"],
+        tp=cells["tp"], fp=cells["fp"], fn=cells["fn"], tn=cells["tn"],
     ).tier
 
 
@@ -189,6 +196,10 @@ def check_sens_spec_ci(
     npv: Reported | None = None,
     accuracy: Reported | None = None,
     prevalence: Reported | None = None,
+    tp: int | None = None,
+    fp: int | None = None,
+    fn: int | None = None,
+    tn: int | None = None,
 ) -> SensSpecCIResult:
     """Does a Wald, Wilson, continuity-corrected Wilson or Clopper-Pearson
     95% CI, from any 2x2 table that fits the reported metrics, give the
@@ -196,7 +207,8 @@ def check_sens_spec_ci(
     "specificity")?
 
     The 2x2 inputs are those of `check_two_by_two`, and the metric whose
-    CI this is must be among them. Every printed value is read as the
+    CI this is must be among them; printed cells (tp, fp, fn, tn) narrow
+    the tables as they do there. Every printed value is read as the
     interval it could have been rounded from. INFEASIBLE only if no table
     and method fit under any accepted rounding; UNUSUAL_ROUNDING if one
     fits only when a value was truncated; NOT_CHECKABLE if a limit or the
@@ -224,9 +236,10 @@ def check_sens_spec_ci(
         "npv": npv, "accuracy": accuracy, "prevalence": prevalence,
     }
     sizes = {"n_pos": n_pos, "n_neg": n_neg, "n_total": n_total}
+    cells = {"tp": tp, "fp": fp, "fn": fn, "tn": tn}
     table = check_two_by_two(
         n_pos=n_pos, n_neg=n_neg, n_total=n_total, sensitivity=sensitivity, specificity=specificity,
-        ppv=ppv, npv=npv, accuracy=accuracy, prevalence=prevalence,
+        ppv=ppv, npv=npv, accuracy=accuracy, prevalence=prevalence, **cells,
     )
 
     def not_checkable(why: str) -> SensSpecCIResult:
@@ -242,8 +255,12 @@ def check_sens_spec_ci(
         missing = [name for name, v in (("lower", lower), ("upper", upper), (metric, estimate)) if v is None]
         return not_checkable(f"A CI for {metric} needs both limits and the {metric} itself; missing: {', '.join(missing)}.")
 
+    # The 2x2 check found a table, so the printed cells agree with the
+    # sizes, and the sizes they give can stand in for missing ones.
+    n_pos, n_neg, n_total = implied_sizes(n_pos, n_neg, n_total, table.given_cells)
+    implied = {"n_pos": n_pos, "n_neg": n_neg, "n_total": n_total}
     own_size, other_size = ("n_pos", "n_neg") if metric == "sensitivity" else ("n_neg", "n_pos")
-    own, other = sizes[own_size], sizes[other_size]
+    own, other = implied[own_size], implied[other_size]
     searched = own is None and (other is None or n_total is None)
     if own is not None:
         candidate_ns = [own]
@@ -270,7 +287,7 @@ def check_sens_spec_ci(
             ci_fits = {method: _worst([_fit(lo, lower), _fit(hi, upper)]) for method, (lo, hi) in cis.items()}
             if searched and set(ci_fits.values()) == {Fit.NONE}:
                 continue  # listing every split's counts would bury the evidence
-            pinned = _two_by_two({**sizes, own_size: n}, {**metrics, metric: _pinned(x, n)})
+            pinned = _two_by_two({**sizes, own_size: n}, {**metrics, metric: _pinned(x, n)}, cells)
             if pinned is Tier.INFEASIBLE:
                 continue
             assert pinned in (Tier.FEASIBLE, Tier.UNUSUAL_ROUNDING)  # the pinned metric is always tested
@@ -313,7 +330,10 @@ def check_sens_spec_ci(
     }[tier]
     return SensSpecCIResult(
         tier=tier,
-        inputs_tested=tuple(name for name, v in metrics.items() if v is not None) + ("lower", "upper"),
+        inputs_tested=(
+            tuple(c for c in CELLS if cells[c] is not None)
+            + tuple(name for name, v in metrics.items() if v is not None) + ("lower", "upper")
+        ),
         experimental=experimental,
         explanation=explanation,
         reported=reported,
