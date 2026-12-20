@@ -28,10 +28,11 @@ Each field lists **every place in the body where its value is printed**:
 table cell, body text, table footnote, caption. Each such **occurrence** is
 the text as the paper prints it at that place, plus a pointer to the
 place, and is checked on its own. An empty list means the value is absent
-(not printed). Occurrences in one field point to distinct places: a
-pointer repeated in one field or qualifier still parses, and the provenance
-check keeps the first and drops each later one as a `duplicate` failure
-(#65). One place may serve several fields (both CI limits in one cell).
+(not printed). Occurrences in one field are distinct places: a place is a
+pointer and the print there, so two different prints in one paragraph
+("86% … (87%)") are two places. The same print repeated at one pointer in
+one field or qualifier still parses, and the provenance check keeps the
+first and drops each later one as a `duplicate` failure (#65). One place may serve several fields (both CI limits in one cell).
 
 ```
 PaperRecord

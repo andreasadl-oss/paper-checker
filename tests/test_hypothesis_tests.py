@@ -177,6 +177,19 @@ def test_an_f_stated_paired_is_no_one_way_anova():
     assert [u.check for u in mapped(d).units if u.comparison == "h3"] == ["f-to-p"]
 
 
+def test_a_paired_n_printed_differently_in_one_place_is_not_merged():
+    # The caption prints both groups' n, "10" and "11" (invented): one
+    # pointer, two places (#65). Merging the pairs' n by pointer alone kept
+    # only the first; they differ, so paired-t is a variant group on n.
+    xml = (FIXTURES / "jats" / "tests.xml").read_text().replace(
+        "after treatment (n = 10).", "after treatment (n = 10 before, 11 after).")
+    d = raw()
+    d["summaries"][3]["n"] = [{"text": "11", "source": {"kind": "caption", "table": "t2"}}]
+    u = unit_of(mapped(d, xml).units, "h2", "paired-t")
+    assert isinstance(u, VariantGroup) and u.field == "n"
+    assert [v.values["n"] for v in u.variants] == [10, 11]
+
+
 def test_a_group_that_is_no_summary_is_an_input_error():
     d = raw()
     d["tests"][0]["groups"] = ["s1", "s9"]

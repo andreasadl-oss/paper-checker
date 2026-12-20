@@ -47,8 +47,8 @@ from dtacheck.schema.record import (
 )
 
 __all__ = [
-    "REASONS", "Failure", "Reason", "Verified", "VerifiedRecord", "check_occurrence", "normalise", "states_percent",
-    "verify",
+    "REASONS", "Failure", "Reason", "Verified", "VerifiedRecord", "check_occurrence", "normalise", "place",
+    "states_percent", "verify",
 ]
 
 # --- Normalisation ---------------------------------------------------------------------------
@@ -121,6 +121,14 @@ def _find(printed: str, target: str) -> tuple[int, int] | None:
     return None
 
 
+def place(o: Printed) -> tuple[Pointer, str]:
+    """What tells an occurrence's place from the field's others: its pointer
+    and its printed text, normalised. A text pointer names a whole
+    paragraph, so two different prints in one paragraph ("86% ... (87%)")
+    are two places (#65); the same print at the same pointer is one."""
+    return o.source, normalise(o.text)
+
+
 # --- Results ---------------------------------------------------------------------------------
 
 Reason = Literal["absent", "no-such-target", "not-body", "image-table", "duplicate", "not-a-scale"]
@@ -185,16 +193,17 @@ class VerifiedRecord(_Model):
     def _distinct(self) -> VerifiedRecord:
         groups = self.groups
         _unique_ids(groups)
-        # `verify` drops repeated pointers; a verified record never has one.
+        # `verify` drops a print repeated at one pointer; a verified record
+        # never has one.
         for c in groups:
             lists = [(name, getattr(c, name)) for name in _names(c)]
             lists += [(f"qualifiers[{k}]", q.value) for k, q in enumerate(c.qualifiers)]
             if isinstance(c, HypothesisTest):
                 lists += list(c.cells().items())
             for name, occurrences in lists:
-                sources = [o.source for o in occurrences]
-                if len(set(sources)) < len(sources):
-                    raise ValueError(f"{c.id} {name}: occurrences must point to distinct places")
+                places = [place(o) for o in occurrences]
+                if len(set(places)) < len(places):
+                    raise ValueError(f"{c.id} {name}: occurrences must be distinct places (pointer and print)")
         return self
 
     def failure_counts(self) -> dict[str, int]:
@@ -280,20 +289,23 @@ def verify(record: PaperRecord, document: Document) -> VerifiedRecord:
     recorded as an extraction failure; the field keeps its other
     occurrences. Nothing is repaired or searched for elsewhere.
 
-    A pointer repeated within one field or qualifier is checked once: the
-    first occurrence is checked, each later one with the same pointer is
-    dropped unchecked as a `duplicate` failure (issue #65)."""
+    A print repeated at one pointer within one field or qualifier is
+    checked once: the first occurrence is checked, each later one with the
+    same pointer and the same printed text (normalised) is dropped
+    unchecked as a `duplicate` failure (issue #65). Different prints at
+    one pointer (two values in one paragraph) are two places, each
+    checked."""
     if record.document != document.id:
         raise ValueError(f"the record is for {record.document!r}, the document is {document.id!r}")
     failures: list[Failure] = []
 
     def check(c: Comparison | Summary | HypothesisTest | RegressionRow, name: str, occurrences: list[Printed]) -> list[Verified]:
         kept: list[Verified] = []
-        seen: set[Pointer] = set()
+        seen: set[tuple[Pointer, str]] = set()
         for o in occurrences:
             result: Verified | Reason = (
-                "duplicate" if o.source in seen else _check(o, document, scale=name in SCALE_FIELDS))
-            seen.add(o.source)
+                "duplicate" if place(o) in seen else _check(o, document, scale=name in SCALE_FIELDS))
+            seen.add(place(o))
             if isinstance(result, Verified):
                 kept.append(result)
             else:

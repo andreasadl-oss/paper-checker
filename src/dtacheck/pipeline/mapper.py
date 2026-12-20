@@ -111,7 +111,7 @@ from typing import Literal, Mapping
 from dtacheck.errors import InputError
 from dtacheck.pipeline.read import Kind, agree, decided, most_precise, read, scale_contradicted
 from dtacheck.reported import Reported
-from dtacheck.schema.provenance import Verified, VerifiedRecord
+from dtacheck.schema.provenance import Verified, VerifiedRecord, place
 from dtacheck.schema.record import (
     COUNT_FIELDS,
     SUMMARY_COUNT_FIELDS,
@@ -399,7 +399,7 @@ def _test_units(h: HypothesisTest[Verified], summaries: Mapping[str, Summary[Ver
         if paired:
             # The pairs: the n each summary prints, every place once.
             ns = [o for g in (a, b) for o in fields.get(f"{g}.n", [])]
-            fields["n"] = list({o.source: o for o in ns}.values())
+            fields["n"] = list({place(o): o for o in ns}.values())
             group = {f"{a}.mean": "mean1", f"{a}.sd": "sd1", f"{b}.mean": "mean2", f"{b}.sd": "sd2", "n": "n"}
             units.append(unit("paired-t", None, {**group, "t": "t", **tested}, tuple(group),
                               {"paired": paired}, grouped=True))

@@ -327,9 +327,9 @@ def test_failures_are_recorded_and_counted_per_paper():
     assert (c2.qualifiers, c2.specificity, c2.n_total, c2.tp) == ([], [], [], [])
 
 
-# A pointer listed twice in one field (or qualifier) is one place: the first
-# is checked and kept, each later one is dropped as a `duplicate` failure,
-# unchecked (issue #65). Dropping it changes no value.
+# A print listed twice at one pointer in one field (or qualifier) is one
+# place: the first is checked and kept, each later one is dropped as a
+# `duplicate` failure, unchecked (issue #65). Dropping it changes no value.
 def test_a_pointer_repeated_in_one_field_keeps_the_first_and_counts_a_duplicate():
     verified = verify_one({"id": "c1", "sensitivity": [
         at("0.87", cell(1, 1)),       # kept
@@ -362,6 +362,37 @@ def test_a_pointer_repeated_in_one_qualifier_keeps_the_first_and_counts_a_duplic
     ]
     assert verified.failure_counts()["duplicate"] == 2
     assert verified.n_failures == 2
+
+
+# A text pointer names a whole paragraph, so two different prints in one
+# paragraph share a pointer: they are two places, not a duplicate (#65). r1
+# prints "187" and "87"; an extractor listing both for one field (here
+# n_pos, so they disagree) keeps both, and nothing is a failure.
+def test_two_different_prints_in_one_paragraph_are_both_kept():
+    verified = verify_one({"id": "c1", "n_pos": [at("187", text("r1")), at("87", text("r1"))]})
+    (c,) = verified.comparisons
+    assert [o.found for o in c.n_pos] == ["187", "87"]
+    assert verified.failures == []
+
+
+# The first print in the paragraph fails ("188" is not in r1): the later,
+# correct print is still checked and kept, and the one failure is `absent`,
+# not a duplicate.
+def test_a_correct_print_after_a_failed_one_in_the_same_paragraph_is_kept():
+    verified = verify_one({"id": "c1", "n_pos": [at("188", text("r1")), at("187", text("r1"))]})
+    (c,) = verified.comparisons
+    assert [o.found for o in c.n_pos] == ["187"]
+    assert [(f.text, f.reason) for f in verified.failures] == [("188", "absent")]
+    assert verified.failure_counts()["duplicate"] == 0
+
+
+# The same print at the same pointer is still one place: "0.87" and "0·87"
+# normalise alike, so the second is a duplicate.
+def test_the_same_print_twice_in_one_paragraph_is_a_duplicate():
+    verified = verify_one({"id": "c1", "sensitivity": [at("0.87", text("r1")), at("0\u00b787", text("r1"))]})
+    (c,) = verified.comparisons
+    assert [o.found for o in c.sensitivity] == ["0\u00b787"]
+    assert [f.reason for f in verified.failures] == ["duplicate"]
 
 
 def test_record_for_another_document_is_refused():

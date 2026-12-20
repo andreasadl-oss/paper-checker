@@ -91,3 +91,12 @@ def test_a_test_count_cell_printed_twice_is_compared():
     assert (d.several, d.agree, d.disagree, d.undecidable) == (2, 1, 1, 0)
     assert [(x.field, [o.text for o in x.occurrences]) for x in d.disagreements] == [
         ("counts[0][1]", ["12", "13"])]
+
+
+def test_two_prints_in_one_paragraph_that_disagree_are_counted():
+    """"sensitivity 86% ... (87%)" in one paragraph: one pointer, two
+    places (#65). The verified record keeps both, and they disagree."""
+    record = VerifiedRecord.model_validate({"document": "D", "comparisons": [
+        {"id": "c1", "sensitivity": [_occ("86%", "p1"), _occ("87%", "p1")]}]})
+    d = diagnose(record)
+    assert (d.several, d.disagree) == (1, 1)

@@ -157,10 +157,12 @@ class Comparison(_Model, Generic[V]):
     subgroup has one comparison per cell of the split. Each field lists
     every occurrence of its value; an empty list means absent.
 
-    A pointer repeated within one field or qualifier still parses: the
-    provenance check keeps the first and drops the others as `duplicate`
-    failures (issue #65), so one sloppy line does not lose the paper. A
-    verified record has distinct pointers per field (`VerifiedRecord`)."""
+    A print repeated at one pointer within one field or qualifier still
+    parses: the provenance check keeps the first and drops the others as
+    `duplicate` failures (issue #65), so one sloppy line does not lose the
+    paper. Different prints at one pointer (two values in one paragraph)
+    are two places. A verified record has distinct places (pointer and
+    print) per field (`VerifiedRecord`)."""
     id: str = Field(min_length=1)  # unique within the record, e.g. "c1"
     index_test: list[V] = []
     reference_standard: list[V] = []
