@@ -156,6 +156,29 @@ def test_the_key_changes_with_the_model_the_prompt_or_the_document(tmp_path, mon
     assert cache_key(doc, "mistral:x") != cache_key(document("simple_table.xml"), "mistral:x")
 
 
+def test_the_key_changes_with_the_settings(tmp_path):
+    # Issue #65: the sampling settings as passed join the key.
+    fake = Canned({"comparisons": canned_comparisons("table_and_text.json")})
+    doc = document("table_and_text.xml")
+    extract(doc, model=fake.model, settings={"temperature": 0.0}, cache_dir=tmp_path)
+    extract(doc, model=fake.model, settings={"temperature": 0.7}, cache_dir=tmp_path)  # other value: a call
+    extract(doc, model=fake.model, cache_dir=tmp_path)                                # none given: a call
+    assert fake.calls == 3
+
+    # The same settings again: a hit for each.
+    again = extract(doc, model=fake.model, settings={"temperature": 0.7}, cache_dir=tmp_path)
+    extract(doc, model=fake.model, cache_dir=tmp_path)
+    assert fake.calls == 3
+    assert again.cached and again.request.settings == {"temperature": 0.7}
+    # The same settings given in another order: one key.
+    both = {"temperature": 0.0, "seed": 1}
+    extract(doc, model=fake.model, settings=both, cache_dir=tmp_path)
+    extract(doc, model=fake.model, settings={"seed": 1, "temperature": 0.0}, cache_dir=tmp_path)
+    assert fake.calls == 4
+    assert cache_key(doc, "mistral:x", {"temperature": 0.0}) != cache_key(doc, "mistral:x", {"temperature": 0.7})
+    assert cache_key(doc, "mistral:x") == cache_key(doc, "mistral:x", {})
+
+
 def test_no_model_is_validated_yet_so_every_output_is_marked_outside(tmp_path):
     fake = Canned({"comparisons": canned_comparisons("table_and_text.json")})
     result = extract(document("table_and_text.xml"), model=fake.model, cache_dir=tmp_path)

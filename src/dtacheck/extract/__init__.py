@@ -92,10 +92,12 @@ class Extraction(_Model):
         return None if self.record is None else self.record.failure_counts()
 
 
-def cache_key(document: Document, model: str | Model) -> CacheKey:
+def cache_key(document: Document, model: str | Model, settings: Mapping[str, Any] | None = None) -> CacheKey:
     """What a cached output is found by: model id, prompt hash (instructions
-    + output schema), document hash (the rendered document)."""
-    return CacheKey(model=_llm.model_id(model), prompt_sha=prompt_sha(), document_sha=document_sha(document))
+    + output schema), document hash (the rendered document), and the
+    sampling settings as passed (canonical JSON; None is {})."""
+    return CacheKey(model=_llm.model_id(model), prompt_sha=prompt_sha(), document_sha=document_sha(document),
+                    settings=cache.canonical_settings(settings))
 
 
 def _parse(responses: list[dict[str, Any]], document: Document) -> tuple[VerifiedRecord | None, str | None]:
@@ -114,9 +116,9 @@ def extract(document: Document, *, model: str | Model, settings: Mapping[str, An
     `model` is "provider:model id" (a pydantic-ai model object also works,
     for tests). `settings` are the sampling settings (e.g. `{"temperature":
     0.0}`), recorded with the output. A stored output for the same model,
-    prompt and document is used instead of a call. Raises ModelCallError
+    prompt, document and settings is used instead of a call. Raises ModelCallError
     if the model cannot be reached."""
-    key = cache_key(document, model)
+    key = cache_key(document, model, settings)
     entry = cache.load(Path(cache_dir), key)
     cached = entry is not None
     if entry is None:
