@@ -17,7 +17,7 @@ values are worked out by hand from those rules.
 import pytest
 
 from dtacheck.errors import InputError
-from dtacheck.pipeline.read import agree, read
+from dtacheck.pipeline.read import agree, most_precise, read
 
 
 @pytest.mark.parametrize("printed, kind, value", [
@@ -52,15 +52,44 @@ def test_read_refuses(printed, kind):
         read(printed, kind)
 
 
-# The provisional rule for a field with several occurrences (#63 replaces
-# it): one value if every occurrence reads the same, else none.
-def test_agree_same_value():
-    assert agree(["0.85", "0.85"]) == "0.85"
+# Agreement between the occurrences of one field (#63). Each printed value
+# stands for the interval of true values that round to it
+# (`Reported.conventional()`), on one scale: "%" makes a percentage; values
+# printed without it are percentages if all are above 1, proportions if
+# all are at most 1, and undecidable if mixed (the mapper's per-call
+# rule). Two occurrences agree if their intervals share more than one
+# point. Intervals below are worked by hand, on the percentage scale.
+
+@pytest.mark.parametrize("values, verdict", [
+    (["86%", "86.0%"], "agree"),        # [85.5, 86.5] and [85.95, 86.05]
+    (["86%", "0.86"], "agree"),         # [85.5, 86.5] and 0.86 a proportion: [85.5, 86.5]
+    (["86%", "0.861"], "agree"),        # [85.5, 86.5] and [86.05, 86.15]
+    (["86", "87%"], "disagree"),        # [85.5, 86.5] and [86.5, 87.5]: they touch at 86.5 only
+    (["86%", "87%"], "disagree"),       # the same intervals
+    (["86%", "86.5%"], "agree"),        # [85.5, 86.5] and [86.45, 86.55] share [86.45, 86.5]
+    (["86.0", "86%", "0.86"], "undecidable"),  # 86.0 above 1, 0.86 at most 1, both without %
+    (["86", "0.86"], "undecidable"),
+    (["86.0%"], "agree"),               # one occurrence agrees with itself
+])
+def test_agree_proportion(values, verdict):
+    assert agree(values, "proportion") == verdict
 
 
-def test_agree_one_occurrence():
-    assert agree(["86.0%"]) == "86.0%"
+@pytest.mark.parametrize("printed, verdict", [
+    (["40", "40"], "agree"),
+    (["40", "41"], "disagree"),         # counts are whole numbers: equal or not
+    (["1,234", "1234"], "agree"),       # after the thousands rule both read 1234
+])
+def test_agree_count(printed, verdict):
+    assert agree([read(p, "count") for p in printed], "count") == verdict
 
 
-def test_agree_differ_even_if_rounding_agrees():
-    assert agree(["86.0%", "86%"]) is None  # rounding-aware agreement is #63
+@pytest.mark.parametrize("values, cells, chosen", [
+    (["86%", "86.0"], [False, True], 1),        # 86.0 has a decimal more
+    (["86.0%", "86%"], [False, True], 0),       # the text's 86.0% is the more precise
+    (["86%", "0.861"], [True, False], 1),       # 0.861 is 86.1%: a decimal more than 86%
+    (["86%", "0.86"], [False, True], 1),        # 86% and 0.86 are equally precise: the cell
+    (["86%", "86%"], [False, False], 0),        # no cell: the first printed
+])
+def test_most_precise(values, cells, chosen):
+    assert most_precise(values, "proportion", cells) == chosen

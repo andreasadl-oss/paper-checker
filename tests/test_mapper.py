@@ -114,75 +114,57 @@ def test_table_and_text_middle_dot_occurrences_agree():
     ]
 
 
-def test_occurrences_differ_gives_variant_groups():
-    # reader-a: sensitivity "86.0" (t1[1,1]) vs "86%" (r1). Every unit of
-    # reader-a takes the sensitivity, so each is a group of two variants,
-    # one per printed value, everything else the same. Every value printed
-    # without "%" is above 1 in both variants: percent = true.
-    # reader-b: the sensitivity's upper limit "90.0" (t1[2,1]) vs "90.5"
-    # (r1): only the sensitivity CI unit is a group; the others are calls.
+def test_occurrences_that_agree_give_one_call_and_those_that_differ_a_variant_group():
+    # reader-a: sensitivity "86.0" (t1[1,1]) and "86%" (r1) agree (#63):
+    # 86.0 is above 1 without "%", a percentage, [85.95, 86.05], inside
+    # 86%'s [85.5, 86.5]. So each unit of reader-a is one call, with the
+    # more precise "86.0" and both places. Every value printed without "%"
+    # is above 1: percent = true.
+    # reader-b: the sensitivity's upper limit "90.0" (t1[2,1], [89.95,
+    # 90.05]) vs "90.5" (r1, [90.45, 90.55]) disagree: only the sensitivity
+    # CI unit is a variant group; the others are calls.
     mapped = map_record(verified("occurrences_differ"))
     assert mapped.unmapped == ()
     a_sizes = "n_pos: m1 | n_neg: m1 | n_total: m1"
-    a_common = {"n_pos": 50, "n_neg": 40, "n_total": 90}
+    a_common = {"n_pos": 50, "n_neg": 40, "n_total": 90, "sensitivity": "86.0", "specificity": "90.0"}
+    a_metrics = "sensitivity: t1[1,1], r1 | specificity: t1[1,2]"
     a_sens_ci = "sensitivity_ci_lower: t1[1,1] | sensitivity_ci_upper: t1[1,1]"
     a_spec_ci = "specificity_ci_lower: t1[1,2] | specificity_ci_upper: t1[1,2]"
     groups = [(g.comparison, g.check, g.metric, g.field, [(v.label, v.values, v.percent) for v in g.variants])
               for g in mapped.groups]
     assert groups == [
-        ("reader-a", "two-by-two", None, "sensitivity", [
-            (f"reader-a | variant 1/2 of sensitivity | {a_sizes} | sensitivity: t1[1,1] | specificity: t1[1,2]",
-             {**a_common, "sensitivity": "86.0", "specificity": "90.0"}, True),
-            (f"reader-a | variant 2/2 of sensitivity | {a_sizes} | sensitivity: r1 | specificity: t1[1,2]",
-             {**a_common, "sensitivity": "86%", "specificity": "90.0"}, True),
-        ]),
-        ("reader-a", "sens-spec-ci", "sensitivity", "sensitivity", [
-            (f"reader-a | variant 1/2 of sensitivity | {a_sens_ci} | {a_sizes} | sensitivity: t1[1,1] | "
-             "specificity: t1[1,2]",
-             {"metric": "sensitivity", "lower": "73.3", "upper": "94.2", **a_common,
-              "sensitivity": "86.0", "specificity": "90.0"}, True),
-            (f"reader-a | variant 2/2 of sensitivity | {a_sens_ci} | {a_sizes} | sensitivity: r1 | "
-             "specificity: t1[1,2]",
-             {"metric": "sensitivity", "lower": "73.3", "upper": "94.2", **a_common,
-              "sensitivity": "86%", "specificity": "90.0"}, True),
-        ]),
-        ("reader-a", "sens-spec-ci", "specificity", "sensitivity", [
-            (f"reader-a | variant 1/2 of sensitivity | {a_spec_ci} | {a_sizes} | sensitivity: t1[1,1] | "
-             "specificity: t1[1,2]",
-             {"metric": "specificity", "lower": "76.3", "upper": "97.2", **a_common,
-              "sensitivity": "86.0", "specificity": "90.0"}, True),
-            (f"reader-a | variant 2/2 of sensitivity | {a_spec_ci} | {a_sizes} | sensitivity: r1 | "
-             "specificity: t1[1,2]",
-             {"metric": "specificity", "lower": "76.3", "upper": "97.2", **a_common,
-              "sensitivity": "86%", "specificity": "90.0"}, True),
-        ]),
         ("reader-b", "sens-spec-ci", "sensitivity", "sensitivity_ci_upper", [
             ("reader-b | variant 1/2 of sensitivity_ci_upper | sensitivity_ci_lower: t1[2,1], r1 | "
-             "sensitivity_ci_upper: t1[2,1] | n_pos: m1 | n_neg: m1 | n_total: m1 | sensitivity: t1[2,1] | "
+             f"sensitivity_ci_upper: t1[2,1] | {a_sizes} | sensitivity: t1[2,1] | "
              "specificity: t1[2,2]",
-             {"metric": "sensitivity", "lower": "66.3", "upper": "90.0", **a_common,
+             {"metric": "sensitivity", "lower": "66.3", "upper": "90.0", "n_pos": 50, "n_neg": 40, "n_total": 90,
               "sensitivity": "80.0", "specificity": "85.0"}, True),
             ("reader-b | variant 2/2 of sensitivity_ci_upper | sensitivity_ci_lower: t1[2,1], r1 | "
-             "sensitivity_ci_upper: r1 | n_pos: m1 | n_neg: m1 | n_total: m1 | sensitivity: t1[2,1] | "
+             f"sensitivity_ci_upper: r1 | {a_sizes} | sensitivity: t1[2,1] | "
              "specificity: t1[2,2]",
-             {"metric": "sensitivity", "lower": "66.3", "upper": "90.5", **a_common,
+             {"metric": "sensitivity", "lower": "66.3", "upper": "90.5", "n_pos": 50, "n_neg": 40, "n_total": 90,
               "sensitivity": "80.0", "specificity": "85.0"}, True),
         ]),
     ]
     sizes = "n_pos: m1 | n_neg: m1 | n_total: m1 | sensitivity: t1[2,1] | specificity: t1[2,2]"
     common = {"n_pos": 50, "n_neg": 40, "n_total": 90, "sensitivity": "80.0", "specificity": "85.0"}
     assert [(c.check, c.label, c.values, c.percent) for c in mapped.calls] == [
+        ("two-by-two", f"reader-a | {a_sizes} | {a_metrics}", a_common, True),
+        ("sens-spec-ci", f"reader-a | {a_sens_ci} | {a_sizes} | {a_metrics}",
+         {"metric": "sensitivity", "lower": "73.3", "upper": "94.2", **a_common}, True),
+        ("sens-spec-ci", f"reader-a | {a_spec_ci} | {a_sizes} | {a_metrics}",
+         {"metric": "specificity", "lower": "76.3", "upper": "97.2", **a_common}, True),
         ("two-by-two", f"reader-b | {sizes}", common, True),
         ("sens-spec-ci", f"reader-b | specificity_ci_lower: t1[2,2] | specificity_ci_upper: t1[2,2] | {sizes}",
          {"metric": "specificity", "lower": "70.2", "upper": "94.3", **common}, True),
     ]
-    # Every call to run, in unit order: reader-a's three groups, then
+    # Every call to run, in unit order: reader-a's three calls, then
     # reader-b's two-by-two, its sensitivity CI group, its specificity CI.
     assert [(c.comparison, c.check, c.metric, c.variant and (c.variant.index, c.variant.of))
             for c in mapped.all_calls] == [
-        ("reader-a", "two-by-two", None, (1, 2)), ("reader-a", "two-by-two", None, (2, 2)),
-        ("reader-a", "sens-spec-ci", "sensitivity", (1, 2)), ("reader-a", "sens-spec-ci", "sensitivity", (2, 2)),
-        ("reader-a", "sens-spec-ci", "specificity", (1, 2)), ("reader-a", "sens-spec-ci", "specificity", (2, 2)),
+        ("reader-a", "two-by-two", None, None),
+        ("reader-a", "sens-spec-ci", "sensitivity", None),
+        ("reader-a", "sens-spec-ci", "specificity", None),
         ("reader-b", "two-by-two", None, None),
         ("reader-b", "sens-spec-ci", "sensitivity", (1, 2)), ("reader-b", "sens-spec-ci", "sensitivity", (2, 2)),
         ("reader-b", "sens-spec-ci", "specificity", None),
@@ -269,13 +251,41 @@ def test_nothing_extracted_for_a_check_gives_no_unit():
 # --- Occurrences that differ (variant rule, decided 2026-12-20) ---------------------------
 
 def test_two_fields_that_differ_are_not_mapped():
-    # Sensitivity "86.0" vs "86%" and specificity "90.0" vs "90%": two
-    # fields of one call differ, so no variants are made.
-    mapped = map_record(record(n_total=["90"], sensitivity=["86.0", "86%"], specificity=["90.0", "90%"]))
+    # Sensitivity "86.0" ([85.95, 86.05]) vs "88%" ([87.5, 88.5]) and
+    # specificity "90.0" ([89.95, 90.05]) vs "92%" ([91.5, 92.5]): two
+    # fields of one call disagree, so no variants are made.
+    mapped = map_record(record(n_total=["90"], sensitivity=["86.0", "88%"], specificity=["90.0", "92%"]))
     assert mapped.calls == () and mapped.groups == ()
     ((u),) = mapped.unmapped
     assert (u.check, u.reason, u.fields) == ("two-by-two", "occurrences-differ", ("sensitivity", "specificity"))
-    assert u.detail == "sensitivity: '86.0' at x1, '86%' at x2; specificity: '90.0' at x3, '90%' at x4"
+    assert u.detail == "sensitivity: '86.0' at x1, '88%' at x2; specificity: '90.0' at x3, '92%' at x4"
+
+
+def test_fields_whose_occurrences_agree_give_one_call_with_the_most_precise():
+    # Sensitivity "86.0" and "86%", specificity "90.0" and "90%": each pair
+    # agrees after rounding (#63), so one call. Each field uses its more
+    # precise value (86.0, 90.0: a decimal more) and names both places.
+    mapped = map_record(record(n_total=["90"], sensitivity=["86%", "86.0"], specificity=["90.0", "90%"]))
+    assert mapped.groups == () and mapped.unmapped == ()
+    (call,) = mapped.calls
+    assert (call.label, call.values, call.percent) == (
+        "c1 | n_total: x0 | sensitivity: x1, x2 | specificity: x3, x4",
+        {"n_total": 90, "sensitivity": "86.0", "specificity": "90.0"}, True)
+
+
+def test_equally_precise_occurrences_that_agree_use_the_table_cell():
+    # "0.86" (text) and "86%" (a cell) are equally precise ([85.5, 86.5]
+    # both): the cell's. Then "86%" carries its own scale and nothing is
+    # printed without "%": percent = false.
+    occ = [{"text": "0.86", "source": {"kind": "text", "paragraph": "x1"}, "start": 0, "end": 4, "found": "0.86"},
+           {"text": "86%", "source": {"kind": "cell", "table": "t1", "row": 1, "col": 1},
+            "start": 0, "end": 3, "found": "86%"}]
+    total = [{"text": "90", "source": {"kind": "text", "paragraph": "x0"}, "start": 0, "end": 2, "found": "90"}]
+    rec = VerifiedRecord.model_validate(
+        {"document": "D", "comparisons": [{"id": "c1", "n_total": total, "sensitivity": occ}]})
+    (call,) = map_record(rec).calls
+    assert (call.label, call.values, call.percent) == (
+        "c1 | n_total: x0 | sensitivity: x1, t1[1,1]", {"n_total": 90, "sensitivity": "86%"}, False)
 
 
 def test_a_variant_with_mixed_scales_is_an_input_error_in_its_group():
@@ -297,8 +307,9 @@ def test_a_variant_with_mixed_scales_is_an_input_error_in_its_group():
 
 
 def test_occurrences_reading_the_same_are_one_variant_place_each():
-    # "86%" twice and "86.0" once: two variants; the first has both places.
-    mapped = map_record(record(n_total=["90"], sensitivity=["86%", "86.0", "86%"]))
+    # "86%" twice and "87.0" once ([85.5, 86.5] vs [86.95, 87.05]: they
+    # disagree): two variants; the first has both places.
+    mapped = map_record(record(n_total=["90"], sensitivity=["86%", "87.0", "86%"]))
     ((group),) = mapped.groups
     assert [v.label for v in group.variants] == [
         "c1 | variant 1/2 of sensitivity | n_total: x0 | sensitivity: x1, x3",

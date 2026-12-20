@@ -19,23 +19,39 @@ The papers (all invented, ADR 0010), and their outcomes worked by hand:
   extracted, neither is mapped (missing-group-size).
 - no_document: its document is not in the papers directory: not read.
 
-The variant rule (decided 2026-12-20), on variants (PMC0000048): four
-cohorts, each n_pos 50 and n_neg 40, specificity "90.0" in a "%" column
-(36/40 = 90.0%: fits), and the sensitivity printed in Table 1 and again
-in the text:
+The variant rule (decided 2026-12-20) and agreement between occurrences
+(#63), on variants (PMC0000048): six cohorts, each n_pos 50 and n_neg 40,
+specificity "90.0" in a "%" column (36/40 = 90.0%: fits), and the
+sensitivity printed in Table 1 and again in the text. Rounding intervals
+on the percentage scale:
 
-- same-tier: "86%" (r1) and "86.0" (t1[1,1]). 43/50 = 86%, which fits
-  both: FEASIBLE twice, so one result, FEASIBLE. The variant reported is
-  the table cell's, variant 2.
-- tiers-differ: "86" (t1[2,1]) and "87%" (r2). 86 fits (43/50); for 87%
-  no TP fits (43/50 = 86%, 44/50 = 88%; the README's example): FEASIBLE
-  and INFEASIBLE, so no result: depends-on-occurrence, never a flag.
-- variant-error: "86.0" (t1[3,1]) and "0.86" (r3). Variant 1 reads 86.0
-  and 90.0 as percentages: FEASIBLE. Variant 2 has 0.86 and 90.0 without
-  "%", one at most 1 and one above: an input error. So no result:
-  depends-on-occurrence, with the reason kept.
-- two-fields: sensitivity "86.0" / "86%" and specificity "90.0" / "90%":
-  two fields differ, so no variants: occurrences-differ.
+- agree-rounding: "86%" (r1, [85.5, 86.5]) and "86.0" (t1[1,1], [85.95,
+  86.05]) agree: one call, with the more precise 86.0 and both places.
+  43/50 = 86.0%: FEASIBLE. No variant group.
+- tiers-differ: "86" (t1[2,1], [85.5, 86.5]) and "87%" (r2, [86.5,
+  87.5]) touch at 86.5 only: they disagree (read.py, `agree`). 86 fits
+  (43/50); for 87% no TP fits (43/50 = 86%, 44/50 = 88%; the README's
+  example): FEASIBLE and INFEASIBLE, so no result: depends-on-occurrence,
+  never a flag.
+- variant-error: "86.0" (t1[3,1]) and "0.86" (r3), both without "%", one
+  above 1 and one at most 1: undecidable, so they differ. Variant 1 reads
+  86.0 and 90.0 as percentages: FEASIBLE. Variant 2 has 0.86 and 90.0
+  without "%": an input error. So no result: depends-on-occurrence, with
+  the reason kept.
+- agree-two-fields: sensitivity "86.0" / "86%" and specificity "90.0" /
+  "90%" each agree: one call with 86.0 and 90.0: FEASIBLE.
+- same-tier: "86%" (r5, [85.5, 86.5]) and "88.0" (t1[5,1], [87.95,
+  88.05]) disagree. 43/50 = 86% and 44/50 = 88.0% both fit: FEASIBLE
+  twice, so one result, FEASIBLE. The variant reported is the table
+  cell's, variant 2.
+- two-fields: sensitivity "86.0" / "88%" and specificity "90.0" / "92%":
+  two fields disagree, so no variants: occurrences-differ.
+
+The experimental agreement diagnostic on it: eight fields printed twice
+(one sensitivity in each cohort, and the specificity in agree-two-fields
+and two-fields); agree 3 (agree-rounding's sensitivity, agree-two-fields'
+two), disagree 4 (tiers-differ, same-tier, both of two-fields), undecidable
+1 (variant-error).
 """
 
 import json
@@ -174,43 +190,59 @@ def test_variant_summary(variants):
     summary = run_corpus(*variants)
     no_tier = {"infeasible": zero(), "unusual_rounding": zero(), "feasible": zero(), "not_checkable": zero()}
     two = {"papers": 1, "comparisons": 2, "calls": 2}
+    three = {"papers": 1, "comparisons": 3, "calls": 3}
     assert summary["checks"]["two-by-two"] == {
         "declaration_source": "none",
         "present": None,
         "extraction_failures": {"absent": 0, "no-such-target": 0, "not-body": 0, "image-table": 0},
-        "extracted": {"papers": 1, "comparisons": 4, "calls": 4},
+        "extracted": {"papers": 1, "comparisons": 6, "calls": 6},
         "not_mapped": {"input-error": zero(), "occurrences-differ": one(), "missing-group-size": zero(),
                        "depends-on-occurrence": two},
         "variant_groups": {"agree": one(), "depends-on-occurrence": two},
-        "mapped": one(),
+        "mapped": three,
         "input_errors": zero(),
-        "results": one(),
-        "checked": one(),
-        "tiers": {**no_tier, "feasible": one()},
+        "results": three,
+        "checked": three,
+        "tiers": {**no_tier, "feasible": three},
         "notes": {},
         "flags": zero(),
     }
     assert summary["checks"]["sens-spec-ci"]["variant_groups"] == {"agree": zero(), "depends-on-occurrence": zero()}
 
 
+def test_occurrences_that_agree_give_one_plain_result(variants):
+    _, _, out = variants
+    run_corpus(*variants)
+    doc = json.loads((out / "variants.json").read_text())
+    rounding, two_fields, _ = doc["results"]
+    assert (rounding["comparison"], rounding["tier"], rounding["label"], rounding["inputs"]["sensitivity"]) == (
+        "agree-rounding", "feasible",
+        "agree-rounding | n_pos: m1 | n_neg: m1 | sensitivity: r1, t1[1,1] | specificity: t1[1,2]", "86.0")
+    assert "occurrences_differ" not in rounding
+    assert (two_fields["comparison"], two_fields["tier"], two_fields["inputs"]["sensitivity"],
+            two_fields["inputs"]["specificity"]) == ("agree-two-fields", "feasible", "86.0", "90.0")
+    assert two_fields["sources"] == {"n_pos": ["m1"], "n_neg": ["m1"], "sensitivity": ["t1[4,1]", "r4"],
+                                     "specificity": ["t1[4,2]", "r4"]}
+
+
 def test_variants_that_agree_give_one_result_carrying_every_variant(variants):
     _, _, out = variants
     run_corpus(*variants)
     doc = json.loads((out / "variants.json").read_text())
-    (result,) = doc["results"]
+    result = doc["results"][2]
     assert result["comparison"] == "same-tier"
     assert result["tier"] == "feasible"
     assert result["label"] == (
-        "same-tier | variant 2/2 of sensitivity | n_pos: m1 | n_neg: m1 | sensitivity: t1[1,1] | specificity: t1[1,2]"
+        "same-tier | variant 2/2 of sensitivity | n_pos: m1 | n_neg: m1 | sensitivity: t1[5,1] | specificity: t1[5,2]"
     )
-    assert result["inputs"]["sensitivity"] == "86.0"
+    assert result["inputs"]["sensitivity"] == "88.0"
     differ = result["occurrences_differ"]
     assert (differ["field"], differ["reported"], differ["reported_because"]) == ("sensitivity", 2, "table cell")
     assert [(v["variant"], v["value"], v["places"], v["tier"], v["notes"]) for v in differ["variants"]] == [
-        (1, "86%", ["r1"], "feasible", []),
-        (2, "86.0", ["t1[1,1]"], "feasible", []),
+        (1, "86%", ["r5"], "feasible", []),
+        (2, "88.0", ["t1[5,1]"], "feasible", []),
     ]
-    assert doc["summary"]["tiers"]["feasible"] == 1
+    assert doc["summary"]["tiers"]["feasible"] == 3
     assert "framing" not in doc  # no flag: the infeasible variant gives none
 
 

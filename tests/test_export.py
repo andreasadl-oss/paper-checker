@@ -39,20 +39,21 @@ def test_single_2x2_toml():
 
 
 def test_each_variant_is_its_own_entry():
-    # occurrences_differ: reader-a's three units are groups of two variants
-    # (sensitivity "86.0" / "86%"), reader-b's sensitivity CI one of two
-    # (upper limit "90.0" / "90.5"); with reader-b's two other calls, ten
-    # entries, every one read as percent. Nothing is left unmapped.
+    # occurrences_differ: reader-a's sensitivity "86.0" / "86%" agree
+    # (#63), so its three units are one call each; reader-b's sensitivity
+    # CI is a group of two variants (upper limit "90.0" / "90.5"); with
+    # reader-b's two other calls, seven entries, every one read as percent.
+    # Nothing is left unmapped.
     text = to_toml(verified("occurrences_differ"))
-    assert text.count("[[check]]") == 10
-    assert text.count("percent = true") == 10
-    assert text.count("| variant 1/2 of sensitivity |") == 3
+    assert text.count("[[check]]") == 7
+    assert text.count("percent = true") == 7
+    assert text.count("| variant 1/2 of sensitivity_ci_upper |") == 1
     assert text.count("| variant 2/2 of sensitivity_ci_upper |") == 1
     assert "# Not mapped" not in text
     assert text.split("\n\n")[1] == (
         "[[check]]\n"
-        'label = "reader-a | variant 1/2 of sensitivity | n_pos: m1 | n_neg: m1 | n_total: m1 | '
-        'sensitivity: t1[1,1] | specificity: t1[1,2]"\n'
+        'label = "reader-a | n_pos: m1 | n_neg: m1 | n_total: m1 | '
+        'sensitivity: t1[1,1], r1 | specificity: t1[1,2]"\n'
         'kind = "two-by-two"\n'
         "percent = true\n"
         "n_pos = 50\n"
@@ -83,8 +84,9 @@ def test_a_variant_that_is_an_input_error_is_listed_as_not_mapped():
 
 
 def test_unmapped_units_are_comments():
-    # Two fields differ: occurrences-differ, no call.
-    assert to_toml(record(n_total=["90"], sensitivity=["86.0", "86%"], specificity=["90.0", "90%"])).endswith(
+    # Two fields differ ("86.0" / "88%" and "90.0" / "92%" disagree):
+    # occurrences-differ, no call.
+    assert to_toml(record(n_total=["90"], sensitivity=["86.0", "88%"], specificity=["90.0", "92%"])).endswith(
         "# Not mapped:\n"
         "# c1, two-by-two: occurrences-differ (sensitivity, specificity)\n"
     )

@@ -13,8 +13,13 @@ The record's field names are the checks' input names, so the mapping is
 direct: every value field the check takes is passed when present. Nothing
 is derived: the checks themselves fill n_pos = TP + FN and n_neg = FP + TN
 from printed cells. Per field, each occurrence is `read` (decimal marks and
-thousands by field kind), and the occurrences must `agree` (provisional:
-the same string; #63 replaces it).
+thousands by field kind), and the occurrences must `agree` (#63): their
+rounding intervals overlap ("86.0" in a "%" column and "86%" in the text
+agree; "86%" and "87%" do not). When they agree the field uses one value,
+the most precise (`most_precise`: most decimals on one scale; ties -> the
+first in a table cell, else the first printed), and names every place. A
+field whose occurrences disagree, or whose scale is undecidable ("86" and
+"0.86", both without `%`), *differs*.
 
 A unit is not mapped when:
 
@@ -22,7 +27,7 @@ A unit is not mapped when:
   count `1,23`), or the call's values printed without `%` are some above 1
   and some at most 1, so no one scale reads them all;
 - **occurrences-differ**: two or more fields the call takes each have
-  occurrences that read differently. The call is not made at all, though
+  occurrences that differ. The call is not made at all, though
   it could be without those fields, so the number of variants stays
   small: a mapping outcome, not a tier or a flag;
 - **missing-group-size**: the checks need n_pos and n_neg (each printed,
@@ -30,8 +35,8 @@ A unit is not mapped when:
   input error, so the call is not made.
 
 **Variant groups** (decided 2026-12-20). When the occurrences of exactly
-one field the call takes read differently ("86.0" in a table, "86%" in
-the text), the unit is a `VariantGroup`: one call per distinct value of
+one field the call takes differ ("86" in a table, "87%" in the text), the
+unit is a `VariantGroup`: one call per distinct value of
 that field, in the order first printed, everything else the same. Each
 variant's label says so (`c1 | variant 1/2 of sensitivity | ...`) and
 names only the places that printed its value. A variant whose values mix
@@ -53,7 +58,7 @@ from fractions import Fraction
 from typing import Literal, Mapping
 
 from dtacheck.errors import InputError
-from dtacheck.pipeline.read import Kind, agree, read
+from dtacheck.pipeline.read import Kind, agree, most_precise, read
 from dtacheck.reported import Reported
 from dtacheck.schema.provenance import Verified, VerifiedRecord
 from dtacheck.schema.record import COUNT_FIELDS, Comparison, Pointer
@@ -150,8 +155,8 @@ class Unmapped:
 
 @dataclass(frozen=True)
 class VariantGroup:
-    """An extracted unit one of whose fields has occurrences that read
-    differently: one variant per distinct value, each a call or, if its
+    """An extracted unit one of whose fields has occurrences that
+    differ (#63): one variant per distinct value, each a call or, if its
     values cannot be called, an input error."""
 
     comparison: str
@@ -254,7 +259,13 @@ def _map_unit(
             errors[f] = str(e)
     if errors:
         return unmapped("input-error", tuple(errors), "; ".join(f"{f}: {e}" for f, e in errors.items()))
-    agreed = {f: agree(v) for f, v in read_values.items()}
+    agreed: dict[str, str | None] = {}
+    for f, values in read_values.items():
+        if agree(values, _kind(f)) == "agree":
+            cells = [o.source.kind == "cell" for o in present[f]]
+            agreed[f] = values[most_precise(values, _kind(f), cells)]
+        else:
+            agreed[f] = None
     differ = tuple(f for f, v in agreed.items() if v is None)
     if len(differ) > 1:
         detail = "; ".join(

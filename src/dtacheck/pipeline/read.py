@@ -15,20 +15,25 @@ before a call the mapper converts each occurrence by the kind of its field
 Then the provenance check's `normalise` (whitespace, minus signs, `87 %`
 -> `87%`), so the occurrences of a field compare as the provenance check
 matched them.
+
+Then whether the occurrences of a field agree (`agree`, #63), and which one
+the mapper uses when they do (`most_precise`).
 """
 
 from __future__ import annotations
 
 import re
+from fractions import Fraction
 from typing import Literal, Sequence
 
 from dtacheck.errors import InputError
-from dtacheck.reported import Reported
+from dtacheck.reported import Interval, Reported
 from dtacheck.schema.provenance import normalise
 
-__all__ = ["Kind", "agree", "read"]
+__all__ = ["Kind", "Verdict", "agree", "most_precise", "read"]
 
 Kind = Literal["count", "proportion"]
+Verdict = Literal["agree", "disagree", "undecidable"]
 
 _MIDDLE_DOT = re.compile(r"(?<=\d)\u00b7(?=\d)")
 _COMMA = re.compile(r"(?<=\d),(?=\d)")
@@ -56,10 +61,65 @@ def read(printed: str, kind: Kind) -> str:
     return text
 
 
-def agree(values: Sequence[str]) -> str | None:
-    """The one value a field's occurrences give, each already `read`, or
-    None if they differ ("occurrences differ"). Provisional: the same string
-    only, so "86%" and "86.0%" differ. Rounding-aware agreement is #63,
-    which replaces this function."""
-    distinct = set(values)
-    return values[0] if len(distinct) == 1 else None
+def _intervals(values: Sequence[str], kind: Kind) -> list[Interval] | None:
+    """The true values each occurrence (already `read`) stands for, on one
+    scale, or None if no one scale reads them all.
+
+    A count is a whole number: exactly itself. A proportion field is read as
+    `Reported.conventional()` reads it, on the scale the mapper's per-call
+    rule (mapper.py, `_percent`) gives: a value with `%` is a percentage by
+    its sign; values without it are percentages if all are above 1 (a
+    proportion is at most 1) and proportions if all are at most 1. A mix is
+    undecidable here, as it is an input error in a call.
+    """
+    if kind == "count":
+        return [Interval(Fraction(int(v)), Fraction(int(v))) for v in values]
+    bare = [v for v in values if not v.endswith("%")]
+    above = [v for v in bare if Reported(v).exact().lo > 1]
+    if above and len(above) < len(bare):
+        return None
+    return [Reported(v, percent=bool(above)).conventional() for v in values]
+
+
+def agree(values: Sequence[str], kind: Kind) -> Verdict:
+    """Whether a field's occurrences, each already `read`, agree (#63).
+
+    Two printed values agree if some true value is consistent with both:
+    their rounding intervals (`Reported.conventional()`, on one scale; see
+    `_intervals`) overlap. Counts therefore agree only if equal. A field's
+    occurrences agree if every pair does (for intervals on a line, that is
+    one true value consistent with all of them). If no one scale reads them
+    all ("86" and "0.86", both printed without `%`), "undecidable".
+
+    **The boundary.** `conventional()` is closed at both ends, so "86" and
+    "87%" ([85.5, 86.5] and [86.5, 87.5]) share the single point 86.5. Here
+    that is *not* agreement: they disagree. `reported.py` closes the ends so
+    that a check never flags an ambiguity (an exact half may have been
+    rounded either way). Agreement works the other way round: it merges
+    occurrences into one call and so skips the variant rule, which runs
+    each value and never flags unless all do. So the safe reading of an
+    exact half here is "disagree", and the intervals must share more than
+    one point. Two values printed at the same precision that differ (86%,
+    87%) then never agree, however rounded.
+    """
+    intervals = _intervals(values, kind)
+    if intervals is None:
+        return "undecidable"
+    if kind == "count":
+        return "agree" if len({i.lo for i in intervals}) == 1 else "disagree"
+    lo, hi = max(i.lo for i in intervals), min(i.hi for i in intervals)
+    return "agree" if lo < hi or len(intervals) == 1 else "disagree"
+
+
+def most_precise(values: Sequence[str], kind: Kind, cells: Sequence[bool]) -> int:
+    """The index of the occurrence to use for a field whose occurrences
+    `agree`: the most precise (the most decimals on one scale, i.e. the
+    narrowest interval: "0.861" is 86.1%, a decimal more than "86%"); among
+    equally precise ones, the first printed in a table cell (`cells`), else
+    the first printed."""
+    intervals = _intervals(values, kind)
+    assert intervals is not None, "the occurrences must agree"
+    widths = [i.hi - i.lo for i in intervals]
+    best = min(widths)
+    tied = [k for k, w in enumerate(widths) if w == best]
+    return next((k for k in tied if cells[k]), tied[0])

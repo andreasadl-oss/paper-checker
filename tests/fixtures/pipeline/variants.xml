@@ -1,16 +1,16 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Invented (ADR 0010): values printed differently in a table and in the text, for the variant rule (issue #46). -->
+<!-- Invented (ADR 0010): values printed differently in a table and in the text, for the variant rule (issue #46) and agreement between occurrences (#63). -->
 <article xmlns:xlink="http://www.w3.org/1999/xlink" article-type="research-article">
   <front>
     <article-meta>
       <article-id pub-id-type="pmcid">PMC0000048</article-id>
-      <title-group><article-title>An invented four-cohort accuracy study of test U</article-title></title-group>
+      <title-group><article-title>An invented six-cohort accuracy study of test U</article-title></title-group>
     </article-meta>
   </front>
   <body>
     <sec id="s1">
       <title>Methods</title>
-      <p id="m1">We evaluated test U against culture in four cohorts, each of 50 patients with the condition and 40 without.</p>
+      <p id="m1">We evaluated test U against culture in six cohorts, each of 50 patients with the condition and 40 without.</p>
     </sec>
     <sec id="s2">
       <title>Results</title>
@@ -26,6 +26,8 @@
             <tr><td>B</td><td>86</td><td>90.0</td></tr>
             <tr><td>C</td><td>86.0</td><td>90.0</td></tr>
             <tr><td>D</td><td>86.0</td><td>90.0</td></tr>
+            <tr><td>E</td><td>88.0</td><td>90.0</td></tr>
+            <tr><td>F</td><td>86.0</td><td>90.0</td></tr>
           </tbody>
         </table>
       </table-wrap>
@@ -33,6 +35,8 @@
       <p id="r2">In cohort B the sensitivity was 87%.</p>
       <p id="r3">In cohort C the sensitivity was 0.86.</p>
       <p id="r4">In cohort D the sensitivity was 86% and the specificity 90%.</p>
+      <p id="r5">In cohort E the sensitivity was 86%.</p>
+      <p id="r6">In cohort F the sensitivity was 88% and the specificity 92%.</p>
     </sec>
   </body>
 </article>
