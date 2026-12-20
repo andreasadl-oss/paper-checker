@@ -80,11 +80,14 @@ class Diagnostic:
 
 def _verdict(c: Comparison[Verified] | Summary[Verified] | HypothesisTest[Verified] | RegressionRow[Verified],
              field: str, occurrences: list[Verified]) -> Verdict:
+    kind = field_kind(field)
     try:
-        values = [read(o.text, field_kind(field)) for o in occurrences]
+        values = [read(o.text, kind) for o in occurrences]
     except InputError:
         return "undecidable"
-    return agree(values, field_kind(field), stated_percent(c, field))
+    # Only a proportion field has a stated scale (as in the mapper); a test's
+    # counts cell (`counts[i][j]`) is no attribute to look one up on.
+    return agree(values, kind, stated_percent(c, field) if kind == "proportion" else None)
 
 
 def diagnose(record: VerifiedRecord) -> Diagnostic:

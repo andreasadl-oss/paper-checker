@@ -78,3 +78,16 @@ def test_a_paper_with_every_value_printed_once_has_nothing_to_compare():
     d = diagnose(VerifiedRecord.model_validate({"document": "D", "comparisons": [
         _comparison("c1", n_total=["90"], sensitivity=["86%"])]}))
     assert (d.several, d.agree, d.disagree, d.undecidable, d.disagreements) == (0, 0, 0, 0, ())
+
+
+def test_a_test_count_cell_printed_twice_is_compared():
+    """A hypothesis test's counts cell printed in a table and in the text:
+    "5" and "5" agree, "12" and "13" disagree (counts that differ). The
+    cell names `counts[i][j]` are no record attribute; a count has no
+    stated scale, so the diagnostic must not look for one."""
+    d = diagnose(VerifiedRecord.model_validate({"document": "D", "comparisons": [], "tests": [
+        {"id": "h1", "counts": [[[_occ("5", "h1-a"), _occ("5", "h1-b")], [_occ("12", "h1-c"), _occ("13", "h1-d")]]]},
+    ]}))
+    assert (d.several, d.agree, d.disagree, d.undecidable) == (2, 1, 1, 0)
+    assert [(x.field, [o.text for o in x.occurrences]) for x in d.disagreements] == [
+        ("counts[0][1]", ["12", "13"])]
