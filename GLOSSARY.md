@@ -87,13 +87,18 @@ decisions, see `README.md` and `docs/adr/`.
   code from extracted facts) or *judgement* (made by the LLM, quoting its
   evidence; outside the thesis core). ADR 0014.
 - **Applicability**: share of papers where a check's inputs are present.
-  Measured from the inventory.
+  Measured from the inventory (a check's `present` count in the corpus
+  summary: its inputs printed in the body, as table or text).
 - **Inventory**: for every sampled paper, what it contains, recorded
   apart from extraction and whether or not anything is checked: which
   reported quantities and figure kinds are present (e.g. an empirical or
   smoothed ROC curve, a flow diagram) and in what form (a table as
   markup, a table only as an image, a supplement). Gives the
-  denominators: present → extracted → checked → tier.
+  denominators: present → extracted → checked → tier. Figures and image
+  tables from the JATS structure (a ROC curve from its label or caption,
+  its type, empirical or smoothed, labelled by hand on the pilot only);
+  the rest from an LLM call of its own, not extraction's, each place
+  checked like provenance. See `src/dtacheck/pipeline/inventory.py`.
 - **Paper record**: what extraction produces for one paper: the values
   it reports, grouped as the paper groups them (e.g. one index test
   against one reference standard), each with its provenance. What

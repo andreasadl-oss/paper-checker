@@ -36,7 +36,10 @@ Then a **corpus summary**, per check and stage, each counted as papers,
 comparisons and calls (a unit is one potential call: a comparison for
 two-by-two, a comparison's CI for one metric for sens-spec-ci):
 
-    present        from the inventory (#47, not built yet): null
+    present        from the inventory (#47), if one is given: papers whose
+                   inventory finds the check's inputs printed in the body
+                   (table or text); papers only, the inventory has no
+                   comparisons; null without an inventory
     extracted      units with a value that passed the provenance check
     not_mapped     per reason: input-error, occurrences-differ, missing-group-size,
                    depends-on-occurrence
@@ -59,7 +62,8 @@ two-by-two, a comparison's CI for one metric for sens-spec-ci):
                    (papers, comparisons, occurrences); never an extraction
                    failure
 
-and the extraction failures, overall and per check (occurrences in the
+and the inventory's own counts (`inventory`, see inventory.py; null
+without one), the extraction failures, overall and per check (occurrences in the
 fields the check takes), and `occurrence_agreement` (experimental): the
 agreement counts over the corpus and per paper.
 """
@@ -78,6 +82,9 @@ from dtacheck.cli import Outcome, evaluate, results_document
 from dtacheck.errors import InputError
 from dtacheck.pipeline.agreement import Diagnostic, diagnose
 from dtacheck.pipeline.export import entries
+from dtacheck.pipeline.inventory import Inventory
+from dtacheck.pipeline.inventory import load as load_inventories
+from dtacheck.pipeline.inventory import summarise as summarise_inventories
 from dtacheck.pipeline.mapper import (
     CHECKS,
     DECLARATION_SOURCE,
@@ -280,7 +287,20 @@ def _count(units: Iterable[Unit]) -> dict[str, int]:
     }
 
 
-def _check_summary(check: str, runs: list[PaperRun]) -> dict[str, object]:
+# The inventory's quantities (#47) that count as a check's inputs present.
+_PRESENT = {
+    "two-by-two": ("two_by_two", "sens_spec"),
+    "sens-spec-ci": ("sens_spec_ci",),
+}
+
+
+def _present(check: str, inventories: list[Inventory] | None) -> dict[str, int] | None:
+    if inventories is None:
+        return None
+    return {"papers": sum(1 for i in inventories if any(i.printed(q) for q in _PRESENT[check]))}
+
+
+def _check_summary(check: str, runs: list[PaperRun], inventories: list[Inventory] | None = None) -> dict[str, object]:
     def unit(run: PaperRun, obj: Call | Unmapped | VariantGroup) -> Unit:
         return (run.name, obj.comparison, obj.metric)
 
@@ -302,7 +322,7 @@ def _check_summary(check: str, runs: list[PaperRun]) -> dict[str, object]:
             notes.setdefault(code, set()).add(unit(run, c))
     return {
         "declaration_source": DECLARATION_SOURCE[check],
-        "present": None,  # from the inventory (#47), not built yet
+        "present": _present(check, inventories),
         "extraction_failures": {r: sum(f.reason == r for f in failures) for r in REASONS},
         "extracted": _count([unit(r, c) for r, c in calls] + [unit(r, u) for r, u in unmapped + depends]),
         "not_mapped": {
@@ -360,19 +380,23 @@ def _agreement_summary(runs: list[PaperRun]) -> dict[str, object]:
     }
 
 
-def summarise(runs: list[PaperRun], not_read: list[dict[str, str]]) -> dict[str, object]:
-    """The corpus summary of the papers run, and of the records not read."""
+def summarise(runs: list[PaperRun], not_read: list[dict[str, str]],
+              inventories: list[Inventory] | None = None) -> dict[str, object]:
+    """The corpus summary of the papers run, and of the records not read;
+    with the inventories (#47) if given."""
     failures = [f for run in runs for f in run.record.failures]
     return {
         "summary_version": SUMMARY_VERSION,
         "papers": {"records": len(runs) + len(not_read), "read": len(runs), "not_read": len(not_read)},
-        "present_from": "the inventory (#47), not built yet: every 'present' is null",
+        "present_from": ("the inventory (#47): papers whose inputs are printed in the body"
+                         if inventories is not None else "no inventory given: every 'present' is null"),
         "extraction_failures": {
             "papers": sum(1 for run in runs if run.record.failures),
             "occurrences": len(failures),
             "by_reason": {r: sum(f.reason == r for f in failures) for r in REASONS},
         },
-        "checks": {check: _check_summary(check, runs) for check in CHECKS},
+        "checks": {check: _check_summary(check, runs, inventories) for check in CHECKS},
+        "inventory": None if inventories is None else summarise_inventories(inventories),
         "occurrence_agreement": _agreement_summary(runs),
         "not_read": not_read,
     }
@@ -380,10 +404,12 @@ def summarise(runs: list[PaperRun], not_read: list[dict[str, str]]) -> dict[str,
 
 # --- Corpus ----------------------------------------------------------------------------------
 
-def run_corpus(records: Path, papers: Path, out: Path = DEFAULT_OUT) -> dict[str, object]:
+def run_corpus(records: Path, papers: Path, out: Path = DEFAULT_OUT, inventory: Path | None = None) -> dict[str, object]:
     """Run every `*.json` record in `records` against `papers/<document>.xml`;
     write `<record>.json` per paper and `summary.json` under `out`; return
-    the summary. A record that cannot be read, or whose document is
+    the summary. `inventory` is a directory of stored inventories
+    (`python -m dtacheck.pipeline.inventory`), counted over every paper
+    it holds, with or without a record. A record that cannot be read, or whose document is
     missing or does not match, is listed as not read."""
     runs: list[PaperRun] = []
     not_read: list[dict[str, str]] = []
@@ -406,6 +432,6 @@ def run_corpus(records: Path, papers: Path, out: Path = DEFAULT_OUT) -> dict[str
         runs.append(run)
         (out / f"{path.stem}.json").write_text(json.dumps(run.to_json(), indent=2, ensure_ascii=False) + "\n",
                                                encoding="utf-8")
-    summary = summarise(runs, not_read)
+    summary = summarise(runs, not_read, None if inventory is None else load_inventories(inventory))
     (out / "summary.json").write_text(json.dumps(summary, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return summary

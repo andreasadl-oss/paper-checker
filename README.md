@@ -641,7 +641,7 @@ The checks are deterministic, following forensic metascience (Heathers
 adapters/  -> raw paper (JATS XML now, PDF later) to a normalised document
 extract/   -> LLM maps document to schema, with provenance for every value
 schema/    -> the shared structured paper format (the only thing checks see)
-pipeline/  -> mappers (paper record to check calls, in code), paper.toml export, runner
+pipeline/  -> mappers (paper record to check calls, in code), paper.toml export, runner, inventory
 checks/    -> one module per catalogue check, pure functions, no I/O
 corpus/    -> Europe PMC / PMC OA queries, download, caching
 validation/-> hand labels, planted errors, inter-rater agreement (κ)
@@ -694,6 +694,21 @@ a corpus summary (counts per check: extracted, not mapped by reason,
 variant groups, mapped, checked, per tier, per note, flags) under `data/private/pipeline/results/`,
 with an experimental count of fields whose occurrences agree, disagree
 or cannot be compared (#63; a pipeline diagnostic, never a flag).
+`python -m dtacheck.pipeline.inventory PAPERS --model M` takes each
+paper's **inventory** (#47; GLOSSARY): what it contains, apart from
+extraction, for the denominators. Tables printed only as images,
+supplements and figures (ROC curve, scatter plot, flow diagram, other,
+from their labels and captions; no image is read) come from the JATS
+structure; where the check inputs (2×2 cells, sensitivity and
+specificity, their CIs, group sizes, AUC) and the statements the
+rule-declared checks need are printed comes from a separate LLM call
+with its own prompt, each place checked like provenance, the form
+(table, text, only an image, only a supplement, absent) decided in code.
+Inventories go under `data/private/pipeline/inventory/`; given to the
+runner with `--inventory`, they fill each check's `present` count and add
+the inventory's counts to the corpus summary, among them the papers with
+a ROC curve that print neither 2×2 cells nor a sensitivity or
+specificity.
 
 ## Credits
 

@@ -314,3 +314,53 @@ def test_agreement_diagnostic_in_the_corpus_summary(variants):
         "several": 8, "agree": 3, "disagree": 4, "undecidable": 1,
         "by_paper": [{"paper": "variants", "several": 8, "agree": 3, "disagree": 4, "undecidable": 1}],
     }
+
+
+# --- The inventory (#47) -------------------------------------------------------------------
+
+def test_with_inventories_the_summary_counts_what_is_present(corpus, tmp_path):
+    """Two stored inventories (invented): PMC0000001 prints a sensitivity in a table and
+    its CI in the text; PMC0000047 prints sensitivity and specificity only in the text,
+    no CI, and has a ROC figure. Present for two-by-two: 2 papers; for sens-spec-ci: 1."""
+    from dtacheck.pipeline.inventory import Inventory, summarise
+
+    def inventory(document: str, forms: dict[str, str], roc: bool) -> Inventory:
+        quantities = {q: {"form": forms.get(q, "absent")}
+                      for q in ("two_by_two", "sens_spec", "sens_spec_ci", "group_sizes", "auc")}
+        return Inventory.model_validate({
+            "document": document, "tables": {"markup": [], "image": []}, "supplements": [],
+            "figures": [{"id": "f1", "label": None, "kinds": ["roc"]}] if roc else [],
+            "quantities": quantities,
+            "statements": {s: [] for s in ("scale_range", "integer_scoring", "binary_counts", "categories")},
+            "llm": {"key": {"model": "test:fake", "prompt_sha": "p", "document_sha": "d"}, "request": {},
+                    "model_reported": None, "cached": True},
+        })
+
+    stored = tmp_path / "inventory"
+    stored.mkdir()
+    inventories = [inventory("PMC0000001", {"sens_spec": "table", "sens_spec_ci": "text"}, roc=False),
+                   inventory("PMC0000047", {"sens_spec": "text"}, roc=True)]
+    for inv in inventories:
+        (stored / f"{inv.document}.json").write_text(inv.model_dump_json())
+
+    summary = run_corpus(*corpus, inventory=stored)
+    assert summary["checks"]["two-by-two"]["present"] == {"papers": 2}
+    assert summary["checks"]["sens-spec-ci"]["present"] == {"papers": 1}
+    assert summary["inventory"] == summarise(inventories)
+    assert summary["inventory"]["roc_without_printed_values"] == {"papers": 0, "unknown": 0}
+
+
+def test_without_inventories_present_is_null(corpus):
+    summary = run_corpus(*corpus)
+    assert summary["inventory"] is None
+    assert summary["checks"]["two-by-two"]["present"] is None
+
+
+def test_entry_point_takes_an_inventory_directory(corpus, tmp_path, capsys):
+    records, papers, out = corpus
+    stored = tmp_path / "inventory"
+    stored.mkdir()
+    assert main([str(records), str(papers), "--out", str(out), "--inventory", str(stored)]) == 0
+    summary = json.loads((out / "summary.json").read_text())
+    assert summary["checks"]["two-by-two"]["present"] == {"papers": 0}
+    assert "inventory: 0 papers" in capsys.readouterr().out

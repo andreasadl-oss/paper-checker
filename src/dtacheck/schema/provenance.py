@@ -40,7 +40,10 @@ from dtacheck.schema.record import (
     _unique_ids,
 )
 
-__all__ = ["REASONS", "Failure", "Verified", "VerifiedRecord", "normalise", "states_percent", "verify"]
+__all__ = [
+    "REASONS", "Failure", "Reason", "Verified", "VerifiedRecord", "check_occurrence", "normalise", "states_percent",
+    "verify",
+]
 
 # --- Normalisation ---------------------------------------------------------------------------
 
@@ -232,6 +235,13 @@ def _check(occurrence: Printed, doc: Document, scale: bool = False) -> Verified 
         slots = (c.row, c.col, c.rowspan, c.colspan)
     return Verified(text=occurrence.text, source=occurrence.source, start=start, end=end,
                     found=target[start:end], slots=slots)
+
+
+def check_occurrence(occurrence: Printed, document: Document) -> Verified | Reason:
+    """One occurrence checked on its own, as `verify` checks each: the
+    verified occurrence, or why it fails. For anything else that points
+    into a document the same way (the inventory, #47)."""
+    return _check(occurrence, document)
 
 
 def verify(record: PaperRecord, document: Document) -> VerifiedRecord:

@@ -5,4 +5,6 @@
     export   check calls -> a paper.toml that `dtacheck run` accepts
     runner   records + JATS -> verify -> map -> run -> per-paper JSON and
              a corpus summary (`python -m dtacheck.pipeline`)
+    inventory  what each paper contains, for the denominators (#47;
+             `python -m dtacheck.pipeline.inventory`)
 """
