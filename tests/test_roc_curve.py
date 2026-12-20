@@ -116,6 +116,19 @@ def test_operating_point_off_the_curve_is_infeasible():
     assert r.inputs_tested == ("corners", "n_pos", "n_neg", "sensitivity", "specificity", "auc")
 
 
+# (ii-b) Sensitivity 60%, specificity 80%: TP / 4 would have to lie in
+# [.595, .605], TP in [2.38, 2.42], or truncated in [.60, .61), TP in
+# [2.4, 2.44): no whole TP. So the point fits no 2x2 table with n_pos = 4
+# and n_neg = 5, whatever the curve: INFEASIBLE, as cutoff-table flags a
+# row that fits no table (the operating point is entered only here).
+def test_operating_point_that_fits_no_table_is_infeasible():
+    r = roc(sensitivity="60%", specificity="80%")
+    assert r.tier is Tier.INFEASIBLE
+    assert r.operating_point == "sensitivity 60%, specificity 80% fits no 2x2 table with n_pos = 4 and n_neg = 5"
+    assert "fits no 2x2 table" in r.explanation
+    assert r.inputs_tested == ("corners", "n_pos", "n_neg", "sensitivity", "specificity")
+
+
 # (iii) Corner 3 read at (0.3, 0.744) in place of (0.196, 0.744). FP / 5 is 0.2
 # or 0.4; both are 0.1 from 0.3, beyond the tolerance 0.02. No grid point fits:
 # the curve cannot be empirical on n_neg = 5. INFEASIBLE.

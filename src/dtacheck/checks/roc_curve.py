@@ -36,6 +36,13 @@ Every test below asks whether **every** curve through those counts fails
   corner: it may lie on a run between two). Otherwise the point must lie,
   for some two neighbouring corners, between the lowest counts of the first
   and the highest of the second: a monotone path never leaves that box.
+  A point that fits no 2x2 table on n_pos and n_neg at all is INFEASIBLE
+  here, as cutoff-table flags a row whose own values fit no table: the
+  operating point is the claim under test and is entered only here, so
+  no other result would carry the flag. auc-grain and sens-spec-ci differ:
+  there the prevalence or the table only feeds the claim under test (the
+  AUC, the CI), and its own misfit belongs to `two-by-two`, so they return
+  NOT_CHECKABLE (ADR 0012).
 - (d) AUC: when every corner snaps, the trapezoid rule over the snapped
   corners gives the AUC exactly. Otherwise the AUC lies between the least
   and the greatest area of a monotone path through one allowed count per
