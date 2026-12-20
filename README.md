@@ -118,6 +118,7 @@ never what a check computes.
 | `grimmer` | Can a mean and SD of integer-scored data take the reported values? | §4.6 |
 | `debit` | Can a binary (0/1) variable have the reported mean and SD? | §6.1 |
 | `scatter-count` | Does a scatter plot of one sample show no more distinct markers than the reported n? | §7.1 |
+| `scatter-stats` | Can n points under the marks read from a scatter plot have the reported medians, quartiles and means (and, as a note, r)? | §7.1 |
 | `roc-curve` | Can corners read from an ROC figure be the empirical ROC curve on n_pos and n_neg, with the reported operating point and AUC? | DTA addition |
 | `multiple-testing` | Is every adjusted p at least its raw p, and does a Benjamini–Hochberg recomputation give the adjusted ones? | DTA addition |
 
@@ -203,6 +204,8 @@ dtacheck grim-percentage --percentage 49.1% --n 160 --binary-data
 dtacheck grim-percentage --percentage 49.1% --max-n 161 --binary-data
 dtacheck debit --mean 0.01 --sd 0.75 --n 2988 --binary-data
 dtacheck scatter-count --markers 26 --n 25 --one-sample
+dtacheck scatter-stats --marker 1 10 --marker 2 20 --marker 3 30 --overlap 4 40 \
+    --tolerance-x 0.1 --tolerance-y 0.4 --n 5 --x-median 3.5 --r .9 --one-sample
 dtacheck roc-curve --corner 0.004 0.493 --corner 0.207 0.508 --corner 0.196 0.744 \
     --corner 0.603 0.757 --corner 0.592 0.991 --tolerance 0.02 --n-pos 4 --n-neg 5 \
     --sensitivity 75% --specificity 80% --auc .80 --empirical-curve
@@ -598,6 +601,25 @@ are not data. The count is yours (a figure reader may supply it later),
 and the check runs only when you declare that the plot shows one sample,
 one marker per participant (`--one-sample`, or `one_sample = true` in a
 file): no pooled groups, repeated time points or plotted group means.
+Statistics read off a scatter plot (`scatter-stats`) take the marks you
+read: each distinct marker (`--marker X Y`) and each overlap blob
+(`--overlap X Y`, at its centre), in data units (in a file `markers =
+[["1", "10"], ...]` and `overlaps = [...]`), a tolerance per axis
+(`tolerance_x`, `tolerance_y`: how far a read position may lie from the
+true one, in data units; shown in the output), and the reported n. Each
+mark holds at least one point; the n − marks points not seen are hidden
+under some mark, which one unknown. A reported median, Q1, Q3 or mean of
+either axis (`x_median`, `y_q3`, ...: you say which axis each belongs to)
+is flagged only when no placement of the hidden points, with every point
+anywhere within the tolerance, gives it under any of R's quantile types
+1–9. A reported `r` (Pearson or Spearman) is only ever a note
+(`r-within-placements`, `r-outside-placements`): the range of r over
+placements of the hidden points at mark centres, which the hidden points
+alone can make wide. More marks than n is `scatter-count`'s flag; this
+check then tests nothing. It runs only when you declare that the plot
+shows one sample, the one the statistics describe (`--one-sample`).
+Regression slopes and SDs are not taken. A flag rests on the tolerance:
+declare one no smaller than the figure's real error.
 An ROC curve read from a figure (`roc-curve`) is entered as its corners,
 every corner in order from (0, 0) to (1, 1), each `--corner X Y` in data
 units (x = 1 − specificity, y = sensitivity, as proportions; in a file

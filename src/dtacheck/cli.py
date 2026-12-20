@@ -543,9 +543,10 @@ def _add_check_parser(sub: Any, spec: CheckSpec) -> None:
             )
             continue
         if i.kind == "points":
+            one = i.name.removesuffix("s").replace("_", "-")  # corners: --corner X Y, once per corner
             p.add_argument(
-                "--corner", dest=i.name, nargs=2, action="append", metavar=("X", "Y"),
-                required=i.required, help=help_ + "; give --corner once per corner, in order",
+                f"--{one}", dest=i.name, nargs=2, action="append", metavar=("X", "Y"),
+                required=i.required, help=help_ + f"; give --{one} once per {one}",
             )
             continue
         if i.kind == "table":

@@ -1518,6 +1518,37 @@ def test_roc_curve_help_and_bad_input(capsys, tmp_path):
     assert code == 2 and "corners must be a list of points" in err
 
 
+# --- Scatter-plot statistics --------------------------------------------------------
+# Inputs from test_scatter_stats.py: markers (1, 10), (2, 20), (3, 30) and an
+# overlap blob at (4, 40), tolerance x 0.1, y 0.4, n = 5 (1 hidden). The X
+# median lies in [0.9, 3.1] under any quantile type, so 3.5 is flagged.
+SCATTER = ["--marker", "1", "10", "--marker", "2", "20", "--marker", "3", "30", "--overlap", "4", "40",
+           "--tolerance-x", "0.1", "--tolerance-y", "0.4", "--n", "5", "--one-sample"]
+
+
+def test_scatter_stats_from_flags(capsys):
+    code, out, _ = run(capsys, "scatter-stats", *SCATTER, "--x-median", "3.5", "--r", ".9")
+    assert code == 1
+    assert "scatter-stats [EXPERIMENTAL check]: INFEASIBLE" in out
+    assert "tolerance: x 0.1, y 0.4 (declared)" in out
+    assert "median of X 3.5: 0.9 to 3.1 (any quantile type, R types 1-9), fits no type" in out
+    # The marks lie on y = 10x, so every placement gives r = 1: .9 misses it.
+    assert "meets neither range" in out and "[r-outside-placements]" in out
+
+
+def test_scatter_stats_from_toml_json(capsys, tmp_path):
+    toml = (
+        '[[check]]\nlabel = "Figure 2"\nkind = "scatter-stats"\nn = 5\ntolerance_x = "0.1"\n'
+        'tolerance_y = 0.4\nmarkers = [["1", "10"], ["2", "20"], [3, 30]]\noverlaps = [["4", "40"]]\n'
+        'x_median = "2.5"\none_sample = true\n'
+    )
+    code, out, _ = run(capsys, "run", "--json", write(tmp_path, toml))
+    assert code == 0
+    [result] = json.loads(out)["results"]
+    assert result["tier"] == "feasible"
+    assert result["evidence"]["marks"] == "3 distinct markers, 1 overlap blob; n = 5, so 1 point hidden"
+
+
 # --- Multiple testing ------------------------------------------------------------
 # Inputs from test_multiple_testing.py: raw .010, .020, .030, .040 give BH .040
 # each; the raw values printed again as "adjusted" are not BH for tests 1 to 3.

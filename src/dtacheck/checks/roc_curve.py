@@ -54,7 +54,7 @@ the grid), and when nothing could have failed (ADR 0012).
 A flag rests on the declared tolerance: one smaller than the figure's real
 error can flag an honest curve. The spike measured the reader on clean
 rendered plots only, a best case; calibrate on published figures before a
-flag rests on points read from an image. AUC confidence intervals are out.
+flag rests on points read from an image (ADR 0014). AUC confidence intervals are out.
 
 This module is pure: no I/O, no LLM, exact rational arithmetic throughout.
 """

@@ -749,6 +749,59 @@ _SPECS = (
         requires="the marker count, n and the declaration that the plot shows one sample",
     ),
     CheckSpec(
+        name="scatter-stats",
+        description=(
+            "Can n points under the marks read from a scatter plot have the reported medians, quartiles "
+            "and means (and, as a note, r)?"
+        ),
+        source="catalogue no. 26; Heathers (2025) §7.1, Scatter plots (XY data)",
+        thesis_core=False,
+        function="dtacheck.checks.scatter_stats:check_scatter_stats",
+        inputs=(
+            Input(
+                "markers", "points",
+                "each distinct marker read from the plot, X Y in data units (legend symbols are not data)",
+                required=True,
+            ),
+            Input(
+                "overlaps", "points",
+                "each overlap blob read from the plot, X Y in data units at its centre; a blob holds at "
+                "least one point, possibly more",
+            ),
+            Input(
+                "tolerance_x", "number",
+                "how far a read X may lie from the true one, in data units (declared; a figure reader "
+                "states it: half a marker plus half a pixel)",
+                required=True,
+            ),
+            Input("tolerance_y", "number", "the same for Y, in data units (declared)", required=True),
+            Input("n", "count", "the reported number of participants the plot shows", required=True),
+            Input("x_median", "reported", "reported median of X (the horizontal axis), as printed", percent_allowed=False),
+            Input("x_q1", "reported", "reported first quartile (lower end of the IQR) of X (the horizontal axis), as printed", percent_allowed=False),
+            Input("x_q3", "reported", "reported third quartile (upper end of the IQR) of X (the horizontal axis), as printed", percent_allowed=False),
+            Input("x_mean", "reported", "reported mean of X (the horizontal axis), as printed", percent_allowed=False),
+            Input("y_median", "reported", "reported median of Y (the vertical axis), as printed", percent_allowed=False),
+            Input("y_q1", "reported", "reported first quartile (lower end of the IQR) of Y (the vertical axis), as printed", percent_allowed=False),
+            Input("y_q3", "reported", "reported third quartile (upper end of the IQR) of Y (the vertical axis), as printed", percent_allowed=False),
+            Input("y_mean", "reported", "reported mean of Y (the vertical axis), as printed", percent_allowed=False),
+            Input(
+                "r", "reported",
+                "reported correlation of X and Y (Pearson or Spearman), as printed; only ever a note",
+                percent_allowed=False,
+            ),
+            Input(
+                "one_sample", "declaration",
+                "declare that the plot shows one sample, one point per participant, and that it is the "
+                "sample the reported statistics describe (which value belongs to which axis is yours to "
+                "say); without it nothing is tested",
+            ),
+        ),
+        requires=(
+            "the markers (and any overlap blobs), both tolerances, n, the declaration that the plot shows "
+            "the one sample analysed, and at least one reported median, quartile, mean or r"
+        ),
+    ),
+    CheckSpec(
         name="roc-curve",
         description=(
             "Can corners read from an ROC figure be the empirical ROC curve on n_pos and n_neg, with the "

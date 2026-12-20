@@ -62,7 +62,10 @@ decisions, see `README.md` and `docs/adr/`.
   magnitude smaller (STALT; k = 6 by default, a run setting);
   `decision-error`: no reading fits and every reading tried recomputes p
   on the other side of alpha (a run setting, .05 by default) from the
-  reported claim (statcheck's "decision error"). Not a tier: it neither makes nor clears a flag, and it is
+  reported claim (statcheck's "decision error"); `r-within-placements` /
+  `r-outside-placements`: the printed r of a scatter plot meets / misses
+  the range of r over placements of the hidden points (`scatter-stats`;
+  r is never a tier there). Not a tier: it neither makes nor clears a flag, and it is
   carried whatever the tier, a flag included (docs/adr/0013).
 - **Run setting**: a choice made once for a whole run, not a value from
   the paper (e.g. `stalt_k`, `alpha`): a command-line option on each check that
@@ -76,7 +79,15 @@ decisions, see `README.md` and `docs/adr/`.
 - **Tolerance (of a read figure)**: how far, in data units on either axis,
   a point read from a figure may lie from the true one. Declared by the
   user (a figure reader states it: half the line width plus half a pixel)
-  and shown in the output. Used by `roc-curve` (issue 39).
+  and shown in the output, per axis where the axes differ. Used by
+  `roc-curve` (issue 39) and `scatter-stats` (issue 38).
+- **Mark (of a scatter plot)**: a distinct marker or an overlap blob read
+  from the plot. Each holds at least one point, never assumed more (a
+  blob's size is no evidence of how many). Used by `scatter-stats`.
+- **Hidden point**: one of the n − marks points a scatter plot does not
+  show; it lies within the tolerance of some mark, which one unknown.
+- **Placement**: one choice of where the hidden points lie. A statistic
+  is flagged only when no placement fits it (ADR 0014).
 - **Snapping**: reading a corner of an empirical ROC curve as one grid
   point (FP / n_neg, TP / n_pos). An axis snaps only when its step is
   wider than twice the tolerance; otherwise the corner is the range of
