@@ -6,7 +6,8 @@ comparison gets one `two-by-two` call, and one `sens-spec-ci` call per
 metric (sensitivity, specificity) with a CI limit extracted. A **unit** is
 one such potential call; a unit is *extracted* when at least one of its
 values passed the provenance check, and each extracted unit is either
-mapped (a `Call`) or not (an `Unmapped`, with its reason).
+mapped (a `Call`), a variant group (a `VariantGroup`, below) or not
+mapped (an `Unmapped`, with its reason).
 
 The record's field names are the checks' input names, so the mapping is
 direct: every value field the check takes is passed when present. Nothing
@@ -20,13 +21,23 @@ A unit is not mapped when:
 - **input-error**: an occurrence cannot be read as its field's kind (a
   count `1,23`), or the call's values printed without `%` are some above 1
   and some at most 1, so no one scale reads them all;
-- **occurrences-differ**: a field the call takes has occurrences that read
-  differently ("86.0" in a table, "86%" in the text). The call is not
-  made at all, though it could be without that field: a mapping outcome,
-  not a tier or a flag;
+- **occurrences-differ**: two or more fields the call takes each have
+  occurrences that read differently. The call is not made at all, though
+  it could be without those fields, so the number of variants stays
+  small: a mapping outcome, not a tier or a flag;
 - **missing-group-size**: the checks need n_pos and n_neg (each printed,
   or given by its two cells), or n_total; without them they stop with an
   input error, so the call is not made.
+
+**Variant groups** (decided 2026-12-20). When the occurrences of exactly
+one field the call takes read differently ("86.0" in a table, "86%" in
+the text), the unit is a `VariantGroup`: one call per distinct value of
+that field, in the order first printed, everything else the same. Each
+variant's label says so (`c1 | variant 1/2 of sensitivity | ...`) and
+names only the places that printed its value. A variant whose values mix
+scales is an input error (an `Unmapped` in the group); the runner then
+gives the group no result. The runner runs every variant and keeps a
+result only if all give the same tier (`runner.py`).
 
 **Scale.** A check call has one `percent` switch for every printed value
 without `%`. A value with `%` is a percentage by its sign. Values without
@@ -47,7 +58,9 @@ from dtacheck.reported import Reported
 from dtacheck.schema.provenance import Verified, VerifiedRecord
 from dtacheck.schema.record import COUNT_FIELDS, Comparison, Pointer
 
-__all__ = ["CHECKS", "DECLARATION_SOURCE", "Call", "Mapped", "Unmapped", "map_record", "where"]
+__all__ = [
+    "CHECKS", "DECLARATION_SOURCE", "Call", "Mapped", "Unmapped", "Variant", "VariantGroup", "map_record", "where",
+]
 
 CHECKS = ("two-by-two", "sens-spec-ci")
 # ADR 0014: neither check takes a declaration.
@@ -78,6 +91,21 @@ def where(p: Pointer) -> str:
 
 
 @dataclass(frozen=True)
+class Variant:
+    """Which variant of a group a call (or a variant's input error) is: the
+    field whose occurrences differ, the value used, and its place, from 1."""
+
+    field: str
+    value: str
+    index: int
+    of: int
+
+    @property
+    def label(self) -> str:
+        return f"variant {self.index}/{self.of} of {self.field}"
+
+
+@dataclass(frozen=True)
 class Call:
     """One check call: the inputs, as `dtacheck run` takes them (counts as
     ints, reported values as strings), and for each record field used, the
@@ -89,12 +117,15 @@ class Call:
     percent: bool
     sources: dict[str, tuple[Pointer, ...]]  # record field -> places, in input order
     metric: str | None = None  # sens-spec-ci: the metric whose CI this is
+    variant: Variant | None = None  # set for a call in a variant group
 
     @property
     def label(self) -> str:
-        """The comparison id and every occurrence used, field by field."""
+        """The comparison id, the variant if any, and every occurrence used,
+        field by field."""
         parts = [f"{name}: {', '.join(where(p) for p in places)}" for name, places in self.sources.items()]
-        return " | ".join([self.comparison, *parts])
+        variant = [self.variant.label] if self.variant else []
+        return " | ".join([self.comparison, *variant, *parts])
 
     @property
     def declaration_source(self) -> str:
@@ -112,15 +143,53 @@ class Unmapped:
     reason: Reason
     fields: tuple[str, ...]
     detail: str
+    variant: Variant | None = None  # set for a variant of a group that is an input error
+
+
+@dataclass(frozen=True)
+class VariantGroup:
+    """An extracted unit one of whose fields has occurrences that read
+    differently: one variant per distinct value, each a call or, if its
+    values cannot be called, an input error."""
+
+    comparison: str
+    check: str
+    metric: str | None
+    field: str
+    variants: tuple[Call | Unmapped, ...]
 
 
 @dataclass(frozen=True)
 class Mapped:
     """What the mapper makes of one record: each extracted unit once, as a
-    call or as unmapped, in comparison order."""
+    call, a variant group or unmapped, in comparison order."""
 
-    calls: tuple[Call, ...]
-    unmapped: tuple[Unmapped, ...]
+    units: tuple[Call | VariantGroup | Unmapped, ...]
+
+    @property
+    def calls(self) -> tuple[Call, ...]:
+        """The units mapped to one call (variant groups not included)."""
+        return tuple(u for u in self.units if isinstance(u, Call))
+
+    @property
+    def groups(self) -> tuple[VariantGroup, ...]:
+        return tuple(u for u in self.units if isinstance(u, VariantGroup))
+
+    @property
+    def unmapped(self) -> tuple[Unmapped, ...]:
+        return tuple(u for u in self.units if isinstance(u, Unmapped))
+
+    @property
+    def all_calls(self) -> tuple[Call, ...]:
+        """Every call to run, in unit order: each mapped unit's call and
+        every variant's call (a variant that is an input error has none)."""
+        out: list[Call] = []
+        for u in self.units:
+            if isinstance(u, Call):
+                out.append(u)
+            elif isinstance(u, VariantGroup):
+                out += [v for v in u.variants if isinstance(v, Call)]
+        return tuple(out)
 
 
 def _kind(field: str) -> Kind:
@@ -166,7 +235,9 @@ def _percent(values: Mapping[str, str]) -> bool:
     return bool(above)
 
 
-def _map_unit(c: Comparison[Verified], check: str, metric: str | None, inputs: dict[str, str]) -> Call | Unmapped:
+def _map_unit(
+    c: Comparison[Verified], check: str, metric: str | None, inputs: dict[str, str]
+) -> Call | VariantGroup | Unmapped:
     present = {f: occ for f, occ in c.values().items() if f in inputs}
 
     def unmapped(reason: Reason, fields: tuple[str, ...], detail: str) -> Unmapped:
@@ -183,7 +254,7 @@ def _map_unit(c: Comparison[Verified], check: str, metric: str | None, inputs: d
         return unmapped("input-error", tuple(errors), "; ".join(f"{f}: {e}" for f, e in errors.items()))
     agreed = {f: agree(v) for f, v in read_values.items()}
     differ = tuple(f for f, v in agreed.items() if v is None)
-    if differ:
+    if len(differ) > 1:
         detail = "; ".join(
             f"{f}: " + ", ".join(f"{o.text!r} at {where(o.source)}" for o in present[f]) for f in differ
         )
@@ -191,29 +262,45 @@ def _map_unit(c: Comparison[Verified], check: str, metric: str | None, inputs: d
     missing = _missing_group_size(present)
     if missing:
         return unmapped("missing-group-size", missing, "give n_pos and n_neg (or the cells that make them), or n_total")
-    reported = {f: v for f, v in agreed.items() if _kind(f) == "proportion" and v is not None}
+    places = {f: tuple(o.source for o in occ) for f, occ in present.items()}
+    if not differ:
+        chosen = {f: v for f, v in agreed.items() if v is not None}
+        return _call(c.id, check, metric, inputs, chosen, places, None)
+    (field,) = differ
+    distinct = list(dict.fromkeys(read_values[field]))  # in the order first printed
+    variants: list[Call | Unmapped] = []
+    for i, value in enumerate(distinct, 1):
+        variant = Variant(field, value, i, len(distinct))
+        chosen = {f: (value if f == field else v) for f, v in agreed.items()}
+        own = {**places, field: tuple(o.source for o, r in zip(present[field], read_values[field]) if r == value)}
+        variants.append(_call(c.id, check, metric, inputs, chosen, own, variant))  # type: ignore[arg-type]
+    return VariantGroup(c.id, check, metric, field, tuple(variants))
+
+
+def _call(
+    comparison: str, check: str, metric: str | None, inputs: dict[str, str],
+    chosen: dict[str, str], places: dict[str, tuple[Pointer, ...]], variant: Variant | None,
+) -> Call | Unmapped:
+    """The call with one read value per field, or an input error if its
+    values printed without `%` mix scales."""
+    reported = {f: v for f, v in chosen.items() if _kind(f) == "proportion"}
     try:
         percent = _percent(reported)
     except InputError as e:
-        return unmapped("input-error", tuple(reported), str(e))
+        return Unmapped(comparison, check, metric, "input-error", tuple(reported), str(e), variant)
     values: dict[str, int | str] = {"metric": metric} if metric else {}
     sources: dict[str, tuple[Pointer, ...]] = {}
     for f, name in inputs.items():  # input order
-        if f in agreed:
-            v = agreed[f]
-            assert v is not None
+        if f in chosen:
+            v = chosen[f]
             values[name] = int(v) if _kind(f) == "count" else v
-            sources[f] = tuple(o.source for o in present[f])
-    return Call(c.id, check, values, percent, sources, metric)
+            sources[f] = places[f]
+    return Call(comparison, check, values, percent, sources, metric, variant)
 
 
 def map_record(record: VerifiedRecord) -> Mapped:
-    """The check calls for a verified paper record, and the extracted
-    units that give none."""
-    calls: list[Call] = []
-    unmapped: list[Unmapped] = []
-    for c in record.comparisons:
-        for check, metric, inputs in _units(c):
-            result = _map_unit(c, check, metric, inputs)
-            (calls if isinstance(result, Call) else unmapped).append(result)
-    return Mapped(tuple(calls), tuple(unmapped))
+    """The check calls and variant groups for a verified paper record, and
+    the extracted units that give none."""
+    return Mapped(tuple(
+        _map_unit(c, check, metric, inputs) for c in record.comparisons for check, metric, inputs in _units(c)
+    ))
