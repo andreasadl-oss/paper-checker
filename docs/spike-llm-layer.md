@@ -40,8 +40,10 @@ package.
   outputs are in `data/private/spike-40/` (git-ignored). 63 billed calls (3
   debugging + 60); calls that got a 429 or a transient 401 from the proxy
   were not billed and were re-run one at a time.
-- **Claude.** The path for each library is written (`claude-opus-5-5`; see
-  the Claude gap below) but **not run**: no Anthropic key is available.
+- **Claude.** `claude-opus-5-5`, 20 runs per library, run on GitHub Actions
+  with the repository's key (`.github/workflows/spike-40-claude.yml`; no
+  Anthropic key can be used from the cloud session). Aggregate scores in
+  `spikes/llm-layer/results-claude.md`.
 
 Run: `MISTRAL_API_KEY=dummy uv run spikes/llm-layer/run_<library>.py mistral`,
 then `uv run spikes/llm-layer/score.py`.
@@ -57,7 +59,10 @@ then `uv run spikes/llm-layer/score.py`.
 | Field correctness, Mistral | 520/520 | 520/520 | 520/520 |
 | Distinct outputs in 20 runs at temp 0 | 2 | 4 | 2 |
 | Extra (spurious) index-test entry | 0 runs | 2 runs | 0 runs |
-| Claude (all rows above) | not run (no key) | not run (no key) | not run (no key) |
+| Schema-valid on first try, Claude | 20/20 | **0/20** (API rejects the schema, below) | 20/20 |
+| Provenance pass, Claude (spans) | 98% (90%) | n/a | 99% (97%) |
+| Field correctness, Claude | 520/520 | n/a | 520/520 |
+| Model id recorded from the Claude response | yes | n/a | **no** (None) |
 | How structured output is sent | Mistral: forced output tool. Claude Opus 5.5: switches itself to native JSON-schema output (forced tool choice is rejected there) | Mistral: forced function call (`Mode.TOOLS`). Claude Opus 5.5: must use `Mode.JSON_SCHEMA` (LiteLLM maps it to native structured output); `Mode.TOOLS` raises client-side | Strict JSON schema (`response_format`) on the OpenAI-compatible path; native `output_format` on Anthropic. No tool-based option |
 | Provenance fields | Ordinary nested pydantic fields in all three; none has a provenance concept, so the check stays ours | same | same |
 | Retry / validation hooks | Output validators, `ModelRetry`, retry budgets per category (`retries=0` here) | `max_retries` re-asks with the validation error; event hooks (`completion:kwargs`, `completion:response`, `parse:error`) | None for output: `get_output()` validates once; a retry loop would be ours |
@@ -87,21 +92,25 @@ What the numbers do and do not show:
 - Temperature 0 is not deterministic (2 to 4 distinct outputs in 20), so the
   cache on model id + prompt hash + document hash is needed, as planned.
 
-## The Claude gap
+## Claude results
 
-No Anthropic key was available, so **no Claude results exist**; every Claude
-cell above is "not run (no key)". One call per library confirmed that the
-path fails cleanly before sending anything (pydantic-ai: `UserError` at
-start-up; instructor/LiteLLM: `AuthenticationError`, missing key; `ai`:
-`ProviderNotConfiguredError`). What the table says about Claude comes from
-reading each library's installed source, not from runs. The pinned model
-is `claude-opus-5-5`: Claude ids from 4.6 on have no date suffix, and that
-id is the pinned one. Two facts matter for the bake-off whatever the
-library: Opus 5.5 rejects any `temperature` (thinking is always on), so
-"temperature 0" cannot be set and reproducibility on Claude rests on the
-cache alone; and it rejects a forced tool choice, which is how two of the
-three libraries get structured output from Mistral. To fill the gap, set
-`ANTHROPIC_API_KEY` and run each `run_<library>.py claude`.
+Run on GitHub Actions (2026-12-20), 20 runs per library, same document,
+prompt and scorer.
+
+- **instructor + LiteLLM failed every run.** In `Mode.JSON_SCHEMA` the
+  Anthropic API rejected the output schema as too complex (HTTP 400,
+  "Schemas contains too …", cut off in the log). Another mode or a
+  flattened schema might work, but that is exactly the per-provider tuning
+  ADR 0008 wants the library to absorb.
+- **pydantic-ai and `ai` both scored 20/20 schema-valid and 520/520 fields.**
+  Spans were far better than on Mistral (90% and 97% against about 30%); the
+  printed string was always in the pointed paragraph. Cell pointers stayed
+  near 100%.
+- **`ai` reported no model id** on the Claude responses, so the model that
+  answered could not be recorded from the response (ADR 0008 needs it).
+  pydantic-ai reported `claude-opus-5-5`.
+- Opus 5.5 rejects any `temperature`, so on Claude reproducibility rests on
+  the cache alone.
 
 ## Recommendation
 
@@ -114,10 +123,10 @@ three libraries get structured output from Mistral. To fill the gap, set
   off, which a first-try measurement and a no-repair rule both need.
 - Its dependency weight is moderate (27 packages), MIT, and it is very
   actively maintained.
-- LiteLLM + instructor is four times heavier and needs a different mode for
-  Claude. `ai` is the lightest, but it is a 0.x public beta with no Mistral
-  provider and no validation retries, and it passes a sampling setting Opus
-  5.5 rejects.
+- LiteLLM + instructor is four times heavier, needs a different mode for
+  Claude, and in that mode failed all 20 Claude runs on our schema. `ai` is the lightest, but it is a 0.x public beta with no Mistral
+  provider, no validation retries and no model id in its Claude responses,
+  and it passes a sampling setting Opus 5.5 rejects.
 
 **Main risk: it changes what it sends, silently and often.** It picks the
 output mode per model (tool on Mistral, native schema on Opus 5.5) and
