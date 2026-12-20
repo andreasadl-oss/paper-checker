@@ -203,3 +203,61 @@ def test_a_stated_percent_that_contradicts_is_an_input_error():
     unit = mapped()["site-d"]
     assert (unit.reason, unit.fields, unit.scale) == ("input-error", ("sensitivity",), True)
     assert "contradicts" in unit.detail
+
+
+# --- The corpus summary ---------------------------------------------------------------------
+# The record above as a one-paper corpus. two-by-two, every call made:
+#   site-a: sensitivity stated, specificity sign, prevalence stated
+#   site-b: sensitivity stated, prevalence stated
+#   site-e: sensitivity guess
+# -> sign 1, stated 4, guess 1. Input errors on the scale: site-c (the guess
+# cannot read 86.0 and 0.8) and site-d (a contradiction): 2 units.
+# sens-spec-ci: no CI in the record, nothing. The three calls fit:
+# 43/50 = 86.0%, 5952/6200 = 96.0%, 50/6250 = 0.8%: FEASIBLE each.
+# Agreement (experimental): sensitivity printed twice at site-a (86.0% and
+# 0.86: agree) and at site-d (0.86% and 86%: disagree).
+
+def test_summary_counts_how_the_scale_was_decided(tmp_path):
+    import shutil
+
+    from dtacheck.pipeline.runner import run_corpus
+
+    records, papers = tmp_path / "records", tmp_path / "papers"
+    records.mkdir()
+    papers.mkdir()
+    shutil.copy(RECORD, records)
+    shutil.copy(FIXTURE, papers / "PMC0000066.xml")
+    summary = run_corpus(records, papers, tmp_path / "out")
+    two_by_two = summary["checks"]["two-by-two"]
+    assert two_by_two["scale"] == {
+        "values": {"sign": 1, "stated": 4, "guess": 1},
+        "input_errors": {"papers": 1, "comparisons": 2, "calls": 2},
+    }
+    assert two_by_two["not_mapped"]["input-error"] == {"papers": 1, "comparisons": 2, "calls": 2}
+    assert two_by_two["tiers"]["feasible"] == {"papers": 1, "comparisons": 3, "calls": 3}
+    assert summary["checks"]["sens-spec-ci"]["scale"] == {
+        "values": {"sign": 0, "stated": 0, "guess": 0},
+        "input_errors": {"papers": 0, "comparisons": 0, "calls": 0},
+    }
+    agreement = summary["occurrence_agreement"]
+    assert (agreement["several"], agreement["agree"], agreement["disagree"]) == (2, 1, 1)
+
+
+# --- What the model is shown and asked ------------------------------------------------------
+
+def test_render_shows_the_percent_header_where_the_pointer_expects_it():
+    from dtacheck.extract import render
+
+    shown = render(doc())
+    # t1[0,5] is the cell a sensitivity_scale pointer names: row 0, col 5.
+    assert ("row 0 (header): [col 0] Site | [col 1] TP | [col 2] FP | [col 3] FN | [col 4] TN | "
+            "[col 5] Sensitivity (%) | [col 6] Prevalence (%)") in shown
+    assert "CAPTION: Test V against culture at site B. Values are percentages." in shown
+
+
+def test_the_prompt_asks_for_a_stated_scale_with_its_place():
+    from dtacheck.extract.prompt import INSTRUCTIONS, ExtractionOutput
+
+    comparison = ExtractionOutput.model_json_schema()["$defs"]["Comparison_Printed_"]["properties"]
+    assert "sensitivity_scale" in comparison and "prevalence_ci_upper_scale" in comparison
+    assert "sensitivity_scale" in INSTRUCTIONS

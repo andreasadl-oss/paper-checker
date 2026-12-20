@@ -17,3 +17,4 @@ real paper. They use the JATS elements PMC articles use, without a DTD.
 | `table_and_text.xml` | an example paper record's document (issue #43): estimates printed both in a table and, with a middle dot, in the text |
 | `occurrences_differ.xml` | an example paper record's document (issue #46): two readers' estimates and CIs in one cell each, two of them printed differently in the text |
 | `render.xml` | how extraction shows a document to the model (issue #45): an abstract left out, a header with `rowspan` and `colspan`, a cell citing a footnote, an empty cell, a table printed only as an image, a figure |
+| `stated_scale.xml` | the percent scale as an extracted fact (issue #66): headers "Sensitivity (%)" and "Prevalence (%)" over bare cells, one small ("0.8"); a caption "Values are percentages"; a table stating no scale; a "%" header over "0.86" that the text prints as "86%" |

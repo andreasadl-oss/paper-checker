@@ -46,6 +46,7 @@ Comparison
   n_pos, n_neg, n_total, tp, fp, fn, tn: [Printed]
   sensitivity, specificity, ppv, npv, accuracy, prevalence: [Printed]
   <metric>_ci_lower, <metric>_ci_upper: [Printed]   # 95% CI, each limit apart
+  <field>_scale: [Printed]   # per proportion field: places stating its values are percentages (#66)
 
 Printed = {text: str, source: Pointer}             # one occurrence
 Pointer = {kind: "cell", table, row, col}          # the adapter's slot grid, from 0, header rows included
@@ -137,12 +138,68 @@ fail is absent. Nothing is repaired or searched for elsewhere. A qualifier
 none of whose occurrences passes is dropped from its comparison, and its
 failures name the comparison. `VerifiedRecord.failure_counts()` gives the
 failures in the paper per reason (`absent`, `no-such-target`, `not-body`,
-`image-table`, `duplicate`), for the denominators beside the inventory (#47).
+`image-table`, `duplicate`, `not-a-scale` (#66)), for the denominators beside the inventory (#47).
 
 `VerifiedRecord.values()` gives the verified occurrences per comparison
 and field. The mappers (#46) read values from it, and whether a value's
 occurrences agree with each other is decided there (#63, below; it needs
 number reading, so it is not part of this check).
+
+### The stated scale (#66)
+
+A paper often states the scale once, not on each value: a column header
+"Sensitivity (%)", a row header "Prevalence, %", a caption "Values are
+percentages". Guessing the scale from the values fails for small
+percentages printed without a sign (a prevalence "0.8" meaning 0.8%), so
+the statement is extracted as a fact of its own.
+
+- **Shape: one list per proportion field, `<field>_scale`**
+  (`sensitivity_scale`, `sensitivity_ci_lower_scale`, ...; none for
+  counts). Each entry is an ordinary occurrence: the marker as printed
+  (`%` from "Sensitivity (%)", `percentages` from the caption) and a
+  pointer to the header cell, caption, footnote or paragraph. The same
+  shape as every other field keeps the record flat, gives the provenance
+  check and its failures nothing new to learn ("sensitivity_scale",
+  `absent`), and lets the mapper read a field's scale by name. A caption
+  that covers several fields is listed under each. One per field, not
+  per metric: a CI printed on another scale than its estimate must not
+  inherit the estimate's "%".
+- **Only a percent is stated.** An empty list states nothing; a
+  proportion is never stated by absence, so the guess still decides then.
+- **Provenance**: checked like any occurrence, and the text must state a
+  percent: `percent` in any case, or a `%` not right after a digit (the
+  `%` of "95% CI" is a value's sign, and the token rule already refuses
+  it). A scale found where it points but stating no percent (text
+  "Sensitivity") is dropped as `not-a-scale`.
+- **Coverage**: a stated scale pointing into a table (header cell,
+  caption, footnote) covers the field's occurrences in that table's
+  cells; one in a paragraph or figure caption covers occurrences at that
+  same place. It never reaches the text: "0.86" in a paragraph is not a
+  percentage because a table header says "%".
+- **Order per value** (the mapper): (1) a `%` sign on the value; (2) a
+  verified stated scale that covers it, written onto the value as the
+  sign a check reads ("0.8" -> "0.8%"); (3) the old guess, the call's one
+  `percent` switch, from the values left: all above 1, percentages; all at
+  most 1, proportions; a mix, an input error. Since only a percent is
+  stated, a sign never contradicts a stated scale.
+- **Contradiction**: a stated percent contradicts the field's other
+  places if, on the decided scales, the occurrences do not agree, while
+  reading each stated value at most 1 as a proportion instead makes them
+  agree: "0.86" under "Sensitivity (%)" beside "86.0" or "86%". An input
+  error (marked as about the scale), never resolved. A lone value under
+  "%" never contradicts: "0.8" under "Prevalence (%)" is 0.8%, the case
+  this exists for. Values that disagree on either reading ("0.86" under
+  "%" beside "87%") are a plain disagreement, for the variant rule.
+  Across fields nothing is inferred: "0.86" alone under "Sensitivity (%)"
+  is taken as 0.86%, and the check decides whether it fits.
+- **Agreement and precision** use each occurrence's decided scale, so a
+  scale stated in a header makes bare values decidable: "86" under "%"
+  and "0.86" in the text agree.
+- **Counted**: each call names, per proportion value, where its scale came
+  from (`scales`: sign, stated, guess) and lists the stated scales it used
+  among its sources (`sensitivity_scale: t1[0,5]`). The corpus summary
+  counts, per check, the values of every call made by source, and the
+  units not mapped for an input error about the scale.
 
 ### Decimal marks and thousands in the checks
 
@@ -160,9 +217,10 @@ normalises as above.
 
 **Agreement** (#63, `agree`). Each occurrence stands for the true values
 that round to it (`Reported.conventional()`), on one scale: a value with
-`%` is a percentage; values without it are percentages if all are above
-1, proportions if all are at most 1, and the scale is *undecidable* if
-they mix (the mapper's per-call rule). Counts are whole numbers. A
+`%`, or covered by a stated scale (#66, above), is a percentage; values
+with neither are percentages if all are above 1, proportions if all are
+at most 1, and the scale is *undecidable* if they mix (the mapper's
+per-call rule). Counts are whole numbers. A
 field's occurrences **agree** if their intervals share more than one
 point: `86%`, `86.0%`, `0.86` and `0.861` all agree; `86%` and `87%`
 ([85.5, 86.5] and [86.5, 87.5]) only touch at an exact half and
@@ -257,3 +315,8 @@ correctly).
 12. **pydantic v2, generic over the occurrence type; en dash read as
     `-`**: every library compared in #40 takes pydantic models, and the
     range rule keeps the en dash right both as a minus sign and in ranges.
+13. **The percent scale as an extracted fact (#66)**: `<field>_scale`
+    occurrences per proportion field, checked like values; per value the
+    sign, then a covering stated scale, then the guess; a stated percent
+    that only a proportion reading fits is an input error. See "The stated
+    scale".

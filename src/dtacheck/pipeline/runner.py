@@ -7,8 +7,10 @@ map, run each call, and write the paper's results as JSON in the schema of
 bump):
 
 - per result: `comparison` (its id), `declaration_source` (ADR 0014;
-  `none` for two-by-two and sens-spec-ci) and `sources` (each record field
-  used -> the places its occurrences came from);
+  `none` for two-by-two and sens-spec-ci), `sources` (each record field
+  used -> the places its occurrences came from, a stated scale as
+  `<field>_scale`) and `scales` (each proportion field -> where its
+  scale came from: sign, stated or guess; #66);
 - per paper: `extraction_failures` (each occurrence dropped by the
   provenance check), `not_mapped` (each extracted unit no result was made
   for, and why), `input_errors` (calls the check refused) and
@@ -47,6 +49,10 @@ two-by-two, a comparison's CI for one metric for sens-spec-ci):
     tiers          results per tier, every tier listed
     notes          results per note code
     flags          tier-1 results only (GLOSSARY: result vs flag)
+    scale          values: the proportion values of every call made (every
+                   variant included) by where their scale came from (#66):
+                   sign, stated, guess; input_errors: units (or variants)
+                   not mapped for an input error about the scale
 
 and the extraction failures, overall and per check (occurrences in the
 fields the check takes), and `occurrence_agreement` (experimental): the
@@ -70,6 +76,7 @@ from dtacheck.pipeline.export import entries
 from dtacheck.pipeline.mapper import (
     CHECKS,
     DECLARATION_SOURCE,
+    SCALE_SOURCES,
     Call,
     Mapped,
     Unmapped,
@@ -177,6 +184,7 @@ class PaperRun:
             result["comparison"] = call.comparison
             result["declaration_source"] = call.declaration_source
             result["sources"] = {f: [where(p) for p in places] for f, places in call.sources.items()}
+            result["scales"] = dict(call.scales)
             group = self._group(call) if call.variant else None
             if group is not None:
                 index, because = group.reported
@@ -275,7 +283,10 @@ def _check_summary(check: str, runs: list[PaperRun]) -> dict[str, object]:
     unmapped = [(run, u) for run in runs for u in run.mapped.unmapped if u.check == check]
     errors = [(run, c) for run in runs for c, _ in run.input_errors if c.check == check]
     results = [(run, c, o) for run in runs for c, o in run.outcomes if c.check == check]
-    failures = [f for run in runs for f in run.record.failures if f.field in _FIELDS[check]]
+    failures = [f for run in runs for f in run.record.failures
+                if f.field.removesuffix("_scale") in _FIELDS[check]]
+    made = [c for run in runs for c in run.mapped.all_calls if c.check == check]
+    scale_errors = [(run, u) for run in runs for u in _scale_errors(run.mapped) if u.check == check]
     notes: dict[str, set[Unit]] = {}
     for run, c, o in results:
         for code in {n.code for n in o.result.notes}:
@@ -303,7 +314,20 @@ def _check_summary(check: str, runs: list[PaperRun]) -> dict[str, object]:
         },
         "notes": {code: _count(units) for code, units in sorted(notes.items())},
         "flags": _count(unit(r, c) for r, c, o in results if o.result.tier is Tier.INFEASIBLE),
+        "scale": {
+            "values": {s: sum(list(c.scales.values()).count(s) for c in made) for s in SCALE_SOURCES},
+            "input_errors": _count(unit(r, u) for r, u in scale_errors),
+        },
     }
+
+
+def _scale_errors(mapped: Mapped) -> list[Unmapped]:
+    """The units, and variants of a group, not mapped for an input error
+    about the scale (#66)."""
+    out = [u for u in mapped.unmapped if u.scale]
+    for g in mapped.groups:
+        out += [v for v in g.variants if isinstance(v, Unmapped) and v.scale]
+    return out
 
 
 def _agreement_summary(runs: list[PaperRun]) -> dict[str, object]:

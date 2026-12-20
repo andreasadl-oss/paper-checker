@@ -109,8 +109,14 @@ decisions, see `README.md` and `docs/adr/`.
   field, and the provenance check checks each on its own. A field's
   occurrences *agree* if their rounding intervals, on one scale, share
   more than one point (`86%` and `86.0`; not `86%` and `87%`); the scale
-  is *undecidable* if values printed without `%` lie on both sides of 1
-  (`86` and `0.86`). See docs/paper-record.md.
+  is *undecidable* if values printed with neither `%` nor a stated scale
+  lie on both sides of 1 (`86` and `0.86`). See docs/paper-record.md.
+- **Stated scale**: a place where the paper states that a field's values
+  are percentages (a header `Sensitivity (%)`, a caption "values are
+  percentages"), extracted with its pointer and checked like a value. It
+  decides the scale of the values it covers when they carry no `%` sign;
+  only when neither says, the scale is guessed from the values. A
+  proportion is never "stated" by absence. See docs/paper-record.md.
 - **Variant group**: a check call one of whose fields has occurrences
   that do not agree: one call (a *variant*) per distinct printed value,
   everything else the same. Every variant is run; if all give the same

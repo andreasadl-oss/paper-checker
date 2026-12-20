@@ -63,6 +63,15 @@ printed for that comparison, each place once. An occurrence is
 A qualifier is {"kind": "cutoff" | "subgroup" | "reader" | "other", "value": [occurrences
 of its printed value, e.g. the cutoff "≥ 3"]}.
 
+Stated scale: when a table's column or row header, its caption or a footnote states that a
+field's values are percentages (a header "Sensitivity (%)" or "Sensitivity, %", a caption
+"Values are percentages"), list that place under the field's name with "_scale" added
+(sensitivity_scale, sensitivity_ci_lower_scale, prevalence_scale, ...), once for each field
+it covers. Its text is the marker exactly as printed there: "%" from "Sensitivity (%)",
+"percentages" from "Values are percentages". Only a percent scale is recorded this way. If
+nothing states the scale, leave the list empty: never infer it from what the numbers look
+like, and never take it from a value's own % sign.
+
 If a value is not printed anywhere, leave its list empty. Never derive a value from other
 numbers, and never take one from outside the document below."""
 

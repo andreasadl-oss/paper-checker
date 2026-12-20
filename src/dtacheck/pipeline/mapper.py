@@ -24,8 +24,9 @@ field whose occurrences disagree, or whose scale is undecidable ("86" and
 A unit is not mapped when:
 
 - **input-error**: an occurrence cannot be read as its field's kind (a
-  count `1,23`), or the call's values printed without `%` are some above 1
-  and some at most 1, so no one scale reads them all;
+  count `1,23`); a stated percent contradicts the field's other places;
+  or the call's values with neither `%` nor a stated scale are some above
+  1 and some at most 1, so no one scale reads them all (Scale, below);
 - **occurrences-differ**: two or more fields the call takes each have
   occurrences that differ. The call is not made at all, though
   it could be without those fields, so the number of variants stays
