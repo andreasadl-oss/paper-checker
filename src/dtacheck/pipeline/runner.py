@@ -11,7 +11,12 @@ bump):
   used -> the places its occurrences came from);
 - per paper: `extraction_failures` (each occurrence dropped by the
   provenance check), `not_mapped` (each extracted unit no result was made
-  for, and why) and `input_errors` (calls the check refused).
+  for, and why), `input_errors` (calls the check refused) and
+  `occurrence_agreement` (experimental, #63; `agreement.py`): the fields
+  printed two or more times, how many agree, disagree or are
+  undecidable, and each disagreement with its occurrences. Never a tier,
+  flag or note (ADR 0003, 0013); the first assumption on a disagreement
+  is an extraction error.
 
 **Variant groups** (mapper.py; decided 2026-12-20). Every variant of a
 group is run. If every variant gives a result and all give the same tier,
@@ -44,7 +49,8 @@ two-by-two, a comparison's CI for one metric for sens-spec-ci):
     flags          tier-1 results only (GLOSSARY: result vs flag)
 
 and the extraction failures, overall and per check (occurrences in the
-fields the check takes).
+fields the check takes), and `occurrence_agreement` (experimental): the
+agreement counts over the corpus and per paper.
 """
 
 from __future__ import annotations
@@ -59,9 +65,17 @@ from pydantic import ValidationError
 from dtacheck.adapters.jats import Document, parse_jats
 from dtacheck.cli import Outcome, evaluate, results_document
 from dtacheck.errors import InputError
+from dtacheck.pipeline.agreement import Diagnostic, diagnose
 from dtacheck.pipeline.export import entries
 from dtacheck.pipeline.mapper import (
-    CHECKS, DECLARATION_SOURCE, Call, Mapped, Unmapped, VariantGroup, map_record, where,
+    CHECKS,
+    DECLARATION_SOURCE,
+    Call,
+    Mapped,
+    Unmapped,
+    VariantGroup,
+    map_record,
+    where,
 )
 from dtacheck.result import Tier
 from dtacheck.schema.provenance import REASONS, VerifiedRecord, verify
@@ -151,6 +165,7 @@ class PaperRun:
     outcomes: tuple[tuple[Call, Outcome], ...]
     input_errors: tuple[tuple[Call, str], ...]
     groups: tuple[GroupRun, ...] = ()
+    agreement: Diagnostic | None = None  # experimental (#63), apart from results
 
     def _group(self, unit: Call | VariantGroup) -> GroupRun | None:
         key = (unit.comparison, unit.check, unit.metric)
@@ -189,6 +204,8 @@ class PaperRun:
             {"comparison": c.comparison, "check": c.check, "label": c.label, "message": message}
             for c, message in self.input_errors
         ]
+        if self.agreement is not None:
+            doc["occurrence_agreement"] = self.agreement.to_json()
         return doc
 
 
@@ -230,7 +247,7 @@ def run_paper(name: str, record: PaperRecord, document: Document) -> PaperRun:
                 chosen = group.variants[group.reported[0]]
                 assert isinstance(chosen.variant, Call) and chosen.outcome is not None
                 outcomes.append((chosen.variant, chosen.outcome))
-    return PaperRun(name, verified, mapped, tuple(outcomes), tuple(errors), tuple(groups))
+    return PaperRun(name, verified, mapped, tuple(outcomes), tuple(errors), tuple(groups), diagnose(verified))
 
 
 # --- Summary ---------------------------------------------------------------------------------
@@ -289,6 +306,22 @@ def _check_summary(check: str, runs: list[PaperRun]) -> dict[str, object]:
     }
 
 
+def _agreement_summary(runs: list[PaperRun]) -> dict[str, object]:
+    """The experimental agreement diagnostic (#63), counted over the
+    corpus: papers with a field printed two or more times, those with a
+    disagreement, the fields per verdict, and each paper's counts. Apart
+    from the checks' counts: never a tier or a flag."""
+    diagnostics = [(run.name, run.agreement) for run in runs if run.agreement is not None]
+    totals = {k: sum(d.counts()[k] for _, d in diagnostics) for k in ("several", "agree", "disagree", "undecidable")}
+    return {
+        "experimental": True,
+        "papers": sum(1 for _, d in diagnostics if d.several),
+        "papers_with_disagreement": sum(1 for _, d in diagnostics if d.disagree),
+        **totals,
+        "by_paper": [{"paper": name, **d.counts()} for name, d in diagnostics],
+    }
+
+
 def summarise(runs: list[PaperRun], not_read: list[dict[str, str]]) -> dict[str, object]:
     """The corpus summary of the papers run, and of the records not read."""
     failures = [f for run in runs for f in run.record.failures]
@@ -302,6 +335,7 @@ def summarise(runs: list[PaperRun], not_read: list[dict[str, str]]) -> dict[str,
             "by_reason": {r: sum(f.reason == r for f in failures) for r in REASONS},
         },
         "checks": {check: _check_summary(check, runs) for check in CHECKS},
+        "occurrence_agreement": _agreement_summary(runs),
         "not_read": not_read,
     }
 

@@ -138,9 +138,9 @@ failures in the paper per reason (`absent`, `no-such-target`, `not-body`,
 `image-table`), for the denominators beside the inventory (#47).
 
 `VerifiedRecord.values()` gives the verified occurrences per comparison
-and field. The mappers (#46) read values from it, and a separate ticket
-checks that a value's occurrences agree with each other (it needs number
-reading, so it is not part of this check).
+and field. The mappers (#46) read values from it, and whether a value's
+occurrences agree with each other is decided there (#63, below; it needs
+number reading, so it is not part of this check).
 
 ### Decimal marks and thousands in the checks
 
@@ -154,9 +154,22 @@ mapper's job (#46), by field type:
   separator, and any other comma is an input error.
 
 The mapper does this in `src/dtacheck/pipeline/read.py` (`read`), then
-normalises as above. A field's occurrences agree if they then read the
-same string (`agree`; provisional, rounding-aware agreement is #63). When
-they differ (decided 2026-12-20):
+normalises as above.
+
+**Agreement** (#63, `agree`). Each occurrence stands for the true values
+that round to it (`Reported.conventional()`), on one scale: a value with
+`%` is a percentage; values without it are percentages if all are above
+1, proportions if all are at most 1, and the scale is *undecidable* if
+they mix (the mapper's per-call rule). Counts are whole numbers. A
+field's occurrences **agree** if their intervals share more than one
+point: `86%`, `86.0%`, `0.86` and `0.861` all agree; `86%` and `87%`
+([85.5, 86.5] and [86.5, 87.5]) only touch at an exact half and
+*disagree*, since agreement merges occurrences and skips the variant rule
+below; counts `40` and `41` disagree, `1,234` and `1234` agree. When they
+agree the call uses one value, the most precise (most decimals on one
+scale; ties: the first in a table cell, else the first printed), and the
+field names every place. When they disagree or the scale is undecidable,
+the field *differs* (decided 2026-12-20):
 
 - **one field** of a call differs: the call becomes a **variant group**,
   one call per distinct value of that field, everything else the same.
@@ -171,6 +184,18 @@ they differ (decided 2026-12-20):
 
 Both are mapping outcomes, counted in the corpus summary, not tiers or
 notes (ADR 0013).
+
+**The agreement diagnostic** (experimental, #63,
+`src/dtacheck/pipeline/agreement.py`). Per paper: the fields printed two
+or more times, of those how many agree, disagree or are undecidable (an
+occurrence that cannot be read as its field's kind counts as
+undecidable), and each disagreement with its comparison, field and
+occurrences (printed text and place). Written in the per-paper JSON under
+`data/private/` as `occurrence_agreement` and counted in the corpus
+summary, both marked experimental. It is never a tier, a flag or a note
+(ADR 0003, ADR 0013), and the first assumption on a disagreement is an
+extraction error: only after a person has checked it can it count as an
+inconsistency in the paper.
 
 Thousands separators are not normalised here: a printed `1234` fails
 against a cell's `1,234` (copy as printed), while `1,234` matches itself.

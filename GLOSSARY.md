@@ -103,6 +103,22 @@ decisions, see `README.md` and `docs/adr/`.
   subgroup, reader, other). A paper split by cutoff × subgroup has one
   comparison per cell of the split. The unit one set of check calls runs
   on. See docs/paper-record.md.
+- **Occurrence**: one place where a paper prints a value (a table cell,
+  body text, a table footnote, a caption): the text as printed there and
+  a pointer to the place. A paper record lists every occurrence of each
+  field, and the provenance check checks each on its own. A field's
+  occurrences *agree* if their rounding intervals, on one scale, share
+  more than one point (`86%` and `86.0`; not `86%` and `87%`); the scale
+  is *undecidable* if values printed without `%` lie on both sides of 1
+  (`86` and `0.86`). See docs/paper-record.md.
+- **Variant group**: a check call one of whose fields has occurrences
+  that do not agree: one call (a *variant*) per distinct printed value,
+  everything else the same. Every variant is run; if all give the same
+  tier, the group gives one result with that tier, marked that the
+  occurrences differed. A mapping outcome, not a tier or a note.
+- **Depends on occurrence**: the outcome of a variant group whose variants
+  give different tiers, or one of which is an input error: no result,
+  every variant kept for review. Never a flag, never counted in a tier.
 - **Result vs flag**: a *result* is any outcome of a check on a paper
   (tier and notes); a *flag* is only a tier-1 result. Statistics are
   computed on results; only flags count towards prevalence.

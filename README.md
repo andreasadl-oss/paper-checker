@@ -677,8 +677,10 @@ docs/paper-record.md) into check calls: the **mappers** decide in code
 which printed values go into which check input (ADR 0002), one set of
 calls per comparison, for `two-by-two` and `sens-spec-ci`. Decimal commas
 and middle dots are read by field kind (a comma in a count separates
-thousands or is an input error). When one field's occurrences read
-differently, every variant (one call per printed value) is run: the
+thousands or is an input error). A field's occurrences agree if their
+rounding intervals overlap ("86.0" in a "%" column and "86%" in the
+text); then the most precise is used. When one field's occurrences
+differ, every variant (one call per printed value) is run: the
 result is kept only if all give the same tier, otherwise the comparison
 "depends on occurrence" and gives no result, never a flag; when two or
 more fields differ, no call is made ("occurrences differ"). A record can
@@ -689,7 +691,9 @@ printed.
 against their JATS documents and writes per-paper JSON results (the
 `--json` schema, each result with its declaration source, ADR 0014) and
 a corpus summary (counts per check: extracted, not mapped by reason,
-variant groups, mapped, checked, per tier, per note, flags) under `data/private/pipeline/results/`.
+variant groups, mapped, checked, per tier, per note, flags) under `data/private/pipeline/results/`,
+with an experimental count of fields whose occurrences agree, disagree
+or cannot be compared (#63; a pipeline diagnostic, never a flag).
 
 ## Credits
 

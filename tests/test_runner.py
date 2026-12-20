@@ -267,3 +267,36 @@ def test_variants_that_differ_give_no_result_but_are_kept(variants):
         "two-fields", "occurrences-differ", ["sensitivity", "specificity"])
     assert "variants" not in two_fields
     assert doc["input_errors"] == []
+
+
+# --- Agreement between occurrences: experimental, apart from results (#63) -----------------
+
+def test_agreement_diagnostic_per_paper(variants):
+    _, _, out = variants
+    run_corpus(*variants)
+    doc = json.loads((out / "variants.json").read_text())
+    diagnostic = doc["occurrence_agreement"]
+    assert diagnostic["experimental"] is True
+    assert (diagnostic["several"], diagnostic["agree"], diagnostic["disagree"], diagnostic["undecidable"]) == (
+        8, 3, 4, 1)
+    assert [(d["comparison"], d["field"], [(o["text"], o["place"]) for o in d["occurrences"]])
+            for d in diagnostic["disagreements"]] == [
+        ("tiers-differ", "sensitivity", [("86", "t1[2,1]"), ("87%", "r2")]),
+        ("same-tier", "sensitivity", [("86%", "r5"), ("88.0", "t1[5,1]")]),
+        ("two-fields", "sensitivity", [("86.0", "t1[6,1]"), ("88%", "r6")]),
+        ("two-fields", "specificity", [("90.0", "t1[6,2]"), ("92%", "r6")]),
+    ]
+    # Never on a result, a tier or a note (ADR 0003, 0013).
+    assert all("occurrence_agreement" not in r for r in doc["results"])
+    assert doc["summary"]["tiers"]["feasible"] == 3 and doc["summary"]["tiers"]["infeasible"] == 0
+
+
+def test_agreement_diagnostic_in_the_corpus_summary(variants):
+    summary = run_corpus(*variants)
+    assert summary["occurrence_agreement"] == {
+        "experimental": True,
+        "papers": 1,
+        "papers_with_disagreement": 1,
+        "several": 8, "agree": 3, "disagree": 4, "undecidable": 1,
+        "by_paper": [{"paper": "variants", "several": 8, "agree": 3, "disagree": 4, "undecidable": 1}],
+    }
