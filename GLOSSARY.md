@@ -83,9 +83,13 @@ decisions, see `README.md` and `docs/adr/`.
   `roc-curve` (issue 39) and `scatter-stats` (issue 38).
 - **Mark (of a scatter plot)**: a distinct marker or an overlap blob read
   from the plot. Each holds at least one point, never assumed more (a
-  blob's size is no evidence of how many). Used by `scatter-stats`.
+  blob's size is no evidence of how many). A point at a marker lies
+  within the tolerance of its centre; a point in a blob within the blob's
+  half-extent (half its width or height, read with the blob) plus the
+  tolerance. Used by `scatter-stats`.
 - **Hidden point**: one of the n − marks points a scatter plot does not
-  show; it lies within the tolerance of some mark, which one unknown.
+  show; it lies under some mark, as far from its centre as a point of
+  that mark may, which mark unknown.
 - **Placement**: one choice of where the hidden points lie. A statistic
   is flagged only when no placement fits it (ADR 0014).
 - **Snapping**: reading a corner of an empirical ROC curve as one grid

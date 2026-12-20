@@ -19,4 +19,13 @@ markers = [
     ["509.4", "59.49"], ["519.1", "66.53"], ["535.3", "49.98"], ["575.1", "56.02"],
     ["627.1", "87.00"], ["677.5", "64.52"], ["680.7", "67.64"], ["865.9", "87.34"],
 ]
-overlaps = [["422.5", "49.05"], ["449.6", "45.72"]]
+# Each overlap blob: its centre (the reader's centroid) and how far its ink
+# reaches from it on each axis (the larger side; pixel centres of the
+# outermost ink pixels, after the reader's opening), rounded up. From the
+# reader's own labelling of the same page, title boxed out:
+#   blob 1, ink x 413.563-431.279, y 48.079-50.038: from (422.5, 49.05)
+#     8.937 left, 8.779 right; 0.971 down, 0.988 up;
+#   blob 2, ink x 441.678-457.084, y 44.798-46.650: from (449.6, 45.72)
+#     7.922 left, 7.484 right; 0.922 down, 0.9303 up.
+# (One marker is 30 px wide, 11.55 x 1.588 data units.)
+overlaps = [["422.5", "49.05", "8.94", "0.988"], ["449.6", "45.72", "7.93", "0.931"]]

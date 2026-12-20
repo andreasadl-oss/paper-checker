@@ -41,9 +41,12 @@ class Input:
     several cutoffs, each a cutoff label and printed metrics (`CutoffRow`);
     "points" is a list of points read from a figure, each two numbers (x, y)
     in data units, read exactly; "number" is one number the user declares
-    (not a printed value), read exactly.
-    `flag` names the command-line flag of a "points" input, given once per
-    item (--corner X Y for "corners"); it is required for that kind.
+    (not a printed value), read exactly; "blobs" is a list of overlap blobs
+    read from a figure, each four numbers (x, y, half-width, half-height)
+    in data units, read exactly.
+    `flag` names the command-line flag of a "points" or "blobs" input,
+    given once per item (--corner X Y for "corners"); it is required for
+    those kinds.
     `percent_allowed` is false for a printed value that is never a
     percentage (a test statistic); the CLI then offers no --percent for it.
     """
@@ -51,13 +54,13 @@ class Input:
     name: str
     kind: Literal[
         "count", "reported", "reported_list", "p", "p_list", "declaration", "named-counts", "relations", "groups", "table",
-        "choice", "cutoff_rows", "points", "number",
+        "choice", "cutoff_rows", "points", "number", "blobs",
     ]
     help: str
     required: bool = False
     percent_allowed: bool = True
     choices: tuple[str, ...] = ()  # the values a "choice" input takes
-    flag: str = ""  # the per-item flag of a "points" input, without "--"
+    flag: str = ""  # the per-item flag of a "points" or "blobs" input, without "--"
 
 
 @dataclass(frozen=True)
@@ -767,9 +770,10 @@ _SPECS = (
                 required=True, flag="marker",
             ),
             Input(
-                "overlaps", "points",
-                "each overlap blob read from the plot, X Y in data units at its centre; a blob holds at "
-                "least one point, possibly more",
+                "overlaps", "blobs",
+                "each overlap blob read from the plot, X Y HX HY in data units: its centre, and how far "
+                "its ink reaches from the centre on each axis (half its width and height); a blob holds "
+                "at least one point, possibly more, each within HX and HY plus the tolerance of the centre",
                 flag="overlap",
             ),
             Input(
@@ -801,7 +805,7 @@ _SPECS = (
             ),
         ),
         requires=(
-            "the markers (and any overlap blobs), both tolerances, n, the declaration that the plot shows "
+            "the markers (and any overlap blobs, with their extents), both tolerances, n, the declaration that the plot shows "
             "the one sample analysed, and at least one reported median, quartile, mean or r"
         ),
     ),

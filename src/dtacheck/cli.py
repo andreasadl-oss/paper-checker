@@ -159,6 +159,22 @@ def _points(name: str, raw: object) -> list[tuple[object, object]]:
     return points
 
 
+def _blobs(name: str, raw: object) -> list[tuple[object, object, object, object]]:
+    example = '[["4", "40", "1.5", "2"]]'
+    if not isinstance(raw, list) or not all(isinstance(b, list) for b in raw):
+        raise InputError(
+            f"{name} must be a list of blobs, each [x, y, half-width, half-height], e.g. {example} (got {raw!r})"
+        )
+    blobs: list[tuple[object, object, object, object]] = []
+    for i, b in enumerate(raw, start=1):
+        if len(b) != 4:
+            raise InputError(f"blob {i} of {name} must be [x, y, half-width, half-height], got {b!r}")
+        parts = ("x", "y", "half-width", "half-height")
+        x, y, hx, hy = (_number(f"blob {i} {part}", v) for part, v in zip(parts, b))
+        blobs.append((x, y, hx, hy))
+    return blobs
+
+
 def _table(name: str, raw: object) -> list[list[int]]:
     if not isinstance(raw, list):
         raise InputError(f"{name} must be a list of rows of counts, e.g. [[9, 57], [117, 325]] (got {raw!r})")
@@ -220,6 +236,8 @@ def _evaluate(entry: Entry) -> Outcome:
             kwargs[name] = _cutoff_rows(name, raw, entry.percent)
         elif kind == "points":
             kwargs[name] = _points(name, raw)
+        elif kind == "blobs":
+            kwargs[name] = _blobs(name, raw)
         elif kind == "number":
             kwargs[name] = _number(name, raw)
         elif kind == "reported_list":
@@ -469,6 +487,7 @@ def _parser(registry: Mapping[str, CheckSpec]) -> argparse.ArgumentParser:
             "counts as whole numbers, "
             "a table of counts as [[9, 57], [117, 325]], "
             "points read from a figure as [[\"0.0\", \"0.5\"], [\"0.2\", \"0.5\"]], "
+            "overlap blobs as [[\"4\", \"40\", \"1.5\", \"2\"]] (centre, half-width, half-height), "
             "a choice as one of its texts (sidedness = \"two-sided\") "
             "and declarations as true or false."
         ),
@@ -542,11 +561,12 @@ def _add_check_parser(sub: Any, spec: CheckSpec) -> None:
                 help=help_ + "; give --cutoff once per row, loosest first",
             )
             continue
-        if i.kind == "points":
+        if i.kind in ("points", "blobs"):
             if not i.flag:
-                raise AssertionError(f"points input {i.name!r} needs a flag in the registry")
+                raise AssertionError(f"{i.kind} input {i.name!r} needs a flag in the registry")
+            each = ("X", "Y") if i.kind == "points" else ("X", "Y", "HX", "HY")
             p.add_argument(
-                f"--{i.flag}", dest=i.name, nargs=2, action="append", metavar=("X", "Y"),
+                f"--{i.flag}", dest=i.name, nargs=len(each), action="append", metavar=each,
                 required=i.required, help=help_ + f"; give --{i.flag} once per {i.flag}",
             )
             continue
@@ -597,7 +617,7 @@ def main(
                 values[i.name] = _pairs(i.name, values[i.name])
             if i.kind == "groups" and i.name in values:
                 values[i.name] = [dict(zip(_GROUP_KEYS, triple)) for triple in values[i.name]]
-            if i.kind == "points" and i.name in values:
+            if i.kind in ("points", "blobs") and i.name in values:
                 values[i.name] = [list(pair) for pair in values[i.name]]
             if i.kind == "cutoff_rows" and i.name in values:
                 keys = ("cutoff", "sensitivity", "specificity")

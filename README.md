@@ -204,7 +204,7 @@ dtacheck grim-percentage --percentage 49.1% --n 160 --binary-data
 dtacheck grim-percentage --percentage 49.1% --max-n 161 --binary-data
 dtacheck debit --mean 0.01 --sd 0.75 --n 2988 --binary-data
 dtacheck scatter-count --markers 26 --n 25 --one-sample
-dtacheck scatter-stats --marker 1 10 --marker 2 20 --marker 3 30 --overlap 4 40 \
+dtacheck scatter-stats --marker 1 10 --marker 2 20 --marker 3 30 --overlap 4 40 0 0 \
     --tolerance-x 0.1 --tolerance-y 0.4 --n 5 --x-median 3.5 --r .9 --one-sample
 dtacheck roc-curve --corner 0.004 0.493 --corner 0.207 0.508 --corner 0.196 0.744 \
     --corner 0.603 0.757 --corner 0.592 0.991 --tolerance 0.02 --n-pos 4 --n-neg 5 \
@@ -603,12 +603,16 @@ one marker per participant (`--one-sample`, or `one_sample = true` in a
 file): no pooled groups, repeated time points or plotted group means.
 Statistics read off a scatter plot (`scatter-stats`) take the marks you
 read: each distinct marker (`--marker X Y`) and each overlap blob
-(`--overlap X Y`, at its centre), in data units (in a file `markers =
-[["1", "10"], ...]` and `overlaps = [...]`), a tolerance per axis
-(`tolerance_x`, `tolerance_y`: how far a read position may lie from the
-true one, in data units; shown in the output), and the reported n. Each
-mark holds at least one point; the n − marks points not seen are hidden
-under some mark, which one unknown. A reported median, Q1, Q3 or mean of
+(`--overlap X Y HX HY`: its centre and how far its ink reaches from the
+centre on each axis, half its width and height; required), in data units
+(in a file `markers = [["1", "10"], ...]` and `overlaps = [["4", "40",
+"1.5", "2"], ...]`), a tolerance per axis (`tolerance_x`, `tolerance_y`:
+how far a read position may lie from the true one, in data units; shown
+in the output), and the reported n. Each mark holds at least one point; the
+n − marks points not seen are hidden under some mark, which one unknown.
+A point at a marker lies within the tolerance of it; a point in a blob, or
+hidden at it, within the blob's half-extent plus the tolerance (a blob of
+several markers spreads further than one marker). A reported median, Q1, Q3 or mean of
 either axis (`x_median`, `y_q3`, ...: you say which axis each belongs to)
 is flagged only when no placement of the hidden points, with every point
 anywhere within the tolerance, gives it under any of R's quantile types

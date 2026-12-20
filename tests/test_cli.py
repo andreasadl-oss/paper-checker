@@ -1520,9 +1520,10 @@ def test_roc_curve_help_and_bad_input(capsys, tmp_path):
 
 # --- Scatter-plot statistics --------------------------------------------------------
 # Inputs from test_scatter_stats.py: markers (1, 10), (2, 20), (3, 30) and an
-# overlap blob at (4, 40), tolerance x 0.1, y 0.4, n = 5 (1 hidden). The X
-# median lies in [0.9, 3.1] under any quantile type, so 3.5 is flagged.
-SCATTER = ["--marker", "1", "10", "--marker", "2", "20", "--marker", "3", "30", "--overlap", "4", "40",
+# overlap blob at (4, 40) of no extent (it reaches only the tolerance),
+# tolerance x 0.1, y 0.4, n = 5 (1 hidden). The X median lies in [0.9, 3.1]
+# under any quantile type, so 3.5 is flagged.
+SCATTER = ["--marker", "1", "10", "--marker", "2", "20", "--marker", "3", "30", "--overlap", "4", "40", "0", "0",
            "--tolerance-x", "0.1", "--tolerance-y", "0.4", "--n", "5", "--one-sample"]
 
 
@@ -1539,7 +1540,7 @@ def test_scatter_stats_from_flags(capsys):
 def test_scatter_stats_from_toml_json(capsys, tmp_path):
     toml = (
         '[[check]]\nlabel = "Figure 2"\nkind = "scatter-stats"\nn = 5\ntolerance_x = "0.1"\n'
-        'tolerance_y = 0.4\nmarkers = [["1", "10"], ["2", "20"], [3, 30]]\noverlaps = [["4", "40"]]\n'
+        'tolerance_y = 0.4\nmarkers = [["1", "10"], ["2", "20"], [3, 30]]\noverlaps = [["4", "40", "0", 0]]\n'
         'x_median = "2.5"\none_sample = true\n'
     )
     code, out, _ = run(capsys, "run", "--json", write(tmp_path, toml))
@@ -1547,6 +1548,19 @@ def test_scatter_stats_from_toml_json(capsys, tmp_path):
     [result] = json.loads(out)["results"]
     assert result["tier"] == "feasible"
     assert result["evidence"]["marks"] == "3 distinct markers, 1 overlap blob; n = 5, so 1 point hidden"
+
+
+# An overlap blob without its extent is refused: no extent is conservative
+# for every blob, so none is assumed.
+def test_scatter_stats_overlap_needs_its_extent(capsys, tmp_path):
+    code, out, _ = run(capsys, "scatter-stats", "--help")
+    assert code == 0 and "--overlap X Y HX HY" in " ".join(out.split())
+    toml = (
+        '[[check]]\nkind = "scatter-stats"\nn = 5\ntolerance_x = "0.1"\ntolerance_y = 0.4\n'
+        'markers = [["1", "10"]]\noverlaps = [["4", "40"]]\nx_median = "2.5"\none_sample = true\n'
+    )
+    code, _, err = run(capsys, "run", write(tmp_path, toml))
+    assert code == 2 and "blob 1 of overlaps must be [x, y, half-width, half-height]" in err
 
 
 # --- Multiple testing ------------------------------------------------------------

@@ -12,22 +12,34 @@ adapter is issue 64), the check sees only what a read figure gives.
 
 - distinct markers: positions in data units, each within a declared
   tolerance per axis of the true point (shown in the output as declared);
-- overlap blobs: positions, each holding **at least one** point. Not two:
-  the spike found a "distinct" marker hiding two more (Figure 11), so a
-  blob's size says nothing a flag could rest on. Markers and blobs are
-  therefore treated alike; both are *marks*;
+- overlap blobs: a centre and an extent (how far the blob's ink reaches
+  from the centre on each axis, its half-width and half-height, in data
+  units), each holding **at least one** point. Not two: the spike found a
+  "distinct" marker hiding two more (Figure 11), so a blob's size says
+  nothing a flag could rest on. Markers and blobs are both *marks*;
 - the reported n. The k = n - marks points not seen are **hidden**: each
-  lies under some mark, within the tolerance of its centre. Which mark is
-  unknown. When k < 0 the plot shows more marks than n: that is the flag
-  of scatter-count (catalogue no. 25), and nothing is bounded here
-  (NOT_CHECKABLE).
+  lies under some mark. Which mark is unknown. When k < 0 the plot shows
+  more marks than n: that is the flag of scatter-count (catalogue no. 25),
+  and nothing is bounded here (NOT_CHECKABLE).
+
+**How far a mark reaches.** A point at a marker lies within the tolerance
+of the marker's centre, per axis. A point in a blob, or hidden at it, lies
+within the blob's half-extent **plus** the tolerance of its centre, per
+axis. A blob is the ink of the markers drawn there, so each marker centre
+in it lies inside the blob's extent (indeed half a marker inside each
+edge); the tolerance is added for the error of reading the extent (half a
+pixel per edge, and more if the extent is read by eye). Centre +- the
+tolerance alone is too narrow for a blob of three markers or an elongated
+one: the true points spread further, and an honest plot could be flagged.
+The extent is required: no default is conservative for every blob. Its
+reach is never less than a marker's (half-extent >= 0).
 
 **Medians, quartiles and means: tiers.** Each is nondecreasing in every
 value, and so is each of R's nine quantile types (Hyndman and Fan 1996),
 for fixed n and p. Its least value over every placement is therefore its
-value on the lowest sample the marks allow (each mark at its low end, the
-hidden points at the lowest mark's low end), and its greatest on the
-highest: exact bounds, both reached. A printed value is flagged
+value on the lowest sample the marks allow (each mark at the low end of
+its reach, the hidden points at the lowest such end), and its greatest on
+the highest: exact bounds under that model, both reached. A printed value is flagged
 (INFEASIBLE, ADR 0003) only when its rounding interval lies outside the
 bounds under every quantile type 1-9; tier 2 when it fits only truncated.
 An IQR is entered as its two ends, Q1 and Q3; an IQR printed as one width
@@ -115,33 +127,43 @@ def quantile(values: Sequence[Fraction], p: Fraction, qtype: int) -> Fraction:
     return (1 - h) * at(j) + h * at(j + 1)
 
 
-def _extremes(marks: Sequence[object], tolerance: object, n: int) -> tuple[list[Fraction], list[Fraction]]:
+def _extremes(
+    marks: Sequence[object], tolerance: object, n: int, blobs: Sequence[tuple[object, object]] = ()
+) -> tuple[list[Fraction], list[Fraction]]:
     """The lowest and the highest sample the marks allow: each mark at its
-    low (high) end, and the n - len(marks) hidden points under the lowest
-    (highest) mark, at its low (high) end. Every quantile type and the mean
-    are nondecreasing in each value, so these give their least and
-    greatest values over every placement."""
+    low (high) end, and the n - marks hidden points under the mark that
+    reaches lowest (highest), at that end. A marker reaches its centre +-
+    the tolerance; a blob (centre, half-extent) its centre +- (half-extent
+    + tolerance). Every quantile type and the mean are nondecreasing in
+    each value, so these give their least and greatest values over every
+    placement."""
     t = exact(tolerance, "tolerance")
-    c = [exact(m, "mark") for m in marks]
-    k = n - len(c)
-    low = [m - t for m in c] + [min(c) - t] * k
-    high = [m + t for m in c] + [max(c) + t] * k
-    return low, high
+    reach = [(exact(m, "mark"), t) for m in marks]
+    reach += [(exact(c, "blob"), exact(h, "blob half-extent") + t) for c, h in blobs]
+    k = n - len(reach)
+    low = [c - r for c, r in reach]
+    high = [c + r for c, r in reach]
+    return low + [min(low)] * k, high + [max(high)] * k
 
 
 def quantile_bounds(
-    marks: Sequence[object], tolerance: object, n: int, p: Fraction, qtype: int
+    marks: Sequence[object], tolerance: object, n: int, p: Fraction, qtype: int,
+    blobs: Sequence[tuple[object, object]] = (),
 ) -> tuple[Fraction, Fraction]:
-    """The least and the greatest R type-`qtype` p-quantile of n values, one
-    within `tolerance` of each mark and the other n - len(marks) within
-    `tolerance` of some mark."""
-    low, high = _extremes(marks, tolerance, n)
+    """The least and the greatest R type-`qtype` p-quantile of n values: one
+    within `tolerance` of each marker in `marks`, one within half-extent +
+    `tolerance` of each blob's centre in `blobs` (centre, half-extent), and
+    the other n - marks - blobs each within that reach of some marker or
+    blob."""
+    low, high = _extremes(marks, tolerance, n, blobs)
     return quantile(low, p, qtype), quantile(high, p, qtype)
 
 
-def mean_bounds(marks: Sequence[object], tolerance: object, n: int) -> tuple[Fraction, Fraction]:
+def mean_bounds(
+    marks: Sequence[object], tolerance: object, n: int, blobs: Sequence[tuple[object, object]] = ()
+) -> tuple[Fraction, Fraction]:
     """The least and the greatest mean of the same n values."""
-    low, high = _extremes(marks, tolerance, n)
+    low, high = _extremes(marks, tolerance, n, blobs)
     return sum(low, Fraction(0)) / n, sum(high, Fraction(0)) / n
 
 
@@ -274,7 +296,7 @@ def check_scatter_stats(
     tolerance_x: object,
     tolerance_y: object,
     n: int,
-    overlaps: Sequence[tuple[object, object]] = (),
+    overlaps: Sequence[tuple[object, object, object, object]] = (),
     one_sample: bool = False,
     x_median: Reported | None = None,
     x_q1: Reported | None = None,
@@ -289,8 +311,10 @@ def check_scatter_stats(
     """Can n points under the marks read from a scatter plot have the
     reported medians, quartiles and means?
 
-    `markers` are the distinct markers and `overlaps` the overlap blobs
-    read from the figure, each (x, y) in data units; `tolerance_x` and
+    `markers` are the distinct markers read from the figure, each (x, y)
+    in data units, and `overlaps` the overlap blobs, each (x, y, hx, hy):
+    its centre and how far its ink reaches from it on each axis (half its
+    width and height), in data units; `tolerance_x` and
     `tolerance_y` how far, in data units, a read position may lie from the
     true one (declared by the user); `n` the reported number of
     participants the plot shows. `one_sample` declares that the plot shows
@@ -311,12 +335,24 @@ def check_scatter_stats(
         tol[axis] = exact(raw, f"tolerance_{axis}")
         if tol[axis] <= 0:
             raise InputError(f"tolerance_{axis} must be above 0 (a read position is never exact), got {raw!r}")
-    marks: list[tuple[Fraction, Fraction]] = []
-    for kind, points in (("marker", markers), ("overlap", overlaps)):
-        for i, point in enumerate(points, start=1):
-            if len(point) != 2:
-                raise InputError(f"{kind} {i} must be two numbers, x and y, got {point!r}")
-            marks.append((exact(point[0], f"{kind} {i} x"), exact(point[1], f"{kind} {i} y")))
+    marks: list[tuple[Fraction, Fraction]] = []  # every mark's centre: markers, then blobs
+    for i, point in enumerate(markers, start=1):
+        if len(point) != 2:
+            raise InputError(f"marker {i} must be two numbers, x and y, got {point!r}")
+        marks.append((exact(point[0], f"marker {i} x"), exact(point[1], f"marker {i} y")))
+    extents: list[tuple[Fraction, Fraction]] = []  # each blob's half-width and half-height
+    for i, blob in enumerate(overlaps, start=1):
+        if len(blob) != 4:
+            raise InputError(
+                f"overlap {i} must be four numbers, x and y of its centre and its half-width and "
+                f"half-height, got {blob!r}"
+            )
+        marks.append((exact(blob[0], f"overlap {i} x"), exact(blob[1], f"overlap {i} y")))
+        extent = (exact(blob[2], f"overlap {i} half-width"), exact(blob[3], f"overlap {i} half-height"))
+        for what, h in zip(("half-width", "half-height"), extent):
+            if h < 0:
+                raise InputError(f"overlap {i} {what} must not be negative, got {h}")
+        extents.append(extent)
     if not markers:
         raise InputError("give at least one marker read from the plot")
     reported = {
@@ -369,11 +405,13 @@ def check_scatter_stats(
         axis, suffix = name.split("_")
         label, p = next((lab, q) for s, lab, q in _STATISTICS if s == suffix)
         what = f"{label} of {axis.upper()}"
-        values = [m[0] if axis == "x" else m[1] for m in marks]
+        i = 0 if axis == "x" else 1
+        values = [m[i] for m in marks[:len(markers)]]
+        axis_blobs = [(m[i], e[i]) for m, e in zip(marks[len(markers):], extents)]
         if p is None:
-            bounds = {0: mean_bounds(values, tol[axis], n)}
+            bounds = {0: mean_bounds(values, tol[axis], n, axis_blobs)}
         else:
-            bounds = {t: quantile_bounds(values, tol[axis], n, p, t) for t in _TYPES}
+            bounds = {t: quantile_bounds(values, tol[axis], n, p, t, axis_blobs) for t in _TYPES}
         lo, hi = min(b[0] for b in bounds.values()), max(b[1] for b in bounds.values())
         rounded = [t for t, b in bounds.items() if _overlaps(*b, value.conventional())]
         either = [t for t, b in bounds.items() if _overlaps(*b, value.rounded_or_truncated())]
