@@ -19,8 +19,18 @@ from pydantic import Field, field_validator
 
 from dtacheck.adapters.jats import Document
 from dtacheck.schema.record import (
-    FIELDS, CaptionPointer, CellPointer, Comparison, FigureCaptionPointer, PaperRecord, Pointer,
-    Printed, Qualifier, TextPointer, _Model, _unique_ids,
+    FIELDS,
+    CaptionPointer,
+    CellPointer,
+    Comparison,
+    FigureCaptionPointer,
+    PaperRecord,
+    Pointer,
+    Printed,
+    Qualifier,
+    TextPointer,
+    _Model,
+    _unique_ids,
 )
 
 __all__ = ["REASONS", "Failure", "Verified", "VerifiedRecord", "normalise", "verify"]

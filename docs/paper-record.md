@@ -1,10 +1,13 @@
-# The paper record (draft for sign-off)
+# The paper record
 
-Issue #43, spec #54 (Pipeline v1). The **paper record** is the interface
-between any extractor and the checks (ADR 0002, ADR 0008). An extractor (an
-LLM, a person, a later rule-based reader) fills it. The **provenance check**
-then keeps only the values that are printed where their pointer says, and
-mappers (#46) turn what is left into check inputs.
+Issue #43, spec #54 (Pipeline v1). The **paper record** is what extraction
+produces for one paper (GLOSSARY.md): the values it reports, grouped as the
+paper groups them, each with its provenance. It is the interface between
+any extractor and the checks (ADR 0002, ADR 0008). An extractor (an LLM, a
+person, a later rule-based reader) fills it. The **provenance check** then
+keeps only the occurrences printed where their pointer says, and mappers
+(#46) turn what is left into check inputs. What checks are run on is
+derived from it by code, never chosen by the LLM.
 
 Code: `src/dtacheck/schema/record.py` (the models, pydantic v2) and
 `src/dtacheck/schema/provenance.py` (`normalise`, `verify`). Tests:
@@ -13,11 +16,20 @@ Code: `src/dtacheck/schema/record.py` (the models, pydantic v2) and
 
 ## Shape
 
-A paper record is a flat list of **comparisons**. A comparison is one index
-test against one reference standard in one population, singled out by
-optional **qualifiers** (`cutoff`, `subgroup`, `reader`, `other`). Every
-value is a **printed** string: the text as the paper prints it, plus a
-pointer to where.
+A paper record is a flat list of **comparisons**. A comparison is one
+index test against one reference standard, singled out by optional
+**qualifiers** (`cutoff`, `subgroup`, `reader`, `other`); a split by
+cutoff × subgroup gives one comparison per cell of the split. There is no
+separate population field: a subgroup qualifier, or `other`, says which
+patients a comparison is about (e.g. "patients with a valid index test
+result"); without one it is the whole study.
+
+Each field lists **every place in the body where its value is printed**:
+table cell, body text, table footnote, caption. Each such **occurrence** is
+the text as the paper prints it at that place, plus a pointer to the
+place, and is checked on its own. An empty list means the value is absent
+(not printed). Occurrences in one field point to distinct places; one
+place may serve several fields (both CI limits in one cell).
 
 ```
 PaperRecord
@@ -27,80 +39,122 @@ PaperRecord
 
 Comparison
   id: str                          # unique in the record
-  index_test, reference_standard: Printed?
-  qualifiers: [{kind: cutoff | subgroup | reader | other, value: Printed}]
-  n_pos, n_neg, n_total, tp, fp, fn, tn: Printed?
-  sensitivity, specificity, ppv, npv, accuracy, prevalence: Printed?
-  <metric>_ci_lower, <metric>_ci_upper: Printed?   # 95% CI, each limit apart
+  index_test, reference_standard: [Printed]
+  qualifiers: [{kind: cutoff | subgroup | reader | other, value: [Printed]}]   # value: at least one
+  n_pos, n_neg, n_total, tp, fp, fn, tn: [Printed]
+  sensitivity, specificity, ppv, npv, accuracy, prevalence: [Printed]
+  <metric>_ci_lower, <metric>_ci_upper: [Printed]   # 95% CI, each limit apart
 
-Printed = {text: str, source: Pointer}
+Printed = {text: str, source: Pointer}             # one occurrence
 Pointer = {kind: "cell", table, row, col}          # the adapter's slot grid, from 0, header rows included
         | {kind: "text", paragraph}                # a body paragraph; the check finds the span
         | {kind: "footnote", table, footnote}      # a table footnote
+        | {kind: "caption", table}                 # a table's caption (Table.caption)
+        | {kind: "figure-caption", figure}         # a figure's caption (Figure.caption)
 ```
 
 The value names are the check inputs' (`dtacheck two-by-two --help`,
-`dtacheck sens-spec-ci --help`). A paper record serialises to and from JSON.
+`dtacheck sens-spec-ci --help`). A paper record serialises to and from
+JSON. The labelling codebook (#51) asks labellers for every occurrence as
+well, so that hand-made and extracted records compare place by place.
 
-An invented example (`tests/fixtures/records/text_only.json`, shortened):
-one reader's sensitivity, printed only in the text of
-`tests/fixtures/jats/cutoff_subgroup.xml`:
+An invented example (`tests/fixtures/records/table_and_text.json`,
+shortened): a sensitivity printed both in Table 1 of
+`tests/fixtures/jats/table_and_text.xml` (`0.85`, CI `0.70 to 0.94`) and in
+the text:
 
-> Reader B, reading the images blind, had a sensitivity of 78.6% (95% CI
-> 63.2–89.7) against clinical follow-up in the 42 patients with the
-> condition.
+> Test Y had a sensitivity of 0·85 (95% CI 0·70–0·94) and a specificity of
+> 0·91 (0·84–0·96); see Table 1.
 
 ```json
 {
   "schema_version": 1,
-  "document": "PMC0000044",
+  "document": "PMC0000045",
   "comparisons": [{
-    "id": "reader-b",
-    "index_test": {"text": "test Z", "source": {"kind": "text", "paragraph": "m1"}},
-    "reference_standard": {"text": "clinical follow-up", "source": {"kind": "text", "paragraph": "r2"}},
-    "qualifiers": [{"kind": "reader", "value": {"text": "Reader B", "source": {"kind": "text", "paragraph": "r2"}}}],
-    "n_pos": {"text": "42", "source": {"kind": "text", "paragraph": "r2"}},
-    "sensitivity": {"text": "78.6%", "source": {"kind": "text", "paragraph": "r2"}},
-    "sensitivity_ci_lower": {"text": "63.2", "source": {"kind": "text", "paragraph": "r2"}},
-    "sensitivity_ci_upper": {"text": "89.7", "source": {"kind": "text", "paragraph": "r2"}}
+    "id": "c1",
+    "index_test": [
+      {"text": "test Y", "source": {"kind": "text", "paragraph": "m1"}},
+      {"text": "Test Y", "source": {"kind": "text", "paragraph": "r1"}},
+      {"text": "test Y", "source": {"kind": "caption", "table": "t1"}}
+    ],
+    "reference_standard": [
+      {"text": "biopsy", "source": {"kind": "text", "paragraph": "m1"}},
+      {"text": "biopsy", "source": {"kind": "caption", "table": "t1"}}
+    ],
+    "sensitivity": [
+      {"text": "0.85", "source": {"kind": "cell", "table": "t1", "row": 1, "col": 1}},
+      {"text": "0·85", "source": {"kind": "text", "paragraph": "r1"}}
+    ],
+    "sensitivity_ci_lower": [
+      {"text": "0.70", "source": {"kind": "cell", "table": "t1", "row": 1, "col": 2}},
+      {"text": "0·70", "source": {"kind": "text", "paragraph": "r1"}}
+    ]
   }]
 }
 ```
 
-The other examples: a single 2×2 table (`single_2x2.json`), a table split
-by cutoff (`cutoffs.json`, one comparison per cutoff) and a cutoff ×
-subgroup split (`cutoff_subgroup.json`, one comparison per cell of the
-split, each with two qualifiers).
+The other examples: a single 2×2 table with its counts repeated in the
+text (`single_2x2.json`), a table split by cutoff (`cutoffs.json`, one
+comparison per cutoff), a cutoff × subgroup split (`cutoff_subgroup.json`,
+one comparison per cell of the split, each with two qualifiers) and one
+reader's values printed only in the text (`text_only.json`).
 
 ## The provenance check
 
-`verify(record, document) -> VerifiedRecord`. For each value:
+`verify(record, document) -> VerifiedRecord`. For each occurrence:
 
-1. Resolve the pointer. A table, row, column, paragraph or footnote that
-   does not exist is `no-such-target`. A paragraph, or a table, in the
-   abstract (`Section.part == "abstract"`) is `not-body`: v1 reads the
-   JATS body only. A table outside any section (`floats-group`, `back`)
-   counts as body.
+1. Resolve the pointer. A table, row, column, paragraph, footnote or
+   figure that does not exist is `no-such-target`. A paragraph, or a
+   table (its cells, footnotes and caption), in the abstract
+   (`Section.part == "abstract"`) is `not-body`: v1 reads the JATS body
+   only. A table outside any section (`floats-group`, `back`) counts as
+   body, and so does a figure caption (the adapter gives figures no
+   section). A cell pointer into a table printed only as an image
+   (`Table.kind == "image"`) is `image-table`: it has no cells to read.
+   Its caption and footnotes are text and are read as usual.
 2. **Normalise** the printed string and the target text the same way:
    whitespace runs (including no-break, thin and narrow spaces) to one
-   space; the minus-sign variants U+2212, U+2012, U+FE63, U+FF0D and the
-   en dash U+2013 to `-`; a middle dot `·`, and a comma between two
-   digits, to `.`.
+   space, and whitespace right before `%` removed (`87 %` reads `87%`);
+   the minus-sign variants U+2212, U+2012, U+FE63, U+FF0D and the en dash
+   U+2013 to `-`; a middle dot `·`, and a comma between two digits, to
+   `.`.
 3. Find the first occurrence that is a **token**: not preceded by a digit
    or a decimal mark; not followed by a digit, or by a decimal mark and a
    digit; and not preceded by a minus sign that the printed value leaves
    out. So `87` matches in `87%` and `87 (80–92)`, not in `187`, `87.5` or
    `0.87`.
-4. Found: the value is kept as a `Verified` value, with `start`, `end` (into
-   the cell's, paragraph's or footnote's text as the document has it) and
-   `found`, exactly the characters there. Not found: `absent`.
+4. Found: the occurrence is kept as a `Verified` value, with `start`, `end`
+   (into the text of the cell, paragraph, footnote or caption as the
+   document has it) and `found`, exactly the characters there. Not found:
+   `absent`.
 
-A value that fails is dropped and recorded as an **extraction failure**
-(`Failure`: comparison id, field, printed text, pointer, reason). It is
-never repaired and never searched for elsewhere. A failed qualifier is
-dropped from its comparison, and its failure names the comparison.
-`VerifiedRecord.failure_counts()` gives the failures in the paper per
-reason, for the inventory (#47).
+An occurrence that fails is an **extraction failure**: it is dropped and
+recorded (`Failure`: comparison id, field, printed text, pointer, reason),
+and the field keeps its other occurrences. A field whose occurrences all
+fail is absent. Nothing is repaired or searched for elsewhere. A qualifier
+none of whose occurrences passes is dropped from its comparison, and its
+failures name the comparison. `VerifiedRecord.failure_counts()` gives the
+failures in the paper per reason (`absent`, `no-such-target`, `not-body`,
+`image-table`), for the denominators beside the inventory (#47).
+
+`VerifiedRecord.values()` gives the verified occurrences per comparison
+and field. The mappers (#46) read values from it, and a separate ticket
+checks that a value's occurrences agree with each other (it needs number
+reading, so it is not part of this check).
+
+### Decimal marks and thousands in the checks
+
+The paper record keeps every string as printed; this check only
+normalises for matching. Turning a printed string into a number is the
+mapper's job (#46), by field type:
+
+- `·` (middle dot) is always a decimal point;
+- in proportion, percentage and CI fields, a comma is a decimal point;
+- in count fields, a comma followed by exactly three digits is a thousands
+  separator, and any other comma is an input error.
+
+Thousands separators are not normalised here: a printed `1234` fails
+against a cell's `1,234` (copy as printed), while `1,234` matches itself.
 
 ### The en dash
 
@@ -124,72 +178,36 @@ dash (`0.2–0.5` meaning 0.2 to −0.5) would be misread, but such a range
 cannot be read either way without a second dash (`−1.2–−0.5`, which reads
 correctly).
 
-## Decisions for sign-off
+## Decisions (signed off 2026-12-20)
 
-Each default, the alternative, and what the alternative would cost.
-
-1. **Unit = comparison, flat list.** One comparison per index test ×
-   reference standard × population, with qualifiers (cutoff, subgroup,
-   reader, other); a cutoff × subgroup split gives one comparison per
-   cell. One comparison is one set of check calls (#46).
-   *Alternative:* nested groups (test → cutoff → subgroup). *Cost:* the
-   nesting order differs between papers (subgroup within cutoff or the
-   other way round), the extractor must choose it, and mappers must walk
-   it. Flat keeps each comparison self-contained; the price is repeating
-   the index test and reference standard in each.
-2. **Fields per comparison**, all optional, named as the check inputs:
-   n_pos, n_neg, n_total, tp, fp, fn, tn, sensitivity, specificity, ppv,
-   npv, accuracy, prevalence, and a 95% CI for each metric as two printed
-   values (`<metric>_ci_lower`, `<metric>_ci_upper`), each with its own
-   pointer. *Alternative:* a CI as one printed string ("80–92").
-   *Cost:* the check would have to split it, and a pointer could not say
-   which limit is where when they are printed apart. *Alternative:* a
-   nested `{value, ci_lower, ci_upper}` per metric. *Cost:* none much;
-   flat names make the failure list read directly ("sensitivity_ci_lower").
-3. **Only what is printed.** No derived values: a value not printed is
-   absent, and a mapper may derive it (n_neg = n_total − n_pos). Values,
-   counts included, are strings as printed ("87%", "0·87", "45/50").
-   *Alternative:* let the extractor fill derived values, or parse numbers.
-   *Cost:* a derived value has no printed source, so provenance cannot
-   check it, and the LLM would be doing arithmetic (ADR 0002).
-4. **Provenance pointer**: `cell` (table, row, col on the adapter's slot
-   grid), `text` (paragraph id only; the check finds the span), `footnote`
-   (table, footnote). Body only. *Alternative:* character offsets from the
-   extractor. *Cost:* the LLM spike (#40) found the model's character
-   offsets wrong about 70% of the time, while cell pointers always passed;
-   offsets would turn most text values into failures. The price of the
-   default: when a paragraph prints the same string twice, the first token
-   occurrence is taken, which may not be the one the extractor meant (the
-   value is the same string either way).
-5. **Provenance check** as above: normalise both sides the same way, a
-   token match in exactly the target, otherwise an extraction failure with
-   a reason (`absent`, `no-such-target`, `not-body`). *Alternative:* fuzzy
-   matching, or searching nearby cells. *Cost:* a value could pass from the
-   wrong place; the decided rule (spec #54) is never repaired. Two
-   tightenings of the brief's token rule, each with a test: a match right
-   after a decimal mark is refused even without a digit before it (so `87`
-   does not pass from `.87`), and a minus sign is never dropped (so `0.5`
-   does not pass from `–0.5`).
-6. **pydantic v2** models, generic over the value type: the extractor's
-   record has `Printed` values, the verified record `Verified` values (with
-   span), in the same shape. `schema_version: 1`. *Alternative:*
-   dataclasses, as the adapter uses. *Cost:* JSON validation and the
-   schema the LLM libraries need would be written by hand; every library
-   compared in #40 takes pydantic models.
-
-## Open questions
-
-- **Captions** are not a pointer target. The adapter keeps a table's
-  caption but gives it no address, and the index test or a cutoff is often
-  named only there ("Test Z at three cutoffs"). Add a `caption` pointer
-  (table id)? In the examples the index test points to a Methods paragraph.
-- **Spacing before `%`.** Whitespace is collapsed, not removed, so a
-  printed `87%` fails against `87 %`. Remove spaces before `%` on both
-  sides?
-- **Thousands commas.** `1,234` normalises to `1.234` on both sides, so it
-  matches itself, but a printed `1234` fails against `1,234`.
-- **Population.** It is implicit (the whole study) unless a `subgroup`
-  qualifier says otherwise. Is a separate field needed, e.g. for "patients
-  with a valid index test result"?
-- **Tables only as images** have no cells, so a pointer into one is
-  `no-such-target`; the inventory (#47) records such tables apart.
+1. **Comparison, flat list**: one comparison per index test × reference
+   standard × qualifiers; nesting order differs between papers, and flat
+   keeps each comparison self-contained.
+2. **Fields named as the check inputs, each CI limit its own field**: a
+   pointer can say where each limit is printed, and failures read directly
+   ("sensitivity_ci_lower").
+3. **Only what is printed, as strings**: a derived value has no printed
+   source to check, and arithmetic is not the LLM's job (ADR 0002).
+4. **Every place a value is printed, as a list**: each occurrence is
+   checked on its own and a bad one costs only itself; the occurrences
+   can later be checked against each other (a separate ticket).
+5. **Pointers: cell, text (no offsets), footnote, caption, figure
+   caption**: the LLM spike (#40) found model character offsets wrong
+   about 70% of the time, and captions often name the index test or
+   cutoff.
+6. **Token match in exactly the target, else an extraction failure**:
+   never repaired (spec #54), so a value cannot pass from the wrong place.
+7. **Whitespace before `%` removed when normalising**: `87 %` and `87%`
+   are the same printed value.
+8. **Thousands separators not normalised**: copy as printed; a printed
+   `1234` against `1,234` stays a failure.
+9. **No separate population field in v1**: subgroup and other qualifiers
+   cover it.
+10. **Tables printed only as images fail as `image-table`**: the
+    inventory tells them apart from pointer errors (`no-such-target`).
+11. **Comma and middle-dot decimals converted by the mapper (#46), by
+    field type** (above): only the field type tells a decimal comma from
+    a thousands separator.
+12. **pydantic v2, generic over the occurrence type; en dash read as
+    `-`**: every library compared in #40 takes pydantic models, and the
+    range rule keeps the en dash right both as a minus sign and in ranges.

@@ -22,7 +22,7 @@ provenance check (`Verified` occurrences, with their spans;
 
 from __future__ import annotations
 
-from typing import Annotated, Generic, Literal, TypeVar, Union
+from typing import Annotated, Generic, Literal, TypeVar
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -84,7 +84,7 @@ class FigureCaptionPointer(_Model):
 
 
 Pointer = Annotated[
-    Union[CellPointer, TextPointer, FootnotePointer, CaptionPointer, FigureCaptionPointer],
+    CellPointer | TextPointer | FootnotePointer | CaptionPointer | FigureCaptionPointer,
     Field(discriminator="kind"),
 ]
 
