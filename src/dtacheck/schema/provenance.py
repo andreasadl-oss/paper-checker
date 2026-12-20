@@ -43,8 +43,9 @@ def _normalise(text: str) -> tuple[str, list[int]]:
     end = len(text.rstrip(_SPACE_CHARS))
     while pos < end:
         if m := _SPACE.match(text, pos):
-            out.append(" ")
-            where.append(pos)
+            if text[m.end():m.end() + 1] != "%":  # "87 %" reads as "87%"
+                out.append(" ")
+                where.append(pos)
             pos = m.end()
             continue
         ch = text[pos].translate(_MINUS)
@@ -58,8 +59,9 @@ def _normalise(text: str) -> tuple[str, list[int]]:
 
 
 def normalise(text: str) -> str:
-    """Whitespace runs to one space (ends stripped); minus-sign variants and
-    the en dash to "-"; a middle dot, and a comma between digits, to "."."""
+    """Whitespace runs to one space (ends stripped), and none right before
+    "%"; minus-sign variants and the en dash to "-"; a middle dot, and a
+    comma between digits, to "."."""
     return _normalise(text)[0]
 
 

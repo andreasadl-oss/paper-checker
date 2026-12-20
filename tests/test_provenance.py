@@ -22,9 +22,11 @@ FIXTURES = Path(__file__).parent / "fixtures" / "jats"
 # --- normalise ------------------------------------------------------------------------
 @pytest.mark.parametrize("printed, normalised", [
     ("87%", "87%"),
-    ("87\u00a0%", "87 %"),            # no-break space
-    ("87\u2009%", "87 %"),            # thin space
-    ("87\u202f%", "87 %"),            # narrow no-break space
+    ("87 %", "87%"),                  # whitespace right before "%" is removed
+    ("87\u00a0%", "87%"),             # no-break space
+    ("87\u2009%", "87%"),             # thin space
+    ("87\u202f%", "87%"),             # narrow no-break space
+    ("95 % CI", "95% CI"),            # only the space before "%" goes
     ("  82 \n\t 90  ", "82 90"),       # runs collapse, ends are stripped
     ("\u22120.5", "-0.5"),            # minus sign
     ("\u20120.5", "-0.5"),            # figure dash
