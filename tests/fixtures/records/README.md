@@ -13,3 +13,4 @@ failure. The shape is described in `docs/paper-record.md`.
 | `cutoff_subgroup.json` | `cutoff_subgroup.xml`, Table 3 | a cutoff × subgroup split: one comparison per cell of the split |
 | `text_only.json` | `cutoff_subgroup.xml`, paragraph `r2` | one reader's sensitivity and its CI, printed only in the text |
 | `table_and_text.json` | `table_and_text.xml` | estimates and their CIs printed in a table and again in the text, each value with two occurrences |
+| `occurrences_differ.json` | `occurrences_differ.xml` | two readers; a value printed differently in the table and the text (reader A's sensitivity `86.0` and `86%`, reader B's upper CI limit `90.0` and `90.5`): the mapper's "occurrences differ" (issue #46) |

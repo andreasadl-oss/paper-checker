@@ -153,6 +153,12 @@ mapper's job (#46), by field type:
 - in count fields, a comma followed by exactly three digits is a thousands
   separator, and any other comma is an input error.
 
+The mapper does this in `src/dtacheck/pipeline/read.py` (`read`), then
+normalises as above. It uses a field only if all its occurrences then read
+the same string (`agree`; provisional, rounding-aware agreement is #63);
+otherwise the checks that take the field are not run for that comparison,
+counted as "occurrences differ" (a mapping outcome, not a tier or a flag).
+
 Thousands separators are not normalised here: a printed `1234` fails
 against a cell's `1,234` (copy as printed), while `1,234` matches itself.
 

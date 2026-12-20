@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "document": "PMC0000099",
+  "comparisons": [
+    {
+      "id": "c1",
+      "n_total": [{"text": "90", "source": {"kind": "text", "paragraph": "p1"}}],
+      "sensitivity": [{"text": "86.0%", "source": {"kind": "text", "paragraph": "p1"}}]
+    }
+  ]
+}
