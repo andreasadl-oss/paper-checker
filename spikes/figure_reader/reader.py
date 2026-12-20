@@ -259,8 +259,9 @@ def read_step_line(
     marks below it (a chance diagonal under a curve above it) are ignored.
     Columns whose run is taller than the line is wide are a vertical step;
     the others give the level of a horizontal step. The curve is read half a
-    line width clear of the frame; where it reaches that edge it is taken to
-    run on, hidden by the spine, to the frame's corner (axes exactly 0..1).
+    line width clear of the frame; where its ink runs on into a spine it is
+    taken to continue, hidden by the spine, to the frame's corner (axes
+    exactly 0..1).
     """
     gray = to_gray(image)
     dark = gray < ink_below
@@ -273,8 +274,6 @@ def read_step_line(
     runs = _top_runs(dark & _interior(gray.shape, frame, m, exclude))
     if not runs:
         return StepLineResult([], 0.0, 0.0, width, calibration)
-    c_lo, c_hi = frame.left + 1 + m, frame.right - 1 - m
-    r_lo, r_hi = frame.top + 1 + m, frame.bottom - 1 - m
 
     # Group consecutive vertical columns into one vertical segment each.
     segments: list[list[tuple[int, int, int]]] = []
@@ -291,15 +290,19 @@ def read_step_line(
         x = float(np.mean([c for c, _, _ in seg]))
         top = min(t for _, t, _ in seg)
         bottom = max(b for _, _, b in seg)
-        upper = float(frame.top) if top <= r_lo + 1 else top + half_w
-        lower = float(frame.bottom) if bottom >= r_hi - 1 else bottom - half_w
+        col = int(round(x))
+        # A step reaches the spine only if its ink runs on into it.
+        upper = float(frame.top) if dark[frame.top + 1 : top, col].all() else top + half_w
+        lower = (
+            float(frame.bottom) if dark[bottom + 1 : frame.bottom, col].all() else bottom - half_w
+        )
         verticals.append((x, lower, upper))
 
     pts: list[tuple[float, float]] = []
     first_col, first_top, first_bottom = runs[0]
     if not (verticals and verticals[0][0] - first_col <= width):
         level = (first_top + first_bottom) / 2
-        if first_col <= c_lo + 1:  # came up the left spine
+        if dark[int(round(level)), frame.left + 1 : first_col].all():  # came up the left spine
             pts += [(frame.left, frame.bottom), (frame.left, level)]
         else:
             pts.append((first_col + half_w, level))
@@ -311,7 +314,7 @@ def read_step_line(
     last_col, last_top, last_bottom = runs[-1]
     if not (verticals and last_col - verticals[-1][0] <= width):
         level = (last_top + last_bottom) / 2
-        if last_col >= c_hi - 1:  # goes on up the right spine
+        if dark[int(round(level)), last_col + 1 : frame.right].all():  # goes up the right spine
             pts += [(frame.right, level), (frame.right, frame.top)]
         else:
             pts.append((last_col - half_w, level))

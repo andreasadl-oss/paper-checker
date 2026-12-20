@@ -11,6 +11,7 @@ paper's printed values are median 438 (IQR 354-555) and r = 0.8.
 
 from __future__ import annotations
 
+import itertools
 import subprocess
 import sys
 import tempfile
@@ -107,12 +108,53 @@ def report(name: str, img: np.ndarray) -> None:
         print(summary(np.r_[x, ox, ox], np.r_[y, oy, oy]))
 
 
+def hidden_points(img: np.ndarray, n: int = 25) -> None:
+    """The book's n = 25 against the blobs the reader sees (title boxed out).
+
+    The reader counts distinct markers only. Here, for comparison, the
+    n - (number of blobs) hidden points are placed at blob centres in every
+    possible way, and the statistics are recomputed for each placement.
+    """
+    _, _, _, res = read(img, box_title=True)
+    blobs = np.array([(p.x, p.y) for p in res.points] + [(o.x, o.y) for o in res.overlaps])
+    k = n - len(blobs)
+    print(f"\n=== {len(blobs)} blobs seen, {k} points hidden if n = {n}")
+    rows = []
+    for combo in itertools.combinations_with_replacement(range(len(blobs)), k):
+        pts = np.r_[blobs, blobs[list(combo)]]
+        q = np.quantile(pts[:, 0], [0.25, 0.5, 0.75], method="linear")
+        qy = np.quantile(pts[:, 1], [0.25, 0.5, 0.75], method="linear")
+        rows.append((np.corrcoef(pts.T)[0, 1], combo, q, qy))
+    r = np.array([row[0] for row in rows])
+    print(f"Pearson r over all {len(rows)} placements: {r.min():.3f} to {r.max():.3f}")
+    tol = res.tolerance_x
+    fit = [
+        row for row in rows
+        if abs(row[2][1] - 441) <= tol and abs(row[2][0] - 355) <= tol and abs(row[2][2] - 575) <= tol
+    ]
+    rf = np.array([row[0] for row in fit])
+    print(
+        f"{len(fit)} placements give the book's median X 441 (IQR 355-575) within "
+        f"±{tol:.1f} (type 7); their r: {rf.min():.3f} to {rf.max():.3f}"
+    )
+    book_y = (43.1, 49.2, 64.4)
+    best = min(fit, key=lambda row: abs(row[0] - 0.89) + sum(abs(row[3] - book_y)))
+    where = ", ".join(f"({blobs[i, 0]:.0f}, {blobs[i, 1]:.1f})" for i in best[1])
+    print(
+        f"Closest to all the book's numbers: hidden at {where}: r = {best[0]:.3f}, "
+        f"median X {best[2][1]:.1f} ({best[2][0]:.1f}-{best[2][2]:.1f}), "
+        f"median Y {best[3][1]:.1f} ({best[3][0]:.1f}-{best[3][2]:.1f})"
+    )
+
+
 def main() -> None:
     pdf = Path(sys.argv[1]) if len(sys.argv) > 1 else PDF
     with tempfile.TemporaryDirectory() as d:
         tmp = Path(d)
-        report("p. 44 at 600 dpi", page_600dpi(pdf, tmp))
+        page = page_600dpi(pdf, tmp)
+        report("p. 44 at 600 dpi", page)
         report("embedded JPEG (native pixels)", embedded(pdf, tmp))
+        hidden_points(page)
 
 
 if __name__ == "__main__":

@@ -112,6 +112,9 @@ ROC = [
     *(replace(R, name=f"jpeg_q{q}", jpeg=q) for q in (75, 50)),
     replace(R, name="n50x50_jpeg_q75", n_pos=50, n_neg=50, jpeg=75),
     replace(R, name="n50x50_diagonal", n_pos=50, n_neg=50, diagonal=True),
+    replace(R, name="n200x200", n_pos=200, n_neg=200),
+    replace(R, name="small_n50x50", n_pos=50, n_neg=50, figsize=(3.0, 3.0)),
+    replace(R, name="tight_n50x50_jpeg_q75", n_pos=50, n_neg=50, tight=True, jpeg=75),
 ]
 
 

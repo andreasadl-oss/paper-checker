@@ -108,3 +108,19 @@ def test_curve_along_the_bottom_spine_then_up_the_right_one():
     draw_tight(img, path, width=3)
     result = read_step_line(img, FRAME, TIGHT)
     assert flat((c.x, c.y) for c in result.corners) == pytest.approx(flat(path))
+
+
+def test_thick_curve_that_starts_near_but_clear_of_the_spine():
+    # 3-px line whose left end is centred at column 15, 4 px from the left
+    # spine at column 10 with white between: it does not run into the spine.
+    # Pixel path (15,100) -> (100,100) -> (100,40) -> (165,40); with
+    # x = column - 15 and y = 190 - row: (0,90), (85,90), (85,150), (150,150).
+    img = blank()
+    img[99:102, 14:102] = 0
+    img[39:102, 99:102] = 0
+    img[39:42, 99:167] = 0
+    cal = Calibration(x=calibrate(15, 165, 0, 150), y=calibrate(190, 10, 0, 180))
+    result = read_step_line(img, FRAME, cal)
+    assert flat((c.x, c.y) for c in result.corners) == pytest.approx(
+        [0, 90, 85, 90, 85, 150, 150, 150]
+    )
