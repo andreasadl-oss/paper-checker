@@ -14,7 +14,7 @@ from dtacheck.cli import main, read_paper
 from dtacheck.pipeline.export import entries, to_toml
 from dtacheck.pipeline.mapper import map_record
 from dtacheck.registry import REGISTRY
-from test_mapper import verified
+from test_mapper import record, verified
 
 SINGLE_2X2 = '''\
 paper = "PMC0000001"
@@ -38,30 +38,68 @@ def test_single_2x2_toml():
     assert to_toml(verified("single_2x2")) == SINGLE_2X2
 
 
-def test_percent_and_unmapped_units():
-    # occurrences_differ: reader-b's calls are read as percent; reader-a's
-    # units and reader-b's sensitivity CI are listed as comments.
+def test_each_variant_is_its_own_entry():
+    # occurrences_differ: reader-a's three units are groups of two variants
+    # (sensitivity "86.0" / "86%"), reader-b's sensitivity CI one of two
+    # (upper limit "90.0" / "90.5"); with reader-b's two other calls, ten
+    # entries, every one read as percent. Nothing is left unmapped.
     text = to_toml(verified("occurrences_differ"))
-    assert text.count("[[check]]") == 2
-    assert text.count("percent = true") == 2
-    assert text.endswith(
+    assert text.count("[[check]]") == 10
+    assert text.count("percent = true") == 10
+    assert text.count("| variant 1/2 of sensitivity |") == 3
+    assert text.count("| variant 2/2 of sensitivity_ci_upper |") == 1
+    assert "# Not mapped" not in text
+    assert text.split("\n\n")[1] == (
+        "[[check]]\n"
+        'label = "reader-a | variant 1/2 of sensitivity | n_pos: m1 | n_neg: m1 | n_total: m1 | '
+        'sensitivity: t1[1,1] | specificity: t1[1,2]"\n'
+        'kind = "two-by-two"\n'
+        "percent = true\n"
+        "n_pos = 50\n"
+        "n_neg = 40\n"
+        "n_total = 90\n"
+        'sensitivity = "86.0"\n'
+        'specificity = "90.0"'
+    )
+
+
+def test_a_variant_that_is_an_input_error_is_listed_as_not_mapped():
+    # Sensitivity "86.0" / "0.86", specificity "90.0": variant 2 mixes
+    # scales (0.86 and 90.0), so only variant 1 is an entry.
+    assert to_toml(record(n_total=["90"], sensitivity=["86.0", "0.86"], specificity=["90.0"])) == (
+        'paper = "D"\n'
+        "\n"
+        "[[check]]\n"
+        'label = "c1 | variant 1/2 of sensitivity | n_total: x0 | sensitivity: x1 | specificity: x3"\n'
+        'kind = "two-by-two"\n'
+        "percent = true\n"
+        "n_total = 90\n"
+        'sensitivity = "86.0"\n'
+        'specificity = "90.0"\n'
+        "\n"
         "# Not mapped:\n"
-        "# reader-a, two-by-two: occurrences-differ (sensitivity)\n"
-        "# reader-a, sens-spec-ci sensitivity: occurrences-differ (sensitivity)\n"
-        "# reader-a, sens-spec-ci specificity: occurrences-differ (sensitivity)\n"
-        "# reader-b, sens-spec-ci sensitivity: occurrences-differ (sensitivity_ci_upper)\n"
+        "# c1, two-by-two, variant 2/2 of sensitivity: input-error (sensitivity, specificity)\n"
+    )
+
+
+def test_unmapped_units_are_comments():
+    # Two fields differ: occurrences-differ, no call.
+    assert to_toml(record(n_total=["90"], sensitivity=["86.0", "86%"], specificity=["90.0", "90%"])).endswith(
+        "# Not mapped:\n"
+        "# c1, two-by-two: occurrences-differ (sensitivity, specificity)\n"
     )
 
 
 @pytest.mark.parametrize("name", ["single_2x2", "cutoffs", "cutoff_subgroup", "table_and_text", "occurrences_differ"])
 def test_round_trip(name, tmp_path):
-    # record -> toml -> the entries `dtacheck run` loads = the mapper's calls
-    record = verified(name)
+    # record -> toml -> the entries `dtacheck run` loads = the mapper's
+    # calls, each variant of a group included
+    verified_record = verified(name)
     path = tmp_path / "paper.toml"
-    path.write_text(to_toml(record), encoding="utf-8")
+    path.write_text(to_toml(verified_record), encoding="utf-8")
     paper, loaded = read_paper(str(path), REGISTRY, {})
-    assert paper == record.document
-    assert loaded == entries(map_record(record).calls)
+    assert paper == verified_record.document
+    assert loaded == entries(map_record(verified_record).all_calls)
 
 
 def test_dtacheck_run_accepts_the_export(tmp_path, capsys):

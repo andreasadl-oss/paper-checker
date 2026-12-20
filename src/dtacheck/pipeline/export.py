@@ -3,8 +3,10 @@
 Manual mode's format (README, "Many checks for one paper"), so pipeline
 output and hand labels share one format, and any paper can be re-run or
 corrected by hand with `dtacheck run`. Each `[[check]]` entry is one of the
-mapper's calls, its label naming the comparison and the occurrences used.
-Units the mapper could not map are listed as comments at the end.
+mapper's calls, its label naming the comparison and the occurrences used;
+each variant of a variant group is its own entry, labelled `variant i/n
+of <field>`. Units the mapper could not map, and variants that are input
+errors, are listed as comments at the end.
 """
 
 from __future__ import annotations
@@ -13,7 +15,7 @@ import json
 from typing import Iterable
 
 from dtacheck.cli import Entry
-from dtacheck.pipeline.mapper import Call, map_record
+from dtacheck.pipeline.mapper import Call, Unmapped, VariantGroup, map_record
 from dtacheck.registry import REGISTRY
 from dtacheck.schema.provenance import VerifiedRecord
 
@@ -38,16 +40,22 @@ def to_toml(record: VerifiedRecord) -> str:
     """The paper.toml of a verified record: `paper` is its document id."""
     mapped = map_record(record)
     blocks = [f"paper = {_string(record.document)}\n"]
-    for c in mapped.calls:
+    for c in mapped.all_calls:
         lines = ["[[check]]", f"label = {_string(c.label)}", f"kind = {_string(c.check)}"]
         if c.percent:
             lines.append("percent = true")
         lines += [f"{name} = {_value(v)}" for name, v in c.values.items()]
         blocks.append("\n".join(lines) + "\n")
-    if mapped.unmapped:
+    not_mapped: list[Unmapped] = []
+    for u in mapped.units:
+        if isinstance(u, Unmapped):
+            not_mapped.append(u)
+        elif isinstance(u, VariantGroup):
+            not_mapped += [v for v in u.variants if isinstance(v, Unmapped)]
+    if not_mapped:
         lines = ["# Not mapped:"]
-        for u in mapped.unmapped:
-            unit = u.check + (f" {u.metric}" if u.metric else "")
+        for u in not_mapped:
+            unit = u.check + (f" {u.metric}" if u.metric else "") + (f", {u.variant.label}" if u.variant else "")
             lines.append(f"# {u.comparison}, {unit}: {u.reason} ({', '.join(u.fields)})")
         blocks.append("\n".join(lines) + "\n")
     return "\n".join(blocks)
