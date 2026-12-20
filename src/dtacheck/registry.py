@@ -38,7 +38,10 @@ class Input:
     true whole-number n; "table" is a table of true whole-number counts, a
     list of rows; "choice" is one of the fixed texts in `choices` (a str,
     default None: not given); "cutoff_rows" is a list of rows of a table at
-    several cutoffs, each a cutoff label and printed metrics (`CutoffRow`).
+    several cutoffs, each a cutoff label and printed metrics (`CutoffRow`);
+    "points" is a list of points read from a figure, each two numbers (x, y)
+    in data units, read exactly; "number" is one number the user declares
+    (not a printed value), read exactly.
     `percent_allowed` is false for a printed value that is never a
     percentage (a test statistic); the CLI then offers no --percent for it.
     """
@@ -46,7 +49,7 @@ class Input:
     name: str
     kind: Literal[
         "count", "reported", "reported_list", "p", "p_list", "declaration", "named-counts", "relations", "groups", "table",
-        "choice", "cutoff_rows",
+        "choice", "cutoff_rows", "points", "number",
     ]
     help: str
     required: bool = False
@@ -744,6 +747,48 @@ _SPECS = (
             ),
         ),
         requires="the marker count, n and the declaration that the plot shows one sample",
+    ),
+    CheckSpec(
+        name="roc-curve",
+        description=(
+            "Can corners read from an ROC figure be the empirical ROC curve on n_pos and n_neg, with the "
+            "reported operating point and AUC?"
+        ),
+        source=(
+            "catalogue A5; builds on Heathers (2025) §4.4.3, Reconstructing contingency tables, and "
+            "§7.1, data from figures (a DTA addition: the book has no ROC curves)"
+        ),
+        thesis_core=False,
+        function="dtacheck.checks.roc_curve:check_roc_curve",
+        inputs=(
+            Input(
+                "corners", "points",
+                "every corner of the curve, in order from (0, 0) to (1, 1), each X Y in data units as "
+                "read from the figure: x = 1 - specificity, y = sensitivity, as proportions",
+                required=True,
+            ),
+            Input(
+                "tolerance", "number",
+                "how far a read corner may lie from the true one on either axis, in data units "
+                "(declared; a figure reader states it: half the line width plus half a pixel)",
+                required=True,
+            ),
+            Input("n_pos", "count", "participants with the target condition (at least 1)", required=True),
+            Input("n_neg", "count", "participants without the target condition (at least 1)", required=True),
+            _metric("sensitivity", "sensitivity at the reported operating point"),
+            _metric("specificity", "specificity at the reported operating point"),
+            Input("auc", "reported", "the AUC as printed, as a proportion (e.g. .873)"),
+            Input(
+                "empirical_curve", "declaration",
+                "declare that the figure shows one empirical (step) ROC curve of one test on exactly "
+                "these n_pos and n_neg, and that the corners are every corner of it; not a smoothed or "
+                "binormal curve, and not one of several curves in one figure; without it nothing is tested",
+            ),
+        ),
+        requires=(
+            "the corners, the tolerance, n_pos and n_neg, and the declaration that the curve is "
+            "empirical; a reported operating point (sensitivity and specificity) and AUC are optional"
+        ),
     ),
     CheckSpec(
         name="multiple-testing",

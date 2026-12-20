@@ -139,6 +139,26 @@ def _cutoff_rows(name: str, raw: object, percent: bool) -> list[CutoffRow]:
     return rows
 
 
+def _number(name: str, raw: object) -> str | int | float:
+    """A number the user declares or reads off a figure: text, or a TOML
+    number; the check reads it exactly."""
+    if isinstance(raw, bool) or not isinstance(raw, (str, int, float)):
+        raise InputError(f"{name} must be a number such as 0.02, got {raw!r}")
+    return raw
+
+
+def _points(name: str, raw: object) -> list[tuple[object, object]]:
+    example = '[["0.0", "0.5"], ["0.2", "0.5"]]'
+    if not isinstance(raw, list) or not all(isinstance(p, list) for p in raw):
+        raise InputError(f"{name} must be a list of points, each [x, y], e.g. {example} (got {raw!r})")
+    points: list[tuple[object, object]] = []
+    for i, p in enumerate(raw, start=1):
+        if len(p) != 2:
+            raise InputError(f"point {i} of {name} must be [x, y], got {p!r}")
+        points.append((_number(f"point {i} x", p[0]), _number(f"point {i} y", p[1])))
+    return points
+
+
 def _table(name: str, raw: object) -> list[list[int]]:
     if not isinstance(raw, list):
         raise InputError(f"{name} must be a list of rows of counts, e.g. [[9, 57], [117, 325]] (got {raw!r})")
@@ -198,6 +218,10 @@ def _evaluate(entry: Entry) -> Outcome:
             kwargs[name] = _table(name, raw)
         elif kind == "cutoff_rows":
             kwargs[name] = _cutoff_rows(name, raw, entry.percent)
+        elif kind == "points":
+            kwargs[name] = _points(name, raw)
+        elif kind == "number":
+            kwargs[name] = _number(name, raw)
         elif kind == "reported_list":
             if not isinstance(raw, list):
                 raise InputError(f"{name} must be a list of values, e.g. [\"40%\", \"60%\"] (got {raw!r})")
@@ -444,6 +468,7 @@ def _parser(registry: Mapping[str, CheckSpec]) -> argparse.ArgumentParser:
             "lists of them as [\"40%\", \"60%\"] (p-values likewise: [\"= .012\", \"< .001\"]), "
             "counts as whole numbers, "
             "a table of counts as [[9, 57], [117, 325]], "
+            "points read from a figure as [[\"0.0\", \"0.5\"], [\"0.2\", \"0.5\"]], "
             "a choice as one of its texts (sidedness = \"two-sided\") "
             "and declarations as true or false."
         ),
@@ -493,7 +518,7 @@ def _add_check_parser(sub: Any, spec: CheckSpec) -> None:
     )
     metavars = {
         "count": "N", "reported": "TEXT", "reported_list": "TEXT", "p": "TEXT", "p_list": "TEXT",
-        "named-counts": "NAME=N", "relations": "RELATION",
+        "named-counts": "NAME=N", "relations": "RELATION", "number": "NUMBER",
     }
     for i in spec.inputs:
         flag = "--" + i.name.replace("_", "-")
@@ -515,6 +540,12 @@ def _add_check_parser(sub: Any, spec: CheckSpec) -> None:
                 "--cutoff", dest=i.name, nargs=3, action="append",
                 metavar=("CUTOFF", "SENSITIVITY", "SPECIFICITY"), required=i.required,
                 help=help_ + "; give --cutoff once per row, loosest first",
+            )
+            continue
+        if i.kind == "points":
+            p.add_argument(
+                "--corner", dest=i.name, nargs=2, action="append", metavar=("X", "Y"),
+                required=i.required, help=help_ + "; give --corner once per corner, in order",
             )
             continue
         if i.kind == "table":
@@ -564,6 +595,8 @@ def main(
                 values[i.name] = _pairs(i.name, values[i.name])
             if i.kind == "groups" and i.name in values:
                 values[i.name] = [dict(zip(_GROUP_KEYS, triple)) for triple in values[i.name]]
+            if i.kind == "points" and i.name in values:
+                values[i.name] = [list(pair) for pair in values[i.name]]
             if i.kind == "cutoff_rows" and i.name in values:
                 keys = ("cutoff", "sensitivity", "specificity")
                 values[i.name] = [dict(zip(keys, triple)) for triple in values[i.name]]

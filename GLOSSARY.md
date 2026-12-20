@@ -73,6 +73,14 @@ decisions, see `README.md` and `docs/adr/`.
   range, eligibility limits) or `declared` (the user's judgement, e.g.
   age in [0, 120], made explicit like the `integer_data` declaration).
   Used by `sd-or-se` (ticket 29).
+- **Tolerance (of a read figure)**: how far, in data units on either axis,
+  a point read from a figure may lie from the true one. Declared by the
+  user (a figure reader states it: half the line width plus half a pixel)
+  and shown in the output. Used by `roc-curve` (issue 39).
+- **Snapping**: reading a corner of an empirical ROC curve as one grid
+  point (FP / n_neg, TP / n_pos). An axis snaps only when its step is
+  wider than twice the tolerance; otherwise the corner is the range of
+  counts within the tolerance.
 - **Signal**: the output of a probabilistic check: a probability or
   score, with its assumptions stated. Never a tier, never a flag.
 - **Witness**: a whole-number table that reproduces all reported values.

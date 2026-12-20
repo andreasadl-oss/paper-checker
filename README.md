@@ -118,6 +118,7 @@ never what a check computes.
 | `grimmer` | Can a mean and SD of integer-scored data take the reported values? | §4.6 |
 | `debit` | Can a binary (0/1) variable have the reported mean and SD? | §6.1 |
 | `scatter-count` | Does a scatter plot of one sample show no more distinct markers than the reported n? | §7.1 |
+| `roc-curve` | Can corners read from an ROC figure be the empirical ROC curve on n_pos and n_neg, with the reported operating point and AUC? | DTA addition |
 | `multiple-testing` | Is every adjusted p at least its raw p, and does a Benjamini–Hochberg recomputation give the adjusted ones? | DTA addition |
 
 § is the section of Heathers (2025) the check implements (see
@@ -202,6 +203,9 @@ dtacheck grim-percentage --percentage 49.1% --n 160 --binary-data
 dtacheck grim-percentage --percentage 49.1% --max-n 161 --binary-data
 dtacheck debit --mean 0.01 --sd 0.75 --n 2988 --binary-data
 dtacheck scatter-count --markers 26 --n 25 --one-sample
+dtacheck roc-curve --corner 0.004 0.493 --corner 0.207 0.508 --corner 0.196 0.744 \
+    --corner 0.603 0.757 --corner 0.592 0.991 --tolerance 0.02 --n-pos 4 --n-neg 5 \
+    --sensitivity 75% --specificity 80% --auc .80 --empirical-curve
 dtacheck multiple-testing --raw "= .010" "= .020" "= .030" "= .040" \
     --adjusted "= .040" "= .040" "= .040" "= .040" --benjamini-hochberg
 ```
@@ -594,6 +598,28 @@ are not data. The count is yours (a figure reader may supply it later),
 and the check runs only when you declare that the plot shows one sample,
 one marker per participant (`--one-sample`, or `one_sample = true` in a
 file): no pooled groups, repeated time points or plotted group means.
+An ROC curve read from a figure (`roc-curve`) is entered as its corners,
+every corner in order from (0, 0) to (1, 1), each `--corner X Y` in data
+units (x = 1 − specificity, y = sensitivity, as proportions; in a file
+`corners = [["0.004", "0.493"], ...]`), with a `tolerance` you declare: how
+far, in data units on either axis, a read corner may lie from the true one
+(shown in the output; the figure reader of `docs/spikes/figure-reader.md`
+states half the line width plus half a pixel), and n_pos and n_neg. An
+empirical curve moves in steps of 1/n_pos and 1/n_neg, so each corner is a
+2×2 table. An axis whose step is wider than twice the tolerance snaps: each
+corner is then one count; otherwise it is the range of counts within the
+tolerance, and only what every curve through those ranges fails is
+flagged (the note `not-snapped`). The check flags a corner on no grid
+point, corners that fall along the curve (the monotone test of
+`cutoff-table`), a reported operating point (`sensitivity` and
+`specificity`) that is on no curve within the tolerance, and a printed
+`auc` that the area under the curve cannot round to (exact by the
+trapezoid rule when every corner snaps, else bounds). It runs only when you
+declare one empirical (step) curve of one test on exactly these
+participants, with every corner entered (`--empirical-curve`): never a
+smoothed or binormal curve, or one of several curves in a figure. A flag
+rests on the tolerance: declare one no smaller than the figure's real
+error.
 Multiple-testing consistency takes a family of raw p-values and the
 adjusted values printed for them, in the same order, as printed
 (`raw = ["= .010", "< .001"]` in a file). Every adjusted value must be
