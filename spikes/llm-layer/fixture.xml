@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Invented article for spike #40 (ADR 0010): every number, name and sentence
+     is made up. Sensitivities and specificities are the exact (Clopper-Pearson)
+     95% CIs of the printed counts. The text uses a mid-dot decimal mark on
+     purpose, so the provenance check's normalisation is exercised. -->
+<article xmlns:xlink="http://www.w3.org/1999/xlink" article-type="research-article">
+  <front>
+    <article-meta>
+      <article-id pub-id-type="pmcid">PMC0000040</article-id>
+      <title-group><article-title>An invented accuracy study of two rapid tests for condition Z</article-title></title-group>
+      <abstract><p id="abs1">Assay A had a sensitivity of 85·8% and a specificity of 89·0% against culture.</p></abstract>
+    </article-meta>
+  </front>
+  <body>
+    <sec id="s1">
+      <title>Methods</title>
+      <p id="p1">We enrolled 320 consecutive adults with suspected condition Z. Each had both index tests, assay A and clinical score B (positive at 4 points or more), and the reference standard, culture.</p>
+    </sec>
+    <sec id="s2">
+      <title>Results</title>
+      <p id="p2">Of the 320 participants, 120 had condition Z by culture and 200 did not. Table 1 gives the results of both index tests.</p>
+      <table-wrap id="t1">
+        <label>Table 1</label>
+        <caption><p>Assay A and score B against culture (n = 320).</p></caption>
+        <table>
+          <thead>
+            <tr><th>Index test</th><th>TP</th><th>FP</th><th>FN</th><th>TN</th><th>Sensitivity, % (95% CI)</th><th>Specificity, % (95% CI)</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>Assay A</td><td>103</td><td>22</td><td>17</td><td>178</td><td>85.8 (78.3–91.5)</td><td>89.0 (83.8–93.0)</td></tr>
+            <tr><td>Score B ≥ 4</td><td>91</td><td>12</td><td>29</td><td>188</td><td>75.8 (67.2–83.2)</td><td>94.0 (89.8–96.9)</td></tr>
+          </tbody>
+        </table>
+      </table-wrap>
+      <p id="p3">Assay A detected condition Z with a sensitivity of 85·8% (95% CI 78·3 to 91·5), while score B missed 29 of the 120 cases.</p>
+    </sec>
+  </body>
+</article>
