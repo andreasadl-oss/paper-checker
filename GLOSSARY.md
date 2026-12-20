@@ -44,7 +44,9 @@ decisions, see `README.md` and `docs/adr/`.
 - **Sidedness**: what a paper states about a test whose p can be one- or
   two-sided: nothing (the default), two-sided, one-sided (no direction),
   or one-sided in a direction (`greater` / `less`, of the statistic as
-  each check defines it). Entered by the researcher; never guessed.
+  each check defines it). Entered by the researcher, or in the pipeline
+  extracted as a fact with provenance (two- or one-sided; no direction in
+  v1); never guessed.
 - **Note**: a caveat on a result (a code and a text), e.g.
   `one-sided-not-stated`: the numbers fit only as a one-sided test the
   paper does not state; `fits-opposite-direction`: a stated direction
@@ -113,6 +115,13 @@ decisions, see `README.md` and `docs/adr/`.
   every place its n, mean, SD, median, quartiles, minimum and maximum are
   printed. The unit `summary-order` and `sd-range` calls run on, as a
   comparison is for the DTA checks. See docs/paper-record.md.
+- **Hypothesis test**: one reported statistical test in a paper record
+  (not the index test): its statistic (t, F, χ², Z, Q or r) as printed,
+  its df and p, the places stating it two- or one-sided or paired, and the
+  summaries it compares (by id) or its table of counts. The unit the
+  test-statistic checks (`independent-t`, `paired-t`, `one-way-anova`,
+  `f-to-p`, `chi-squared`, `z-or-q`, `statistic-to-p`) run on. See
+  docs/paper-record.md.
 - **Occurrence**: one place where a paper prints a value (a table cell,
   body text, a table footnote, a caption): the text as printed there and
   a pointer to the place. A paper record lists every occurrence of each

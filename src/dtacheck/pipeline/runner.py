@@ -6,8 +6,8 @@ map, run each call, and write the paper's results as JSON in the schema of
 `dtacheck run --json`, with these fields added (new fields need no schema
 bump):
 
-- per result: `comparison` (its id), `declaration_source` (ADR 0014;
-  `none` for two-by-two and sens-spec-ci), `sources` (each record field
+- per result: `comparison` (the id of its comparison, summary or test),
+  `declaration_source` (ADR 0014; `none` for every check mapped), `sources` (each record field
   used -> the places its occurrences came from, a stated scale as
   `<field>_scale`) and `scales` (each proportion field -> where its
   scale came from: sign, stated or guess; #66);
@@ -36,7 +36,9 @@ Then a **corpus summary**, per check and stage, each counted as papers,
 comparisons and calls (a unit is one potential call: a comparison for
 two-by-two, a comparison's CI for one metric for sens-spec-ci); for
 summary-order and sd-range, papers, summaries (Table 1 rows, #67) and
-calls:
+calls; for the test-statistic checks (#68), papers, tests and calls (a
+test's Z and Q are two z-or-q calls, its t and chi2 two statistic-to-p
+calls):
 
     present        from the inventory (#47), if one is given: papers whose
                    inventory finds the check's inputs printed in the body
@@ -45,7 +47,7 @@ calls:
     extracted      units with a value that passed the provenance check
     not_mapped     per reason the check can have: input-error, occurrences-differ,
                    missing-group-size (two-by-two, sens-spec-ci), missing-input
-                   (sd-range); and depends-on-occurrence
+                   (sd-range, the test checks); and depends-on-occurrence
     variant_groups groups whose variants agree (counted in mapped too) and
                    groups that depend on the occurrence
     mapped         units that became a call (a variant group whose variants agree
@@ -113,24 +115,41 @@ _TWO_BY_TWO_FIELDS = (
     "n_pos", "n_neg", "n_total", "sensitivity", "specificity", "ppv", "npv", "accuracy", "prevalence",
     "tp", "fp", "fn", "tn",
 )
-# The record fields each check takes, for its extraction-failure count.
+# The record fields each check takes, for its extraction-failure count
+# (a test's cells of counts by their prefix, `counts[`; the summaries a
+# test compares count for summary-order and sd-range, not for the test).
 _FIELDS = {
     "two-by-two": set(_TWO_BY_TWO_FIELDS),
     "sens-spec-ci": set(_TWO_BY_TWO_FIELDS) | {f for f in CI_FIELDS if f.split("_ci_")[0] in ("sensitivity", "specificity")},
     "summary-order": {"minimum", "q1", "median", "q3", "maximum"},
     "sd-range": {"sd", "minimum", "maximum", "n", "mean"},
+    "independent-t": {"t", "p", "sidedness"},
+    "paired-t": {"t", "p", "sidedness", "paired"},
+    "one-way-anova": {"f", "p"},
+    "chi-squared": {"counts[", "chi2", "p", "sidedness"},
+    "f-to-p": {"f", "df1", "df2", "p"},
+    "z-or-q": {"z", "q", "df", "p", "sidedness"},
+    "statistic-to-p": {"t", "chi2", "r", "df", "p", "sidedness"},
 }
-# What a check's unit lives in: a comparison (DTA results) or a summary
-# (a Table 1 row, #67). Its counts name it.
+_TEST_CHECKS = ("independent-t", "paired-t", "one-way-anova", "chi-squared", "f-to-p", "z-or-q", "statistic-to-p")
+# What a check's unit lives in: a comparison (DTA results), a summary (a
+# Table 1 row, #67) or a hypothesis test (#68). Its counts name it.
 _LEVEL = {"two-by-two": "comparisons", "sens-spec-ci": "comparisons",
-          "summary-order": "summaries", "sd-range": "summaries"}
+          "summary-order": "summaries", "sd-range": "summaries", **dict.fromkeys(_TEST_CHECKS, "tests")}
 # The reasons a unit of the check can be not mapped (mapper.py).
 _NOT_MAPPED = {
     "two-by-two": ("input-error", "occurrences-differ", "missing-group-size"),
     "sens-spec-ci": ("input-error", "occurrences-differ", "missing-group-size"),
     "summary-order": ("input-error", "occurrences-differ"),
     "sd-range": ("input-error", "occurrences-differ", "missing-input"),
+    **dict.fromkeys(_TEST_CHECKS, ("input-error", "occurrences-differ", "missing-input")),
 }
+
+
+def _takes(check: str, field: str) -> bool:
+    """Whether the check takes this record field (a failure's `field`)."""
+    name = field.removesuffix("_scale")
+    return name in _FIELDS[check] or (name.startswith("counts[") and "counts[" in _FIELDS[check])
 
 
 @dataclass(frozen=True)
@@ -310,6 +329,13 @@ _PRESENT = {
     "sens-spec-ci": ("sens_spec_ci",),
     "summary-order": ("summary_order",),
     "sd-range": ("sd_range",),
+    "independent-t": ("independent_t",),
+    "paired-t": ("paired_t",),
+    "one-way-anova": ("one_way_anova",),
+    "chi-squared": ("chi_squared",),
+    "f-to-p": ("f_to_p",),
+    "z-or-q": ("z_or_q",),
+    "statistic-to-p": ("statistic_to_p",),
 }
 
 
@@ -333,11 +359,10 @@ def _check_summary(check: str, runs: list[PaperRun], inventories: list[Inventory
     unmapped = [(run, u) for run in runs for u in run.mapped.unmapped if u.check == check]
     errors = [(run, c) for run in runs for c, _ in run.input_errors if c.check == check]
     results = [(run, c, o) for run in runs for c, o in run.outcomes if c.check == check]
-    failures = [f for run in runs for f in run.record.failures
-                if f.field.removesuffix("_scale") in _FIELDS[check]]
+    failures = [f for run in runs for f in run.record.failures if _takes(check, f.field)]
     made = [c for run in runs for c in run.mapped.all_calls if c.check == check]
     scale_errors = [(run, u) for run in runs for u in _scale_errors(run.mapped) if u.check == check]
-    not_covering = [(run.name, c) for run in runs for c, f, _ in run.mapped.scale_not_covering if f in _FIELDS[check]]
+    not_covering = [(run.name, c) for run in runs for c, f, _ in run.mapped.scale_not_covering if _takes(check, f)]
     notes: dict[str, set[Unit]] = {}
     for run, c, o in results:
         for code in {n.code for n in o.result.notes}:

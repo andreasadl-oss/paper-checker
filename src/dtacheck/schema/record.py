@@ -16,7 +16,9 @@ occurrences (an empty list: absent), and parsing is the mappers' job.
 
 Beside the comparisons, a record lists **summaries** (issue #67): rows of
 descriptive statistics (Table 1), one per variable and group, with the
-same occurrences and pointers.
+same occurrences and pointers; and **hypothesis tests** (issue #68): one
+per reported statistical test, its statistic, df, p and stated sidedness,
+pointing to the summaries it compares or holding its table of counts.
 
 The models are generic over the occurrence type, so the record an
 extractor returns (`Printed` occurrences) and the record after the
@@ -32,8 +34,9 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 __all__ = [
     "CI_FIELDS", "COUNT_FIELDS", "FIELDS", "METRICS", "PROPORTION_FIELDS", "SCALE_FIELDS", "SCHEMA_VERSION",
-    "SUMMARY_COUNT_FIELDS", "SUMMARY_FIELDS", "SUMMARY_MEASURE_FIELDS", "SUMMARY_VALUE_FIELDS", "VALUE_FIELDS",
-    "CaptionPointer", "CellPointer", "Comparison", "FigureCaptionPointer", "FootnotePointer",
+    "SUMMARY_COUNT_FIELDS", "SUMMARY_FIELDS", "SUMMARY_MEASURE_FIELDS", "SUMMARY_VALUE_FIELDS", "TEST_COUNT_FIELDS",
+    "TEST_FIELDS", "TEST_STATISTIC_FIELDS", "TEST_VALUE_FIELDS", "VALUE_FIELDS",
+    "CaptionPointer", "CellPointer", "Comparison", "FigureCaptionPointer", "FootnotePointer", "HypothesisTest",
     "PaperRecord", "Pointer", "Printed", "Qualifier", "Summary", "TextPointer",
 ]
 
@@ -59,6 +62,16 @@ SUMMARY_COUNT_FIELDS = ("n",)
 SUMMARY_MEASURE_FIELDS = ("mean", "sd", "median", "q1", "q3", "minimum", "maximum")
 SUMMARY_VALUE_FIELDS = SUMMARY_COUNT_FIELDS + SUMMARY_MEASURE_FIELDS
 SUMMARY_FIELDS = ("variable",) + SUMMARY_VALUE_FIELDS
+
+# A hypothesis test's values (issue #68), named as the checks' inputs
+# (`dtacheck independent-t --help`, ... `statistic-to-p`): the statistic as
+# printed, its degrees of freedom, its p, and the places stating it two-
+# or one-sided. `paired` (places stating the test is paired) is no value:
+# it decides which check a t goes to. A table's counts are `counts[i][j]`.
+TEST_STATISTIC_FIELDS = ("t", "f", "chi2", "z", "q", "r")
+TEST_COUNT_FIELDS = ("df", "df1", "df2")
+TEST_VALUE_FIELDS = TEST_STATISTIC_FIELDS + TEST_COUNT_FIELDS + ("p", "sidedness")
+TEST_FIELDS = ("variable",) + TEST_VALUE_FIELDS + ("paired",)
 
 
 class _Model(BaseModel):
@@ -235,11 +248,62 @@ class Summary(_Model, Generic[V]):
         return {name: occ for name in SUMMARY_FIELDS if (occ := getattr(self, name))}
 
 
-def _unique_ids(groups: Sequence[Comparison | Summary]) -> Sequence[Comparison | Summary]:
+class HypothesisTest(_Model, Generic[V]):
+    """One reported statistical test (issue #68; a hypothesis test, not the
+    index test): the unit `independent-t`, `paired-t`, `one-way-anova`,
+    `f-to-p`, `chi-squared`, `z-or-q` and `statistic-to-p` calls run on.
+
+    Its statistic is in the field named as the check input it is printed
+    as (`t`, `f`, `chi2`, `z`, `q`, `r`), with its degrees of freedom (`df`;
+    `df1` and `df2` for F) and `p` as printed ("p = .032", "< .001").
+    `sidedness` lists the places stating the test two- or one-sided ("All
+    tests were two-sided"): a fact with provenance, never guessed; none
+    means the checks' default. `paired` lists the places stating it is
+    paired ("paired t test"). `groups` names the summaries (#67) whose
+    mean, SD and n it compares, in the order printed (group 1 first): a
+    link inside the record, not a printed value. `counts` is its table of
+    counts, rows of cells, each cell a list of occurrences (an empty cell:
+    not printed)."""
+    id: str = Field(min_length=1)  # unique within the record, with the comparisons' and summaries' ids, e.g. "h1"
+    variable: list[V] = []
+    qualifiers: list[Qualifier[V]] = []
+    groups: list[str] = []
+
+    t: list[V] = []
+    f: list[V] = []
+    chi2: list[V] = []
+    z: list[V] = []
+    q: list[V] = []
+    r: list[V] = []
+    df: list[V] = []
+    df1: list[V] = []
+    df2: list[V] = []
+    p: list[V] = []
+    sidedness: list[V] = []
+    paired: list[V] = []
+    counts: list[list[list[V]]] = []
+
+    def scales(self) -> dict[str, list[V]]:
+        """No scale is stated for a test's values: always empty."""
+        return {}
+
+    def cells(self) -> dict[str, list[V]]:
+        """Each cell of the table of counts by its name, `counts[i][j]`,
+        empty ones included."""
+        return {f"counts[{i}][{j}]": cell for i, row in enumerate(self.counts) for j, cell in enumerate(row)}
+
+    def values(self) -> dict[str, list[V]]:
+        """The occurrences of each field present (qualifiers and `paired`
+        aside), in field order, then the cells of the table of counts."""
+        fields = {name: occ for name in ("variable",) + TEST_VALUE_FIELDS if (occ := getattr(self, name))}
+        return {**fields, **{name: occ for name, occ in self.cells().items() if occ}}
+
+
+def _unique_ids(groups: Sequence[Comparison | Summary | HypothesisTest]) -> Sequence[Comparison | Summary | HypothesisTest]:
     ids = [c.id for c in groups]
     dupes = sorted({i for i in ids if ids.count(i) > 1})
     if dupes:
-        raise ValueError(f"comparison and summary ids must be unique: {', '.join(dupes)}")
+        raise ValueError(f"comparison, summary and test ids must be unique: {', '.join(dupes)}")
     return groups
 
 
@@ -249,9 +313,11 @@ class PaperRecord(_Model):
     document: str  # the normalised document's id (Document.id)
     comparisons: list[Comparison[Printed]]
     summaries: list[Summary[Printed]] = []  # Table 1 rows (issue #67)
+    tests: list[HypothesisTest[Printed]] = []  # hypothesis tests (issue #68)
 
     @model_validator(mode="after")
     def _ids(self) -> PaperRecord:
-        groups: list[Comparison[Printed] | Summary[Printed]] = [*self.comparisons, *self.summaries]
+        groups: list[Comparison[Printed] | Summary[Printed] | HypothesisTest[Printed]] = [
+            *self.comparisons, *self.summaries, *self.tests]
         _unique_ids(groups)
         return self

@@ -28,10 +28,12 @@ from dtacheck.schema.record import (
     FIELDS,
     SCALE_FIELDS,
     SUMMARY_FIELDS,
+    TEST_FIELDS,
     CaptionPointer,
     CellPointer,
     Comparison,
     FigureCaptionPointer,
+    HypothesisTest,
     PaperRecord,
     Pointer,
     Printed,
@@ -150,8 +152,9 @@ class Failure(_Model):
     """An extraction failure: an occurrence dropped because it is not where
     its pointer says. `field` names it in its comparison ("sensitivity",
     "qualifiers[0]"); `source` tells it from the field's other occurrences.
-    `comparison` is the id of its comparison or summary (#67; ids are
-    unique across both)."""
+    `comparison` is the id of its comparison, summary (#67) or test
+    (#68; ids are unique across all three). A cell of a test's table of
+    counts is named `counts[i][j]`."""
     comparison: str
     field: str
     text: str
@@ -166,17 +169,24 @@ class VerifiedRecord(_Model):
     document: str
     comparisons: list[Comparison[Verified]]
     summaries: list[Summary[Verified]] = []  # Table 1 rows (issue #67)
+    tests: list[HypothesisTest[Verified]] = []  # hypothesis tests (issue #68)
     failures: list[Failure] = []
+
+    @property
+    def groups(self) -> list[Comparison[Verified] | Summary[Verified] | HypothesisTest[Verified]]:
+        """The comparisons, summaries and tests, in that order."""
+        return [*self.comparisons, *self.summaries, *self.tests]
 
     @model_validator(mode="after")
     def _distinct(self) -> VerifiedRecord:
-        groups: list[Comparison[Verified] | Summary[Verified]] = [*self.comparisons, *self.summaries]
+        groups = self.groups
         _unique_ids(groups)
         # `verify` drops repeated pointers; a verified record never has one.
         for c in groups:
-            names = FIELDS + SCALE_FIELDS if isinstance(c, Comparison) else SUMMARY_FIELDS
-            lists = [(name, getattr(c, name)) for name in names]
+            lists = [(name, getattr(c, name)) for name in _names(c)]
             lists += [(f"qualifiers[{k}]", q.value) for k, q in enumerate(c.qualifiers)]
+            if isinstance(c, HypothesisTest):
+                lists += list(c.cells().items())
             for name, occurrences in lists:
                 sources = [o.source for o in occurrences]
                 if len(set(sources)) < len(sources):
@@ -195,8 +205,15 @@ class VerifiedRecord(_Model):
         """The verified occurrences per comparison or summary id and field
         (fields with none left out; qualifiers aside). For the mappers (#46)
         and for comparing a value's occurrences with each other."""
-        groups: list[Comparison[Verified] | Summary[Verified]] = [*self.comparisons, *self.summaries]
-        return {c.id: c.values() for c in groups}
+        return {c.id: c.values() for c in self.groups}
+
+
+def _names(c: Comparison | Summary | HypothesisTest) -> tuple[str, ...]:
+    """The fields of a comparison, summary or test that list occurrences
+    (qualifiers and a test's counts aside)."""
+    if isinstance(c, Comparison):
+        return FIELDS + SCALE_FIELDS
+    return SUMMARY_FIELDS if isinstance(c, Summary) else TEST_FIELDS
 
 
 # --- The check -------------------------------------------------------------------------------
@@ -264,7 +281,7 @@ def verify(record: PaperRecord, document: Document) -> VerifiedRecord:
         raise ValueError(f"the record is for {record.document!r}, the document is {document.id!r}")
     failures: list[Failure] = []
 
-    def check(c: Comparison | Summary, name: str, occurrences: list[Printed]) -> list[Verified]:
+    def check(c: Comparison | Summary | HypothesisTest, name: str, occurrences: list[Printed]) -> list[Verified]:
         kept: list[Verified] = []
         seen: set[Pointer] = set()
         for o in occurrences:
@@ -277,10 +294,16 @@ def verify(record: PaperRecord, document: Document) -> VerifiedRecord:
                 failures.append(Failure(comparison=c.id, field=name, text=o.text, source=o.source, reason=result))
         return kept
 
-    def checked(c: Comparison[Printed] | Summary[Printed], names: tuple[str, ...]) -> dict[str, object]:
+    def checked(c: Comparison[Printed] | Summary[Printed] | HypothesisTest[Printed]) -> dict[str, object]:
         kept: dict[str, object] = {"id": c.id}
-        for name in names:
+        for name in _names(c):
             kept[name] = check(c, name, getattr(c, name))
+        if isinstance(c, HypothesisTest):
+            # A cell whose occurrences all fail is left empty: the table
+            # keeps its shape.
+            kept["groups"] = list(c.groups)
+            kept["counts"] = [[check(c, f"counts[{i}][{j}]", cell) for j, cell in enumerate(row)]
+                              for i, row in enumerate(c.counts)]
         # A qualifier none of whose occurrences passes is dropped from the
         # list; its failures keep the comparison id, so a mapper can tell
         # the comparison is incomplete.
@@ -291,6 +314,8 @@ def verify(record: PaperRecord, document: Document) -> VerifiedRecord:
         ]
         return kept
 
-    comparisons = [Comparison[Verified].model_validate(checked(c, FIELDS + SCALE_FIELDS)) for c in record.comparisons]
-    summaries = [Summary[Verified].model_validate(checked(s, SUMMARY_FIELDS)) for s in record.summaries]
-    return VerifiedRecord(document=record.document, comparisons=comparisons, summaries=summaries, failures=failures)
+    comparisons = [Comparison[Verified].model_validate(checked(c)) for c in record.comparisons]
+    summaries = [Summary[Verified].model_validate(checked(s)) for s in record.summaries]
+    tests = [HypothesisTest[Verified].model_validate(checked(h)) for h in record.tests]
+    return VerifiedRecord(document=record.document, comparisons=comparisons, summaries=summaries, tests=tests,
+                          failures=failures)

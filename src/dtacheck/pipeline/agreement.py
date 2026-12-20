@@ -29,7 +29,14 @@ from dtacheck.errors import InputError
 from dtacheck.pipeline.mapper import field_kind, stated_percent, where
 from dtacheck.pipeline.read import Verdict, agree, read
 from dtacheck.schema.provenance import Verified, VerifiedRecord
-from dtacheck.schema.record import SUMMARY_VALUE_FIELDS, VALUE_FIELDS, Comparison, Summary
+from dtacheck.schema.record import (
+    SUMMARY_VALUE_FIELDS,
+    TEST_VALUE_FIELDS,
+    VALUE_FIELDS,
+    Comparison,
+    HypothesisTest,
+    Summary,
+)
 
 __all__ = ["Diagnostic", "Disagreement", "diagnose"]
 
@@ -69,7 +76,7 @@ class Diagnostic:
                 "disagreements": [d.to_json() for d in self.disagreements]}
 
 
-def _verdict(c: Comparison[Verified] | Summary[Verified], field: str, occurrences: list[Verified]) -> Verdict:
+def _verdict(c: Comparison[Verified] | Summary[Verified] | HypothesisTest[Verified], field: str, occurrences: list[Verified]) -> Verdict:
     try:
         values = [read(o.text, field_kind(field)) for o in occurrences]
     except InputError:
@@ -79,13 +86,14 @@ def _verdict(c: Comparison[Verified] | Summary[Verified], field: str, occurrence
 
 def diagnose(record: VerifiedRecord) -> Diagnostic:
     """The agreement counts for one verified paper record: its comparisons'
-    value fields, then its summaries' (#67)."""
+    value fields, then its summaries' (#67), then its tests' (#68: the
+    statistic, df, p, sidedness and each count)."""
     verdicts: list[Verdict] = []
     disagreements: list[Disagreement] = []
-    groups: list[Comparison[Verified] | Summary[Verified]] = [*record.comparisons, *record.summaries]
-    for c in groups:
+    for c in record.groups:
         for field, occurrences in c.values().items():
-            if field not in VALUE_FIELDS + SUMMARY_VALUE_FIELDS or len(occurrences) < 2:
+            value = field in VALUE_FIELDS + SUMMARY_VALUE_FIELDS + TEST_VALUE_FIELDS or field.startswith("counts[")
+            if not value or len(occurrences) < 2:
                 continue
             verdict = _verdict(c, field, occurrences)
             verdicts.append(verdict)

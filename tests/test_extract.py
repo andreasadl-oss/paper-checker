@@ -80,10 +80,23 @@ def test_table_1_summaries_come_back_verified(tmp_path):
     assert [v.found for v in result.record.values()["s3"]["sd"]] == ["6.5", "6.6"]
 
 
+def test_hypothesis_tests_come_back_verified(tmp_path):
+    # Issue #68: the model also returns tests, verified like the rest; a
+    # test's groups name the summaries it compares.
+    d = json.loads((FIXTURES / "records" / "tests.json").read_text())
+    fake = Canned({"comparisons": [], "summaries": d["summaries"], "tests": d["tests"]})
+    result = extract(document("tests.xml"), model=fake.model, cache_dir=tmp_path)
+
+    assert not result.failed and result.record.failures == []
+    assert [h.id for h in result.record.tests] == ["h1", "h2", "h3", "h4", "h5", "h6"]
+    assert result.record.tests[1].groups == ["s3", "s4"]
+    assert [v.found for v in result.record.values()["h4"]["counts[1][1]"]] == ["325"]
+
+
 def test_an_output_without_summaries_has_none(tmp_path):
     fake = Canned({"comparisons": canned_comparisons("table_and_text.json")})
     result = extract(document("table_and_text.xml"), model=fake.model, cache_dir=tmp_path)
-    assert result.record.summaries == []
+    assert result.record.summaries == [] and result.record.tests == []
 
 
 def test_one_bad_pointer_is_exactly_one_extraction_failure(tmp_path):

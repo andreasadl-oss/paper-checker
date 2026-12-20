@@ -14,18 +14,19 @@ import json
 from pydantic import BaseModel, ConfigDict
 
 from dtacheck.adapters.jats import Cell, Document, Table
-from dtacheck.schema.record import Comparison, Printed, Summary
+from dtacheck.schema.record import Comparison, HypothesisTest, Printed, Summary
 
 __all__ = ["INSTRUCTIONS", "ExtractionOutput", "document_sha", "prompt_sha", "render", "user_prompt"]
 
 
 class ExtractionOutput(BaseModel):
-    """What the model returns: the paper record's comparisons and summaries
-    (#43's and #67's models, unchanged). The document id is not asked for;
+    """What the model returns: the paper record's comparisons, summaries
+    and tests (#43's, #67's and #68's models, unchanged). The document id is not asked for;
     it is the normalised document's own (`Document.id`)."""
     model_config = ConfigDict(extra="forbid", frozen=True)
     comparisons: list[Comparison[Printed]]
     summaries: list[Summary[Printed]] = []
+    tests: list[HypothesisTest[Printed]] = []
 
 
 INSTRUCTIONS = """\
@@ -86,6 +87,22 @@ sd (standard deviation); median; q1 and q3 (the first and third quartiles: from 
 minimum is "23" and the maximum "45"). Occurrences as above, each statistic on its own;
 an interquartile range printed as one number (its width) is not a quartile, so leave it
 out. A standard error is not an sd.
+
+Tests: also return a list of tests, one per statistical test whose result the paper prints
+(not the index test). Number them "h1", "h2", ... (never the same id as a comparison or a
+summary). For each fill, where printed: variable (what is compared, e.g. "Age"); qualifiers
+as above; the test statistic under the name of what it is printed as: t, f (an F), chi2 (a
+chi-squared), z, q (e.g. Cochran's Q) or r (a correlation); df (its degrees of freedom: from
+"t(58)" df is "58"), or for an F df1 and df2 (from "F(2, 57)" df1 is "2", df2 "57"); p, as
+printed with its sign ("p = .032", "< .001", "n.s."). sidedness: every place that states the
+test is two-sided or one-sided ("two-sided", "one-tailed", also a statement for all tests
+such as "All tests were two-sided"), the text exactly those words; leave it empty if nothing
+says. paired: every place that states the test is paired or within-subjects ("paired t
+test"). groups: the ids of the summaries whose means and SDs the test compares, in the
+order printed, e.g. ["s1", "s2"] (a list of ids, not occurrences); add those summaries if
+they are not there yet. counts: for a test of a table of counts (chi-squared, Fisher's
+exact test), the table as printed, a list of rows, each a list of cells, each cell a list
+of occurrences of that count (empty if a count is not printed).
 
 If a value is not printed anywhere, leave its list empty. Never derive a value from other
 numbers, and never take one from outside the document below."""

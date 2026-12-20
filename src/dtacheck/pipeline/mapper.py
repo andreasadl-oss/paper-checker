@@ -7,8 +7,11 @@ metric (sensitivity, specificity) with a CI limit extracted. Each summary
 (a Table 1 row, #67) gets one `summary-order` call if any of its minimum,
 q1, median, q3 or maximum is extracted (one alone is called: the check
 then says nothing could be tested), and one `sd-range` call if its SD is
-extracted with a minimum or a maximum. A unit's `comparison` is the id of
-its comparison or summary (unique across both). A **unit** is
+extracted with a minimum or a maximum. Each hypothesis test (#68) gets
+the units its printed statistic allows (`_test_units`: independent-t or
+paired-t, one-way-anova, chi-squared, f-to-p, z-or-q, statistic-to-p). A
+unit's `comparison` is the id of its comparison, summary or test (unique
+across all three). A **unit** is
 one such potential call; a unit is *extracted* when at least one of its
 values passed the provenance check, and each extracted unit is either
 mapped (a `Call`), a variant group (a `VariantGroup`, below) or not
@@ -40,7 +43,20 @@ A unit is not mapped when:
   or given by its two cells), or n_total; without them they stop with an
   input error, so the call is not made;
 - **missing-input**: sd-range needs sd, minimum, maximum and n, and stops
-  with an input error without any of them.
+  with an input error without any of them; a test's check its required
+  inputs (each group's mean, SD and n; every count of its table; df1 and
+  df2 for f-to-p; df for a Q or statistic-to-p).
+
+A test (#68) takes the mean, SD and n of the summaries it names in
+`groups`, as fields named `<summary id>.<field>` ("s1.mean": its places in
+the summary), so agreement, variants and sources work on them as on any
+field; a paired test's n is the n both summaries print, as one field `n`.
+A group that names no summary is an input error. The sidedness, when
+stated, is read to "two-sided" or "one-sided" (read.py) and passed to the
+checks that take it; with none stated, none is passed (the checks'
+default). A p is read as `ReportedP` reads it, and occurrences agree if
+their claims overlap ("< .05" and "= .032"). Lists are assembled for the
+check: `groups` for one-way-anova, `table` for chi-squared.
 
 A summary's statistics are **measures** (read.py): read on the scale
 printed, with no stated scale and no guess, so the Scale rules below are
@@ -83,6 +99,7 @@ scale (a contradiction, or a guess that cannot read the values) is marked
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from dataclasses import field as _field
 from fractions import Fraction
@@ -96,7 +113,10 @@ from dtacheck.schema.record import (
     COUNT_FIELDS,
     SUMMARY_COUNT_FIELDS,
     SUMMARY_MEASURE_FIELDS,
+    TEST_COUNT_FIELDS,
+    TEST_STATISTIC_FIELDS,
     Comparison,
+    HypothesisTest,
     Pointer,
     Summary,
 )
@@ -106,9 +126,11 @@ __all__ = [
     "VariantGroup", "field_kind", "map_record", "not_covering", "stated_percent", "where",
 ]
 
-CHECKS = ("two-by-two", "sens-spec-ci", "summary-order", "sd-range")
+CHECKS = ("two-by-two", "sens-spec-ci", "summary-order", "sd-range", "independent-t", "paired-t", "one-way-anova",
+          "chi-squared", "f-to-p", "z-or-q", "statistic-to-p")
 # ADR 0014: none of these checks takes a declaration (summary-order's stated
-# limits are not mapped in v1: they would be facts for a rule, #49).
+# limits are not mapped in v1: they would be facts for a rule, #49; a
+# test's sidedness is an extracted fact, #68).
 DECLARATION_SOURCE: Mapping[str, str] = {check: "none" for check in CHECKS}
 
 _SIZES = ("n_pos", "n_neg", "n_total")
@@ -170,7 +192,7 @@ class Call:
 
     comparison: str
     check: str
-    values: dict[str, int | str]
+    values: dict[str, object]
     percent: bool
     sources: dict[str, tuple[Pointer, ...]]  # record field -> places, in input order; stated scales after their field
     metric: str | None = None  # sens-spec-ci: the metric whose CI this is
@@ -256,33 +278,127 @@ class Mapped:
 
 def field_kind(field: str) -> Kind:
     """How a record field's printed strings are read (read.py): a count, a
-    proportion (a DTA metric or CI limit) or a measure (a summary's
-    statistic, #67)."""
-    if field in COUNT_FIELDS or field in SUMMARY_COUNT_FIELDS:
+    proportion (a DTA metric or CI limit), a measure (a summary's statistic,
+    #67, or a test statistic, #68), a p or a sidedness (#68). A field of a
+    summary a test compares is named `<summary id>.<field>` ("s1.mean"), a
+    cell of a test's counts `counts[i][j]`."""
+    name = field.rsplit(".", 1)[-1]
+    if name.startswith("counts[") or name in COUNT_FIELDS + SUMMARY_COUNT_FIELDS + TEST_COUNT_FIELDS:
         return "count"
-    return "measure" if field in SUMMARY_MEASURE_FIELDS else "proportion"
+    if name in ("p", "sidedness"):
+        return name  # type: ignore[return-value]
+    return "measure" if name in SUMMARY_MEASURE_FIELDS + TEST_STATISTIC_FIELDS else "proportion"
 
 
-def _units(c: Comparison[Verified] | Summary[Verified]) -> list[tuple[str, str | None, dict[str, str]]]:
-    """(check, metric, record field -> input name) for each unit of the
-    comparison or summary that has a value extracted, in order."""
+@dataclass(frozen=True)
+class _Unit:
+    """One potential call, before reading: the check, the metric (or the
+    statistic, for z-or-q and statistic-to-p), each field it takes and the
+    input it goes to (`groups[0].mean` and `table[0][1]` are assembled
+    into the check's lists), the occurrences extracted, the fields the
+    check cannot do without, places used that are no value (where a test
+    is stated paired), and an input error found before any value is read."""
+
+    check: str
+    metric: str | None
+    inputs: dict[str, str]
+    present: dict[str, list[Verified]]
+    required: tuple[str, ...] = ()
+    extra: dict[str, tuple[Pointer, ...]] = _field(default_factory=dict)
+    error: tuple[tuple[str, ...], str] | None = None
+
+
+def _units(c: Comparison[Verified] | Summary[Verified] | HypothesisTest[Verified],
+           summaries: Mapping[str, Summary[Verified]]) -> list[_Unit]:
+    """Each unit of the comparison, summary or test that has a value
+    extracted, in order."""
+    if isinstance(c, HypothesisTest):
+        return _test_units(c, summaries)
     present = c.values()
-    units: list[tuple[str, str | None, dict[str, str]]] = []
+
+    def unit(check: str, metric: str | None, inputs: dict[str, str], **kw: object) -> _Unit:
+        return _Unit(check, metric, inputs, {f: occ for f, occ in present.items() if f in inputs}, **kw)  # type: ignore[arg-type]
+
+    units: list[_Unit] = []
     if isinstance(c, Summary):
         # summary-order: any of the five numbers (one alone is called, and
         # the check says nothing could be tested); sd-range: an SD printed
         # with a minimum or a maximum (an SD alone is no range check).
         if any(f in present for f in _ORDER):
-            units.append(("summary-order", None, {f: f for f in _ORDER}))
+            units.append(unit("summary-order", None, {f: f for f in _ORDER}))
         if "sd" in present and ("minimum" in present or "maximum" in present):
-            units.append(("sd-range", None, {f: f for f in _SD_RANGE}))
+            units.append(unit("sd-range", None, {f: f for f in _SD_RANGE}, required=_SD_RANGE_REQUIRED))
         return units
     if any(f in present for f in _TWO_BY_TWO):
-        units.append(("two-by-two", None, {f: f for f in _TWO_BY_TWO}))
+        units.append(unit("two-by-two", None, {f: f for f in _TWO_BY_TWO}))
     for m in CI_METRICS:
         lower, upper = f"{m}_ci_lower", f"{m}_ci_upper"
         if lower in present or upper in present:
-            units.append(("sens-spec-ci", m, {lower: "lower", upper: "upper", **{f: f for f in _TWO_BY_TWO}}))
+            units.append(unit("sens-spec-ci", m, {lower: "lower", upper: "upper", **{f: f for f in _TWO_BY_TWO}}))
+    return units
+
+
+def _test_units(h: HypothesisTest[Verified], summaries: Mapping[str, Summary[Verified]]) -> list[_Unit]:
+    """A hypothesis test's units (#68), in this order:
+
+    - independent-t: a t with two groups, not stated paired; paired-t: the
+      same, stated paired (n: the pairs, as both summaries print n);
+    - one-way-anova: an F with two or more groups, not stated paired;
+    - chi-squared: a table of counts;
+    - f-to-p: an F (needs df1 and df2);
+    - z-or-q: a Z; a Q (needs df);
+    - statistic-to-p: a t, a chi2 or an r (needs df), one unit each.
+
+    A t or F with groups goes to both its group check and its p check: the
+    one recomputes the statistic from the summaries, the other p from the
+    statistic. A p with groups but no statistic printed is no unit: it may
+    come from another test (Mann-Whitney, ...). A group named that is no
+    summary in the record makes its units an input error."""
+    own = h.values()
+    fields: dict[str, list[Verified]] = dict(own)
+    for g in h.groups:
+        if g in summaries:
+            for stat in ("mean", "sd", "n"):
+                if occ := getattr(summaries[g], stat):
+                    fields[f"{g}.{stat}"] = occ
+    unknown = [g for g in h.groups if g not in summaries]
+    error = (("groups",), f"groups {', '.join(map(repr, unknown))} name no summary in the record") if unknown else None
+    paired = tuple(o.source for o in h.paired)
+
+    def unit(check: str, metric: str | None, inputs: dict[str, str], required: tuple[str, ...] = (),
+             extra: dict[str, tuple[Pointer, ...]] | None = None, grouped: bool = False) -> _Unit:
+        present = {f: fields[f] for f in inputs if fields.get(f)}
+        return _Unit(check, metric, inputs, present, required, extra or {}, error if grouped else None)
+
+    units: list[_Unit] = []
+    tested = {"p": "p", "sidedness": "sidedness"}
+    if "t" in own and len(h.groups) == 2:
+        a, b = h.groups
+        if paired:
+            # The pairs: the n each summary prints, every place once.
+            ns = [o for g in (a, b) for o in fields.get(f"{g}.n", [])]
+            fields["n"] = list({o.source: o for o in ns}.values())
+            group = {f"{a}.mean": "mean1", f"{a}.sd": "sd1", f"{b}.mean": "mean2", f"{b}.sd": "sd2", "n": "n"}
+            units.append(unit("paired-t", None, {**group, "t": "t", **tested}, tuple(group),
+                              {"paired": paired}, grouped=True))
+        else:
+            group = {f"{g}.{stat}": f"{stat}{k}" for k, g in enumerate((a, b), 1) for stat in ("mean", "sd", "n")}
+            units.append(unit("independent-t", None, {**group, "t": "t", **tested}, tuple(group), grouped=True))
+    if "f" in own and len(h.groups) >= 2 and not paired:
+        group = {f"{g}.{stat}": f"groups[{k}].{stat}" for k, g in enumerate(h.groups) for stat in ("mean", "sd", "n")}
+        units.append(unit("one-way-anova", None, {**group, "f": "f", "p": "p"}, tuple(group), grouped=True))
+    cells = {name: f"table{name.removeprefix('counts')}" for name in h.cells()}
+    if any(name in own for name in cells):
+        units.append(unit("chi-squared", None, {**cells, "chi2": "chi2", **tested}, tuple(cells)))
+    if "f" in own:
+        units.append(unit("f-to-p", None, {"f": "f", "df1": "df1", "df2": "df2", "p": "p"}, ("df1", "df2")))
+    if "z" in own:
+        units.append(unit("z-or-q", "z", {"z": "z", **tested}))
+    if "q" in own:
+        units.append(unit("z-or-q", "q", {"q": "q", "df": "df", **tested}, ("df",)))
+    for stat in ("t", "chi2", "r"):
+        if stat in own:
+            units.append(unit("statistic-to-p", stat, {stat: stat, "df": "df", **tested}, ("df",)))
     return units
 
 
@@ -297,14 +413,13 @@ def _missing_group_size(present: Mapping[str, object]) -> tuple[str, ...]:
     return tuple(name for name, known in (("n_pos", pos), ("n_neg", neg)) if not known) + ("n_total",)
 
 
-def _missing(check: str, present: Mapping[str, object]) -> tuple[Reason, tuple[str, ...], str] | None:
+def _missing(unit: _Unit) -> tuple[Reason, tuple[str, ...], str] | None:
     """Why a unit cannot be called for want of an input the check needs."""
-    if check in ("two-by-two", "sens-spec-ci"):
-        if missing := _missing_group_size(present):
+    if unit.check in ("two-by-two", "sens-spec-ci"):
+        if missing := _missing_group_size(unit.present):
             return "missing-group-size", missing, "give n_pos and n_neg (or the cells that make them), or n_total"
-    elif check == "sd-range":
-        if missing := tuple(f for f in _SD_RANGE_REQUIRED if f not in present):
-            return "missing-input", missing, "sd-range needs sd, minimum, maximum and n"
+    elif missing := tuple(f for f in unit.required if f not in unit.present):
+        return "missing-input", missing, f"{unit.check} needs {', '.join(unit.required)}"
     return None
 
 
@@ -327,14 +442,14 @@ def _covers(scale: Verified, occurrence: Pointer) -> bool:
     return occurrence == at
 
 
-def stated_percent(c: Comparison[Verified] | Summary[Verified], field: str) -> list[bool]:
+def stated_percent(c: Comparison[Verified] | Summary[Verified] | HypothesisTest[Verified], field: str) -> list[bool]:
     """For each occurrence of a field, whether a verified stated scale
     covers it (always false for a count)."""
     scales = c.scales().get(field, [])
     return [any(_covers(s, o.source) for s in scales) for o in getattr(c, field)]
 
 
-def _scale_places(c: Comparison[Verified] | Summary[Verified], field: str, places: tuple[Pointer, ...]) -> tuple[Pointer, ...]:
+def _scale_places(c: Comparison[Verified] | Summary[Verified] | HypothesisTest[Verified], field: str, places: tuple[Pointer, ...]) -> tuple[Pointer, ...]:
     """The stated scales covering any of these places of the field."""
     return tuple(s.source for s in c.scales().get(field, []) if any(_covers(s, p) for p in places))
 
@@ -366,14 +481,15 @@ def _percent(values: Mapping[str, str]) -> bool:
     return bool(above)
 
 
-def _map_unit(
-    c: Comparison[Verified] | Summary[Verified], check: str, metric: str | None, inputs: dict[str, str]
-) -> Call | VariantGroup | Unmapped:
-    present = {f: occ for f, occ in c.values().items() if f in inputs}
+def _map_unit(c: Comparison[Verified] | Summary[Verified] | HypothesisTest[Verified], unit: _Unit
+              ) -> Call | VariantGroup | Unmapped:
+    check, metric, present = unit.check, unit.metric, unit.present
 
     def unmapped(reason: Reason, fields: tuple[str, ...], detail: str) -> Unmapped:
         return Unmapped(c.id, check, metric, reason, fields, detail)
 
+    if unit.error:
+        return unmapped("input-error", *unit.error)
     read_values: dict[str, list[str]] = {}
     errors: dict[str, str] = {}
     for f, occ in present.items():
@@ -383,7 +499,8 @@ def _map_unit(
             errors[f] = str(e)
     if errors:
         return unmapped("input-error", tuple(errors), "; ".join(f"{f}: {e}" for f, e in errors.items()))
-    stated = {f: stated_percent(c, f) for f in present}
+    stated = {f: stated_percent(c, f) if field_kind(f) == "proportion" else [False] * len(occ)
+              for f, occ in present.items()}
     contradicted = tuple(f for f, values in read_values.items()
                          if field_kind(f) == "proportion" and scale_contradicted(values, stated[f]))
     if contradicted:
@@ -411,12 +528,12 @@ def _map_unit(
             f"{f}: " + ", ".join(f"{o.text!r} at {where(o.source)}" for o in present[f]) for f in differ
         )
         return unmapped("occurrences-differ", differ, detail)
-    if missing := _missing(check, present):
+    if missing := _missing(unit):
         return unmapped(*missing)
     places = {f: tuple(o.source for o in occ) for f, occ in present.items()}
     if not differ:
         chosen = {f: v for f, v in agreed.items() if v is not None}
-        return _call(c, check, metric, inputs, chosen, places, None)
+        return _call(c, unit, chosen, places, None)
     (field,) = differ
     distinct = list(dict.fromkeys(values_on_scale[field]))  # in the order first printed
     variants: list[Call | Unmapped] = []
@@ -425,25 +542,26 @@ def _map_unit(
         own_places = tuple(present[field][k].source for k in own)
         variant = Variant(field, value, own_places, i, len(distinct))
         chosen = {f: v or (value, sources[field][own[0]]) for f, v in agreed.items()}  # only `field` has none
-        variants.append(_call(c, check, metric, inputs, chosen, {**places, field: own_places}, variant))
+        variants.append(_call(c, unit, chosen, {**places, field: own_places}, variant))
     return VariantGroup(c.id, check, metric, field, tuple(variants))
 
 
 def _call(
-    c: Comparison[Verified] | Summary[Verified], check: str, metric: str | None, inputs: dict[str, str],
+    c: Comparison[Verified] | Summary[Verified] | HypothesisTest[Verified], unit: _Unit,
     chosen: dict[str, tuple[str, ScaleSource]], places: dict[str, tuple[Pointer, ...]], variant: Variant | None,
 ) -> Call | Unmapped:
     """The call with one value per field (as read, on its decided scale),
     or an input error if the values left to the guess mix scales."""
+    check, metric = unit.check, unit.metric
     guessed = {f: v for f, (v, src) in chosen.items() if field_kind(f) == "proportion" and src == "guess"}
     try:
         percent = _percent(guessed)
     except InputError as e:
         return Unmapped(c.id, check, metric, "input-error", tuple(guessed), str(e), variant, scale=True)
-    values: dict[str, int | str] = {"metric": metric} if metric else {}
+    values: dict[str, int | str] = {"metric": metric} if metric and check == "sens-spec-ci" else {}
     sources: dict[str, tuple[Pointer, ...]] = {}
     scales: dict[str, ScaleSource] = {}
-    for f, name in inputs.items():  # input order
+    for f, name in unit.inputs.items():  # input order
         if f in chosen:
             v, src = chosen[f]
             values[name] = int(v) if field_kind(f) == "count" else v
@@ -452,15 +570,43 @@ def _call(
                 scales[f] = src
                 if stated := _scale_places(c, f, places[f]):
                     sources[f"{f}_scale"] = stated
-    return Call(c.id, check, values, percent, sources, metric, variant, scales)
+    sources.update({k: v for k, v in unit.extra.items() if v})
+    return Call(c.id, check, _assemble(values), percent, sources, metric, variant, scales)
+
+
+# An input that is one element of a check's list: "groups[0].mean" (a
+# group's statistic), "table[0][1]" (a count).
+_ELEMENT = re.compile(r"^(\w+)\[(\d+)\](?:\.(\w+)|\[(\d+)\])$")
+
+
+def _assemble(flat: dict[str, int | str]) -> dict[str, object]:
+    """The inputs as the check takes them: list elements gathered into
+    their list (`groups`: a list of {mean, sd, n}; `table`: rows of
+    counts), in order, at the place of their first element."""
+    out: dict[str, object] = {}
+    for name, v in flat.items():
+        m = _ELEMENT.match(name)
+        if m is None:
+            out[name] = v
+            continue
+        items = out.setdefault(m[1], [])
+        assert isinstance(items, list)
+        i = int(m[2])
+        while len(items) <= i:
+            items.append({} if m[3] else [])
+        if m[3]:
+            items[i][m[3]] = v
+        else:
+            items[i].append(v)  # cells come in column order
+    return out
 
 
 def map_record(record: VerifiedRecord) -> Mapped:
     """The check calls and variant groups for a verified paper record, and
     the extracted units that give none: the comparisons' units, then the
     summaries' (#67)."""
-    groups: list[Comparison[Verified] | Summary[Verified]] = [*record.comparisons, *record.summaries]
+    summaries = {s.id: s for s in record.summaries}
     return Mapped(
-        tuple(_map_unit(c, check, metric, inputs) for c in groups for check, metric, inputs in _units(c)),
+        tuple(_map_unit(c, unit) for c in record.groups for unit in _units(c, summaries)),
         tuple((c.id, f, place) for c in record.comparisons for f, place in not_covering(c)),
     )

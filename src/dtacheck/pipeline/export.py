@@ -27,8 +27,20 @@ def _string(text: str) -> str:
     return json.dumps(text, ensure_ascii=False)
 
 
-def _value(v: int | str) -> str:
-    return str(v) if isinstance(v, int) else _string(v)
+def _value(v: object) -> str:
+    """A value as TOML: a count, a printed string, a list (a table's rows,
+    the groups of a one-way ANOVA) or an inline table (one group)."""
+    if isinstance(v, bool):
+        return "true" if v else "false"
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, str):
+        return _string(v)
+    if isinstance(v, list):
+        return "[" + ", ".join(_value(x) for x in v) + "]"
+    if isinstance(v, dict):
+        return "{ " + ", ".join(f"{k} = {_value(x)}" for k, x in v.items()) + " }"
+    raise TypeError(f"no TOML for {v!r}")
 
 
 def entries(calls: Iterable[Call]) -> list[Entry]:

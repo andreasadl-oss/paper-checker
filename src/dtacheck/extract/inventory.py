@@ -44,7 +44,10 @@ DEFAULT_CACHE_DIR = Path("data/private/cache/inventory")  # git-ignored (ADR 001
 # for callers that must not import the library (ADR 0008).
 ModelArg = Any
 
-QuantityName = Literal["two_by_two", "sens_spec", "sens_spec_ci", "group_sizes", "auc", "summary_order", "sd_range"]
+QuantityName = Literal[
+    "two_by_two", "sens_spec", "sens_spec_ci", "group_sizes", "auc", "summary_order", "sd_range",
+    "independent_t", "paired_t", "one_way_anova", "chi_squared", "f_to_p", "z_or_q", "statistic_to_p",
+]
 QUANTITIES: tuple[str, ...] = get_args(QuantityName)
 # Statements the rule-declared checks (#49) would need.
 STATEMENTS = ("scale_range", "integer_scoring", "binary_counts", "categories")
@@ -73,6 +76,13 @@ class InventoryOutput(_Model):
     auc: list[Printed] = Field(default_factory=list)
     summary_order: list[Printed] = Field(default_factory=list)
     sd_range: list[Printed] = Field(default_factory=list)
+    independent_t: list[Printed] = Field(default_factory=list)
+    paired_t: list[Printed] = Field(default_factory=list)
+    one_way_anova: list[Printed] = Field(default_factory=list)
+    chi_squared: list[Printed] = Field(default_factory=list)
+    f_to_p: list[Printed] = Field(default_factory=list)
+    z_or_q: list[Printed] = Field(default_factory=list)
+    statistic_to_p: list[Printed] = Field(default_factory=list)
     scale_range: list[Printed] = Field(default_factory=list)
     integer_scoring: list[Printed] = Field(default_factory=list)
     binary_counts: list[Printed] = Field(default_factory=list)
@@ -104,6 +114,18 @@ Quantities (one entry per table or paragraph that prints it is enough):
   28-40)", "range 23-45").
 - sd_range: a standard deviation of a variable printed together with its minimum and
   maximum (its range).
+- independent_t: a t statistic comparing two groups whose means, standard deviations and
+  sizes are printed.
+- paired_t: a paired (within-subjects) t statistic, with the means and standard deviations
+  of both measurements and the number of pairs.
+- one_way_anova: an F statistic from a one-way ANOVA whose groups' means, standard
+  deviations and sizes are printed.
+- chi_squared: a chi-squared or Fisher's exact test with its table of counts printed.
+- f_to_p: an F statistic printed with its two degrees of freedom and a p value.
+- z_or_q: a Z statistic, or a Q statistic with its degrees of freedom, printed with a p
+  value.
+- statistic_to_p: a t, chi-squared or r statistic printed with its degrees of freedom and a
+  p value ("t(28) = 2.20, p = .036").
 
 Statements (one entry per place):
 - scale_range: the possible range of a scale or score ("ranges from 0 to 20").

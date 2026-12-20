@@ -95,7 +95,8 @@ def test_the_form_of_each_quantity_is_decided_in_code_from_the_places_that_pass(
     # the supplement: supplement. auc: the model named nothing (the figure caption's
     # "0.91" is not asked of the inventory unless the model points to it): absent.
     assert forms == {"two_by_two": "supplement", "sens_spec": "text", "sens_spec_ci": "image",
-                     "group_sizes": "text", "auc": "absent", "summary_order": "absent", "sd_range": "absent"}
+                     "group_sizes": "text", "auc": "absent", "summary_order": "absent", "sd_range": "absent",
+                     **dict.fromkeys(TEST_QUANTITIES, "absent")}
     assert [p.found for p in inv.quantities["sens_spec"].places] == ["86%", "90%"]
     assert inv.quantities["sens_spec"].image_tables == ["t2"]
     assert inv.quantities["two_by_two"].supplements == ["sup1"]
@@ -131,6 +132,22 @@ def test_table_1_summaries_are_quantities_of_their_own(tmp_path):
     assert inv.quantities["summary_order"].form == "table"
     assert [p.found for p in inv.quantities["sd_range"].places] == ["6.5", "the SD among cases was 6.6"]
     assert inv.printed("sd_range") is True and inv.printed("auc") is False
+
+
+# The test statistics' quantities (#68), one per check, as the check is named.
+TEST_QUANTITIES = ("independent_t", "paired_t", "one_way_anova", "chi_squared", "f_to_p", "z_or_q", "statistic_to_p")
+
+
+def test_test_statistics_are_quantities_of_their_own(tmp_path):
+    # Issue #68: in tests.xml, Table 1 prints both groups' mean (SD) and a
+    # p, with t(58) in r1 (independent_t); r3 prints F(2, 57) and its p
+    # (f_to_p); r5 a Z and its p (z_or_q).
+    answer = {"independent_t": [{"text": "2060.10", "source": {"kind": "cell", "table": "t1", "row": 1, "col": 1}}],
+              "f_to_p": [text("r3", "F(2, 57) = 0.3716")], "z_or_q": [text("r5", "Z = 1.80")]}
+    inv = take_inventory(document("tests.xml"), model=Canned(answer).model, cache_dir=tmp_path)
+    assert {q: inv.quantities[q].form for q in TEST_QUANTITIES} == {
+        "independent_t": "table", "paired_t": "absent", "one_way_anova": "absent", "chi_squared": "absent",
+        "f_to_p": "text", "z_or_q": "text", "statistic_to_p": "absent"}
 
 
 def test_a_roc_curve_without_printed_values_is_counted_only_without_2x2_cells_and_sens_spec(tmp_path):
@@ -250,6 +267,7 @@ def test_a_corpus_inventory_writes_one_file_per_paper_and_counts_them(papers, tm
             "auc": {"table": 0, "text": 0, "image": 0, "supplement": 0, "absent": 2},
             "summary_order": {"table": 0, "text": 0, "image": 0, "supplement": 0, "absent": 2},
             "sd_range": {"table": 0, "text": 0, "image": 0, "supplement": 0, "absent": 2},
+            **{q: {"table": 0, "text": 0, "image": 0, "supplement": 0, "absent": 2} for q in TEST_QUANTITIES},
         },
         "statements": {"scale_range": 1, "integer_scoring": 1, "binary_counts": 0, "categories": 0},
         "figures": {"roc": 2, "scatter": 1, "flow-diagram": 1, "other": 1},

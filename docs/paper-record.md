@@ -39,6 +39,7 @@ PaperRecord
   document: str                    # Document.id of the normalised document
   comparisons: [Comparison]
   summaries: [Summary]             # Table 1 rows (#67); ids unique with the comparisons'
+  tests: [HypothesisTest]          # reported statistical tests (#68); ids unique with both
 
 Comparison
   id: str                          # unique in the record
@@ -55,6 +56,18 @@ Summary
   qualifiers: [{kind, value: [Printed]}]   # the group, e.g. subgroup "Cases"; none: the whole sample
   n: [Printed]                     # a count
   mean, sd, median, q1, q3, minimum, maximum: [Printed]   # measures
+
+HypothesisTest
+  id: str                          # unique in the record, e.g. "h1"
+  variable: [Printed]
+  qualifiers: [{kind, value: [Printed]}]
+  groups: [str]                    # ids of the summaries compared, group 1 first (a link, not printed)
+  t, f, chi2, z, q, r: [Printed]   # the statistic, in the field of what it is printed as
+  df, df1, df2: [Printed]          # counts; df1 and df2 for an F
+  p: [Printed]                     # as printed: "p = .032", "< .001", "n.s."
+  sidedness: [Printed]             # places stating it two- or one-sided
+  paired: [Printed]                # places stating it paired
+  counts: [[[Printed]]]            # a table of counts: rows of cells, each cell its occurrences
 
 Printed = {text: str, source: Pointer}             # one occurrence
 Pointer = {kind: "cell", table, row, col}          # the adapter's slot grid, from 0, header rows included
@@ -266,6 +279,61 @@ Example: `tests/fixtures/records/table1.json`, pointing into
 - **Counted** per summary in the corpus summary (`papers`, `summaries`,
   `calls`), and in the inventory as `summary_order` and `sd_range`.
 
+### Hypothesis tests (#68)
+
+A **hypothesis test** is one statistical test whose result the paper
+prints (not the index test): "t(58) = 0.49, p = 0.311", "F(2, 57) =
+0.3716", "χ² test, p = 0.02", a DeLong "Z = 1.80". Example:
+`tests/fixtures/records/tests.json`, pointing into
+`tests/fixtures/jats/tests.xml` (invented, on the book's examples).
+
+- **Its own list, the summaries reused**: a test is neither a DTA result
+  nor a Table 1 row. The means, SDs and ns a t-test or one-way ANOVA
+  recomputes from are a Table 1's rows, so the test names those
+  **summaries** by id (`groups`, group 1 first) instead of copying them:
+  each value is extracted once, with its places, and its agreement and
+  failures are counted once. A group that names no summary does not
+  reject the record (a sloppy id would lose the paper); its units are an
+  input error.
+- **Fields named as the checks' inputs**: the statistic sits in the field
+  of what it is printed as (`t`, `f`, `chi2`, `z`, `q`, `r`), so no "kind
+  of test" is judged; `df` (`df1`, `df2` for F) are counts (a Welch df
+  "57.35" is an input error: the checks take whole df); `p` is read as
+  `ReportedP` reads it, and occurrences agree if their claims overlap
+  ("< .05" and "= .032"; the narrower is used). A table of counts is
+  `counts`, rows of cells, each cell a list of occurrences, named
+  `counts[i][j]` in failures and sources; a cell whose occurrences all fail
+  is left empty, so the table keeps its shape.
+- **Sidedness is an extracted fact**, not a declaration: every place that
+  states the test two- or one-sided ("All tests were two-sided" is listed
+  under each test it covers), checked like a value, read to `two-sided`
+  or `one-sided` (a text stating neither or both is an input error).
+  Nothing stated: nothing passed, the checks' default (two-sided, and
+  one-sided in the data's direction with a note). Places that disagree
+  are a variant group like any field. No direction (`greater`, `less`)
+  is read in v1: it is relative to the check's group order, which a rule
+  would have to establish.
+- **Paired** is a fact the same way: a place stating the test paired. It
+  decides between independent-t and paired-t, and keeps an F from being
+  read as a one-way ANOVA; it is listed among the call's sources.
+- **Units** (the mapper, `_test_units`): independent-t (a t with two
+  groups) or paired-t (the same, stated paired; n is the n both summaries
+  print); one-way-anova (an F with two or more groups, not paired);
+  chi-squared (a table of counts); f-to-p (an F; needs df1 and df2);
+  z-or-q (a Z; a Q, which needs df); statistic-to-p (a t, chi2 or r;
+  needs df), one unit per statistic. A t or F with groups gives both its
+  group check and its p check: one recomputes the statistic from the
+  summaries, the other p from the statistic, and both are counted per
+  check. A p with groups but no printed statistic gives no group unit: it
+  may come from another test (Mann-Whitney). Missing a required input
+  (a group's mean, SD or n, a count, a df) is `missing-input`. A count a
+  paper does not print (the complement "n - 12" of a "12 (60%)") is not
+  derived, so chi-squared needs every cell printed.
+- **Counted** per test in the corpus summary (`papers`, `tests`,
+  `calls`), and in the inventory as one quantity per check
+  (`independent_t`, `paired_t`, `one_way_anova`, `chi_squared`, `f_to_p`,
+  `z_or_q`, `statistic_to_p`). Declaration source *none* for all seven.
+
 ### Decimal marks and thousands in the checks
 
 The paper record keeps every string as printed; this check only
@@ -391,3 +459,9 @@ correctly).
     variable and group, statistics named as the checks' inputs, measures
     read on the scale printed with an ambiguous `1,234` refused; limits
     for summary-order not extracted in v1. See "Summaries (#67)".
+15. **Hypothesis tests as their own list, naming the summaries they
+    compare (#68; the implementer's reading of the ticket, not yet signed
+    off)**: the statistic in the field of what it is printed as, `p` read
+    as a printed p, sidedness and pairing extracted as places that state
+    them (no direction in v1), a table of counts as rows of cells. See
+    "Hypothesis tests (#68)".

@@ -18,7 +18,15 @@ before a call the mapper converts each occurrence by the kind of its field
   (`12,5`), unless it is followed by exactly three digits (`1,234`), which
   could be either: an input error, never a guess. A measure is on no
   proportion scale: it is read as printed, `%` or not, and nothing is
-  guessed.
+  guessed. A test statistic (t, F, chi2, Z, Q, r; issue #68) is read as a
+  measure;
+- a p (issue #68) as `ReportedP` reads it ("p = .032", "< .001", "n.s."),
+  a comma between digits a decimal point (`0,032`);
+- a sidedness (issue #68) as the side it states: "two-sided" for "two-
+  sided", "two-tailed", "2-sided"; "one-sided" for "one-sided",
+  "one-tailed", "1-tailed"; anything else (both, or neither) is an input
+  error. No direction is read: a "greater"/"less" stated against a group
+  order would need the order, so v1 never passes one.
 
 Then the provenance check's `normalise` (whitespace, minus signs, `87 %`
 -> `87%`), so the occurrences of a field compare as the provenance check
@@ -39,24 +47,32 @@ from fractions import Fraction
 from typing import Literal, Sequence
 
 from dtacheck.errors import InputError
-from dtacheck.reported import Interval, Reported
+from dtacheck.reported import Interval, Reported, ReportedP
 from dtacheck.schema.provenance import normalise
 
 __all__ = ["Kind", "Verdict", "agree", "decided", "most_precise", "read", "scale_contradicted"]
 
-Kind = Literal["count", "proportion", "measure"]
+Kind = Literal["count", "proportion", "measure", "p", "sidedness"]
 Verdict = Literal["agree", "disagree", "undecidable"]
 
 _MIDDLE_DOT = re.compile(r"(?<=\d)\u00b7(?=\d)")
 _COMMA = re.compile(r"(?<=\d),(?=\d)")
 _THOUSANDS = re.compile(r"(?<=\d),(?=\d{3}(?!\d))")
+_TWO_SIDED = re.compile(r"(?i)\b(?:two|2)[\s-]*(?:sided|tailed)")
+_ONE_SIDED = re.compile(r"(?i)\b(?:one|1)[\s-]*(?:sided|tailed)")
 
 
 def read(printed: str, kind: Kind) -> str:
     """The printed string as a check reads it: decimal marks and thousands
     separators converted by `kind`, then normalised. An input error if the
     result is not one number of that kind."""
+    if kind == "sidedness":
+        return _sidedness(printed)
     text = _MIDDLE_DOT.sub(".", printed)
+    if kind == "p":
+        text = normalise(_COMMA.sub(".", text))
+        ReportedP(text)  # an input error unless it is a p as a paper prints one
+        return text
     if kind == "count":
         text = _THOUSANDS.sub("", text)
         if "," in text:
@@ -73,6 +89,14 @@ def read(printed: str, kind: Kind) -> str:
     text = normalise(_COMMA.sub(".", text))
     Reported(text)  # an input error unless it is one printed number
     return text
+
+
+def _sidedness(printed: str) -> str:
+    text = normalise(printed)
+    two, one = bool(_TWO_SIDED.search(text)), bool(_ONE_SIDED.search(text))
+    if two == one:
+        raise InputError(f"sidedness {printed!r} states {'both' if two else 'neither'} two-sided and one-sided")
+    return "two-sided" if two else "one-sided"
 
 
 def _measure_commas(printed: str, text: str) -> str:
@@ -107,7 +131,10 @@ def _intervals(values: Sequence[str], kind: Kind) -> list[Interval] | None:
     """The true values each occurrence (already `read`) stands for, on one
     scale, or None if no one scale reads them all.
 
-    A count is a whole number: exactly itself. A measure (#67) is read on
+    A count is a whole number: exactly itself. A p (#68) stands for the
+    values its claim allows (`ReportedP.conventional()`: "< .05" is [0,
+    .05]), so "< .05" and "= .032" agree; a sidedness is equal or not. A
+    measure (#67) is read on
     the scale printed: values with and without `%` are undecidable. A
     proportion field is read as
     `Reported.conventional()` reads it, on the scale the mapper's per-call
@@ -118,6 +145,10 @@ def _intervals(values: Sequence[str], kind: Kind) -> list[Interval] | None:
     """
     if kind == "count":
         return [Interval(Fraction(int(v)), Fraction(int(v))) for v in values]
+    if kind == "p":  # the p values the printed claim allows (#68)
+        return [ReportedP(v).conventional() for v in values]
+    if kind == "sidedness":  # two or one: equal, or not (#68)
+        return [Interval(Fraction(v == "two-sided"), Fraction(v == "two-sided")) for v in values]
     if kind == "measure":  # on the scale printed; nothing guessed (#67)
         if len({v.endswith("%") for v in values}) > 1:
             return None
@@ -156,7 +187,7 @@ def agree(values: Sequence[str], kind: Kind, stated: Sequence[bool] | None = Non
     intervals = _intervals(decided(values, stated), kind)
     if intervals is None:
         return "undecidable"
-    if kind == "count":
+    if kind in ("count", "sidedness"):
         return "agree" if len({i.lo for i in intervals}) == 1 else "disagree"
     lo, hi = max(i.lo for i in intervals), min(i.hi for i in intervals)
     return "agree" if lo < hi or len(intervals) == 1 else "disagree"

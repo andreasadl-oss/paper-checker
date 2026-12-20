@@ -677,7 +677,10 @@ docs/paper-record.md) into check calls: the **mappers** decide in code
 which printed values go into which check input (ADR 0002), one set of
 calls per comparison, for `two-by-two` and `sens-spec-ci`, and per
 summary (a Table 1 row of descriptive statistics, #67), for
-`summary-order` and `sd-range`. Decimal commas
+`summary-order` and `sd-range`, and per hypothesis test (a reported t, F,
+χ², Z, Q or r with its df, p and stated sidedness, #68), for
+`independent-t`, `paired-t`, `one-way-anova`, `chi-squared`, `f-to-p`,
+`z-or-q` and `statistic-to-p`. Decimal commas
 and middle dots are read by field kind (a comma in a count separates
 thousands or is an input error). A field's occurrences agree if their
 rounding intervals overlap ("86.0" in a "%" column and "86%" in the
@@ -702,7 +705,8 @@ extraction, for the denominators. Tables printed only as images,
 supplements and figures (ROC curve, scatter plot, flow diagram, other,
 from their labels and captions; no image is read) come from the JATS
 structure; where the check inputs (2×2 cells, sensitivity and
-specificity, their CIs, group sizes, AUC, Table 1 summaries) and the statements the
+specificity, their CIs, group sizes, AUC, Table 1 summaries, test
+statistics) and the statements the
 rule-declared checks need are printed comes from a separate LLM call
 with its own prompt, each place checked like provenance, the form
 (table, text, only an image, only a supplement, absent) decided in code.
