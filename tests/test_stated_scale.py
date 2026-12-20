@@ -31,6 +31,7 @@ from pathlib import Path
 import pytest
 
 from dtacheck.adapters.jats import parse_jats
+from dtacheck.pipeline.mapper import where
 from dtacheck.pipeline.read import agree, most_precise, scale_contradicted
 from dtacheck.schema.provenance import verify
 from dtacheck.schema.record import PaperRecord
@@ -205,6 +206,104 @@ def test_a_stated_percent_that_contradicts_is_an_input_error():
     assert "contradicts" in unit.detail
 
 
+# --- Which values a header's scale covers (#66, 2026-12-20) --------------------------------
+# A header cell's scale covers a value cell only if the header is above it
+# in the same column (spans included) or is the row label (column 0) of
+# the same row. A caption's or table footnote's scale covers the whole
+# table. A scale that covers none of its field's values is not applied:
+# each value falls back to its sign, then the guess, and the mapper lists
+# the scale as not covering (`scale-not-covering`), never an extraction
+# failure.
+#
+#   t5 (site F)  row 0: Site | TP | FP | FN | TN | Test positive, n (%) | Sensitivity
+#                row 1: F    | 43 | 248| 7  | 5952| 291 (4.7)            | 0.86
+#   t6 (site G)  row 0: Site (2 rows) | Accuracy (%) (over cols 1-2)
+#                row 1:               | Test V | Test W
+#                row 2: G             | 95.2   | 0.9
+#   t7           row 0: Measure       | Site H | Site I
+#                row 1: Prevalence, % | 0.8    | 1.2
+#                row 2: Sensitivity   | 0.86   | 0.90
+#   m1  "... 6250 patients at each."  (n_total for G, H and I)
+
+def map_one(comparison: dict):
+    from dtacheck.pipeline.mapper import map_record
+
+    verified = verify(record(comparison), doc())
+    assert verified.failures == []
+    mapped = map_record(verified)
+    (unit,) = mapped.units
+    return unit, mapped
+
+
+def test_a_percent_header_over_another_column_does_not_apply():
+    # Site F: the "%" of "Test positive, n (%)" (character 18) is named as
+    # sensitivity's scale, but that header is over column 5, not the
+    # sensitivity's column 6. "0.86" stays bare: the guess reads it as a
+    # proportion (at most 1), 86%, not 0.86%.
+    unit, mapped = map_one({
+        "id": "site-f",
+        "sensitivity": at("0.86", cell("t5", 1, 6)),
+        "sensitivity_scale": at("%", cell("t5", 0, 5)),
+        **{f: at(v, cell("t5", 1, k)) for k, (f, v) in enumerate(
+            [("tp", "43"), ("fp", "248"), ("fn", "7"), ("tn", "5952")], 1)},
+    })
+    assert unit.values == {"sensitivity": "0.86", **COUNTS}
+    assert unit.percent is False
+    assert unit.scales == {"sensitivity": "guess"}
+    assert "sensitivity_scale" not in unit.label
+    assert [(c, f, where(p)) for c, f, p in mapped.scale_not_covering] == [("site-f", "sensitivity", "t5[0,5]")]
+
+
+@pytest.mark.parametrize("comparison, value, at_value, at_scale", [
+    ("test-v", "95.2", cell("t6", 2, 1), cell("t6", 0, 1)),
+    # The pointer names the header's second slot: the same spanning cell.
+    ("test-w", "0.9", cell("t6", 2, 2), cell("t6", 0, 2)),
+])
+def test_a_spanning_percent_header_applies_to_both_sub_columns(comparison, value, at_value, at_scale):
+    # Site G: "Accuracy (%)" spans columns 1 and 2 of row 0, above the
+    # sub-headers "Test V" and "Test W". Both values are percentages by the
+    # header: 95.2% and 0.9% (not 90% by the guess).
+    unit, mapped = map_one({
+        "id": comparison,
+        "accuracy": at(value, at_value),
+        "accuracy_scale": at("%", at_scale),
+        "n_total": at("6250", text("m1")),
+    })
+    assert unit.values == {"n_total": 6250, "accuracy": f"{value}%"}
+    assert unit.scales == {"accuracy": "stated"}
+    assert f"accuracy_scale: t6[0,{at_scale['col']}]" in unit.label
+    assert mapped.scale_not_covering == ()
+
+
+@pytest.mark.parametrize("comparison, value, col", [("site-h", "0.8", 1), ("site-i", "1.2", 2)])
+def test_a_row_label_percent_applies_across_its_row(comparison, value, col):
+    # Row label "Prevalence, %" (the "%" is character 12): 0.8% at site H
+    # and 1.2% at site I, not 80% and a guess.
+    unit, mapped = map_one({
+        "id": comparison,
+        "prevalence": at(value, cell("t7", 1, col)),
+        "prevalence_scale": at("%", cell("t7", 1, 0)),
+        "n_total": at("6250", text("m1")),
+    })
+    assert unit.values == {"n_total": 6250, "prevalence": f"{value}%"}
+    assert unit.scales == {"prevalence": "stated"}
+    assert mapped.scale_not_covering == ()
+
+
+def test_a_row_label_percent_does_not_apply_to_another_row():
+    # The same "%" named as the scale of the sensitivity "0.90" one row
+    # below: not its row label. The guess reads 0.90 as a proportion.
+    unit, mapped = map_one({
+        "id": "site-i",
+        "sensitivity": at("0.90", cell("t7", 2, 2)),
+        "sensitivity_scale": at("%", cell("t7", 1, 0)),
+        "n_total": at("6250", text("m1")),
+    })
+    assert unit.values == {"n_total": 6250, "sensitivity": "0.90"}
+    assert (unit.percent, unit.scales) == (False, {"sensitivity": "guess"})
+    assert [(f, where(p)) for _, f, p in mapped.scale_not_covering] == [("sensitivity", "t7[1,0]")]
+
+
 # --- The corpus summary ---------------------------------------------------------------------
 # The record above as a one-paper corpus. two-by-two, every call made:
 #   site-a: sensitivity stated, specificity sign, prevalence stated
@@ -232,15 +331,48 @@ def test_summary_counts_how_the_scale_was_decided(tmp_path):
     assert two_by_two["scale"] == {
         "values": {"sign": 1, "stated": 4, "guess": 1},
         "input_errors": {"papers": 1, "comparisons": 2, "calls": 2},
+        "scale-not-covering": {"papers": 0, "comparisons": 0, "occurrences": 0},
     }
     assert two_by_two["not_mapped"]["input-error"] == {"papers": 1, "comparisons": 2, "calls": 2}
     assert two_by_two["tiers"]["feasible"] == {"papers": 1, "comparisons": 3, "calls": 3}
     assert summary["checks"]["sens-spec-ci"]["scale"] == {
         "values": {"sign": 0, "stated": 0, "guess": 0},
         "input_errors": {"papers": 0, "comparisons": 0, "calls": 0},
+        "scale-not-covering": {"papers": 0, "comparisons": 0, "occurrences": 0},
     }
     agreement = summary["occurrence_agreement"]
     assert (agreement["several"], agreement["agree"], agreement["disagree"]) == (2, 1, 1)
+
+
+def test_summary_counts_a_scale_not_covering_apart_from_extraction_failures(tmp_path):
+    # One paper, site F: the "n (%)" header named as the sensitivity's
+    # scale, not covering. One scale not covering, in one comparison; it is
+    # no extraction failure, and the sensitivity is a guess.
+    import json
+
+    from dtacheck.pipeline.runner import run_corpus
+
+    site_f = {
+        "id": "site-f",
+        "sensitivity": at("0.86", cell("t5", 1, 6)),
+        "sensitivity_scale": at("%", cell("t5", 0, 5)),
+        **{f: at(v, cell("t5", 1, k)) for k, (f, v) in enumerate(
+            [("tp", "43"), ("fp", "248"), ("fn", "7"), ("tn", "5952")], 1)},
+    }
+    records, papers, out = tmp_path / "records", tmp_path / "papers", tmp_path / "out"
+    records.mkdir()
+    papers.mkdir()
+    (records / "paper.json").write_text(record(site_f).model_dump_json())
+    (papers / "PMC0000066.xml").write_bytes(FIXTURE.read_bytes())
+    summary = run_corpus(records, papers, out)
+    assert summary["extraction_failures"]["occurrences"] == 0
+    scale = summary["checks"]["two-by-two"]["scale"]
+    assert scale["values"] == {"sign": 0, "stated": 0, "guess": 1}
+    assert scale["scale-not-covering"] == {"papers": 1, "comparisons": 1, "occurrences": 1}
+    # sens-spec-ci takes the sensitivity too (with its CI).
+    assert summary["checks"]["sens-spec-ci"]["scale"]["scale-not-covering"]["occurrences"] == 1
+    paper = json.loads((out / "paper.json").read_text())
+    assert paper["scale_not_covering"] == [{"comparison": "site-f", "field": "sensitivity", "place": "t5[0,5]"}]
 
 
 # --- What the model is shown and asked ------------------------------------------------------

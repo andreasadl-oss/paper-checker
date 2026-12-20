@@ -171,11 +171,22 @@ the statement is extracted as a fact of its own.
   `%` of "95% CI" is a value's sign, and the token rule already refuses
   it). A scale found where it points but stating no percent (text
   "Sensitivity") is dropped as `not-a-scale`.
-- **Coverage**: a stated scale pointing into a table (header cell,
-  caption, footnote) covers the field's occurrences in that table's
-  cells; one in a paragraph or figure caption covers occurrences at that
-  same place. It never reaches the text: "0.86" in a paragraph is not a
-  percentage because a table header says "%".
+- **Coverage** (decided 2026-12-20): a stated scale in a header cell
+  covers a value cell only if that header is above it in the same column
+  (on the slot grid, spans included: "Accuracy (%)" spanning two
+  sub-columns covers both) or is the row label (column 0) of the same row
+  ("Prevalence, %" covers its row). A table's caption or footnote covers
+  all its cells. One in a paragraph or figure caption covers occurrences
+  at that same place. It never reaches the text: "0.86" in a paragraph is
+  not a percentage because a table header says "%". So a "%" from an
+  "n (%)" column never turns the sensitivity "0.86" beside it into 0.86%.
+  The provenance check keeps the slots a cell covers (`slots`), so the
+  mapper needs no document for this.
+- **Not covering**: a verified stated scale that covers none of its
+  field's values is not applied (each value falls back to its sign, then
+  the guess). It is listed per paper (`scale_not_covering`) and counted in
+  the summary as `scale-not-covering`, never as an extraction failure: it
+  is where it points, only not over the value.
 - **Order per value** (the mapper): (1) a `%` sign on the value; (2) a
   verified stated scale that covers it, written onto the value as the
   sign a check reads ("0.8" -> "0.8%"); (3) the old guess, the call's one
@@ -198,8 +209,9 @@ the statement is extracted as a fact of its own.
 - **Counted**: each call names, per proportion value, where its scale came
   from (`scales`: sign, stated, guess) and lists the stated scales it used
   among its sources (`sensitivity_scale: t1[0,5]`). The corpus summary
-  counts, per check, the values of every call made by source, and the
-  units not mapped for an input error about the scale.
+  counts, per check, the values of every call made by source, the units
+  not mapped for an input error about the scale, and the stated scales
+  not covering.
 
 ### Decimal marks and thousands in the checks
 
@@ -317,6 +329,7 @@ correctly).
     range rule keeps the en dash right both as a minus sign and in ranges.
 13. **The percent scale as an extracted fact (#66)**: `<field>_scale`
     occurrences per proportion field, checked like values; per value the
-    sign, then a covering stated scale, then the guess; a stated percent
+    sign, then a covering stated scale (a header only over its column or
+    along its row), then the guess; a stated percent
     that only a proportion reading fits is an input error. See "The stated
     scale".

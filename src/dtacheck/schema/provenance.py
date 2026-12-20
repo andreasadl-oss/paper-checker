@@ -11,7 +11,9 @@ into a cell of a table printed only as an image.
 
 A stated scale (`<field>_scale`, issue #66) is checked the same way, and
 must also state a percent ("%" not right after a digit, or "percent"):
-otherwise it is dropped as `not-a-scale`.
+otherwise it is dropped as `not-a-scale`. An occurrence in a cell keeps
+the slots the cell covers (`slots`, spans included), so the mapper can
+tell which values a header's scale covers.
 """
 
 from __future__ import annotations
@@ -133,6 +135,10 @@ class Verified(Printed):
     start: int = Field(ge=0)
     end: int = Field(ge=0)
     found: str
+    # For a cell: the slots the cell covers, as (row, col, rowspan, colspan)
+    # of its top-left slot, so a header's span is known without the
+    # document (which values a header's scale covers, #66).
+    slots: tuple[int, int, int, int] | None = None
 
 
 class Failure(_Model):
@@ -220,8 +226,12 @@ def _check(occurrence: Printed, doc: Document, scale: bool = False) -> Verified 
     if scale and not states_percent(occurrence.text):
         return "not-a-scale"
     start, end = span
+    slots = None
+    if isinstance(src := occurrence.source, CellPointer):
+        c = doc.table(src.table).cell(src.row, src.col)
+        slots = (c.row, c.col, c.rowspan, c.colspan)
     return Verified(text=occurrence.text, source=occurrence.source, start=start, end=end,
-                    found=target[start:end])
+                    found=target[start:end], slots=slots)
 
 
 def verify(record: PaperRecord, document: Document) -> VerifiedRecord:

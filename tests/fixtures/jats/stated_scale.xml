@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Invented (ADR 0010): the percent scale stated by a header and by a caption, and not stated (issue #66). -->
+<!-- Invented (ADR 0010): the percent scale stated by a header and by a caption, and not stated (issue #66), and which values a header's scale covers. -->
 <article xmlns:xlink="http://www.w3.org/1999/xlink" article-type="research-article">
   <front>
     <article-meta>
@@ -10,7 +10,7 @@
   <body>
     <sec id="s1">
       <title>Methods</title>
-      <p id="m1">We evaluated test V against culture at five sites, 6250 patients at each.</p>
+      <p id="m1">We evaluated test V against culture at nine sites, 6250 patients at each.</p>
     </sec>
     <sec id="s2">
       <title>Results</title>
@@ -59,6 +59,44 @@
           </thead>
           <tbody>
             <tr><td>D</td><td>0.86</td><td>73.3&#x2013;94.2</td></tr>
+          </tbody>
+        </table>
+      </table-wrap>
+      <table-wrap id="t5">
+        <label>Table 5</label>
+        <caption><p>Test V against culture at site F.</p></caption>
+        <table>
+          <thead>
+            <tr><th>Site</th><th>TP</th><th>FP</th><th>FN</th><th>TN</th><th>Test positive, n (%)</th><th>Sensitivity</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>F</td><td>43</td><td>248</td><td>7</td><td>5952</td><td>291 (4.7)</td><td>0.86</td></tr>
+          </tbody>
+        </table>
+      </table-wrap>
+      <table-wrap id="t6">
+        <label>Table 6</label>
+        <caption><p>Tests V and W against culture at site G.</p></caption>
+        <table>
+          <thead>
+            <tr><th rowspan="2">Site</th><th colspan="2">Accuracy (%)</th></tr>
+            <tr><th>Test V</th><th>Test W</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>G</td><td>95.2</td><td>0.9</td></tr>
+          </tbody>
+        </table>
+      </table-wrap>
+      <table-wrap id="t7">
+        <label>Table 7</label>
+        <caption><p>Test V against culture at sites H and I.</p></caption>
+        <table>
+          <thead>
+            <tr><th>Measure</th><th>Site H</th><th>Site I</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>Prevalence, %</td><td>0.8</td><td>1.2</td></tr>
+            <tr><td>Sensitivity</td><td>0.86</td><td>0.90</td></tr>
           </tbody>
         </table>
       </table-wrap>

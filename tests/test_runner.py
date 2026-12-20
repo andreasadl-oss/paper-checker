@@ -114,7 +114,8 @@ def test_summary(corpus):
         "notes": {},
         "flags": one(),
         # every value printed with "%": single_2x2 86.0%, 90.0%; infeasible 87%, 91.0%
-        "scale": {"values": {"sign": 4, "stated": 0, "guess": 0}, "input_errors": zero()},
+        "scale": {"values": {"sign": 4, "stated": 0, "guess": 0}, "input_errors": zero(),
+                  "scale-not-covering": {"papers": 0, "comparisons": 0, "occurrences": 0}},
     }
     assert summary["checks"]["sens-spec-ci"] == {
         "declaration_source": "none",
@@ -132,7 +133,8 @@ def test_summary(corpus):
         "notes": {},
         "flags": zero(),
         # infeasible's CI call: 77.0%, 94.0%, 87%, 91.0%
-        "scale": {"values": {"sign": 4, "stated": 0, "guess": 0}, "input_errors": zero()},
+        "scale": {"values": {"sign": 4, "stated": 0, "guess": 0}, "input_errors": zero(),
+                  "scale-not-covering": {"papers": 0, "comparisons": 0, "occurrences": 0}},
     }
 
 
@@ -216,7 +218,8 @@ def test_variant_summary(variants):
         # its 0.86 variant an input error on the scale); agree-two-fields 86.0,
         # 90.0 (guess 2); same-tier 86% + 90.0 (sign 1, guess 1) and 88.0 + 90.0
         # (guess 2): sign 2, guess 12.
-        "scale": {"values": {"sign": 2, "stated": 0, "guess": 12}, "input_errors": one()},
+        "scale": {"values": {"sign": 2, "stated": 0, "guess": 12}, "input_errors": one(),
+                  "scale-not-covering": {"papers": 0, "comparisons": 0, "occurrences": 0}},
     }
     assert summary["checks"]["sens-spec-ci"]["variant_groups"] == {"agree": zero(), "depends-on-occurrence": zero()}
 

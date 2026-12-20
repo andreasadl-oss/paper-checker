@@ -114,7 +114,9 @@ decisions, see `README.md` and `docs/adr/`.
 - **Stated scale**: a place where the paper states that a field's values
   are percentages (a header `Sensitivity (%)`, a caption "values are
   percentages"), extracted with its pointer and checked like a value. It
-  decides the scale of the values it covers when they carry no `%` sign;
+  decides the scale of the values it *covers* (a header cell: the cells
+  below it in its columns, or along its row if it is the row label; a
+  caption or table footnote: the whole table) when they carry no `%` sign;
   only when neither says, the scale is guessed from the values. A
   proportion is never "stated" by absence. See docs/paper-record.md.
 - **Variant group**: a check call one of whose fields has occurrences

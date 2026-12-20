@@ -13,7 +13,8 @@ bump):
   scale came from: sign, stated or guess; #66);
 - per paper: `extraction_failures` (each occurrence dropped by the
   provenance check), `not_mapped` (each extracted unit no result was made
-  for, and why), `input_errors` (calls the check refused) and
+  for, and why), `scale_not_covering` (each verified stated scale that
+  covers none of its field's values, so was not applied; #66), `input_errors` (calls the check refused) and
   `occurrence_agreement` (experimental, #63; `agreement.py`): the fields
   printed two or more times, how many agree, disagree or are
   undecidable, and each disagreement with its occurrences. Never a tier,
@@ -52,7 +53,11 @@ two-by-two, a comparison's CI for one metric for sens-spec-ci):
     scale          values: the proportion values of every call made (every
                    variant included) by where their scale came from (#66):
                    sign, stated, guess; input_errors: units (or variants)
-                   not mapped for an input error about the scale
+                   not mapped for an input error about the scale;
+                   scale-not-covering: stated scales of a field the check
+                   takes that cover none of its values, so were not applied
+                   (papers, comparisons, occurrences); never an extraction
+                   failure
 
 and the extraction failures, overall and per check (occurrences in the
 fields the check takes), and `occurrence_agreement` (experimental): the
@@ -208,6 +213,9 @@ class PaperRun:
                                        "reason": "depends-on-occurrence", "fields": [u.field],
                                        "detail": g.detail(), "variants": [v.to_json() for v in g.variants]})
         doc["not_mapped"] = not_mapped
+        doc["scale_not_covering"] = [
+            {"comparison": c, "field": f, "place": where(p)} for c, f, p in self.mapped.scale_not_covering
+        ]
         doc["input_errors"] = [
             {"comparison": c.comparison, "check": c.check, "label": c.label, "message": message}
             for c, message in self.input_errors
@@ -287,6 +295,7 @@ def _check_summary(check: str, runs: list[PaperRun]) -> dict[str, object]:
                 if f.field.removesuffix("_scale") in _FIELDS[check]]
     made = [c for run in runs for c in run.mapped.all_calls if c.check == check]
     scale_errors = [(run, u) for run in runs for u in _scale_errors(run.mapped) if u.check == check]
+    not_covering = [(run.name, c) for run in runs for c, f, _ in run.mapped.scale_not_covering if f in _FIELDS[check]]
     notes: dict[str, set[Unit]] = {}
     for run, c, o in results:
         for code in {n.code for n in o.result.notes}:
@@ -317,6 +326,11 @@ def _check_summary(check: str, runs: list[PaperRun]) -> dict[str, object]:
         "scale": {
             "values": {s: sum(list(c.scales.values()).count(s) for c in made) for s in SCALE_SOURCES},
             "input_errors": _count(unit(r, u) for r, u in scale_errors),
+            "scale-not-covering": {
+                "papers": len({name for name, _ in not_covering}),
+                "comparisons": len(set(not_covering)),
+                "occurrences": len(not_covering),
+            },
         },
     }
 

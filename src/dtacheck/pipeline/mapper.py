@@ -49,9 +49,12 @@ result only if all give the same tier (`runner.py`).
 
 1. **sign**: a `%` printed on the value;
 2. **stated**: a verified stated scale (`<field>_scale`) that covers the
-   occurrence: one pointing into a table (a header cell, its caption or a
-   footnote) covers the field's occurrences in that table's cells; one in
-   a paragraph or a figure caption covers occurrences at that same place.
+   occurrence: a header cell covers a cell below it in a column it spans,
+   or along its row if it is the row label (column 0); a table's caption
+   or footnote covers all its cells; one in a paragraph or a figure
+   caption covers occurrences at that same place. A scale that covers none
+   of its field's values is not applied, and is listed in
+   `Mapped.scale_not_covering` (not an extraction failure).
    The value is then passed with a `%` written on ("0.8" under
    "Prevalence (%)" -> "0.8%"), as a check reads a sign;
 3. **guess**: the call's one `percent` switch, for the values left: true
@@ -82,7 +85,7 @@ from dtacheck.schema.record import COUNT_FIELDS, Comparison, Pointer
 
 __all__ = [
     "CHECKS", "DECLARATION_SOURCE", "SCALE_SOURCES", "Call", "Mapped", "ScaleSource", "Unmapped", "Variant",
-    "VariantGroup", "map_record", "stated_percent", "where",
+    "VariantGroup", "map_record", "not_covering", "stated_percent", "where",
 ]
 
 CHECKS = ("two-by-two", "sens-spec-ci")
@@ -194,6 +197,9 @@ class Mapped:
     call, a variant group or unmapped, in comparison order."""
 
     units: tuple[Call | VariantGroup | Unmapped, ...]
+    # (comparison, field, place) of each stated scale that covers none of
+    # its field's values: not applied (#66)
+    scale_not_covering: tuple[tuple[str, str, Pointer], ...] = ()
 
     @property
     def calls(self) -> tuple[Call, ...]:
@@ -250,25 +256,44 @@ def _missing_group_size(present: Mapping[str, object]) -> tuple[str, ...]:
     return tuple(name for name, known in (("n_pos", pos), ("n_neg", neg)) if not known) + ("n_total",)
 
 
-def _covers(scale: Pointer, occurrence: Pointer) -> bool:
-    """Whether a stated scale at `scale` covers a value printed at
-    `occurrence`: a scale in a table (header cell, caption, footnote) covers
-    that table's cells; one elsewhere covers its own place."""
-    if scale.kind in ("cell", "caption", "footnote"):
-        return occurrence.kind == "cell" and occurrence.table == scale.table
-    return occurrence == scale
+def _covers(scale: Verified, occurrence: Pointer) -> bool:
+    """Whether a stated scale covers a value printed at `occurrence`. A
+    header cell's covers a cell below it in a column it spans, or a cell
+    to its right in a row it spans when it is the row label (column 0); a
+    table's caption or footnote covers all its cells; a scale elsewhere
+    covers its own place."""
+    at = scale.source
+    if at.kind in ("caption", "footnote"):
+        return occurrence.kind == "cell" and occurrence.table == at.table
+    if at.kind == "cell":
+        if occurrence.kind != "cell" or occurrence.table != at.table or scale.slots is None:
+            return False
+        row, col, rowspan, colspan = scale.slots
+        above = row + rowspan <= occurrence.row and col <= occurrence.col < col + colspan
+        row_label = col == 0 and row <= occurrence.row < row + rowspan and occurrence.col >= colspan
+        return above or row_label
+    return occurrence == at
 
 
 def stated_percent(c: Comparison[Verified], field: str) -> list[bool]:
     """For each occurrence of a field, whether a verified stated scale
     covers it (always false for a count)."""
     scales = c.scales().get(field, [])
-    return [any(_covers(s.source, o.source) for s in scales) for o in getattr(c, field)]
+    return [any(_covers(s, o.source) for s in scales) for o in getattr(c, field)]
 
 
 def _scale_places(c: Comparison[Verified], field: str, places: tuple[Pointer, ...]) -> tuple[Pointer, ...]:
     """The stated scales covering any of these places of the field."""
-    return tuple(s.source for s in c.scales().get(field, []) if any(_covers(s.source, p) for p in places))
+    return tuple(s.source for s in c.scales().get(field, []) if any(_covers(s, p) for p in places))
+
+
+def not_covering(c: Comparison[Verified]) -> list[tuple[str, Pointer]]:
+    """(field, place) of each stated scale that covers none of its field's
+    occurrences: never applied, and not an extraction failure (#66)."""
+    return [
+        (f, s.source) for f, scales in c.scales().items() for s in scales
+        if not any(_covers(s, o.source) for o in getattr(c, f))
+    ]
 
 
 def _source(printed: str, stated: bool) -> ScaleSource:
@@ -382,6 +407,7 @@ def _call(
 def map_record(record: VerifiedRecord) -> Mapped:
     """The check calls and variant groups for a verified paper record, and
     the extracted units that give none."""
-    return Mapped(tuple(
-        _map_unit(c, check, metric, inputs) for c in record.comparisons for check, metric, inputs in _units(c)
-    ))
+    return Mapped(
+        tuple(_map_unit(c, check, metric, inputs) for c in record.comparisons for check, metric, inputs in _units(c)),
+        tuple((c.id, f, place) for c in record.comparisons for f, place in not_covering(c)),
+    )
