@@ -32,9 +32,14 @@ ADR-0009.
    pilot, in the pilot ticket and the preregistration draft: the model
    margin (the open-weights model is chosen if at most 2 percentage
    points below the frontier model in per-value extraction accuracy),
-   and the ROC entry rule (ROC checks join the thesis core only if the
-   figure-reader spike is a go, at least 10% of pilot papers print an
-   empirical ROC curve, and their inputs pass the ≥ 95% gate).
+   and the ROC entry rule (ROC figure checks join the thesis core only if
+   the figure-reader spike is a go, at least 10% of pilot papers print an
+   empirical ROC curve without printing the sensitivity/specificity or
+   2×2 values those checks would supply, and their inputs pass the ≥ 95%
+   gate). Updated 2026-12-20 (user decision, to save tokens): the
+   pipeline reads no ROC images by default; ROC presence comes from
+   figure labels and captions, and the curve type (empirical or smoothed)
+   is labelled by hand on the pilot (#47).
 5. **Statistics.** Headline: prevalence corrected for pipeline
    misclassification. Supporting chapters: **pipeline validation** and
    **detectability** theory.
