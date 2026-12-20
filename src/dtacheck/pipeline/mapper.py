@@ -3,7 +3,12 @@
 Which printed values go into which check input is decided here, in code,
 never by the LLM (ADR 0002). The unit is a comparison (GLOSSARY.md): each
 comparison gets one `two-by-two` call, and one `sens-spec-ci` call per
-metric (sensitivity, specificity) with a CI limit extracted. A **unit** is
+metric (sensitivity, specificity) with a CI limit extracted. Each summary
+(a Table 1 row, #67) gets one `summary-order` call if any of its minimum,
+q1, median, q3 or maximum is extracted (one alone is called: the check
+then says nothing could be tested), and one `sd-range` call if its SD is
+extracted with a minimum or a maximum. A unit's `comparison` is the id of
+its comparison or summary (unique across both). A **unit** is
 one such potential call; a unit is *extracted* when at least one of its
 values passed the provenance check, and each extracted unit is either
 mapped (a `Call`), a variant group (a `VariantGroup`, below) or not
@@ -33,7 +38,13 @@ A unit is not mapped when:
   small: a mapping outcome, not a tier or a flag;
 - **missing-group-size**: the checks need n_pos and n_neg (each printed,
   or given by its two cells), or n_total; without them they stop with an
-  input error, so the call is not made.
+  input error, so the call is not made;
+- **missing-input**: sd-range needs sd, minimum, maximum and n, and stops
+  with an input error without any of them.
+
+A summary's statistics are **measures** (read.py): read on the scale
+printed, with no stated scale and no guess, so the Scale rules below are
+the comparisons' only; a summary's call has no `scales`.
 
 **Variant groups** (decided 2026-12-20). When the occurrences of exactly
 one field the call takes differ ("86" in a table, "87%" in the text), the

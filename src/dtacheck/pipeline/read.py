@@ -107,7 +107,9 @@ def _intervals(values: Sequence[str], kind: Kind) -> list[Interval] | None:
     """The true values each occurrence (already `read`) stands for, on one
     scale, or None if no one scale reads them all.
 
-    A count is a whole number: exactly itself. A proportion field is read as
+    A count is a whole number: exactly itself. A measure (#67) is read on
+    the scale printed: values with and without `%` are undecidable. A
+    proportion field is read as
     `Reported.conventional()` reads it, on the scale the mapper's per-call
     rule (mapper.py, `_percent`) gives: a value with `%` is a percentage by
     its sign; values without it are percentages if all are above 1 (a

@@ -38,6 +38,7 @@ PaperRecord
   schema_version: 1
   document: str                    # Document.id of the normalised document
   comparisons: [Comparison]
+  summaries: [Summary]             # Table 1 rows (#67); ids unique with the comparisons'
 
 Comparison
   id: str                          # unique in the record
@@ -47,6 +48,13 @@ Comparison
   sensitivity, specificity, ppv, npv, accuracy, prevalence: [Printed]
   <metric>_ci_lower, <metric>_ci_upper: [Printed]   # 95% CI, each limit apart
   <field>_scale: [Printed]   # per proportion field: places stating its values are percentages (#66)
+
+Summary
+  id: str                          # unique in the record, e.g. "s1"
+  variable: [Printed]
+  qualifiers: [{kind, value: [Printed]}]   # the group, e.g. subgroup "Cases"; none: the whole sample
+  n: [Printed]                     # a count
+  mean, sd, median, q1, q3, minimum, maximum: [Printed]   # measures
 
 Printed = {text: str, source: Pointer}             # one occurrence
 Pointer = {kind: "cell", table, row, col}          # the adapter's slot grid, from 0, header rows included
@@ -213,6 +221,51 @@ the statement is extracted as a fact of its own.
   not mapped for an input error about the scale, and the stated scales
   not covering.
 
+### Summaries (#67)
+
+A **summary** is one row of descriptive statistics, as a participant
+characteristics table (Table 1) prints them: one variable in one group.
+The group is a qualifier (usually `subgroup`, the column header "Cases
+(n = 20)"); several qualifiers for nested headers; none for the whole
+sample. Its statistics are named as the inputs of `summary-order` and
+`sd-range`: `n` (the size of the group the statistics describe, often
+printed only in the column header), `mean`, `sd`, `median`, `q1`, `q3`,
+`minimum`, `maximum`. A range "23.0–45.0" gives a minimum and a maximum;
+an IQR printed as its limits "28.0–40.0" a q1 and a q3; an IQR printed as
+one number (its width) is no quartile and has no field.
+
+Example: `tests/fixtures/records/table1.json`, pointing into
+`tests/fixtures/jats/table1.xml` (invented).
+
+- **Separate from comparisons**: a Table 1 row is about participants, not
+  about an index test against a reference standard, so it has its own
+  list and its own unit. Test statistics and regression rows (#68, #69)
+  are expected to follow the same pattern: a list per kind of row, fields
+  named as their checks' inputs, the same occurrences.
+- **Provenance**: checked exactly as a comparison's; a failure's
+  `comparison` is the summary's id.
+- **Reading** (read.py, kind `measure`): a middle dot is a decimal point;
+  a comma is a thousands separator if the value also has a decimal point
+  or two or more commas (`1,234.5`, `1,234,567`), else a decimal comma
+  (`12,5`), except a lone comma followed by exactly three digits
+  (`1,234`), which could be either: an input error, never a guess. A
+  measure is read on the scale printed: no stated scale, no guess, and
+  values with and without `%` are undecidable. `n` is a count.
+- **Agreement and variants** as for comparisons: "34" in the text and
+  "34.0" in Table 1 agree, and the call uses 34.0; an SD printed "6.5"
+  and "6.6" differs, and the sd-range call becomes a variant group.
+- **Units** (the mapper): `summary-order` when any of minimum, q1,
+  median, q3, maximum is extracted (with fewer than two the check returns
+  NOT_CHECKABLE: nothing was tested); `sd-range` when the SD is extracted
+  with a minimum or a maximum, not mapped (`missing-input`) unless sd,
+  minimum, maximum and n are all there; the mean is passed when printed.
+  A mean and SD alone give no unit. summary-order's stated limits
+  (`lower_bound`, `upper_bound`, e.g. "BMI > 30") are not extracted in
+  v1: an eligibility limit is a fact a rule would turn into a bound
+  (#49), so both checks have declaration source *none*.
+- **Counted** per summary in the corpus summary (`papers`, `summaries`,
+  `calls`), and in the inventory as `summary_order` and `sd_range`.
+
 ### Decimal marks and thousands in the checks
 
 The paper record keeps every string as printed; this check only
@@ -333,3 +386,8 @@ correctly).
     along its row), then the guess; a stated percent
     that only a proportion reading fits is an input error. See "The stated
     scale".
+14. **Table 1 summaries as their own list (#67; the implementer's
+    reading of the ticket, not yet signed off)**: one summary per
+    variable and group, statistics named as the checks' inputs, measures
+    read on the scale printed with an ambiguous `1,234` refused; limits
+    for summary-order not extracted in v1. See "Summaries (#67)".

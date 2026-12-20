@@ -34,15 +34,18 @@ every variant kept, and is never a flag nor counted in a tier.
 
 Then a **corpus summary**, per check and stage, each counted as papers,
 comparisons and calls (a unit is one potential call: a comparison for
-two-by-two, a comparison's CI for one metric for sens-spec-ci):
+two-by-two, a comparison's CI for one metric for sens-spec-ci); for
+summary-order and sd-range, papers, summaries (Table 1 rows, #67) and
+calls:
 
     present        from the inventory (#47), if one is given: papers whose
                    inventory finds the check's inputs printed in the body
                    (table or text); papers only, the inventory has no
                    comparisons; null without an inventory
     extracted      units with a value that passed the provenance check
-    not_mapped     per reason: input-error, occurrences-differ, missing-group-size,
-                   depends-on-occurrence
+    not_mapped     per reason the check can have: input-error, occurrences-differ,
+                   missing-group-size (two-by-two, sens-spec-ci), missing-input
+                   (sd-range); and depends-on-occurrence
     variant_groups groups whose variants agree (counted in mapped too) and
                    groups that depend on the occurrence
     mapped         units that became a call (a variant group whose variants agree
@@ -60,7 +63,8 @@ two-by-two, a comparison's CI for one metric for sens-spec-ci):
                    scale-not-covering: stated scales of a field the check
                    takes that cover none of its values, so were not applied
                    (papers, comparisons, occurrences); never an extraction
-                   failure
+                   failure. Only for the checks on comparisons: a summary has
+                   no proportion field
 
 and the inventory's own counts (`inventory`, see inventory.py; null
 without one), the extraction failures, overall and per check (occurrences in the

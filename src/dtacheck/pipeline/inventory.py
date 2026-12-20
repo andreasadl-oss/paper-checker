@@ -6,7 +6,9 @@ Categories (agreed on #47, 2026-12-20; free to change until the
 preregistration is frozen, a documented deviation after):
 
 - **quantities**, per check input kind (`two_by_two`, `sens_spec`,
-  `sens_spec_ci`, `group_sizes`, `auc`): its **form**, the first that
+  `sens_spec_ci`, `group_sizes`, `auc`; `summary_order`, two or more of a
+  min, Q1, median, Q3 and max; `sd_range`, an SD printed with its range,
+  #67): its **form**, the first that
   holds of `table` (printed in a table's cells), `text` (in a paragraph,
   footnote or caption), `image` (only named in the caption of a table
   printed as an image), `supplement` (only named in a supplement's

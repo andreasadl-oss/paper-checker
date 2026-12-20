@@ -14,6 +14,10 @@ pointer into the normalised document (`dtacheck.adapters.jats`). Nothing
 is derived or parsed here: a value the paper does not print has no
 occurrences (an empty list: absent), and parsing is the mappers' job.
 
+Beside the comparisons, a record lists **summaries** (issue #67): rows of
+descriptive statistics (Table 1), one per variable and group, with the
+same occurrences and pointers.
+
 The models are generic over the occurrence type, so the record an
 extractor returns (`Printed` occurrences) and the record after the
 provenance check (`Verified` occurrences, with their spans;
