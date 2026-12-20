@@ -76,10 +76,10 @@ from itertools import combinations_with_replacement, islice
 from math import comb, floor, sqrt
 from typing import Sequence
 
-from dtacheck.checks.roc_curve import _bound_text, _overlaps, exact
-from dtacheck.errors import InputError, whole_number
+from dtacheck.display import bound_text, number_text
+from dtacheck.errors import InputError, exact, whole_number
 from dtacheck.registry import REGISTRY
-from dtacheck.reported import Interval, Reported, decimal_text
+from dtacheck.reported import Reported
 from dtacheck.result import CheckResult, Note, Tier
 
 __all__ = ["ScatterStatsResult", "check_scatter_stats", "mean_bounds", "quantile", "quantile_bounds"]
@@ -186,10 +186,6 @@ class ScatterStatsResult(CheckResult):
     r_from_placements: str = ""
 
 
-def _number_text(x: Fraction) -> str:
-    return decimal_text(x) if (x * 10**9).denominator == 1 else str(x)
-
-
 def _types_text(types: Sequence[int]) -> str:
     """Quantile types as runs: 1, 2, 5-9."""
     runs: list[list[int]] = []
@@ -254,10 +250,6 @@ def _r_text(values: Sequence[float]) -> str:
     return f"{floor(lo * 1000 + 1e-9) / 1000:.3f} to {-floor(-hi * 1000 + 1e-9) / 1000:.3f}"
 
 
-def _meets(values: Sequence[float], i: Interval) -> bool:
-    return bool(values) and min(values) <= float(i.hi) and max(values) >= float(i.lo)
-
-
 def _r_note(marks: Sequence[tuple[Fraction, Fraction]], k: int, r: Reported) -> tuple[str, Note | None]:
     """The r note: Pearson and Spearman r over placements of the hidden
     points at mark centres, and whether the printed r's rounding interval
@@ -273,7 +265,7 @@ def _r_note(marks: Sequence[tuple[Fraction, Fraction]], k: int, r: Reported) -> 
         return f"undefined: an axis has no spread ({where})", None
     ranges = ", ".join(f"{name} {_r_text(v)}" for name, v in (("Pearson r", pearson), ("Spearman", spearman)) if v)
     interval = r.conventional()
-    fits = _meets(pearson, interval) or _meets(spearman, interval)
+    fits = any(v and interval.meets(min(v), max(v)) for v in (pearson, spearman))
     capped = (
         f" Only {tried:,} of the {total:,} placements were tried (a cap), so the range may be wider."
         if tried < total else ""
@@ -283,7 +275,7 @@ def _r_note(marks: Sequence[tuple[Fraction, Fraction]], k: int, r: Reported) -> 
         f"r from the points: {ranges}, over {where}: a range over those placements, not an exact "
         "bound over every point within the tolerance."
         + capped
-        + f" The printed r {r.text} ([{_number_text(interval.lo)}, {_number_text(interval.hi)}]) "
+        + f" The printed r {r.text} ([{number_text(interval.lo)}, {number_text(interval.hi)}]) "
         + ("meets at least one." if fits else "meets neither range.")
         + " r is a note, never a flag: where the hidden points sit moves r too much to rest a "
         "flag on it (docs/spikes/figure-reader.md).",
@@ -369,7 +361,7 @@ def check_scatter_stats(
     experimental = REGISTRY[NAME].experimental
     k = n - len(marks)
     blobs = len(overlaps)
-    tolerance = f"x {_number_text(tol['x'])}, y {_number_text(tol['y'])}"
+    tolerance = f"x {number_text(tol['x'])}, y {number_text(tol['y'])}"
     marks_text = (
         f"{len(markers)} distinct marker{'s' if len(markers) != 1 else ''}, "
         f"{blobs} overlap blob{'s' if blobs != 1 else ''}; n = {n}, "
@@ -413,9 +405,9 @@ def check_scatter_stats(
         else:
             bounds = {t: quantile_bounds(values, tol[axis], n, p, t, axis_blobs) for t in _TYPES}
         lo, hi = min(b[0] for b in bounds.values()), max(b[1] for b in bounds.values())
-        rounded = [t for t, b in bounds.items() if _overlaps(*b, value.conventional())]
-        either = [t for t, b in bounds.items() if _overlaps(*b, value.rounded_or_truncated())]
-        span = _bound_text(lo, hi) + (" (any quantile type, R types 1-9)" if p is not None else "")
+        rounded = [t for t, b in bounds.items() if value.conventional().meets(*b)]
+        either = [t for t, b in bounds.items() if value.rounded_or_truncated().meets(*b)]
+        span = bound_text(lo, hi) + (" (any quantile type, R types 1-9)" if p is not None else "")
         if rounded:
             tier = Tier.FEASIBLE
             fits = "fits" if p is None else f"fits {_types_text(rounded)}"
@@ -428,7 +420,7 @@ def check_scatter_stats(
             tier = Tier.INFEASIBLE
             fits = "fits no placement" if p is None else "fits no type"
             parts.append((tier, (
-                f"the {what} {value.text} lies outside {_bound_text(lo, hi)}, its bounds over every "
+                f"the {what} {value.text} lies outside {bound_text(lo, hi)}, its bounds over every "
                 "placement of the hidden points within the tolerance"
                 + (" under every quantile type" if p is not None else "")
             )))

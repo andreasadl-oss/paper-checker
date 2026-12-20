@@ -75,31 +75,15 @@ from typing import Sequence
 
 from dtacheck.checks.contingency import fitting_tables
 from dtacheck.checks.cutoff_table import Conflict, monotone_chain
-from dtacheck.errors import InputError, whole_number
+from dtacheck.display import bound_text, number_text
+from dtacheck.errors import InputError, exact, whole_number
 from dtacheck.registry import REGISTRY
-from dtacheck.reported import Interval, Reported, decimal_text
+from dtacheck.reported import Reported, decimal_text
 from dtacheck.result import CheckResult, Note, Tier
 
 __all__ = ["RocCurveResult", "SnappedCorner", "check_roc_curve", "snap_corners"]
 
 NAME = "roc-curve"
-
-
-def exact(value: object, name: str) -> Fraction:
-    """A number read exactly: text ("0.203", "1/5"), an int, a Fraction, or
-    a float (read as its shortest decimal text, as TOML writes it)."""
-    if isinstance(value, bool):
-        raise InputError(f"{name} must be a number, got {value!r}")
-    try:
-        if isinstance(value, float):
-            return Fraction(repr(value))
-        if isinstance(value, (int, Fraction)):
-            return Fraction(value)
-        if isinstance(value, str):
-            return Fraction(value.strip().replace("−", "-"))
-    except (ValueError, ZeroDivisionError):
-        pass
-    raise InputError(f"{name} must be a number such as 0.25, got {value!r}")
 
 
 def _within(c: Fraction, tolerance: Fraction, n: int) -> range:
@@ -184,17 +168,6 @@ def _value_text(x: Fraction) -> str:
     return "≈ " + decimal_text(Fraction(round(x * 10**4), 10**4))
 
 
-def _bound_text(lo: Fraction, hi: Fraction) -> str:
-    """[lo, hi] shown exactly when it can be, else rounded outwards to 4
-    places, so the span shown still holds the true one."""
-    def shown(x: Fraction, up: bool) -> str:
-        if (x * 10**6).denominator == 1:
-            return decimal_text(x)
-        k = x * 10**4
-        return "≈ " + decimal_text(Fraction(ceil(k) if up else floor(k), 10**4))
-    return f"{shown(lo, False)} to {shown(hi, True)}"
-
-
 def _exact_text(x: Fraction) -> str:
     if x.denominator == 1:
         return str(x.numerator)
@@ -207,8 +180,7 @@ def _span(r: range) -> str:
 
 
 def _corner_text(i: int, c: SnappedCorner) -> str:
-    where = f"corner {i + 1} ({decimal_text(c.x) if (c.x * 10**9).denominator == 1 else c.x}, " \
-        f"{decimal_text(c.y) if (c.y * 10**9).denominator == 1 else c.y})"
+    where = f"corner {i + 1} ({number_text(c.x)}, {number_text(c.y)})"
     parts = []
     for name, counts in (("TP", c.tp), ("FP", c.fp)):
         if not counts:
@@ -218,13 +190,6 @@ def _corner_text(i: int, c: SnappedCorner) -> str:
         else:
             parts.append(f"{name} {_span(counts)}")
     return f"{where}: {' '.join(parts) if all('=' in p for p in parts) else ', '.join(parts)}"
-
-
-def _overlaps(lo: Fraction, hi: Fraction, i: Interval) -> bool:
-    """[lo, hi] meets the interval i."""
-    above = i.hi > lo or (i.hi == lo and i.hi_closed)
-    below = i.lo < hi or (i.lo == hi and i.lo_closed)
-    return above and below
 
 
 def _on_segment(p: Point, a: Point, b: Point) -> bool:
@@ -356,7 +321,7 @@ def check_roc_curve(
            if snap else "not wider than twice the tolerance: corners shown as ranges")
         for axis, n, snap in (("FP", n_neg, fp_snaps), ("TP", n_pos, tp_snaps))
     )
-    tolerance_text = decimal_text(tol) if (tol * 10**9).denominator == 1 else str(tol)
+    tolerance_text = number_text(tol)
     evidence: dict[str, str] = {}
 
     def result(
@@ -468,12 +433,12 @@ def check_roc_curve(
                 area = f"the AUC under the curve ({_value_text(lo)})"
             else:
                 evidence["auc_from_curve"] = (
-                    f"{_bound_text(lo, hi)} (bounds over every empirical curve within the tolerance)"
+                    f"{bound_text(lo, hi)} (bounds over every empirical curve within the tolerance)"
                 )
-                area = f"the AUC under any curve within the tolerance ({_bound_text(lo, hi)})"
-            if _overlaps(lo, hi, auc.conventional()):
+                area = f"the AUC under any curve within the tolerance ({bound_text(lo, hi)})"
+            if auc.conventional().meets(lo, hi):
                 parts.append((Tier.FEASIBLE, f"{area} can round to {auc.text}"))
-            elif _overlaps(lo, hi, auc.rounded_or_truncated()):
+            elif auc.rounded_or_truncated().meets(lo, hi):
                 parts.append((Tier.UNUSUAL_ROUNDING, f"{area} fits {auc.text} only if it was truncated instead of rounded"))
             else:
                 parts.append((Tier.INFEASIBLE, f"{area} cannot round or truncate to {auc.text}"))
@@ -481,7 +446,7 @@ def check_roc_curve(
         lo, hi = curve.area(n_pos, n_neg)
         evidence["auc_from_curve"] = (
             f"{_exact_text(lo)} (trapezoid rule, exact: every corner snaps)" if curve.exact
-            else f"{_bound_text(lo, hi)} (bounds over every empirical curve within the tolerance)"
+            else f"{bound_text(lo, hi)} (bounds over every empirical curve within the tolerance)"
         )
 
     if not (fp_snaps and tp_snaps):

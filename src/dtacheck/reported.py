@@ -52,6 +52,12 @@ class Interval:
         below = x <= self.hi if self.hi_closed else x < self.hi
         return above and below
 
+    def meets(self, lo: Fraction | float, hi: Fraction | float) -> bool:
+        """The closed span [lo, hi] shares a value with this interval."""
+        above = self.hi > lo or (self.hi == lo and self.hi_closed)
+        below = self.lo < hi or (self.lo == hi and self.lo_closed)
+        return above and below
+
 
 @dataclass(frozen=True)
 class _Parsed:

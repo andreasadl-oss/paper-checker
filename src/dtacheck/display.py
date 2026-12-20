@@ -13,11 +13,11 @@ Display only: no check decides anything from these strings.
 from __future__ import annotations
 
 from fractions import Fraction
-from math import floor, isqrt
+from math import ceil, floor, isqrt
 
 from dtacheck.reported import Reported, decimal_text
 
-__all__ = ["EXTRA_DECIMALS", "ratio_text", "root_text", "shown_decimals"]
+__all__ = ["EXTRA_DECIMALS", "bound_text", "number_text", "ratio_text", "root_text", "shown_decimals"]
 
 EXTRA_DECIMALS = 2
 
@@ -49,3 +49,21 @@ def root_text(square: Fraction, decimals: int) -> str:
     nearest = (isqrt(4 * y.numerator // y.denominator) + 1) // 2  # floor(sqrt(y) + 1/2)
     digits = str(nearest).rjust(decimals + 1, "0")  # trailing zeros kept: "≈ 1.9360"
     return f"≈ {digits[:-decimals]}.{digits[-decimals:]}" if decimals else f"≈ {digits}"
+
+
+def number_text(x: Fraction) -> str:
+    """A number the user entered (a declared tolerance, a read position):
+    as decimal text when it has at most 9 decimals, else as a fraction."""
+    return decimal_text(x) if (x * 10**9).denominator == 1 else str(x)
+
+
+def bound_text(lo: Fraction, hi: Fraction) -> str:
+    """"lo to hi", shown exactly when it can be (up to 6 decimals), else
+    rounded outwards to 4 places and marked "≈", so the span shown still
+    holds the true one."""
+    def shown(x: Fraction, up: bool) -> str:
+        if (x * 10**6).denominator == 1:
+            return decimal_text(x)
+        k = x * 10**4
+        return "≈ " + decimal_text(Fraction(ceil(k) if up else floor(k), 10**4))
+    return f"{shown(lo, False)} to {shown(hi, True)}"
