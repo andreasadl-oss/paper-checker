@@ -677,15 +677,19 @@ docs/paper-record.md) into check calls: the **mappers** decide in code
 which printed values go into which check input (ADR 0002), one set of
 calls per comparison, for `two-by-two` and `sens-spec-ci`. Decimal commas
 and middle dots are read by field kind (a comma in a count separates
-thousands or is an input error), and a field whose occurrences read
-differently gives no call ("occurrences differ"). A record can be written
-as a `paper.toml` that `dtacheck run` accepts, labels pointing back to
-the comparison and the places each value was printed.
+thousands or is an input error). When one field's occurrences read
+differently, every variant (one call per printed value) is run: the
+result is kept only if all give the same tier, otherwise the comparison
+"depends on occurrence" and gives no result, never a flag; when two or
+more fields differ, no call is made ("occurrences differ"). A record can
+be written as a `paper.toml` that `dtacheck run` accepts, labels pointing
+back to the comparison, the variant, and the places each value was
+printed.
 `python -m dtacheck.pipeline RECORDS PAPERS` runs a directory of records
 against their JATS documents and writes per-paper JSON results (the
 `--json` schema, each result with its declaration source, ADR 0014) and
-a corpus summary (counts per check: extracted, mapped, checked, per
-tier, per note, flags) under `data/private/pipeline/results/`.
+a corpus summary (counts per check: extracted, not mapped by reason,
+variant groups, mapped, checked, per tier, per note, flags) under `data/private/pipeline/results/`.
 
 ## Credits
 

@@ -154,10 +154,23 @@ mapper's job (#46), by field type:
   separator, and any other comma is an input error.
 
 The mapper does this in `src/dtacheck/pipeline/read.py` (`read`), then
-normalises as above. It uses a field only if all its occurrences then read
-the same string (`agree`; provisional, rounding-aware agreement is #63);
-otherwise the checks that take the field are not run for that comparison,
-counted as "occurrences differ" (a mapping outcome, not a tier or a flag).
+normalises as above. A field's occurrences agree if they then read the
+same string (`agree`; provisional, rounding-aware agreement is #63). When
+they differ (decided 2026-12-20):
+
+- **one field** of a call differs: the call becomes a **variant group**,
+  one call per distinct value of that field, everything else the same.
+  Every variant is run. If all give the same tier, the group gives one
+  result with that tier (the table cell's variant, else the first),
+  carrying every variant's result and a marker that the occurrences
+  differed. If the tiers differ, or a variant is an input error, the
+  group gives no result: **depends on occurrence**, with every variant
+  kept for review, never a flag and never counted in a tier;
+- **two or more fields** differ: the call is not made, "occurrences
+  differ", so the number of combinations stays small.
+
+Both are mapping outcomes, counted in the corpus summary, not tiers or
+notes (ADR 0013).
 
 Thousands separators are not normalised here: a printed `1234` fails
 against a cell's `1,234` (copy as printed), while `1,234` matches itself.
