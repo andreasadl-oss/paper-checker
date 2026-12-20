@@ -100,6 +100,32 @@
           </tbody>
         </table>
       </table-wrap>
+      <table-wrap id="t8">
+        <label>Table 8</label>
+        <caption><p>Test V against culture at site J.</p></caption>
+        <table>
+          <thead>
+            <tr><th>Site</th><th>Measure</th><th>Value</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>J</td><td>Test positive</td><td>n (%)</td></tr>
+            <tr><td>J</td><td>Sensitivity</td><td>0.86</td></tr>
+          </tbody>
+        </table>
+      </table-wrap>
+      <table-wrap id="t9">
+        <label>Table 9</label>
+        <caption><p>Test V against culture at site K.</p></caption>
+        <table>
+          <thead>
+            <tr><th>Site</th><th>Measure</th><th>Test V</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>K</td><td>Prevalence, %</td><td>0.8</td></tr>
+            <tr><td>K</td><td>Sensitivity</td><td>0.86</td></tr>
+          </tbody>
+        </table>
+      </table-wrap>
       <p id="r1">At site A the sensitivity was 0.86 and the specificity 96.0%.</p>
       <p id="r2">At site D the sensitivity was 86%.</p>
       <p id="r3">At site E, test V found 43 of 50 patients with the condition (sensitivity 86.0) and 5952 of 6200 without.</p>

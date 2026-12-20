@@ -12,8 +12,9 @@ into a cell of a table printed only as an image.
 A stated scale (`<field>_scale`, issue #66) is checked the same way, and
 must also state a percent ("%" not right after a digit, or "percent"):
 otherwise it is dropped as `not-a-scale`. An occurrence in a cell keeps
-the slots the cell covers (`slots`, spans included), so the mapper can
-tell which values a header's scale covers.
+the slots the cell covers (`slots`, spans included) and whether it is a
+header or a row label (`header`, `row_label`), so the mapper can tell
+which values a header's scale covers.
 """
 
 from __future__ import annotations
@@ -156,6 +157,11 @@ class Verified(Printed):
     # of its top-left slot, so a header's span is known without the
     # document (which values a header's scale covers, #66).
     slots: tuple[int, int, int, int] | None = None
+    # For a cell: whether it is a header (in <thead> or a <th>), and whether
+    # it lies within the table's leading label columns (a row label, a
+    # stub; `Table.label_columns`). Only these carry a scale to other cells.
+    header: bool = False
+    row_label: bool = False
 
 
 class Failure(_Model):
@@ -268,12 +274,15 @@ def _check(occurrence: Printed, doc: Document, scale: bool = False) -> Verified 
     if scale and not states_percent(occurrence.text):
         return "not-a-scale"
     start, end = span
-    slots = None
+    slots, header, row_label = None, False, False
     if isinstance(src := occurrence.source, CellPointer):
-        c = doc.table(src.table).cell(src.row, src.col)
+        table = doc.table(src.table)
+        c = table.cell(src.row, src.col)
         slots = (c.row, c.col, c.rowspan, c.colspan)
+        header = c.header or c.row < table.header_rows
+        row_label = c.row >= table.header_rows and c.col + c.colspan <= table.label_columns()
     return Verified(text=occurrence.text, source=occurrence.source, start=start, end=end,
-                    found=target[start:end], slots=slots)
+                    found=target[start:end], slots=slots, header=header, row_label=row_label)
 
 
 def check_occurrence(occurrence: Printed, document: Document) -> Verified | Reason:

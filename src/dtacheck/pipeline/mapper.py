@@ -447,10 +447,11 @@ def _missing(unit: _Unit) -> tuple[Reason, tuple[str, ...], str] | None:
 
 def _covers(scale: Verified, occurrence: Pointer) -> bool:
     """Whether a stated scale covers a value printed at `occurrence`. A
-    header cell's covers a cell below it in a column it spans, or a cell
-    to its right in a row it spans when it is the row label (column 0); a
-    table's caption or footnote covers all its cells; a scale elsewhere
-    covers its own place."""
+    header cell's covers a cell below it in a column it spans; a row
+    label's (a body cell in the table's leading label columns, #66) covers
+    a cell to its right in a row it spans; any other cell's covers nothing
+    else. A table's caption or footnote covers all its cells; a scale
+    elsewhere covers its own place."""
     at = scale.source
     if at.kind in ("caption", "footnote"):
         return occurrence.kind == "cell" and occurrence.table == at.table
@@ -458,9 +459,9 @@ def _covers(scale: Verified, occurrence: Pointer) -> bool:
         if occurrence.kind != "cell" or occurrence.table != at.table or scale.slots is None:
             return False
         row, col, rowspan, colspan = scale.slots
-        above = row + rowspan <= occurrence.row and col <= occurrence.col < col + colspan
-        row_label = col == 0 and row <= occurrence.row < row + rowspan and occurrence.col >= colspan
-        return above or row_label
+        above = scale.header and row + rowspan <= occurrence.row and col <= occurrence.col < col + colspan
+        beside = scale.row_label and row <= occurrence.row < row + rowspan and occurrence.col >= col + colspan
+        return above or beside
     return occurrence == at
 
 

@@ -205,15 +205,20 @@ the statement is extracted as a fact of its own.
   it). A scale found where it points but stating no percent (text
   "Sensitivity") is dropped as `not-a-scale`.
 - **Coverage** (decided 2026-12-20): a stated scale in a header cell
-  covers a value cell only if that header is above it in the same column
-  (on the slot grid, spans included: "Accuracy (%)" spanning two
-  sub-columns covers both) or is the row label (column 0) of the same row
-  ("Prevalence, %" covers its row). A table's caption or footnote covers
+  (in `<thead>` or a `<th>`) covers a value cell only if that header is
+  above it in the same column (on the slot grid, spans included:
+  "Accuracy (%)" spanning two sub-columns covers both). One in a row
+  label covers the cells to its right in its row ("Prevalence, %" covers
+  its row); a row label is a body cell in the table's leading label
+  columns: column 0, and each next column whose body cells print no digit
+  ("Site | Measure | …": both). A "%" in any other cell (a body cell
+  "n (%)" above a value) covers nothing else. A table's caption or footnote covers
   all its cells. One in a paragraph or figure caption covers occurrences
   at that same place. It never reaches the text: "0.86" in a paragraph is
   not a percentage because a table header says "%". So a "%" from an
   "n (%)" column never turns the sensitivity "0.86" beside it into 0.86%.
-  The provenance check keeps the slots a cell covers (`slots`), so the
+  The provenance check keeps the slots a cell covers (`slots`) and
+  whether it is a header or a row label (`header`, `row_label`), so the
   mapper needs no document for this.
 - **Not covering**: a verified stated scale that covers none of its
   field's values is not applied (each value falls back to its sign, then
@@ -509,8 +514,8 @@ correctly).
     range rule keeps the en dash right both as a minus sign and in ranges.
 13. **The percent scale as an extracted fact (#66)**: `<field>_scale`
     occurrences per proportion field, checked like values; per value the
-    sign, then a covering stated scale (a header only over its column or
-    along its row), then the guess; a stated percent
+    sign, then a covering stated scale (a header only over its column, a row
+    label only along its row), then the guess; a stated percent
     that only a proportion reading fits is an input error. See "The stated
     scale".
 14. **Table 1 summaries as their own list (#67; the implementer's

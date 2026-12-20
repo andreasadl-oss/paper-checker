@@ -223,7 +223,13 @@ def test_a_stated_percent_that_contradicts_is_an_input_error():
 #   t7           row 0: Measure       | Site H | Site I
 #                row 1: Prevalence, % | 0.8    | 1.2
 #                row 2: Sensitivity   | 0.86   | 0.90
-#   m1  "... 6250 patients at each."  (n_total for G, H and I)
+#   t8 (site J)  row 0: Site | Measure       | Value
+#                row 1: J    | Test positive | n (%)      (a body cell, no header)
+#                row 2: J    | Sensitivity   | 0.86
+#   t9 (site K)  row 0: Site | Measure       | Test V
+#                row 1: K    | Prevalence, % | 0.8        (row label in column 1)
+#                row 2: K    | Sensitivity   | 0.86
+#   m1  "... 6250 patients at each."  (n_total for G to K)
 
 def map_one(comparison: dict):
     from dtacheck.pipeline.mapper import map_record
@@ -302,6 +308,36 @@ def test_a_row_label_percent_does_not_apply_to_another_row():
     assert unit.values == {"n_total": 6250, "sensitivity": "0.90"}
     assert (unit.percent, unit.scales) == (False, {"sensitivity": "guess"})
     assert [(f, where(p)) for _, f, p in mapped.scale_not_covering] == [("sensitivity", "t7[1,0]")]
+
+
+def test_a_percent_in_a_body_cell_above_is_no_header_and_does_not_apply():
+    # Site J: "n (%)" (the "%" is character 3) sits above the sensitivity in
+    # its column, but in the body, not a header. "0.86" stays bare: the
+    # guess reads it as a proportion, 86%, not 0.86%.
+    unit, mapped = map_one({
+        "id": "site-j",
+        "sensitivity": at("0.86", cell("t8", 2, 2)),
+        "sensitivity_scale": at("%", cell("t8", 1, 2)),
+        "n_total": at("6250", text("m1")),
+    })
+    assert unit.values == {"n_total": 6250, "sensitivity": "0.86"}
+    assert (unit.percent, unit.scales) == (False, {"sensitivity": "guess"})
+    assert [(f, where(p)) for _, f, p in mapped.scale_not_covering] == [("sensitivity", "t8[1,2]")]
+
+
+def test_a_row_label_percent_in_a_second_label_column_applies_across_its_row():
+    # Site K: columns 0 (Site) and 1 (Measure) both hold labels, no numbers;
+    # "Prevalence, %" in column 1 is the row label of the "0.8" beside it:
+    # 0.8%, not 80% by the guess.
+    unit, mapped = map_one({
+        "id": "site-k",
+        "prevalence": at("0.8", cell("t9", 1, 2)),
+        "prevalence_scale": at("%", cell("t9", 1, 1)),
+        "n_total": at("6250", text("m1")),
+    })
+    assert unit.values == {"n_total": 6250, "prevalence": "0.8%"}
+    assert unit.scales == {"prevalence": "stated"}
+    assert mapped.scale_not_covering == ()
 
 
 # --- The corpus summary ---------------------------------------------------------------------
