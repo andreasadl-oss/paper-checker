@@ -307,7 +307,7 @@ def test_failures_are_recorded_and_counted_per_paper():
     })
     verified = verify(record, DOC)
     assert verified.failure_counts() == {
-        "absent": 3, "no-such-target": 2, "not-body": 1, "image-table": 1,
+        "absent": 3, "no-such-target": 2, "not-body": 1, "image-table": 1, "duplicate": 0,
     }
     assert verified.n_failures == 7
     assert [(f.comparison, f.field, f.reason) for f in verified.failures] == [
@@ -325,6 +325,43 @@ def test_failures_are_recorded_and_counted_per_paper():
     assert c1.sensitivity_ci_upper == []
     assert [(q.kind, [o.source.kind for o in q.value]) for q in c1.qualifiers] == [("cutoff", ["footnote", "caption"])]
     assert (c2.qualifiers, c2.specificity, c2.n_total, c2.tp) == ([], [], [], [])
+
+
+# A pointer listed twice in one field (or qualifier) is one place: the first
+# is checked and kept, each later one is dropped as a `duplicate` failure,
+# unchecked (issue #65). Dropping it changes no value.
+def test_a_pointer_repeated_in_one_field_keeps_the_first_and_counts_a_duplicate():
+    verified = verify_one({"id": "c1", "sensitivity": [
+        at("0.87", cell(1, 1)),       # kept
+        at("0.87", text("r1")),       # kept
+        at("0.87", cell(1, 1)),       # duplicate of the first
+    ], "n_total": [at("187", cell(4, 1))]})  # kept; same text elsewhere is no duplicate
+    (c,) = verified.comparisons
+    assert [(o.source.kind, o.found) for o in c.sensitivity] == [("cell", "0.87"), ("text", "0\u00b787")]
+    assert [o.found for o in c.n_total] == ["187"]
+    assert [(f.comparison, f.field, f.text, f.source.kind, f.reason) for f in verified.failures] == [
+        ("c1", "sensitivity", "0.87", "cell", "duplicate"),
+    ]
+    assert verified.failure_counts() == {
+        "absent": 0, "no-such-target": 0, "not-body": 0, "image-table": 0, "duplicate": 1,
+    }
+
+
+def test_a_pointer_repeated_in_one_qualifier_keeps_the_first_and_counts_a_duplicate():
+    verified = verify_one({"id": "c1", "qualifiers": [{"kind": "cutoff", "value": [
+        at("3", footnote("t1fa")),    # kept
+        at("3", footnote("t1fa")),    # duplicate
+        at("3", caption("t1")),       # kept
+        at("3", footnote("t1fa")),    # duplicate
+    ]}], "sensitivity": [at("0.87", footnote("t1fa"))]})  # kept: another field may share the place
+    (c,) = verified.comparisons
+    assert [[o.source.kind for o in q.value] for q in c.qualifiers] == [["footnote", "caption"]]
+    assert [o.found for o in c.sensitivity] == ["0,87"]
+    assert [(f.field, f.reason) for f in verified.failures] == [
+        ("qualifiers[0]", "duplicate"), ("qualifiers[0]", "duplicate"),
+    ]
+    assert verified.failure_counts()["duplicate"] == 2
+    assert verified.n_failures == 2
 
 
 def test_record_for_another_document_is_refused():

@@ -89,21 +89,24 @@ def test_invalid_records_are_rejected(change):
         PaperRecord.model_validate(d)
 
 
+# A repeated pointer is not a schema error: the record parses, and the
+# provenance check keeps the first and counts the others as `duplicate`
+# failures (issue #65; tests/test_provenance.py).
 @pytest.mark.parametrize("field", ["tp", "index_test"])
-def test_duplicate_pointers_in_one_field_are_rejected(field):
+def test_a_pointer_repeated_in_one_field_still_parses(field):
     d = record_dict()
     c = d["comparisons"][0]
-    c[field].append({"text": "other text", "source": dict(c[field][0]["source"])})
-    with pytest.raises(ValidationError, match="distinct"):
-        PaperRecord.model_validate(d)
+    c[field].append(dict(c[field][0]))
+    record = PaperRecord.model_validate(d)
+    assert len(getattr(record.comparisons[0], field)) == 3
 
 
-def test_duplicate_pointers_in_one_qualifier_are_rejected():
+def test_a_pointer_repeated_in_one_qualifier_still_parses():
     d = record_dict()
     q = d["comparisons"][0]["qualifiers"][0]
     q["value"].append(dict(q["value"][0]))
-    with pytest.raises(ValidationError, match="distinct"):
-        PaperRecord.model_validate(d)
+    record = PaperRecord.model_validate(d)
+    assert len(record.comparisons[0].qualifiers[0].value) == 2
 
 
 def test_one_pointer_may_serve_several_fields():

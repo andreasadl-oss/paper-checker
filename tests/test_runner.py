@@ -79,13 +79,13 @@ def test_summary(corpus):
     assert summary["not_read"] == [{"record": "no_document.json", "reason": "no document PMC0000099.xml"}]
     assert summary["extraction_failures"] == {
         "papers": 1, "occurrences": 1,
-        "by_reason": {"absent": 1, "no-such-target": 0, "not-body": 0, "image-table": 0},
+        "by_reason": {"absent": 1, "no-such-target": 0, "not-body": 0, "image-table": 0, "duplicate": 0},
     }
     no_tier = {"infeasible": zero(), "unusual_rounding": zero(), "feasible": zero(), "not_checkable": zero()}
     assert summary["checks"]["two-by-two"] == {
         "declaration_source": "none",
         "present": None,
-        "extraction_failures": {"absent": 1, "no-such-target": 0, "not-body": 0, "image-table": 0},
+        "extraction_failures": {"absent": 1, "no-such-target": 0, "not-body": 0, "image-table": 0, "duplicate": 0},
         "extracted": {"papers": 3, "comparisons": 3, "calls": 3},
         "not_mapped": {"input-error": zero(), "occurrences-differ": zero(), "missing-group-size": one(),
                        "depends-on-occurrence": zero()},
@@ -101,7 +101,7 @@ def test_summary(corpus):
     assert summary["checks"]["sens-spec-ci"] == {
         "declaration_source": "none",
         "present": None,
-        "extraction_failures": {"absent": 1, "no-such-target": 0, "not-body": 0, "image-table": 0},
+        "extraction_failures": {"absent": 1, "no-such-target": 0, "not-body": 0, "image-table": 0, "duplicate": 0},
         "extracted": {"papers": 2, "comparisons": 2, "calls": 2},
         "not_mapped": {"input-error": zero(), "occurrences-differ": zero(), "missing-group-size": one(),
                        "depends-on-occurrence": zero()},
@@ -177,7 +177,7 @@ def test_variant_summary(variants):
     assert summary["checks"]["two-by-two"] == {
         "declaration_source": "none",
         "present": None,
-        "extraction_failures": {"absent": 0, "no-such-target": 0, "not-body": 0, "image-table": 0},
+        "extraction_failures": {"absent": 0, "no-such-target": 0, "not-body": 0, "image-table": 0, "duplicate": 0},
         "extracted": {"papers": 1, "comparisons": 4, "calls": 4},
         "not_mapped": {"input-error": zero(), "occurrences-differ": one(), "missing-group-size": zero(),
                        "depends-on-occurrence": two},

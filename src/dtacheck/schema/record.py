@@ -24,7 +24,7 @@ from __future__ import annotations
 
 from typing import Annotated, Generic, Literal, TypeVar
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 __all__ = [
     "CI_FIELDS", "COUNT_FIELDS", "FIELDS", "METRICS", "SCHEMA_VERSION", "VALUE_FIELDS",
@@ -100,12 +100,6 @@ class Printed(_Model):
 V = TypeVar("V", bound=Printed)
 
 
-def _distinct_sources(name: str, occurrences: list[Printed]) -> None:
-    sources = [o.source for o in occurrences]
-    if len(set(sources)) < len(sources):
-        raise ValueError(f"{name}: occurrences must point to distinct places")
-
-
 class Qualifier(_Model, Generic[V]):
     """What singles a comparison out within its index test and reference
     standard: a cutoff, a subgroup, a reader, or something else, with every
@@ -113,17 +107,17 @@ class Qualifier(_Model, Generic[V]):
     kind: Literal["cutoff", "subgroup", "reader", "other"]
     value: list[V] = Field(min_length=1)
 
-    @model_validator(mode="after")
-    def _distinct(self) -> Qualifier[V]:
-        _distinct_sources(f"qualifier {self.kind}", self.value)
-        return self
-
 
 class Comparison(_Model, Generic[V]):
     """One index test against one reference standard, under its qualifiers:
     the unit one set of check calls runs on. A paper that splits by cutoff ×
     subgroup has one comparison per cell of the split. Each field lists
-    every occurrence of its value; an empty list means absent."""
+    every occurrence of its value; an empty list means absent.
+
+    A pointer repeated within one field or qualifier still parses: the
+    provenance check keeps the first and drops the others as `duplicate`
+    failures (issue #65), so one sloppy line does not lose the paper. A
+    verified record has distinct pointers per field (`VerifiedRecord`)."""
     id: str = Field(min_length=1)  # unique within the record, e.g. "c1"
     index_test: list[V] = []
     reference_standard: list[V] = []
@@ -155,12 +149,6 @@ class Comparison(_Model, Generic[V]):
     prevalence: list[V] = []
     prevalence_ci_lower: list[V] = []
     prevalence_ci_upper: list[V] = []
-
-    @model_validator(mode="after")
-    def _distinct(self) -> Comparison[V]:
-        for name in FIELDS:
-            _distinct_sources(name, getattr(self, name))
-        return self
 
     def values(self) -> dict[str, list[V]]:
         """The occurrences of each field present (qualifiers aside), in
