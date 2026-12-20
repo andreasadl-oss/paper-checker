@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "document": "PMC0000001",
+  "comparisons": [
+    {
+      "id": "c1",
+      "index_test": {"text": "Test X", "source": {"kind": "cell", "table": "t1", "row": 0, "col": 0}},
+      "reference_standard": {"text": "reference standard", "source": {"kind": "text", "paragraph": "p1"}},
+      "n_pos": {"text": "50", "source": {"kind": "text", "paragraph": "p1"}},
+      "n_total": {"text": "90", "source": {"kind": "text", "paragraph": "p1"}},
+      "tp": {"text": "43", "source": {"kind": "cell", "table": "t1", "row": 1, "col": 1}},
+      "fp": {"text": "4", "source": {"kind": "cell", "table": "t1", "row": 1, "col": 2}},
+      "fn": {"text": "7", "source": {"kind": "cell", "table": "t1", "row": 2, "col": 1}},
+      "tn": {"text": "36", "source": {"kind": "cell", "table": "t1", "row": 2, "col": 2}},
+      "sensitivity": {"text": "86.0%", "source": {"kind": "text", "paragraph": "s2.1.p1"}},
+      "specificity": {"text": "90.0%", "source": {"kind": "text", "paragraph": "s2.1.p1"}}
+    }
+  ]
+}
+

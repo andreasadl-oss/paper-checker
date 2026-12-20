@@ -1,0 +1,303 @@
+{
+  "schema_version": 1,
+  "document": "PMC0000044",
+  "comparisons": [
+    {
+      "id": "cutoff-2",
+      "index_test": {
+        "text": "test Z",
+        "source": {
+          "kind": "text",
+          "paragraph": "m1"
+        }
+      },
+      "reference_standard": {
+        "text": "histology",
+        "source": {
+          "kind": "text",
+          "paragraph": "m1"
+        }
+      },
+      "qualifiers": [
+        {
+          "kind": "cutoff",
+          "value": {
+            "text": "≥2",
+            "source": {
+              "kind": "cell",
+              "table": "t2",
+              "row": 1,
+              "col": 0
+            }
+          }
+        }
+      ],
+      "n_pos": {
+        "text": "50",
+        "source": {
+          "kind": "text",
+          "paragraph": "m1"
+        }
+      },
+      "n_total": {
+        "text": "90",
+        "source": {
+          "kind": "text",
+          "paragraph": "m1"
+        }
+      },
+      "tp": {
+        "text": "47",
+        "source": {
+          "kind": "cell",
+          "table": "t2",
+          "row": 1,
+          "col": 1
+        }
+      },
+      "fp": {
+        "text": "12",
+        "source": {
+          "kind": "cell",
+          "table": "t2",
+          "row": 1,
+          "col": 2
+        }
+      },
+      "fn": {
+        "text": "3",
+        "source": {
+          "kind": "cell",
+          "table": "t2",
+          "row": 1,
+          "col": 3
+        }
+      },
+      "tn": {
+        "text": "28",
+        "source": {
+          "kind": "cell",
+          "table": "t2",
+          "row": 1,
+          "col": 4
+        }
+      },
+      "sensitivity": {
+        "text": "94.0",
+        "source": {
+          "kind": "cell",
+          "table": "t2",
+          "row": 1,
+          "col": 5
+        }
+      },
+      "specificity": {
+        "text": "70.0",
+        "source": {
+          "kind": "cell",
+          "table": "t2",
+          "row": 1,
+          "col": 6
+        }
+      }
+    },
+    {
+      "id": "cutoff-3",
+      "index_test": {
+        "text": "test Z",
+        "source": {
+          "kind": "text",
+          "paragraph": "m1"
+        }
+      },
+      "reference_standard": {
+        "text": "histology",
+        "source": {
+          "kind": "text",
+          "paragraph": "m1"
+        }
+      },
+      "qualifiers": [
+        {
+          "kind": "cutoff",
+          "value": {
+            "text": "≥3",
+            "source": {
+              "kind": "cell",
+              "table": "t2",
+              "row": 2,
+              "col": 0
+            }
+          }
+        }
+      ],
+      "n_pos": {
+        "text": "50",
+        "source": {
+          "kind": "text",
+          "paragraph": "m1"
+        }
+      },
+      "n_total": {
+        "text": "90",
+        "source": {
+          "kind": "text",
+          "paragraph": "m1"
+        }
+      },
+      "tp": {
+        "text": "43",
+        "source": {
+          "kind": "cell",
+          "table": "t2",
+          "row": 2,
+          "col": 1
+        }
+      },
+      "fp": {
+        "text": "4",
+        "source": {
+          "kind": "cell",
+          "table": "t2",
+          "row": 2,
+          "col": 2
+        }
+      },
+      "fn": {
+        "text": "7",
+        "source": {
+          "kind": "cell",
+          "table": "t2",
+          "row": 2,
+          "col": 3
+        }
+      },
+      "tn": {
+        "text": "36",
+        "source": {
+          "kind": "cell",
+          "table": "t2",
+          "row": 2,
+          "col": 4
+        }
+      },
+      "sensitivity": {
+        "text": "86.0",
+        "source": {
+          "kind": "cell",
+          "table": "t2",
+          "row": 2,
+          "col": 5
+        }
+      },
+      "specificity": {
+        "text": "90.0",
+        "source": {
+          "kind": "cell",
+          "table": "t2",
+          "row": 2,
+          "col": 6
+        }
+      }
+    },
+    {
+      "id": "cutoff-4",
+      "index_test": {
+        "text": "test Z",
+        "source": {
+          "kind": "text",
+          "paragraph": "m1"
+        }
+      },
+      "reference_standard": {
+        "text": "histology",
+        "source": {
+          "kind": "text",
+          "paragraph": "m1"
+        }
+      },
+      "qualifiers": [
+        {
+          "kind": "cutoff",
+          "value": {
+            "text": "≥4",
+            "source": {
+              "kind": "cell",
+              "table": "t2",
+              "row": 3,
+              "col": 0
+            }
+          }
+        }
+      ],
+      "n_pos": {
+        "text": "50",
+        "source": {
+          "kind": "text",
+          "paragraph": "m1"
+        }
+      },
+      "n_total": {
+        "text": "90",
+        "source": {
+          "kind": "text",
+          "paragraph": "m1"
+        }
+      },
+      "tp": {
+        "text": "35",
+        "source": {
+          "kind": "cell",
+          "table": "t2",
+          "row": 3,
+          "col": 1
+        }
+      },
+      "fp": {
+        "text": "1",
+        "source": {
+          "kind": "cell",
+          "table": "t2",
+          "row": 3,
+          "col": 2
+        }
+      },
+      "fn": {
+        "text": "15",
+        "source": {
+          "kind": "cell",
+          "table": "t2",
+          "row": 3,
+          "col": 3
+        }
+      },
+      "tn": {
+        "text": "39",
+        "source": {
+          "kind": "cell",
+          "table": "t2",
+          "row": 3,
+          "col": 4
+        }
+      },
+      "sensitivity": {
+        "text": "70.0",
+        "source": {
+          "kind": "cell",
+          "table": "t2",
+          "row": 3,
+          "col": 5
+        }
+      },
+      "specificity": {
+        "text": "97.5",
+        "source": {
+          "kind": "cell",
+          "table": "t2",
+          "row": 3,
+          "col": 6
+        }
+      }
+    }
+  ]
+}

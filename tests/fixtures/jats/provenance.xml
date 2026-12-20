@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Invented (ADR 0010): the provenance check's cases (issue #43). -->
+<article xmlns:xlink="http://www.w3.org/1999/xlink" article-type="research-article">
+  <front>
+    <article-meta>
+      <article-id pub-id-type="pmcid">PMC0000043</article-id>
+      <title-group><article-title>An invented study for the provenance check</article-title></title-group>
+      <abstract>
+        <p id="a1">Sensitivity was 87% at the lower cutoff.</p>
+        <table-wrap id="ta">
+          <caption><p>An invented table in the abstract.</p></caption>
+          <table><tbody><tr><td>Sensitivity</td><td>87%</td></tr></tbody></table>
+        </table-wrap>
+      </abstract>
+    </article-meta>
+  </front>
+  <body>
+    <sec id="s1">
+      <title>Results</title>
+      <p id="r1">Of 187 patients, 87 had the condition; sensitivity was 0&#x00B7;87 (95% CI 82&#x2013;90).</p>
+      <table-wrap id="t1">
+        <label>Table 1</label>
+        <caption><p>Invented estimates.</p></caption>
+        <table>
+          <thead>
+            <tr><th>Measure</th><th>Estimate</th><th>95% CI</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>Sensitivity</td><td>0.87<sup><xref ref-type="table-fn" rid="t1fa">a</xref></sup></td><td>0.80 to 0.92</td></tr>
+            <tr><td>Specificity</td><td>87% (80&#x2013;92)</td><td>82&#x2013;90</td></tr>
+            <tr><td>Mean change</td><td>-0.5</td><td>-1.2 to 0.2</td></tr>
+            <tr><td>Score</td><td>187</td><td>87.5</td></tr>
+            <tr><td>Mean difference</td><td>&#x2013;0.5</td><td>0.2&#x2013;0.5</td></tr>
+          </tbody>
+        </table>
+        <table-wrap-foot>
+          <fn id="t1fa"><label>a</label><p>Sensitivity at a cutoff of 3 was 0,87.</p></fn>
+        </table-wrap-foot>
+      </table-wrap>
+    </sec>
+  </body>
+</article>

@@ -9,7 +9,7 @@ description = "Consistency checks for numbers reported in diagnostic-accuracy pa
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "MIT" }
-dependencies = ["scipy>=1.10"]
+dependencies = ["scipy>=1.10", "pydantic>=2"]
 
 [project.scripts]
 dtacheck = "dtacheck.cli:console_main"

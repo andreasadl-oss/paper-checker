@@ -12,3 +12,5 @@ real paper. They use the JATS elements PMC articles use, without a DTD.
 | `table_image.xml` | a table printed only as an image (`<graphic>`, no `<table>`) |
 | `figure.xml` | a figure (an ROC curve) with caption and image file |
 | `supplement.xml` | supplementary material: a spreadsheet and a PDF |
+| `provenance.xml` | the provenance check's cases (issue #43): decimal marks, minus signs and en dashes, token boundaries, a table footnote, an abstract paragraph and table |
+| `cutoff_subgroup.xml` | the example paper records' document (issue #43): a table split by cutoff, one by cutoff × subgroup, a value only in the text |

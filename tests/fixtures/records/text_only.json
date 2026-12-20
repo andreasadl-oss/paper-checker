@@ -1,0 +1,63 @@
+{
+  "schema_version": 1,
+  "document": "PMC0000044",
+  "comparisons": [
+    {
+      "id": "reader-b",
+      "index_test": {
+        "text": "test Z",
+        "source": {
+          "kind": "text",
+          "paragraph": "m1"
+        }
+      },
+      "reference_standard": {
+        "text": "clinical follow-up",
+        "source": {
+          "kind": "text",
+          "paragraph": "r2"
+        }
+      },
+      "qualifiers": [
+        {
+          "kind": "reader",
+          "value": {
+            "text": "Reader B",
+            "source": {
+              "kind": "text",
+              "paragraph": "r2"
+            }
+          }
+        }
+      ],
+      "n_pos": {
+        "text": "42",
+        "source": {
+          "kind": "text",
+          "paragraph": "r2"
+        }
+      },
+      "sensitivity": {
+        "text": "78.6%",
+        "source": {
+          "kind": "text",
+          "paragraph": "r2"
+        }
+      },
+      "sensitivity_ci_lower": {
+        "text": "63.2",
+        "source": {
+          "kind": "text",
+          "paragraph": "r2"
+        }
+      },
+      "sensitivity_ci_upper": {
+        "text": "89.7",
+        "source": {
+          "kind": "text",
+          "paragraph": "r2"
+        }
+      }
+    }
+  ]
+}

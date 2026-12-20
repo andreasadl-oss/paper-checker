@@ -79,6 +79,17 @@ decisions, see `README.md` and `docs/adr/`.
   Proof of feasibility.
 - **Provenance**: for every extracted value, the source cell or text span
   it came from, verified mechanically against the source.
+- **Paper record**: the interface between any extractor and the checks
+  (docs/paper-record.md): a flat list of comparisons, each value a printed
+  string with a provenance pointer (a table cell, a body paragraph, or a
+  table footnote). Only what the paper prints; nothing derived.
+- **Comparison**: one index test against one reference standard in one
+  population, singled out by optional qualifiers (cutoff, subgroup, reader,
+  other). A paper split by cutoff × subgroup has one comparison per cell of
+  the split. The unit one set of check calls runs on.
+- **Extraction failure**: a value in a paper record that is not printed
+  where its pointer says (`absent`, `no-such-target`, `not-body`). It is
+  dropped and counted, never repaired or looked for elsewhere.
 - **Applicability**: share of papers where a check's inputs are present.
 - **Gate**: the conditions a check must pass before its results count
   (see docs/check-catalogue.md).

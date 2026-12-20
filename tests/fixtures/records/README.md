@@ -1,0 +1,13 @@
+# Example paper records
+
+Invented paper records (issue #43; ADR 0010): every number, name and
+sentence is made up, and each record points into an invented JATS fixture
+in `tests/fixtures/jats/`. Each verifies against its document with no
+extraction failure. The shape is described in `docs/paper-record.md`.
+
+| File | Document | Case |
+|---|---|---|
+| `single_2x2.json` | `simple_table.xml` | one comparison: a plain 2×2 table, metrics in the text |
+| `cutoffs.json` | `cutoff_subgroup.xml`, Table 2 | a table split by cutoff: one comparison per cutoff |
+| `cutoff_subgroup.json` | `cutoff_subgroup.xml`, Table 3 | a cutoff × subgroup split: one comparison per cell of the split |
+| `text_only.json` | `cutoff_subgroup.xml`, paragraph `r2` | values printed only in the text: one reader's sensitivity and its CI |
