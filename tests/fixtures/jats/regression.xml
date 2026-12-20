@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<article xmlns:xlink="http://www.w3.org/1999/xlink" article-type="research-article">
+  <front>
+    <article-meta>
+      <article-id pub-id-type="pmcid">PMC0000069</article-id>
+      <title-group><article-title>An invented accuracy study of test W, with the regression models of its cohort</article-title></title-group>
+      <abstract><p>Blood pressure rose with age (p = .015).</p></abstract>
+    </article-meta>
+  </front>
+  <body>
+    <sec id="s1">
+      <title>Methods</title>
+      <p id="m1">Systolic blood pressure was modelled by linear regression on age and body mass index, and hypertension by logistic regression. All tests were two-sided.</p>
+    </sec>
+    <sec id="s2">
+      <title>Results</title>
+      <p id="r1">Blood pressure rose with age (B = 0.52, SE 0.21, p = .015; Table 1).</p>
+      <p id="r2">In the model of diabetes, smoking had B = 0.693 (SE 0.250, Wald = 7.684, p = .006).</p>
+      <table-wrap id="t1">
+        <label>Table 1</label>
+        <caption><p>Linear regression of systolic blood pressure (residual df = 96).</p></caption>
+        <table>
+          <thead>
+            <tr><th>Variable</th><th>B</th><th>SE</th><th>t</th><th>p</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>Age, years</td><td>0.52</td><td>0.21</td><td>2.48</td><td>.015</td></tr>
+            <tr><td>Body mass index</td><td>0.74</td><td>0.31</td><td>2.39</td><td>.15</td></tr>
+          </tbody>
+        </table>
+      </table-wrap>
+      <table-wrap id="t2">
+        <label>Table 2</label>
+        <caption><p>Logistic regression of hypertension.</p></caption>
+        <table>
+          <thead>
+            <tr><th>Variable</th><th>OR</th><th>SE</th><th>z</th><th>p</th><th>95% CI</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>Smoking</td><td>2.10</td><td>0.31</td><td>2.39</td><td>.017</td><td>1.14–3.86</td></tr>
+            <tr><td>Diabetes</td><td>1.45</td><td>–</td><td>–</td><td>.008</td><td>1.10–1.91</td></tr>
+          </tbody>
+        </table>
+      </table-wrap>
+    </sec>
+  </body>
+</article>

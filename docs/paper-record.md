@@ -40,6 +40,7 @@ PaperRecord
   comparisons: [Comparison]
   summaries: [Summary]             # Table 1 rows (#67); ids unique with the comparisons'
   tests: [HypothesisTest]          # reported statistical tests (#68); ids unique with both
+  regressions: [RegressionRow]     # coefficients of fitted models (#69); ids unique with all three
 
 Comparison
   id: str                          # unique in the record
@@ -68,6 +69,16 @@ HypothesisTest
   sidedness: [Printed]             # places stating it two- or one-sided
   paired: [Printed]                # places stating it paired
   counts: [[[Printed]]]            # a table of counts: rows of cells, each cell its occurrences
+
+RegressionRow
+  id: str                          # unique in the record, e.g. "b1"
+  variable: [Printed]              # the predictor
+  qualifiers: [{kind, value: [Printed]}]   # e.g. other "Model 2"
+  coefficient, se: [Printed]       # B, or an odds ratio where B would be; its SE (measures)
+  ci_lower, ci_upper: [Printed]    # the CI printed in the row (measures; not mapped in v1)
+  statistic: [Printed]             # as printed: t, z, Wald, F (a measure)
+  df: [Printed]                    # the residual df (a count)
+  p, sidedness: [Printed]          # as a test's
 
 Printed = {text: str, source: Pointer}             # one occurrence
 Pointer = {kind: "cell", table, row, col}          # the adapter's slot grid, from 0, header rows included
@@ -253,8 +264,8 @@ Example: `tests/fixtures/records/table1.json`, pointing into
 - **Separate from comparisons**: a Table 1 row is about participants, not
   about an index test against a reference standard, so it has its own
   list and its own unit. Test statistics and regression rows (#68, #69)
-  are expected to follow the same pattern: a list per kind of row, fields
-  named as their checks' inputs, the same occurrences.
+  follow the same pattern: a list per kind of row, fields named as their
+  checks' inputs, the same occurrences.
 - **Provenance**: checked exactly as a comparison's; a failure's
   `comparison` is the summary's id.
 - **Reading** (read.py, kind `measure`): a middle dot is a decimal point;
@@ -333,6 +344,53 @@ prints (not the index test): "t(58) = 0.49, p = 0.311", "F(2, 57) =
   `calls`), and in the inventory as one quantity per check
   (`independent_t`, `paired_t`, `one_way_anova`, `chi_squared`, `f_to_p`,
   `z_or_q`, `statistic_to_p`). Declaration source *none* for all seven.
+
+### Regression rows (#69)
+
+A **regression row** is one coefficient of a fitted model as the paper
+prints it: a row of a regression table ("Age | 0.52 | 0.21 | 2.48 |
+.015"), or the same values in the text ("B = 0.693 (SE 0.250, Wald =
+7.684, p = .006)"). Example: `tests/fixtures/records/regression.json`,
+pointing into `tests/fixtures/jats/regression.xml` (invented; the book's
+§4.2.6 gives the formula only, so the rows are the hand-worked ones of
+`tests/test_regression.py`).
+
+- **Its own list, not more fields on a test**: a regression row's values
+  are all inputs of one check, `regression`, which tries every reading
+  itself (the coefficient as B or an odds ratio, with the SE of ln OR or
+  the delta-method SE; the statistic as |t| or t², so a Wald χ² or an
+  F(1, df) is fine; p from z or t). So the statistic is one field,
+  `statistic`, whatever it is called where printed, and no "kind of
+  statistic" or "kind of coefficient" is judged in extraction. On a
+  hypothesis test, the statistic sits in the field of what it is printed
+  as, and that field decides the checks: a regression row's t with its
+  df would also give a `statistic-to-p` call (p from t a second time,
+  without the coefficient and SE), and the coefficient, SE and CI would
+  be fields no test check takes. Separate lists keep each unit's counts to its own check.
+- **Fields named as the check's inputs** (`dtacheck regression
+  --help`): `coefficient`, `se`, `statistic` (measures, read as printed:
+  a percent is the check's input error), `df` (the residual df, a count;
+  a fractional df is an input error), `p` and `sidedness` read as a
+  test's (#68). One coefficient per row: where B is printed beside an
+  odds ratio (SPSS's B and Exp(B)) or a standardised beta, B, whose SE
+  is printed.
+- **The CI** (`ci_lower`, `ci_upper`) is extracted with provenance and
+  counted in the agreement diagnostic, but not mapped in v1: the check
+  that takes it, `odds-ratio-ci`, runs only on a CI declared Wald, a
+  rule (#49). The CI printed in the row may be of the odds ratio while
+  the coefficient is B (SPSS's "95% CI for Exp(B)"); a rule that maps it
+  must tell them apart.
+- **Units** (the mapper): one `regression` call per row that prints any
+  of the coefficient, SE, statistic or p; one alone is called, and the
+  check says nothing could be tested (NOT_CHECKABLE), as for
+  summary-order. A df or sidedness alone is no unit. The check needs no
+  particular input (it decides what can be tested), so there is no
+  `missing-input`; not mapped is `input-error` or `occurrences-differ`.
+- **Counted** per row in the corpus summary (`papers`, `regressions`,
+  `calls`), and in the inventory as `regression`. An extraction failure
+  counts for a check only if it is in the list the check's unit lives in
+  (a regression row's `p` for `regression`, a test's for the test
+  checks). Declaration source *none*.
 
 ### Decimal marks and thousands in the checks
 
@@ -465,3 +523,8 @@ correctly).
     as a printed p, sidedness and pairing extracted as places that state
     them (no direction in v1), a table of counts as rows of cells. See
     "Hypothesis tests (#68)".
+16. **Regression rows as their own list (#69; the implementer's reading
+    of the ticket, not yet signed off)**: fields named as `regression`'s
+    inputs, the statistic one field whatever it is called, B taken where
+    an odds ratio is printed too, the CI extracted but not mapped in v1.
+    See "Regression rows (#69)".

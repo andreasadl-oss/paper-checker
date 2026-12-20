@@ -93,10 +93,27 @@ def test_hypothesis_tests_come_back_verified(tmp_path):
     assert [v.found for v in result.record.values()["h4"]["counts[1][1]"]] == ["325"]
 
 
+def test_regression_rows_come_back_verified(tmp_path):
+    # Issue #69: the model also returns regression rows, verified like the
+    # rest.
+    d = json.loads((FIXTURES / "records" / "regression.json").read_text())
+    fake = Canned({"comparisons": [], "regressions": d["regressions"]})
+    result = extract(document("regression.xml"), model=fake.model, cache_dir=tmp_path)
+
+    assert not result.failed and result.record.failures == []
+    assert [b.id for b in result.record.regressions] == ["b1", "b2", "b3", "b4", "b5"]
+    assert [v.found for v in result.record.values()["b3"]["ci_upper"]] == ["3.86"]
+
+
+def test_the_prompt_asks_for_regression_rows():
+    from dtacheck.extract.prompt import INSTRUCTIONS
+    assert "Regression rows:" in INSTRUCTIONS and '"b1"' in INSTRUCTIONS
+
+
 def test_an_output_without_summaries_has_none(tmp_path):
     fake = Canned({"comparisons": canned_comparisons("table_and_text.json")})
     result = extract(document("table_and_text.xml"), model=fake.model, cache_dir=tmp_path)
-    assert result.record.summaries == [] and result.record.tests == []
+    assert result.record.summaries == [] and result.record.tests == [] and result.record.regressions == []
 
 
 def test_one_bad_pointer_is_exactly_one_extraction_failure(tmp_path):

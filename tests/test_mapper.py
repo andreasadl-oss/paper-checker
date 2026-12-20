@@ -29,6 +29,7 @@ DOCUMENTS = {
     "occurrences_differ": "occurrences_differ.xml",
     "table1": "table1.xml",  # Table 1 summaries (#67): tests/test_summaries.py
     "tests": "tests.xml",  # hypothesis tests (#68): tests/test_hypothesis_tests.py
+    "regression": "regression.xml",  # regression rows (#69): tests/test_regression_rows.py
 }
 
 

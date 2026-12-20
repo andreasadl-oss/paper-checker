@@ -28,6 +28,7 @@ from dtacheck.schema.record import (
     FIELDS,
     SCALE_FIELDS,
     SUMMARY_FIELDS,
+    REGRESSION_FIELDS,
     TEST_FIELDS,
     CaptionPointer,
     CellPointer,
@@ -37,6 +38,7 @@ from dtacheck.schema.record import (
     PaperRecord,
     Pointer,
     Printed,
+    RegressionRow,
     Qualifier,
     Summary,
     TextPointer,
@@ -152,8 +154,8 @@ class Failure(_Model):
     """An extraction failure: an occurrence dropped because it is not where
     its pointer says. `field` names it in its comparison ("sensitivity",
     "qualifiers[0]"); `source` tells it from the field's other occurrences.
-    `comparison` is the id of its comparison, summary (#67) or test
-    (#68; ids are unique across all three). A cell of a test's table of
+    `comparison` is the id of its comparison, summary (#67), test (#68) or
+    regression row (#69; ids are unique across all four). A cell of a test's table of
     counts is named `counts[i][j]`."""
     comparison: str
     field: str
@@ -170,12 +172,14 @@ class VerifiedRecord(_Model):
     comparisons: list[Comparison[Verified]]
     summaries: list[Summary[Verified]] = []  # Table 1 rows (issue #67)
     tests: list[HypothesisTest[Verified]] = []  # hypothesis tests (issue #68)
+    regressions: list[RegressionRow[Verified]] = []  # regression rows (issue #69)
     failures: list[Failure] = []
 
     @property
-    def groups(self) -> list[Comparison[Verified] | Summary[Verified] | HypothesisTest[Verified]]:
-        """The comparisons, summaries and tests, in that order."""
-        return [*self.comparisons, *self.summaries, *self.tests]
+    def groups(self) -> list[Comparison[Verified] | Summary[Verified] | HypothesisTest[Verified]
+                             | RegressionRow[Verified]]:
+        """The comparisons, summaries, tests and regression rows, in that order."""
+        return [*self.comparisons, *self.summaries, *self.tests, *self.regressions]
 
     @model_validator(mode="after")
     def _distinct(self) -> VerifiedRecord:
@@ -208,11 +212,13 @@ class VerifiedRecord(_Model):
         return {c.id: c.values() for c in self.groups}
 
 
-def _names(c: Comparison | Summary | HypothesisTest) -> tuple[str, ...]:
-    """The fields of a comparison, summary or test that list occurrences
-    (qualifiers and a test's counts aside)."""
+def _names(c: Comparison | Summary | HypothesisTest | RegressionRow) -> tuple[str, ...]:
+    """The fields of a comparison, summary, test or regression row that
+    list occurrences (qualifiers and a test's counts aside)."""
     if isinstance(c, Comparison):
         return FIELDS + SCALE_FIELDS
+    if isinstance(c, RegressionRow):
+        return REGRESSION_FIELDS
     return SUMMARY_FIELDS if isinstance(c, Summary) else TEST_FIELDS
 
 
@@ -281,7 +287,7 @@ def verify(record: PaperRecord, document: Document) -> VerifiedRecord:
         raise ValueError(f"the record is for {record.document!r}, the document is {document.id!r}")
     failures: list[Failure] = []
 
-    def check(c: Comparison | Summary | HypothesisTest, name: str, occurrences: list[Printed]) -> list[Verified]:
+    def check(c: Comparison | Summary | HypothesisTest | RegressionRow, name: str, occurrences: list[Printed]) -> list[Verified]:
         kept: list[Verified] = []
         seen: set[Pointer] = set()
         for o in occurrences:
@@ -294,7 +300,8 @@ def verify(record: PaperRecord, document: Document) -> VerifiedRecord:
                 failures.append(Failure(comparison=c.id, field=name, text=o.text, source=o.source, reason=result))
         return kept
 
-    def checked(c: Comparison[Printed] | Summary[Printed] | HypothesisTest[Printed]) -> dict[str, object]:
+    def checked(c: Comparison[Printed] | Summary[Printed] | HypothesisTest[Printed] | RegressionRow[Printed]
+                ) -> dict[str, object]:
         kept: dict[str, object] = {"id": c.id}
         for name in _names(c):
             kept[name] = check(c, name, getattr(c, name))
@@ -317,5 +324,6 @@ def verify(record: PaperRecord, document: Document) -> VerifiedRecord:
     comparisons = [Comparison[Verified].model_validate(checked(c)) for c in record.comparisons]
     summaries = [Summary[Verified].model_validate(checked(s)) for s in record.summaries]
     tests = [HypothesisTest[Verified].model_validate(checked(h)) for h in record.tests]
+    regressions = [RegressionRow[Verified].model_validate(checked(b)) for b in record.regressions]
     return VerifiedRecord(document=record.document, comparisons=comparisons, summaries=summaries, tests=tests,
-                          failures=failures)
+                          regressions=regressions, failures=failures)

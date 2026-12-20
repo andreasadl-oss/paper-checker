@@ -104,7 +104,7 @@ def _parse(responses: list[dict[str, Any]], document: Document) -> tuple[Verifie
     try:
         output = ExtractionOutput.model_validate(_llm.output_payload(responses))
         record = PaperRecord(document=document.id, comparisons=output.comparisons, summaries=output.summaries,
-                             tests=output.tests)
+                             tests=output.tests, regressions=output.regressions)
     except ValueError as e:  # includes pydantic's ValidationError and JSON errors
         return None, f"{type(e).__name__}: {e}"
     return verify(record, document), None

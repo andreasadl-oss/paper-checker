@@ -9,9 +9,12 @@ q1, median, q3 or maximum is extracted (one alone is called: the check
 then says nothing could be tested), and one `sd-range` call if its SD is
 extracted with a minimum or a maximum. Each hypothesis test (#68) gets
 the units its printed statistic allows (`_test_units`: independent-t or
-paired-t, one-way-anova, chi-squared, f-to-p, z-or-q, statistic-to-p). A
-unit's `comparison` is the id of its comparison, summary or test (unique
-across all three). A **unit** is
+paired-t, one-way-anova, chi-squared, f-to-p, z-or-q, statistic-to-p).
+Each regression row (#69) gets one `regression` call if any of its
+coefficient, SE, statistic or p is extracted (one alone is called, as for
+summary-order); its CI is not mapped in v1. A unit's `comparison` is the
+id of its comparison, summary, test or regression row (unique across all
+four). A **unit** is
 one such potential call; a unit is *extracted* when at least one of its
 values passed the provenance check, and each extracted unit is either
 mapped (a `Call`), a variant group (a `VariantGroup`, below) or not
@@ -113,11 +116,13 @@ from dtacheck.schema.record import (
     COUNT_FIELDS,
     SUMMARY_COUNT_FIELDS,
     SUMMARY_MEASURE_FIELDS,
+    REGRESSION_MEASURE_FIELDS,
     TEST_COUNT_FIELDS,
     TEST_STATISTIC_FIELDS,
     Comparison,
     HypothesisTest,
     Pointer,
+    RegressionRow,
     Summary,
 )
 
@@ -127,11 +132,13 @@ __all__ = [
 ]
 
 CHECKS = ("two-by-two", "sens-spec-ci", "summary-order", "sd-range", "independent-t", "paired-t", "one-way-anova",
-          "chi-squared", "f-to-p", "z-or-q", "statistic-to-p")
+          "chi-squared", "f-to-p", "z-or-q", "statistic-to-p", "regression")
 # ADR 0014: none of these checks takes a declaration (summary-order's stated
 # limits are not mapped in v1: they would be facts for a rule, #49; a
-# test's sidedness is an extracted fact, #68).
+# test's or regression row's sidedness is an extracted fact, #68, #69).
 DECLARATION_SOURCE: Mapping[str, str] = {check: "none" for check in CHECKS}
+
+_Group = Comparison[Verified] | Summary[Verified] | HypothesisTest[Verified] | RegressionRow[Verified]
 
 _SIZES = ("n_pos", "n_neg", "n_total")
 _METRICS = ("sensitivity", "specificity", "ppv", "npv", "accuracy", "prevalence")
@@ -149,6 +156,11 @@ REASONS: tuple[Reason, ...] = ("input-error", "occurrences-differ", "missing-gro
 _ORDER = ("minimum", "q1", "median", "q3", "maximum")
 _SD_RANGE = ("sd", "minimum", "maximum", "n", "mean")
 _SD_RANGE_REQUIRED = ("sd", "minimum", "maximum", "n")
+# regression (#69): the inputs, in the check's order, and those it tests (a
+# df or a sidedness only qualifies them).
+_REGRESSION = ("coefficient", "se", "statistic", "df", "p", "sidedness")
+_REGRESSION_TESTED = ("coefficient", "se", "statistic", "p")
+
 ScaleSource = Literal["sign", "stated", "guess"]
 SCALE_SOURCES: tuple[ScaleSource, ...] = ("sign", "stated", "guess")
 
@@ -279,7 +291,8 @@ class Mapped:
 def field_kind(field: str) -> Kind:
     """How a record field's printed strings are read (read.py): a count, a
     proportion (a DTA metric or CI limit), a measure (a summary's statistic,
-    #67, or a test statistic, #68), a p or a sidedness (#68). A field of a
+    #67, a test statistic, #68, or a regression row's coefficient, SE, CI
+    limit or statistic, #69), a p or a sidedness (#68). A field of a
     summary a test compares is named `<summary id>.<field>` ("s1.mean"), a
     cell of a test's counts `counts[i][j]`."""
     name = field.rsplit(".", 1)[-1]
@@ -287,7 +300,8 @@ def field_kind(field: str) -> Kind:
         return "count"
     if name in ("p", "sidedness"):
         return name  # type: ignore[return-value]
-    return "measure" if name in SUMMARY_MEASURE_FIELDS + TEST_STATISTIC_FIELDS else "proportion"
+    measures = SUMMARY_MEASURE_FIELDS + TEST_STATISTIC_FIELDS + REGRESSION_MEASURE_FIELDS
+    return "measure" if name in measures else "proportion"
 
 
 @dataclass(frozen=True)
@@ -308,13 +322,21 @@ class _Unit:
     error: tuple[tuple[str, ...], str] | None = None
 
 
-def _units(c: Comparison[Verified] | Summary[Verified] | HypothesisTest[Verified],
+def _units(c: _Group,
            summaries: Mapping[str, Summary[Verified]]) -> list[_Unit]:
-    """Each unit of the comparison, summary or test that has a value
-    extracted, in order."""
+    """Each unit of the comparison, summary, test or regression row that
+    has a value extracted, in order."""
     if isinstance(c, HypothesisTest):
         return _test_units(c, summaries)
     present = c.values()
+    if isinstance(c, RegressionRow):
+        # One regression call if the row prints any value the check tests
+        # (one alone is called, and the check says nothing could be tested);
+        # a df or sidedness alone is none, and the CI is not mapped in v1.
+        if not any(f in present for f in _REGRESSION_TESTED):
+            return []
+        inputs = {f: f for f in _REGRESSION}
+        return [_Unit("regression", None, inputs, {f: occ for f, occ in present.items() if f in inputs})]
 
     def unit(check: str, metric: str | None, inputs: dict[str, str], **kw: object) -> _Unit:
         return _Unit(check, metric, inputs, {f: occ for f, occ in present.items() if f in inputs}, **kw)  # type: ignore[arg-type]
@@ -442,14 +464,14 @@ def _covers(scale: Verified, occurrence: Pointer) -> bool:
     return occurrence == at
 
 
-def stated_percent(c: Comparison[Verified] | Summary[Verified] | HypothesisTest[Verified], field: str) -> list[bool]:
+def stated_percent(c: _Group, field: str) -> list[bool]:
     """For each occurrence of a field, whether a verified stated scale
     covers it (always false for a count)."""
     scales = c.scales().get(field, [])
     return [any(_covers(s, o.source) for s in scales) for o in getattr(c, field)]
 
 
-def _scale_places(c: Comparison[Verified] | Summary[Verified] | HypothesisTest[Verified], field: str, places: tuple[Pointer, ...]) -> tuple[Pointer, ...]:
+def _scale_places(c: _Group, field: str, places: tuple[Pointer, ...]) -> tuple[Pointer, ...]:
     """The stated scales covering any of these places of the field."""
     return tuple(s.source for s in c.scales().get(field, []) if any(_covers(s, p) for p in places))
 
@@ -481,7 +503,7 @@ def _percent(values: Mapping[str, str]) -> bool:
     return bool(above)
 
 
-def _map_unit(c: Comparison[Verified] | Summary[Verified] | HypothesisTest[Verified], unit: _Unit
+def _map_unit(c: _Group, unit: _Unit
               ) -> Call | VariantGroup | Unmapped:
     check, metric, present = unit.check, unit.metric, unit.present
 
@@ -547,7 +569,7 @@ def _map_unit(c: Comparison[Verified] | Summary[Verified] | HypothesisTest[Verif
 
 
 def _call(
-    c: Comparison[Verified] | Summary[Verified] | HypothesisTest[Verified], unit: _Unit,
+    c: _Group, unit: _Unit,
     chosen: dict[str, tuple[str, ScaleSource]], places: dict[str, tuple[Pointer, ...]], variant: Variant | None,
 ) -> Call | Unmapped:
     """The call with one value per field (as read, on its decided scale),
@@ -604,7 +626,7 @@ def _assemble(flat: dict[str, int | str]) -> dict[str, object]:
 def map_record(record: VerifiedRecord) -> Mapped:
     """The check calls and variant groups for a verified paper record, and
     the extracted units that give none: the comparisons' units, then the
-    summaries' (#67)."""
+    summaries' (#67), the tests' (#68) and the regression rows' (#69)."""
     summaries = {s.id: s for s in record.summaries}
     return Mapped(
         tuple(_map_unit(c, unit) for c in record.groups for unit in _units(c, summaries)),

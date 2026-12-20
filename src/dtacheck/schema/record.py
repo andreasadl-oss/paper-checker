@@ -16,9 +16,11 @@ occurrences (an empty list: absent), and parsing is the mappers' job.
 
 Beside the comparisons, a record lists **summaries** (issue #67): rows of
 descriptive statistics (Table 1), one per variable and group, with the
-same occurrences and pointers; and **hypothesis tests** (issue #68): one
+same occurrences and pointers; **hypothesis tests** (issue #68): one
 per reported statistical test, its statistic, df, p and stated sidedness,
-pointing to the summaries it compares or holding its table of counts.
+pointing to the summaries it compares or holding its table of counts; and
+**regression rows** (issue #69): one per coefficient of a fitted model,
+its coefficient, SE, CI, statistic, df, p and stated sidedness.
 
 The models are generic over the occurrence type, so the record an
 extractor returns (`Printed` occurrences) and the record after the
@@ -35,9 +37,10 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 __all__ = [
     "CI_FIELDS", "COUNT_FIELDS", "FIELDS", "METRICS", "PROPORTION_FIELDS", "SCALE_FIELDS", "SCHEMA_VERSION",
     "SUMMARY_COUNT_FIELDS", "SUMMARY_FIELDS", "SUMMARY_MEASURE_FIELDS", "SUMMARY_VALUE_FIELDS", "TEST_COUNT_FIELDS",
-    "TEST_FIELDS", "TEST_STATISTIC_FIELDS", "TEST_VALUE_FIELDS", "VALUE_FIELDS",
+    "TEST_FIELDS", "TEST_STATISTIC_FIELDS", "TEST_VALUE_FIELDS", "VALUE_FIELDS", "REGRESSION_FIELDS",
+    "REGRESSION_MEASURE_FIELDS", "REGRESSION_VALUE_FIELDS",
     "CaptionPointer", "CellPointer", "Comparison", "FigureCaptionPointer", "FootnotePointer", "HypothesisTest",
-    "PaperRecord", "Pointer", "Printed", "Qualifier", "Summary", "TextPointer",
+    "PaperRecord", "Pointer", "Printed", "Qualifier", "RegressionRow", "Summary", "TextPointer",
 ]
 
 SCHEMA_VERSION = 1
@@ -72,6 +75,15 @@ TEST_STATISTIC_FIELDS = ("t", "f", "chi2", "z", "q", "r")
 TEST_COUNT_FIELDS = ("df", "df1", "df2")
 TEST_VALUE_FIELDS = TEST_STATISTIC_FIELDS + TEST_COUNT_FIELDS + ("p", "sidedness")
 TEST_FIELDS = ("variable",) + TEST_VALUE_FIELDS + ("paired",)
+
+# A regression row's values (issue #69), named as `regression`'s inputs
+# (`dtacheck regression --help`), plus its CI (extracted, not mapped in
+# v1): the coefficient (B or an odds ratio, as printed), its SE and CI
+# limits and the statistic (t, z, a Wald chi-squared, an F) are measures;
+# df a count; p and sidedness as a test's.
+REGRESSION_MEASURE_FIELDS = ("coefficient", "se", "ci_lower", "ci_upper", "statistic")
+REGRESSION_VALUE_FIELDS = REGRESSION_MEASURE_FIELDS + ("df", "p", "sidedness")
+REGRESSION_FIELDS = ("variable",) + REGRESSION_VALUE_FIELDS
 
 
 class _Model(BaseModel):
@@ -299,11 +311,52 @@ class HypothesisTest(_Model, Generic[V]):
         return {**fields, **{name: occ for name, occ in self.cells().items() if occ}}
 
 
-def _unique_ids(groups: Sequence[Comparison | Summary | HypothesisTest]) -> Sequence[Comparison | Summary | HypothesisTest]:
+class RegressionRow(_Model, Generic[V]):
+    """One coefficient of a fitted model as printed (issue #69; a row of a
+    regression table, or the same values in the text): the unit
+    `regression` calls run on.
+
+    Fields are named as the check's inputs: `coefficient` is what the
+    coefficient column prints (B, or an odds ratio where B would be: the
+    check tries both readings, so none is judged here), `se` its standard
+    error, `statistic` the test statistic as printed (t, z, a Wald
+    chi-squared, an F: the check reads it as |t| and as t²), `df` the
+    residual degrees of freedom, `p` as printed. `ci_lower` and `ci_upper`
+    are the coefficient's CI limits: extracted with provenance, not mapped
+    in v1 (odds-ratio-ci needs the CI declared Wald, a rule: #49).
+    `sidedness` lists the places stating the test two- or one-sided, as a
+    hypothesis test's."""
+    id: str = Field(min_length=1)  # unique within the record, with every other list's ids, e.g. "b1"
+    variable: list[V] = []
+    qualifiers: list[Qualifier[V]] = []
+
+    coefficient: list[V] = []
+    se: list[V] = []
+    ci_lower: list[V] = []
+    ci_upper: list[V] = []
+    statistic: list[V] = []
+    df: list[V] = []
+    p: list[V] = []
+    sidedness: list[V] = []
+
+    def scales(self) -> dict[str, list[V]]:
+        """No scale is stated for a regression row's values: always empty."""
+        return {}
+
+    def values(self) -> dict[str, list[V]]:
+        """The occurrences of each field present (qualifiers aside), in
+        field order."""
+        return {name: occ for name in REGRESSION_FIELDS if (occ := getattr(self, name))}
+
+
+Group = Comparison | Summary | HypothesisTest | RegressionRow
+
+
+def _unique_ids(groups: Sequence[Group]) -> Sequence[Group]:
     ids = [c.id for c in groups]
     dupes = sorted({i for i in ids if ids.count(i) > 1})
     if dupes:
-        raise ValueError(f"comparison, summary and test ids must be unique: {', '.join(dupes)}")
+        raise ValueError(f"comparison, summary, test and regression row ids must be unique: {', '.join(dupes)}")
     return groups
 
 
@@ -314,10 +367,9 @@ class PaperRecord(_Model):
     comparisons: list[Comparison[Printed]]
     summaries: list[Summary[Printed]] = []  # Table 1 rows (issue #67)
     tests: list[HypothesisTest[Printed]] = []  # hypothesis tests (issue #68)
+    regressions: list[RegressionRow[Printed]] = []  # regression rows (issue #69)
 
     @model_validator(mode="after")
     def _ids(self) -> PaperRecord:
-        groups: list[Comparison[Printed] | Summary[Printed] | HypothesisTest[Printed]] = [
-            *self.comparisons, *self.summaries, *self.tests]
-        _unique_ids(groups)
+        _unique_ids([*self.comparisons, *self.summaries, *self.tests, *self.regressions])
         return self

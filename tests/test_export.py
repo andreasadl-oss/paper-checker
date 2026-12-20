@@ -93,7 +93,7 @@ def test_unmapped_units_are_comments():
 
 
 @pytest.mark.parametrize("name", ["single_2x2", "cutoffs", "cutoff_subgroup", "table_and_text", "occurrences_differ",
-                                  "table1", "tests"])
+                                  "table1", "tests", "regression"])
 def test_round_trip(name, tmp_path):
     # record -> toml -> the entries `dtacheck run` loads = the mapper's
     # calls, each variant of a group included
@@ -128,6 +128,17 @@ def test_a_test_export_writes_groups_and_tables_as_dtacheck_run_takes_them(tmp_p
     path.write_text(toml, encoding="utf-8")
     assert main(["run", str(path)]) == 1
     assert capsys.readouterr().out.count(": INFEASIBLE") == 2
+
+
+def test_a_regression_export_runs_in_dtacheck_run(tmp_path, capsys):
+    # regression (tests/test_regression_rows.py): b2's p = .15 fits no
+    # reading: one flag, so exit code 1.
+    toml = to_toml(verified("regression"))
+    assert 'coefficient = "0.52"\nse = "0.21"\nstatistic = "2.48"\ndf = 96\np = ".015"\nsidedness = "two-sided"' in toml
+    path = tmp_path / "paper.toml"
+    path.write_text(toml, encoding="utf-8")
+    assert main(["run", str(path)]) == 1
+    assert capsys.readouterr().out.count(": INFEASIBLE") == 1
 
 
 def test_dtacheck_run_accepts_the_export(tmp_path, capsys):

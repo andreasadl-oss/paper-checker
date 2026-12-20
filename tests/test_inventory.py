@@ -96,7 +96,7 @@ def test_the_form_of_each_quantity_is_decided_in_code_from_the_places_that_pass(
     # "0.91" is not asked of the inventory unless the model points to it): absent.
     assert forms == {"two_by_two": "supplement", "sens_spec": "text", "sens_spec_ci": "image",
                      "group_sizes": "text", "auc": "absent", "summary_order": "absent", "sd_range": "absent",
-                     **dict.fromkeys(TEST_QUANTITIES, "absent")}
+                     **dict.fromkeys(TEST_QUANTITIES, "absent"), "regression": "absent"}
     assert [p.found for p in inv.quantities["sens_spec"].places] == ["86%", "90%"]
     assert inv.quantities["sens_spec"].image_tables == ["t2"]
     assert inv.quantities["two_by_two"].supplements == ["sup1"]
@@ -148,6 +148,17 @@ def test_test_statistics_are_quantities_of_their_own(tmp_path):
     assert {q: inv.quantities[q].form for q in TEST_QUANTITIES} == {
         "independent_t": "table", "paired_t": "absent", "one_way_anova": "absent", "chi_squared": "absent",
         "f_to_p": "text", "z_or_q": "text", "statistic_to_p": "absent"}
+
+
+def test_regression_rows_are_a_quantity_of_their_own(tmp_path):
+    # Issue #69: in regression.xml, Table 1 prints B, SE, t and p per row;
+    # r2 prints a B with its SE, Wald and p.
+    answer = {"regression": [text("r2", "B = 0.693"),
+                             {"text": "0.52", "source": {"kind": "cell", "table": "t1", "row": 1, "col": 1}}]}
+    inv = take_inventory(document("regression.xml"), model=Canned(answer).model, cache_dir=tmp_path)
+    assert inv.quantities["regression"].form == "table"
+    assert [p.found for p in inv.quantities["regression"].places] == ["B = 0.693", "0.52"]
+    assert inv.printed("regression") is True
 
 
 def test_a_roc_curve_without_printed_values_is_counted_only_without_2x2_cells_and_sens_spec(tmp_path):
@@ -267,7 +278,8 @@ def test_a_corpus_inventory_writes_one_file_per_paper_and_counts_them(papers, tm
             "auc": {"table": 0, "text": 0, "image": 0, "supplement": 0, "absent": 2},
             "summary_order": {"table": 0, "text": 0, "image": 0, "supplement": 0, "absent": 2},
             "sd_range": {"table": 0, "text": 0, "image": 0, "supplement": 0, "absent": 2},
-            **{q: {"table": 0, "text": 0, "image": 0, "supplement": 0, "absent": 2} for q in TEST_QUANTITIES},
+            **{q: {"table": 0, "text": 0, "image": 0, "supplement": 0, "absent": 2}
+               for q in TEST_QUANTITIES + ("regression",)},
         },
         "statements": {"scale_range": 1, "integer_scoring": 1, "binary_counts": 0, "categories": 0},
         "figures": {"roc": 2, "scatter": 1, "flow-diagram": 1, "other": 1},

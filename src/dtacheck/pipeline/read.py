@@ -19,7 +19,8 @@ before a call the mapper converts each occurrence by the kind of its field
   could be either: an input error, never a guess. A measure is on no
   proportion scale: it is read as printed, `%` or not, and nothing is
   guessed. A test statistic (t, F, chi2, Z, Q, r; issue #68) is read as a
-  measure;
+  measure, as are a regression row's coefficient, SE, CI limits and
+  statistic (issue #69);
 - a p (issue #68) as `ReportedP` reads it ("p = .032", "< .001", "n.s."),
   a comma between digits a decimal point (`0,032`);
 - a sidedness (issue #68) as the side it states: "two-sided" for "two-

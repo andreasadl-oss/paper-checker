@@ -122,6 +122,11 @@ decisions, see `README.md` and `docs/adr/`.
   test-statistic checks (`independent-t`, `paired-t`, `one-way-anova`,
   `f-to-p`, `chi-squared`, `z-or-q`, `statistic-to-p`) run on. See
   docs/paper-record.md.
+- **Regression row**: one coefficient of a fitted model in a paper record:
+  its coefficient (B, or an odds ratio where B would be), SE, CI,
+  statistic (t, z, Wald or F, as printed), residual df and p, and the
+  places stating it two- or one-sided. The unit `regression` runs on. See
+  docs/paper-record.md.
 - **Occurrence**: one place where a paper prints a value (a table cell,
   body text, a table footnote, a caption): the text as printed there and
   a pointer to the place. A paper record lists every occurrence of each

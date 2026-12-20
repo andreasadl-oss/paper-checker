@@ -38,7 +38,8 @@ two-by-two, a comparison's CI for one metric for sens-spec-ci); for
 summary-order and sd-range, papers, summaries (Table 1 rows, #67) and
 calls; for the test-statistic checks (#68), papers, tests and calls (a
 test's Z and Q are two z-or-q calls, its t and chi2 two statistic-to-p
-calls):
+calls); for regression (#69), papers, regressions (regression rows) and
+calls:
 
     present        from the inventory (#47), if one is given: papers whose
                    inventory finds the check's inputs printed in the body
@@ -116,8 +117,10 @@ _TWO_BY_TWO_FIELDS = (
     "tp", "fp", "fn", "tn",
 )
 # The record fields each check takes, for its extraction-failure count
-# (a test's cells of counts by their prefix, `counts[`; the summaries a
-# test compares count for summary-order and sd-range, not for the test).
+# (a test's cells of counts by their prefix, `counts[`), among the fields
+# of the list its unit lives in (`_LEVEL`): the summaries a test compares
+# count for summary-order and sd-range, not for the test, and a regression
+# row's p for regression, not for the test checks.
 _FIELDS = {
     "two-by-two": set(_TWO_BY_TWO_FIELDS),
     "sens-spec-ci": set(_TWO_BY_TWO_FIELDS) | {f for f in CI_FIELDS if f.split("_ci_")[0] in ("sensitivity", "specificity")},
@@ -130,12 +133,15 @@ _FIELDS = {
     "f-to-p": {"f", "df1", "df2", "p"},
     "z-or-q": {"z", "q", "df", "p", "sidedness"},
     "statistic-to-p": {"t", "chi2", "r", "df", "p", "sidedness"},
+    "regression": {"coefficient", "se", "statistic", "df", "p", "sidedness"},  # not the CI: not mapped in v1
 }
 _TEST_CHECKS = ("independent-t", "paired-t", "one-way-anova", "chi-squared", "f-to-p", "z-or-q", "statistic-to-p")
 # What a check's unit lives in: a comparison (DTA results), a summary (a
-# Table 1 row, #67) or a hypothesis test (#68). Its counts name it.
+# Table 1 row, #67), a hypothesis test (#68) or a regression row (#69).
+# Its counts name it; it is the record's list of that name.
 _LEVEL = {"two-by-two": "comparisons", "sens-spec-ci": "comparisons",
-          "summary-order": "summaries", "sd-range": "summaries", **dict.fromkeys(_TEST_CHECKS, "tests")}
+          "summary-order": "summaries", "sd-range": "summaries", **dict.fromkeys(_TEST_CHECKS, "tests"),
+          "regression": "regressions"}
 # The reasons a unit of the check can be not mapped (mapper.py).
 _NOT_MAPPED = {
     "two-by-two": ("input-error", "occurrences-differ", "missing-group-size"),
@@ -143,6 +149,7 @@ _NOT_MAPPED = {
     "summary-order": ("input-error", "occurrences-differ"),
     "sd-range": ("input-error", "occurrences-differ", "missing-input"),
     **dict.fromkeys(_TEST_CHECKS, ("input-error", "occurrences-differ", "missing-input")),
+    "regression": ("input-error", "occurrences-differ"),
 }
 
 
@@ -150,6 +157,12 @@ def _takes(check: str, field: str) -> bool:
     """Whether the check takes this record field (a failure's `field`)."""
     name = field.removesuffix("_scale")
     return name in _FIELDS[check] or (name.startswith("counts[") and "counts[" in _FIELDS[check])
+
+
+def _of_level(record: VerifiedRecord, level: str) -> set[str]:
+    """The ids of the record's comparisons, summaries, tests or regression
+    rows (`level`, the list's name)."""
+    return {c.id for c in getattr(record, level)}
 
 
 @dataclass(frozen=True)
@@ -336,6 +349,7 @@ _PRESENT = {
     "f-to-p": ("f_to_p",),
     "z-or-q": ("z_or_q",),
     "statistic-to-p": ("statistic_to_p",),
+    "regression": ("regression",),
 }
 
 
@@ -359,7 +373,8 @@ def _check_summary(check: str, runs: list[PaperRun], inventories: list[Inventory
     unmapped = [(run, u) for run in runs for u in run.mapped.unmapped if u.check == check]
     errors = [(run, c) for run in runs for c, _ in run.input_errors if c.check == check]
     results = [(run, c, o) for run in runs for c, o in run.outcomes if c.check == check]
-    failures = [f for run in runs for f in run.record.failures if _takes(check, f.field)]
+    failures = [f for run in runs for f in run.record.failures
+                if _takes(check, f.field) and f.comparison in _of_level(run.record, _LEVEL[check])]
     made = [c for run in runs for c in run.mapped.all_calls if c.check == check]
     scale_errors = [(run, u) for run in runs for u in _scale_errors(run.mapped) if u.check == check]
     not_covering = [(run.name, c) for run in runs for c, f, _ in run.mapped.scale_not_covering if _takes(check, f)]
