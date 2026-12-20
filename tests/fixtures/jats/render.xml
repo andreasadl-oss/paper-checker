@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Invented (ADR 0010): how extraction renders a document for the model (issue #45). -->
+<article xmlns:xlink="http://www.w3.org/1999/xlink" article-type="research-article">
+  <front>
+    <article-meta>
+      <article-id pub-id-type="pmcid">PMC0000046</article-id>
+      <title-group><article-title>An invented study of test Z</article-title></title-group>
+      <abstract><p id="a1">Test Z had a sensitivity of 90%.</p></abstract>
+    </article-meta>
+  </front>
+  <body>
+    <sec id="s1">
+      <title>Methods</title>
+      <p id="m1">Test Z was read by two readers against culture.</p>
+    </sec>
+    <sec id="s2">
+      <title>Results</title>
+      <p id="r1">Table 1 gives the counts; Figure 1 the ROC curve.</p>
+      <table-wrap id="t1">
+        <label>Table 1</label>
+        <caption><p>Counts for test Z by reader.</p></caption>
+        <table>
+          <thead>
+            <tr><th rowspan="2">Reader</th><th colspan="2">Culture</th></tr>
+            <tr><th>Positive</th><th>Negative</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>A</td><td>18<xref ref-type="table-fn" rid="t1fa">a</xref></td><td>3</td></tr>
+            <tr><td>B</td><td>17</td><td></td></tr>
+          </tbody>
+        </table>
+        <table-wrap-foot><fn id="t1fa"><label>a</label><p>Two samples were not cultured.</p></fn></table-wrap-foot>
+      </table-wrap>
+      <table-wrap id="t2">
+        <label>Table 2</label>
+        <caption><p>Counts for test Z by site.</p></caption>
+        <graphic xlink:href="t2.jpg"/>
+      </table-wrap>
+      <fig id="f1">
+        <label>Figure 1</label>
+        <caption><p>ROC curve of test Z.</p></caption>
+        <graphic xlink:href="f1.jpg"/>
+      </fig>
+    </sec>
+  </body>
+</article>
