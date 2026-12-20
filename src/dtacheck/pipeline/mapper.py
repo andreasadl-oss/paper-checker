@@ -93,10 +93,12 @@ def where(p: Pointer) -> str:
 @dataclass(frozen=True)
 class Variant:
     """Which variant of a group a call (or a variant's input error) is: the
-    field whose occurrences differ, the value used, and its place, from 1."""
+    field whose occurrences differ, the value used (as read), the places
+    that print it, and the variant's number, from 1, of how many."""
 
     field: str
     value: str
+    places: tuple[Pointer, ...]
     index: int
     of: int
 
@@ -270,10 +272,11 @@ def _map_unit(
     distinct = list(dict.fromkeys(read_values[field]))  # in the order first printed
     variants: list[Call | Unmapped] = []
     for i, value in enumerate(distinct, 1):
-        variant = Variant(field, value, i, len(distinct))
-        chosen = {f: (value if f == field else v) for f, v in agreed.items()}
-        own = {**places, field: tuple(o.source for o, r in zip(present[field], read_values[field]) if r == value)}
-        variants.append(_call(c.id, check, metric, inputs, chosen, own, variant))  # type: ignore[arg-type]
+        own_places = tuple(o.source for o, r in zip(present[field], read_values[field]) if r == value)
+        variant = Variant(field, value, own_places, i, len(distinct))
+        chosen = {f: v or value for f, v in agreed.items()}  # only `field` has no agreed value
+        own = {**places, field: own_places}
+        variants.append(_call(c.id, check, metric, inputs, chosen, own, variant))
     return VariantGroup(c.id, check, metric, field, tuple(variants))
 
 

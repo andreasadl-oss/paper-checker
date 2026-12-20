@@ -18,6 +18,24 @@ The papers (all invented, ADR 0010), and their outcomes worked by hand:
 - text_only (PMC0000044): n_pos only, so no group size: both units are
   extracted, neither is mapped (missing-group-size).
 - no_document: its document is not in the papers directory: not read.
+
+The variant rule (decided 2026-12-20), on variants (PMC0000048): four
+cohorts, each n_pos 50 and n_neg 40, specificity "90.0" in a "%" column
+(36/40 = 90.0%: fits), and the sensitivity printed in Table 1 and again
+in the text:
+
+- same-tier: "86%" (r1) and "86.0" (t1[1,1]). 43/50 = 86%, which fits
+  both: FEASIBLE twice, so one result, FEASIBLE. The variant reported is
+  the table cell's, variant 2.
+- tiers-differ: "86" (t1[2,1]) and "87%" (r2). 86 fits (43/50); for 87%
+  no TP fits (43/50 = 86%, 44/50 = 88%; the README's example): FEASIBLE
+  and INFEASIBLE, so no result: depends-on-occurrence, never a flag.
+- variant-error: "86.0" (t1[3,1]) and "0.86" (r3). Variant 1 reads 86.0
+  and 90.0 as percentages: FEASIBLE. Variant 2 has 0.86 and 90.0 without
+  "%", one at most 1 and one above: an input error. So no result:
+  depends-on-occurrence, with the reason kept.
+- two-fields: sensitivity "86.0" / "86%" and specificity "90.0" / "90%":
+  two fields differ, so no variants: occurrences-differ.
 """
 
 import json
@@ -69,7 +87,9 @@ def test_summary(corpus):
         "present": None,
         "extraction_failures": {"absent": 1, "no-such-target": 0, "not-body": 0, "image-table": 0},
         "extracted": {"papers": 3, "comparisons": 3, "calls": 3},
-        "not_mapped": {"input-error": zero(), "occurrences-differ": zero(), "missing-group-size": one()},
+        "not_mapped": {"input-error": zero(), "occurrences-differ": zero(), "missing-group-size": one(),
+                       "depends-on-occurrence": zero()},
+        "variant_groups": {"agree": zero(), "depends-on-occurrence": zero()},
         "mapped": {"papers": 2, "comparisons": 2, "calls": 2},
         "input_errors": zero(),
         "results": {"papers": 2, "comparisons": 2, "calls": 2},
@@ -83,7 +103,9 @@ def test_summary(corpus):
         "present": None,
         "extraction_failures": {"absent": 1, "no-such-target": 0, "not-body": 0, "image-table": 0},
         "extracted": {"papers": 2, "comparisons": 2, "calls": 2},
-        "not_mapped": {"input-error": zero(), "occurrences-differ": zero(), "missing-group-size": one()},
+        "not_mapped": {"input-error": zero(), "occurrences-differ": zero(), "missing-group-size": one(),
+                       "depends-on-occurrence": zero()},
+        "variant_groups": {"agree": zero(), "depends-on-occurrence": zero()},
         "mapped": one(),
         "input_errors": zero(),
         "results": one(),
@@ -134,3 +156,82 @@ def test_entry_point(corpus, capsys):
     assert main([str(records), str(papers), "--out", str(out)]) == 0
     assert (out / "summary.json").exists()
     assert "3 of 4 records read" in capsys.readouterr().out
+
+
+# --- The variant rule ----------------------------------------------------------------------
+
+@pytest.fixture
+def variants(tmp_path):
+    records, papers = tmp_path / "records", tmp_path / "papers"
+    records.mkdir()
+    papers.mkdir()
+    shutil.copy(FIXTURES / "pipeline" / "variants.json", records)
+    shutil.copy(FIXTURES / "pipeline" / "variants.xml", papers / "PMC0000048.xml")
+    return records, papers, tmp_path / "out"
+
+
+def test_variant_summary(variants):
+    summary = run_corpus(*variants)
+    no_tier = {"infeasible": zero(), "unusual_rounding": zero(), "feasible": zero(), "not_checkable": zero()}
+    two = {"papers": 1, "comparisons": 2, "calls": 2}
+    assert summary["checks"]["two-by-two"] == {
+        "declaration_source": "none",
+        "present": None,
+        "extraction_failures": {"absent": 0, "no-such-target": 0, "not-body": 0, "image-table": 0},
+        "extracted": {"papers": 1, "comparisons": 4, "calls": 4},
+        "not_mapped": {"input-error": zero(), "occurrences-differ": one(), "missing-group-size": zero(),
+                       "depends-on-occurrence": two},
+        "variant_groups": {"agree": one(), "depends-on-occurrence": two},
+        "mapped": one(),
+        "input_errors": zero(),
+        "results": one(),
+        "checked": one(),
+        "tiers": {**no_tier, "feasible": one()},
+        "notes": {},
+        "flags": zero(),
+    }
+    assert summary["checks"]["sens-spec-ci"]["variant_groups"] == {"agree": zero(), "depends-on-occurrence": zero()}
+
+
+def test_variants_that_agree_give_one_result_carrying_every_variant(variants):
+    _, _, out = variants
+    run_corpus(*variants)
+    doc = json.loads((out / "variants.json").read_text())
+    (result,) = doc["results"]
+    assert result["comparison"] == "same-tier"
+    assert result["tier"] == "feasible"
+    assert result["label"] == (
+        "same-tier | variant 2/2 of sensitivity | n_pos: m1 | n_neg: m1 | sensitivity: t1[1,1] | specificity: t1[1,2]"
+    )
+    assert result["inputs"]["sensitivity"] == "86.0"
+    differ = result["occurrences_differ"]
+    assert (differ["field"], differ["reported"], differ["reported_because"]) == ("sensitivity", 2, "table cell")
+    assert [(v["variant"], v["value"], v["places"], v["tier"], v["notes"]) for v in differ["variants"]] == [
+        (1, "86%", ["r1"], "feasible", []),
+        (2, "86.0", ["t1[1,1]"], "feasible", []),
+    ]
+    assert doc["summary"]["tiers"]["feasible"] == 1
+    assert "framing" not in doc  # no flag: the infeasible variant gives none
+
+
+def test_variants_that_differ_give_no_result_but_are_kept(variants):
+    _, _, out = variants
+    run_corpus(*variants)
+    doc = json.loads((out / "variants.json").read_text())
+    tiers_differ, variant_error, two_fields = doc["not_mapped"]
+    assert (tiers_differ["comparison"], tiers_differ["reason"], tiers_differ["fields"]) == (
+        "tiers-differ", "depends-on-occurrence", ["sensitivity"])
+    assert [(v["variant"], v["value"], v["places"], v["tier"]) for v in tiers_differ["variants"]] == [
+        (1, "86", ["t1[2,1]"], "feasible"),
+        (2, "87%", ["r2"], "infeasible"),
+    ]
+    assert (variant_error["comparison"], variant_error["reason"]) == ("variant-error", "depends-on-occurrence")
+    first, second = variant_error["variants"]
+    assert (first["variant"], first["value"], first["tier"]) == (1, "86.0", "feasible")
+    assert (second["variant"], second["value"], second["places"]) == (2, "0.86", ["r3"])
+    assert "tier" not in second and "some above 1 and some at most 1" in second["input_error"]
+    assert "input error" in variant_error["detail"]
+    assert (two_fields["comparison"], two_fields["reason"], two_fields["fields"]) == (
+        "two-fields", "occurrences-differ", ["sensitivity", "specificity"])
+    assert "variants" not in two_fields
+    assert doc["input_errors"] == []
