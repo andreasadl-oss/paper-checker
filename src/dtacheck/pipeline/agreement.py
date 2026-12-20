@@ -30,16 +30,7 @@ from dtacheck.errors import InputError
 from dtacheck.pipeline.mapper import field_kind, stated_percent, where
 from dtacheck.pipeline.read import Verdict, agree, read
 from dtacheck.schema.provenance import Verified, VerifiedRecord
-from dtacheck.schema.record import (
-    REGRESSION_VALUE_FIELDS,
-    SUMMARY_VALUE_FIELDS,
-    TEST_VALUE_FIELDS,
-    VALUE_FIELDS,
-    Comparison,
-    HypothesisTest,
-    RegressionRow,
-    Summary,
-)
+from dtacheck.schema.record import Item
 
 __all__ = ["Diagnostic", "Disagreement", "diagnose"]
 
@@ -79,8 +70,7 @@ class Diagnostic:
                 "disagreements": [d.to_json() for d in self.disagreements]}
 
 
-def _verdict(c: Comparison[Verified] | Summary[Verified] | HypothesisTest[Verified] | RegressionRow[Verified],
-             field: str, occurrences: list[Verified]) -> Verdict:
+def _verdict(c: Item, field: str, occurrences: list[Verified]) -> Verdict:
     kind = field_kind(field)
     try:
         values = [read(o.text, kind) for o in occurrences]
@@ -100,8 +90,10 @@ def diagnose(record: VerifiedRecord) -> Diagnostic:
     disagreements: list[Disagreement] = []
     for c in record.groups:
         for field, occurrences in c.values().items():
-            value = (field in VALUE_FIELDS + SUMMARY_VALUE_FIELDS + TEST_VALUE_FIELDS + REGRESSION_VALUE_FIELDS
-                     or field.startswith("counts["))
+            # A value field is one its item type declares a kind for (a
+            # name, such as index_test or variable, is none); a test's
+            # counts cells are counts.
+            value = field in c.KINDS or field.startswith("counts[")
             if not value or len(occurrences) < 2:
                 continue
             verdict = _verdict(c, field, occurrences)

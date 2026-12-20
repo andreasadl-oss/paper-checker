@@ -318,3 +318,15 @@ def test_occurrences_reading_the_same_are_one_variant_place_each():
         "c1 | variant 1/2 of sensitivity | n_total: x0 | sensitivity: x1, x3",
         "c1 | variant 2/2 of sensitivity | n_total: x0 | sensitivity: x2",
     ]
+
+
+def test_a_field_no_item_type_declares_has_no_kind():
+    # Kinds are declared per item type: a name (index_test) or a misspelt
+    # field is an error, never read as a proportion by default.
+    from dtacheck.pipeline.mapper import field_kind
+
+    assert (field_kind("sensitivity_ci_lower"), field_kind("s1.mean"), field_kind("counts[0][1]")) == (
+        "proportion", "measure", "count")
+    for name in ("index_test", "sensitivty"):
+        with pytest.raises(ValueError, match="kind"):
+            field_kind(name)

@@ -50,10 +50,10 @@ from typing import Literal, Sequence
 from dtacheck.errors import InputError
 from dtacheck.reported import Interval, Reported, ReportedP
 from dtacheck.schema.provenance import normalise
+from dtacheck.schema.record import Kind
 
 __all__ = ["Kind", "Verdict", "agree", "decided", "most_precise", "read", "scale_contradicted"]
 
-Kind = Literal["count", "proportion", "measure", "p", "sidedness"]
 Verdict = Literal["agree", "disagree", "undecidable"]
 
 _MIDDLE_DOT = re.compile(r"(?<=\d)\u00b7(?=\d)")

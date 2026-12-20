@@ -113,14 +113,11 @@ from dtacheck.pipeline.read import Kind, agree, decided, most_precise, read, sca
 from dtacheck.reported import Reported
 from dtacheck.schema.provenance import Verified, VerifiedRecord, place
 from dtacheck.schema.record import (
-    COUNT_FIELDS,
-    SUMMARY_COUNT_FIELDS,
-    SUMMARY_MEASURE_FIELDS,
-    REGRESSION_MEASURE_FIELDS,
-    TEST_COUNT_FIELDS,
-    TEST_STATISTIC_FIELDS,
+    FIELD_KINDS,
+    METRICS,
     Comparison,
     HypothesisTest,
+    Item,
     Pointer,
     RegressionRow,
     Summary,
@@ -138,13 +135,10 @@ CHECKS = ("two-by-two", "sens-spec-ci", "summary-order", "sd-range", "independen
 # test's or regression row's sidedness is an extracted fact, #68, #69).
 DECLARATION_SOURCE: Mapping[str, str] = {check: "none" for check in CHECKS}
 
-_Group = Comparison[Verified] | Summary[Verified] | HypothesisTest[Verified] | RegressionRow[Verified]
-
 _SIZES = ("n_pos", "n_neg", "n_total")
-_METRICS = ("sensitivity", "specificity", "ppv", "npv", "accuracy", "prevalence")
 _CELLS = ("tp", "fp", "fn", "tn")
 # The inputs both checks share, in the registry's order.
-_TWO_BY_TWO = _SIZES + _METRICS + _CELLS
+_TWO_BY_TWO = _SIZES + METRICS + _CELLS
 CI_METRICS = ("sensitivity", "specificity")  # the metrics sens-spec-ci takes a CI for
 
 Reason = Literal["input-error", "occurrences-differ", "missing-group-size", "missing-input"]
@@ -294,14 +288,16 @@ def field_kind(field: str) -> Kind:
     #67, a test statistic, #68, or a regression row's coefficient, SE, CI
     limit or statistic, #69), a p or a sidedness (#68). A field of a
     summary a test compares is named `<summary id>.<field>` ("s1.mean"), a
-    cell of a test's counts `counts[i][j]`."""
+    cell of a test's counts `counts[i][j]`. Kinds are declared per item
+    type (`KINDS` on the record's models); a field none declares is an
+    error, never a guess."""
     name = field.rsplit(".", 1)[-1]
-    if name.startswith("counts[") or name in COUNT_FIELDS + SUMMARY_COUNT_FIELDS + TEST_COUNT_FIELDS:
+    if name.startswith("counts["):
         return "count"
-    if name in ("p", "sidedness"):
-        return name  # type: ignore[return-value]
-    measures = SUMMARY_MEASURE_FIELDS + TEST_STATISTIC_FIELDS + REGRESSION_MEASURE_FIELDS
-    return "measure" if name in measures else "proportion"
+    try:
+        return FIELD_KINDS[name]
+    except KeyError:
+        raise ValueError(f"no item type declares a kind for the field {field!r}") from None
 
 
 @dataclass(frozen=True)
@@ -322,7 +318,7 @@ class _Unit:
     error: tuple[tuple[str, ...], str] | None = None
 
 
-def _units(c: _Group,
+def _units(c: Item,
            summaries: Mapping[str, Summary[Verified]]) -> list[_Unit]:
     """Each unit of the comparison, summary, test or regression row that
     has a value extracted, in order."""
@@ -465,14 +461,14 @@ def _covers(scale: Verified, occurrence: Pointer) -> bool:
     return occurrence == at
 
 
-def stated_percent(c: _Group, field: str) -> list[bool]:
+def stated_percent(c: Item, field: str) -> list[bool]:
     """For each occurrence of a field, whether a verified stated scale
     covers it (always false for a count)."""
     scales = c.scales().get(field, [])
     return [any(_covers(s, o.source) for s in scales) for o in getattr(c, field)]
 
 
-def _scale_places(c: _Group, field: str, places: tuple[Pointer, ...]) -> tuple[Pointer, ...]:
+def _scale_places(c: Item, field: str, places: tuple[Pointer, ...]) -> tuple[Pointer, ...]:
     """The stated scales covering any of these places of the field."""
     return tuple(s.source for s in c.scales().get(field, []) if any(_covers(s, p) for p in places))
 
@@ -504,7 +500,7 @@ def _percent(values: Mapping[str, str]) -> bool:
     return bool(above)
 
 
-def _map_unit(c: _Group, unit: _Unit
+def _map_unit(c: Item, unit: _Unit
               ) -> Call | VariantGroup | Unmapped:
     check, metric, present = unit.check, unit.metric, unit.present
 
@@ -570,7 +566,7 @@ def _map_unit(c: _Group, unit: _Unit
 
 
 def _call(
-    c: _Group, unit: _Unit,
+    c: Item, unit: _Unit,
     chosen: dict[str, tuple[str, ScaleSource]], places: dict[str, tuple[Pointer, ...]], variant: Variant | None,
 ) -> Call | Unmapped:
     """The call with one value per field (as read, on its decided scale),

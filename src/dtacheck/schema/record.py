@@ -30,20 +30,26 @@ provenance check (`Verified` occurrences, with their spans;
 
 from __future__ import annotations
 
-from typing import Annotated, Generic, Literal, Sequence, TypeVar
+from typing import Annotated, ClassVar, Generic, Literal, Mapping, Sequence, TypeVar
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 __all__ = [
-    "CI_FIELDS", "COUNT_FIELDS", "FIELDS", "METRICS", "PROPORTION_FIELDS", "SCALE_FIELDS", "SCHEMA_VERSION",
+    "CI_FIELDS", "COUNT_FIELDS", "FIELDS", "FIELD_KINDS", "ITEM_TYPES", "METRICS", "PROPORTION_FIELDS", "SCALE_FIELDS", "SCHEMA_VERSION",
     "SUMMARY_COUNT_FIELDS", "SUMMARY_FIELDS", "SUMMARY_MEASURE_FIELDS", "SUMMARY_VALUE_FIELDS", "TEST_COUNT_FIELDS",
     "TEST_FIELDS", "TEST_STATISTIC_FIELDS", "TEST_VALUE_FIELDS", "VALUE_FIELDS", "REGRESSION_FIELDS",
     "REGRESSION_MEASURE_FIELDS", "REGRESSION_VALUE_FIELDS",
-    "CaptionPointer", "CellPointer", "Comparison", "FigureCaptionPointer", "FootnotePointer", "HypothesisTest",
-    "PaperRecord", "Pointer", "Printed", "Qualifier", "RegressionRow", "Summary", "TextPointer",
+    "CaptionPointer", "CellPointer", "Comparison", "FigureCaptionPointer", "FootnotePointer", "HypothesisTest", "Item",
+    "Kind", "PaperRecord", "Pointer", "Printed", "Qualifier", "RegressionRow", "Summary", "TextPointer",
 ]
 
 SCHEMA_VERSION = 1
+
+# How a value field's printed strings are read (pipeline/read.py): a count,
+# a proportion (a DTA metric or CI limit), a measure (a summary's
+# statistic, a test statistic, a regression row's coefficient, SE, CI limit
+# or statistic), a p or a sidedness.
+Kind = Literal["count", "proportion", "measure", "p", "sidedness"]
 
 # Named as the checks' inputs (`dtacheck two-by-two --help`).
 COUNT_FIELDS = ("n_pos", "n_neg", "n_total", "tp", "fp", "fn", "tn")
@@ -163,6 +169,12 @@ class Comparison(_Model, Generic[V]):
     paper. Different prints at one pointer (two values in one paragraph)
     are two places. A verified record has distinct places (pointer and
     print) per field (`VerifiedRecord`)."""
+    # Per-type facts (class constants, not fields): the fields that list
+    # occurrences (qualifiers aside), and each value field's kind.
+    OCCURRENCE_FIELDS: ClassVar[tuple[str, ...]] = FIELDS + SCALE_FIELDS
+    KINDS: ClassVar[Mapping[str, Kind]] = {
+        **dict.fromkeys(COUNT_FIELDS, "count"), **dict.fromkeys(PROPORTION_FIELDS, "proportion")}
+
     id: str = Field(min_length=1)  # unique within the record, e.g. "c1"
     index_test: list[V] = []
     reference_standard: list[V] = []
@@ -238,6 +250,10 @@ class Summary(_Model, Generic[V]):
     comparison's, each field lists occurrences; an empty list is absent.
     A range "23.0–45.0" gives a minimum and a maximum, an IQR "28.0–40.0" a
     q1 and a q3; an IQR printed as one width has no field."""
+    OCCURRENCE_FIELDS: ClassVar[tuple[str, ...]] = SUMMARY_FIELDS
+    KINDS: ClassVar[Mapping[str, Kind]] = {
+        **dict.fromkeys(SUMMARY_COUNT_FIELDS, "count"), **dict.fromkeys(SUMMARY_MEASURE_FIELDS, "measure")}
+
     id: str = Field(min_length=1)  # unique within the record, with the comparisons' ids, e.g. "s1"
     variable: list[V] = []
     qualifiers: list[Qualifier[V]] = []
@@ -278,6 +294,12 @@ class HypothesisTest(_Model, Generic[V]):
     link inside the record, not a printed value. `counts` is its table of
     counts, rows of cells, each cell a list of occurrences (an empty cell:
     not printed)."""
+    # The cells of the table of counts (`counts[i][j]`) are counts too.
+    OCCURRENCE_FIELDS: ClassVar[tuple[str, ...]] = TEST_FIELDS
+    KINDS: ClassVar[Mapping[str, Kind]] = {
+        **dict.fromkeys(TEST_STATISTIC_FIELDS, "measure"), **dict.fromkeys(TEST_COUNT_FIELDS, "count"),
+        "p": "p", "sidedness": "sidedness"}
+
     id: str = Field(min_length=1)  # unique within the record, with the comparisons' and summaries' ids, e.g. "h1"
     variable: list[V] = []
     qualifiers: list[Qualifier[V]] = []
@@ -328,6 +350,10 @@ class RegressionRow(_Model, Generic[V]):
     in v1 (odds-ratio-ci needs the CI declared Wald, a rule: #49).
     `sidedness` lists the places stating the test two- or one-sided, as a
     hypothesis test's."""
+    OCCURRENCE_FIELDS: ClassVar[tuple[str, ...]] = REGRESSION_FIELDS
+    KINDS: ClassVar[Mapping[str, Kind]] = {
+        **dict.fromkeys(REGRESSION_MEASURE_FIELDS, "measure"), "df": "count", "p": "p", "sidedness": "sidedness"}
+
     id: str = Field(min_length=1)  # unique within the record, with every other list's ids, e.g. "b1"
     variable: list[V] = []
     qualifiers: list[Qualifier[V]] = []
@@ -351,10 +377,28 @@ class RegressionRow(_Model, Generic[V]):
         return {name: occ for name in REGRESSION_FIELDS if (occ := getattr(self, name))}
 
 
-Group = Comparison | Summary | HypothesisTest | RegressionRow
+# An item (GLOSSARY.md): any one entry of a paper record's lists. A new
+# list type is added here, with its OCCURRENCE_FIELDS and KINDS.
+Item = Comparison | Summary | HypothesisTest | RegressionRow
+ITEM_TYPES: tuple[type[Comparison] | type[Summary] | type[HypothesisTest] | type[RegressionRow], ...] = (
+    Comparison, Summary, HypothesisTest, RegressionRow)
 
 
-def _unique_ids(groups: Sequence[Group]) -> Sequence[Group]:
+def _field_kinds() -> dict[str, Kind]:
+    kinds: dict[str, Kind] = {}
+    for t in ITEM_TYPES:
+        for name, kind in t.KINDS.items():
+            if kinds.setdefault(name, kind) != kind:
+                raise TypeError(f"field {name!r} has two kinds: {kinds[name]} and {kind}")
+    return kinds
+
+
+# Every value field of every item type, by name, with its kind (a name
+# shared by two types, such as `p`, has one kind).
+FIELD_KINDS: Mapping[str, Kind] = _field_kinds()
+
+
+def _unique_ids(groups: Sequence[Item]) -> Sequence[Item]:
     ids = [c.id for c in groups]
     dupes = sorted({i for i in ids if ids.count(i) > 1})
     if dupes:

@@ -26,16 +26,13 @@ from pydantic import Field, model_validator
 
 from dtacheck.adapters.jats import Document
 from dtacheck.schema.record import (
-    FIELDS,
     SCALE_FIELDS,
-    SUMMARY_FIELDS,
-    REGRESSION_FIELDS,
-    TEST_FIELDS,
     CaptionPointer,
     CellPointer,
     Comparison,
     FigureCaptionPointer,
     HypothesisTest,
+    Item,
     PaperRecord,
     Pointer,
     Printed,
@@ -190,8 +187,7 @@ class VerifiedRecord(_Model):
     failures: list[Failure] = []
 
     @property
-    def groups(self) -> list[Comparison[Verified] | Summary[Verified] | HypothesisTest[Verified]
-                             | RegressionRow[Verified]]:
+    def groups(self) -> list[Item]:
         """The comparisons, summaries, tests and regression rows, in that order."""
         return [*self.comparisons, *self.summaries, *self.tests, *self.regressions]
 
@@ -202,7 +198,7 @@ class VerifiedRecord(_Model):
         # `verify` drops a print repeated at one pointer; a verified record
         # never has one.
         for c in groups:
-            lists = [(name, getattr(c, name)) for name in _names(c)]
+            lists = [(name, getattr(c, name)) for name in c.OCCURRENCE_FIELDS]
             lists += [(f"qualifiers[{k}]", q.value) for k, q in enumerate(c.qualifiers)]
             if isinstance(c, HypothesisTest):
                 lists += list(c.cells().items())
@@ -226,16 +222,6 @@ class VerifiedRecord(_Model):
         (fields with none left out; qualifiers aside). For the mappers (#46)
         and for comparing a value's occurrences with each other."""
         return {c.id: c.values() for c in self.groups}
-
-
-def _names(c: Comparison | Summary | HypothesisTest | RegressionRow) -> tuple[str, ...]:
-    """The fields of a comparison, summary, test or regression row that
-    list occurrences (qualifiers and a test's counts aside)."""
-    if isinstance(c, Comparison):
-        return FIELDS + SCALE_FIELDS
-    if isinstance(c, RegressionRow):
-        return REGRESSION_FIELDS
-    return SUMMARY_FIELDS if isinstance(c, Summary) else TEST_FIELDS
 
 
 # --- The check -------------------------------------------------------------------------------
@@ -309,7 +295,7 @@ def verify(record: PaperRecord, document: Document) -> VerifiedRecord:
         raise ValueError(f"the record is for {record.document!r}, the document is {document.id!r}")
     failures: list[Failure] = []
 
-    def check(c: Comparison | Summary | HypothesisTest | RegressionRow, name: str, occurrences: list[Printed]) -> list[Verified]:
+    def check(c: Item, name: str, occurrences: list[Printed]) -> list[Verified]:
         kept: list[Verified] = []
         seen: set[tuple[Pointer, str]] = set()
         for o in occurrences:
@@ -322,10 +308,9 @@ def verify(record: PaperRecord, document: Document) -> VerifiedRecord:
                 failures.append(Failure(item=c.id, field=name, text=o.text, source=o.source, reason=result))
         return kept
 
-    def checked(c: Comparison[Printed] | Summary[Printed] | HypothesisTest[Printed] | RegressionRow[Printed]
-                ) -> dict[str, object]:
+    def checked(c: Item) -> dict[str, object]:
         kept: dict[str, object] = {"id": c.id}
-        for name in _names(c):
+        for name in c.OCCURRENCE_FIELDS:
             kept[name] = check(c, name, getattr(c, name))
         if isinstance(c, HypothesisTest):
             # A cell whose occurrences all fail is left empty: the table
