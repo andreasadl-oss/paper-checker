@@ -17,7 +17,11 @@ Then the provenance check's `normalise` (whitespace, minus signs, `87 %`
 matched them.
 
 Then whether the occurrences of a field agree (`agree`, #63), and which one
-the mapper uses when they do (`most_precise`).
+the mapper uses when they do (`most_precise`), each occurrence on its
+decided scale (#66): its own `%` sign; else a stated percent (a header
+"Sensitivity (%)", passed as `stated`); else the guess from the values
+printed with neither. A stated percent that only a proportion reading fits
+is a contradiction (`scale_contradicted`), never resolved.
 """
 
 from __future__ import annotations
@@ -30,7 +34,7 @@ from dtacheck.errors import InputError
 from dtacheck.reported import Interval, Reported
 from dtacheck.schema.provenance import normalise
 
-__all__ = ["Kind", "Verdict", "agree", "most_precise", "read"]
+__all__ = ["Kind", "Verdict", "agree", "decided", "most_precise", "read", "scale_contradicted"]
 
 Kind = Literal["count", "proportion"]
 Verdict = Literal["agree", "disagree", "undecidable"]
@@ -61,6 +65,16 @@ def read(printed: str, kind: Kind) -> str:
     return text
 
 
+def decided(values: Sequence[str], stated: Sequence[bool] | None) -> list[str]:
+    """Each value (already `read`) with its stated percent written on as the
+    sign a check reads: "0.8" under "Prevalence (%)" -> "0.8%". A value with
+    its own sign, or with no stated scale, is left as it is."""
+    if stated is None:
+        return list(values)
+    assert len(stated) == len(values)
+    return [v + "%" if s and not v.endswith("%") else v for v, s in zip(values, stated)]
+
+
 def _intervals(values: Sequence[str], kind: Kind) -> list[Interval] | None:
     """The true values each occurrence (already `read`) stands for, on one
     scale, or None if no one scale reads them all.
@@ -81,8 +95,11 @@ def _intervals(values: Sequence[str], kind: Kind) -> list[Interval] | None:
     return [Reported(v, percent=bool(above)).conventional() for v in values]
 
 
-def agree(values: Sequence[str], kind: Kind) -> Verdict:
+def agree(values: Sequence[str], kind: Kind, stated: Sequence[bool] | None = None) -> Verdict:
     """Whether a field's occurrences, each already `read`, agree (#63).
+    `stated[k]`: occurrence k is covered by a verified stated percent (#66),
+    and is read as a percentage, as if printed with "%"; the guess reads
+    only the values with neither.
 
     Two printed values agree if some true value is consistent with both:
     their rounding intervals (`Reported.conventional()`, on one scale; see
@@ -102,7 +119,7 @@ def agree(values: Sequence[str], kind: Kind) -> Verdict:
     one point. Two values printed at the same precision that differ (86%,
     87%) then never agree, however rounded.
     """
-    intervals = _intervals(values, kind)
+    intervals = _intervals(decided(values, stated), kind)
     if intervals is None:
         return "undecidable"
     if kind == "count":
@@ -111,15 +128,30 @@ def agree(values: Sequence[str], kind: Kind) -> Verdict:
     return "agree" if lo < hi or len(intervals) == 1 else "disagree"
 
 
-def most_precise(values: Sequence[str], kind: Kind, cells: Sequence[bool]) -> int:
+def most_precise(values: Sequence[str], kind: Kind, cells: Sequence[bool],
+                 stated: Sequence[bool] | None = None) -> int:
     """The index of the occurrence to use for a field whose occurrences
     `agree`: the most precise (the most decimals on one scale, i.e. the
     narrowest interval: "0.861" is 86.1%, a decimal more than "86%"); among
     equally precise ones, the first printed in a table cell (`cells`), else
-    the first printed."""
-    intervals = _intervals(values, kind)
+    the first printed. `stated` as for `agree`."""
+    intervals = _intervals(decided(values, stated), kind)
     assert intervals is not None, "the occurrences must agree"
     widths = [i.hi - i.lo for i in intervals]
     best = min(widths)
     tied = [k for k, w in enumerate(widths) if w == best]
     return next((k for k in tied if cells[k]), tied[0])
+
+
+def scale_contradicted(values: Sequence[str], stated: Sequence[bool]) -> bool:
+    """Whether a proportion field's stated percent contradicts its other
+    places (#66): read on the decided scale, the occurrences do not agree,
+    but read with each stated value at most 1 as a proportion instead (its
+    "%" ignored), they do. "0.86" under "Sensitivity (%)" beside "86.0" or
+    "86%" is one. A lone value under "%" never is: "0.8" under
+    "Prevalence (%)" is 0.8%. Values that disagree either way are a plain
+    disagreement, for the variant rule."""
+    if agree(values, "proportion", stated) == "agree":
+        return False
+    as_proportion = [s and Reported(v).exact().lo > 1 for v, s in zip(values, stated)]
+    return as_proportion != list(stated) and agree(values, "proportion", as_proportion) == "agree"

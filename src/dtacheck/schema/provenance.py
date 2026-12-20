@@ -8,6 +8,10 @@ failure**, with a reason, and counted; the field's other occurrences stay.
 It is never repaired and never looked for elsewhere. Only the JATS body is
 read (spec #54): a pointer into the abstract fails, and so does a pointer
 into a cell of a table printed only as an image.
+
+A stated scale (`<field>_scale`, issue #66) is checked the same way, and
+must also state a percent ("%" not right after a digit, or "percent"):
+otherwise it is dropped as `not-a-scale`.
 """
 
 from __future__ import annotations
@@ -20,6 +24,7 @@ from pydantic import Field, field_validator, model_validator
 from dtacheck.adapters.jats import Document
 from dtacheck.schema.record import (
     FIELDS,
+    SCALE_FIELDS,
     CaptionPointer,
     CellPointer,
     Comparison,
@@ -33,7 +38,7 @@ from dtacheck.schema.record import (
     _unique_ids,
 )
 
-__all__ = ["REASONS", "Failure", "Verified", "VerifiedRecord", "normalise", "verify"]
+__all__ = ["REASONS", "Failure", "Verified", "VerifiedRecord", "normalise", "states_percent", "verify"]
 
 # --- Normalisation ---------------------------------------------------------------------------
 
@@ -107,8 +112,18 @@ def _find(printed: str, target: str) -> tuple[int, int] | None:
 
 # --- Results ---------------------------------------------------------------------------------
 
-Reason = Literal["absent", "no-such-target", "not-body", "image-table", "duplicate"]
-REASONS: tuple[Reason, ...] = ("absent", "no-such-target", "not-body", "image-table", "duplicate")
+Reason = Literal["absent", "no-such-target", "not-body", "image-table", "duplicate", "not-a-scale"]
+REASONS: tuple[Reason, ...] = ("absent", "no-such-target", "not-body", "image-table", "duplicate", "not-a-scale")
+
+# What states a percent scale (issue #66): "percent" in any case
+# ("percentages", "Percent"), or a "%" not right after a digit ("(%)", ", %";
+# the "%" of "95%" is a value's sign, not a statement about a column).
+_STATES_PERCENT = re.compile(r"(?i)percent|(?<![\d.])%")
+
+
+def states_percent(printed: str) -> bool:
+    """Whether a printed scale marker states a percent scale."""
+    return bool(_STATES_PERCENT.search(normalise(printed)))
 
 
 class Verified(Printed):
@@ -145,7 +160,7 @@ class VerifiedRecord(_Model):
     def _distinct(self) -> VerifiedRecord:
         # `verify` drops repeated pointers; a verified record never has one.
         for c in self.comparisons:
-            lists = [(name, getattr(c, name)) for name in FIELDS]
+            lists = [(name, getattr(c, name)) for name in FIELDS + SCALE_FIELDS]
             lists += [(f"qualifiers[{k}]", q.value) for k, q in enumerate(c.qualifiers)]
             for name, occurrences in lists:
                 sources = [o.source for o in occurrences]
@@ -195,13 +210,15 @@ def _target(source: Pointer, doc: Document) -> str | Reason:
         return "no-such-target"
 
 
-def _check(occurrence: Printed, doc: Document) -> Verified | Reason:
+def _check(occurrence: Printed, doc: Document, scale: bool = False) -> Verified | Reason:
     target = _target(occurrence.source, doc)
     if target in REASONS:
         return target  # type: ignore[return-value]
     span = _find(occurrence.text, target)
     if span is None:
         return "absent"
+    if scale and not states_percent(occurrence.text):
+        return "not-a-scale"
     start, end = span
     return Verified(text=occurrence.text, source=occurrence.source, start=start, end=end,
                     found=target[start:end])
@@ -224,7 +241,8 @@ def verify(record: PaperRecord, document: Document) -> VerifiedRecord:
         kept: list[Verified] = []
         seen: set[Pointer] = set()
         for o in occurrences:
-            result: Verified | Reason = "duplicate" if o.source in seen else _check(o, document)
+            result: Verified | Reason = (
+                "duplicate" if o.source in seen else _check(o, document, scale=name in SCALE_FIELDS))
             seen.add(o.source)
             if isinstance(result, Verified):
                 kept.append(result)
@@ -235,7 +253,7 @@ def verify(record: PaperRecord, document: Document) -> VerifiedRecord:
     comparisons: list[Comparison[Verified]] = []
     for c in record.comparisons:
         kept: dict[str, object] = {"id": c.id}
-        for name in FIELDS:
+        for name in FIELDS + SCALE_FIELDS:
             kept[name] = check(c, name, getattr(c, name))
         # A qualifier none of whose occurrences passes is dropped from the
         # list; its failures keep the comparison id, so a mapper can tell

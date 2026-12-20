@@ -307,7 +307,7 @@ def test_failures_are_recorded_and_counted_per_paper():
     })
     verified = verify(record, DOC)
     assert verified.failure_counts() == {
-        "absent": 3, "no-such-target": 2, "not-body": 1, "image-table": 1, "duplicate": 0,
+        "absent": 3, "no-such-target": 2, "not-body": 1, "image-table": 1, "duplicate": 0, "not-a-scale": 0,
     }
     assert verified.n_failures == 7
     assert [(f.comparison, f.field, f.reason) for f in verified.failures] == [
@@ -343,7 +343,7 @@ def test_a_pointer_repeated_in_one_field_keeps_the_first_and_counts_a_duplicate(
         ("c1", "sensitivity", "0.87", "cell", "duplicate"),
     ]
     assert verified.failure_counts() == {
-        "absent": 0, "no-such-target": 0, "not-body": 0, "image-table": 0, "duplicate": 1,
+        "absent": 0, "no-such-target": 0, "not-body": 0, "image-table": 0, "duplicate": 1, "not-a-scale": 0,
     }
 
 

@@ -27,7 +27,8 @@ from typing import Annotated, Generic, Literal, TypeVar
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 __all__ = [
-    "CI_FIELDS", "COUNT_FIELDS", "FIELDS", "METRICS", "SCHEMA_VERSION", "VALUE_FIELDS",
+    "CI_FIELDS", "COUNT_FIELDS", "FIELDS", "METRICS", "PROPORTION_FIELDS", "SCALE_FIELDS", "SCHEMA_VERSION",
+    "VALUE_FIELDS",
     "CaptionPointer", "CellPointer", "Comparison", "FigureCaptionPointer", "FootnotePointer",
     "PaperRecord", "Pointer", "Printed", "Qualifier", "TextPointer",
 ]
@@ -38,9 +39,14 @@ SCHEMA_VERSION = 1
 COUNT_FIELDS = ("n_pos", "n_neg", "n_total", "tp", "fp", "fn", "tn")
 METRICS = ("sensitivity", "specificity", "ppv", "npv", "accuracy", "prevalence")
 CI_FIELDS = tuple(f"{m}_ci_{side}" for m in METRICS for side in ("lower", "upper"))
-VALUE_FIELDS = COUNT_FIELDS + METRICS + CI_FIELDS
-# Every field of a comparison that lists occurrences, qualifiers aside.
+PROPORTION_FIELDS = METRICS + CI_FIELDS
+VALUE_FIELDS = COUNT_FIELDS + PROPORTION_FIELDS
+# Every field of a comparison that lists occurrences, qualifiers and
+# stated scales aside.
 FIELDS = ("index_test", "reference_standard") + VALUE_FIELDS
+# The places that state a proportion field's values are percentages
+# (issue #66): `sensitivity_scale` for `sensitivity`, and so on.
+SCALE_FIELDS = tuple(f"{f}_scale" for f in PROPORTION_FIELDS)
 
 
 class _Model(BaseModel):
@@ -150,9 +156,38 @@ class Comparison(_Model, Generic[V]):
     prevalence_ci_lower: list[V] = []
     prevalence_ci_upper: list[V] = []
 
+    # Stated scales (issue #66): every place that states the field's values
+    # are percentages (a header "Sensitivity (%)", a caption "values are
+    # percentages"), the printed text being the marker ("%", "percentages").
+    # Only a percent is stated this way; an empty list states nothing.
+    sensitivity_scale: list[V] = []
+    sensitivity_ci_lower_scale: list[V] = []
+    sensitivity_ci_upper_scale: list[V] = []
+    specificity_scale: list[V] = []
+    specificity_ci_lower_scale: list[V] = []
+    specificity_ci_upper_scale: list[V] = []
+    ppv_scale: list[V] = []
+    ppv_ci_lower_scale: list[V] = []
+    ppv_ci_upper_scale: list[V] = []
+    npv_scale: list[V] = []
+    npv_ci_lower_scale: list[V] = []
+    npv_ci_upper_scale: list[V] = []
+    accuracy_scale: list[V] = []
+    accuracy_ci_lower_scale: list[V] = []
+    accuracy_ci_upper_scale: list[V] = []
+    prevalence_scale: list[V] = []
+    prevalence_ci_lower_scale: list[V] = []
+    prevalence_ci_upper_scale: list[V] = []
+
+    def scales(self) -> dict[str, list[V]]:
+        """The places stating a percent scale, per proportion field that has
+        any (keyed by the value field: "sensitivity", not
+        "sensitivity_scale")."""
+        return {name: occ for name in PROPORTION_FIELDS if (occ := getattr(self, f"{name}_scale"))}
+
     def values(self) -> dict[str, list[V]]:
-        """The occurrences of each field present (qualifiers aside), in
-        field order."""
+        """The occurrences of each field present (qualifiers and stated
+        scales aside), in field order."""
         return {name: occ for name in FIELDS if (occ := getattr(self, name))}
 
 

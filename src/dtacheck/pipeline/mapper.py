@@ -44,27 +44,44 @@ scales is an input error (an `Unmapped` in the group); the runner then
 gives the group no result. The runner runs every variant and keeps a
 result only if all give the same tier (`runner.py`).
 
-**Scale.** A check call has one `percent` switch for every printed value
-without `%`. A value with `%` is a percentage by its sign. Values without
-it are read as percentages (percent = true) if they are all above 1, since
-a proportion is at most 1 (a table column headed "Sensitivity, %"), and
-as proportions if they are all at most 1. A mix is an input error.
+**Scale** (#66). Each value's scale is decided, in order, by:
+
+1. **sign**: a `%` printed on the value;
+2. **stated**: a verified stated scale (`<field>_scale`) that covers the
+   occurrence: one pointing into a table (a header cell, its caption or a
+   footnote) covers the field's occurrences in that table's cells; one in
+   a paragraph or a figure caption covers occurrences at that same place.
+   The value is then passed with a `%` written on ("0.8" under
+   "Prevalence (%)" -> "0.8%"), as a check reads a sign;
+3. **guess**: the call's one `percent` switch, for the values left: true
+   if they are all above 1 (a proportion is at most 1), false if all are
+   at most 1 (or none is left). A mix is an input error.
+
+A stated percent that contradicts the field's other places (`read.py`,
+`scale_contradicted`: "0.86" under "Sensitivity (%)" beside "86%") is an
+input error, never resolved. A lone value under "%" is taken as stated:
+"0.8" under "Prevalence (%)" is 0.8%. Since only a percent is stated, a
+`%` sign never contradicts a stated scale. Every input error about the
+scale (a contradiction, or a guess that cannot read the values) is marked
+`scale`, and each call names where each value's scale came from (`scales`).
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
+from dataclasses import field as _field
 from fractions import Fraction
 from typing import Literal, Mapping
 
 from dtacheck.errors import InputError
-from dtacheck.pipeline.read import Kind, agree, most_precise, read
+from dtacheck.pipeline.read import Kind, agree, decided, most_precise, read, scale_contradicted
 from dtacheck.reported import Reported
 from dtacheck.schema.provenance import Verified, VerifiedRecord
 from dtacheck.schema.record import COUNT_FIELDS, Comparison, Pointer
 
 __all__ = [
-    "CHECKS", "DECLARATION_SOURCE", "Call", "Mapped", "Unmapped", "Variant", "VariantGroup", "map_record", "where",
+    "CHECKS", "DECLARATION_SOURCE", "SCALE_SOURCES", "Call", "Mapped", "ScaleSource", "Unmapped", "Variant",
+    "VariantGroup", "map_record", "stated_percent", "where",
 ]
 
 CHECKS = ("two-by-two", "sens-spec-ci")
@@ -79,6 +96,8 @@ _TWO_BY_TWO = _SIZES + _METRICS + _CELLS
 CI_METRICS = ("sensitivity", "specificity")  # the metrics sens-spec-ci takes a CI for
 
 Reason = Literal["input-error", "occurrences-differ", "missing-group-size"]
+ScaleSource = Literal["sign", "stated", "guess"]
+SCALE_SOURCES: tuple[ScaleSource, ...] = ("sign", "stated", "guess")
 
 
 def where(p: Pointer) -> str:
@@ -122,9 +141,10 @@ class Call:
     check: str
     values: dict[str, int | str]
     percent: bool
-    sources: dict[str, tuple[Pointer, ...]]  # record field -> places, in input order
+    sources: dict[str, tuple[Pointer, ...]]  # record field -> places, in input order; stated scales after their field
     metric: str | None = None  # sens-spec-ci: the metric whose CI this is
     variant: Variant | None = None  # set for a call in a variant group
+    scales: dict[str, ScaleSource] = _field(default_factory=dict)  # proportion field -> where its value's scale came from
 
     @property
     def label(self) -> str:
@@ -151,6 +171,7 @@ class Unmapped:
     fields: tuple[str, ...]
     detail: str
     variant: Variant | None = None  # set for a variant of a group that is an input error
+    scale: bool = False  # an input error about the scale (#66)
 
 
 @dataclass(frozen=True)
@@ -228,6 +249,31 @@ def _missing_group_size(present: Mapping[str, object]) -> tuple[str, ...]:
     return tuple(name for name, known in (("n_pos", pos), ("n_neg", neg)) if not known) + ("n_total",)
 
 
+def _covers(scale: Pointer, occurrence: Pointer) -> bool:
+    """Whether a stated scale at `scale` covers a value printed at
+    `occurrence`: a scale in a table (header cell, caption, footnote) covers
+    that table's cells; one elsewhere covers its own place."""
+    if scale.kind in ("cell", "caption", "footnote"):
+        return occurrence.kind == "cell" and occurrence.table == scale.table
+    return occurrence == scale
+
+
+def stated_percent(c: Comparison[Verified], field: str) -> list[bool]:
+    """For each occurrence of a field, whether a verified stated scale
+    covers it (always false for a count)."""
+    scales = c.scales().get(field, [])
+    return [any(_covers(s.source, o.source) for s in scales) for o in getattr(c, field)]
+
+
+def _scale_places(c: Comparison[Verified], field: str, places: tuple[Pointer, ...]) -> tuple[Pointer, ...]:
+    """The stated scales covering any of these places of the field."""
+    return tuple(s.source for s in c.scales().get(field, []) if any(_covers(s.source, p) for p in places))
+
+
+def _source(printed: str, stated: bool) -> ScaleSource:
+    return "sign" if printed.endswith("%") else "stated" if stated else "guess"
+
+
 def _percent(values: Mapping[str, str]) -> bool:
     """The call's percent switch, from its reported values printed without
     `%`: all above 1, true; all at most 1 (or none), false; else an input
@@ -259,11 +305,26 @@ def _map_unit(
             errors[f] = str(e)
     if errors:
         return unmapped("input-error", tuple(errors), "; ".join(f"{f}: {e}" for f, e in errors.items()))
-    agreed: dict[str, str | None] = {}
-    for f, values in read_values.items():
+    stated = {f: stated_percent(c, f) for f in present}
+    contradicted = tuple(f for f, values in read_values.items()
+                         if _kind(f) == "proportion" and scale_contradicted(values, stated[f]))
+    if contradicted:
+        detail = "; ".join(
+            f"{f}: a stated percent contradicts the other places, which fit it only as a proportion: "
+            + ", ".join(f"{o.text!r} at {where(o.source)}" + (" (stated %)" if s else "")
+                        for o, s in zip(present[f], stated[f]))
+            for f in contradicted
+        )
+        return Unmapped(c.id, check, metric, "input-error", contradicted, detail, scale=True)
+    # Each occurrence on its decided scale: a stated percent written on as "%".
+    values_on_scale = {f: decided(values, stated[f]) for f, values in read_values.items()}
+    sources = {f: [_source(v, s) for v, s in zip(read_values[f], stated[f])] for f in read_values}
+    agreed: dict[str, tuple[str, ScaleSource] | None] = {}
+    for f, values in values_on_scale.items():
         if agree(values, _kind(f)) == "agree":
             cells = [o.source.kind == "cell" for o in present[f]]
-            agreed[f] = values[most_precise(values, _kind(f), cells)]
+            k = most_precise(values, _kind(f), cells)
+            agreed[f] = (values[k], sources[f][k])
         else:
             agreed[f] = None
     differ = tuple(f for f, v in agreed.items() if v is None)
@@ -278,38 +339,43 @@ def _map_unit(
     places = {f: tuple(o.source for o in occ) for f, occ in present.items()}
     if not differ:
         chosen = {f: v for f, v in agreed.items() if v is not None}
-        return _call(c.id, check, metric, inputs, chosen, places, None)
+        return _call(c, check, metric, inputs, chosen, places, None)
     (field,) = differ
-    distinct = list(dict.fromkeys(read_values[field]))  # in the order first printed
+    distinct = list(dict.fromkeys(values_on_scale[field]))  # in the order first printed
     variants: list[Call | Unmapped] = []
     for i, value in enumerate(distinct, 1):
-        own_places = tuple(o.source for o, r in zip(present[field], read_values[field]) if r == value)
+        own = [k for k, v in enumerate(values_on_scale[field]) if v == value]
+        own_places = tuple(present[field][k].source for k in own)
         variant = Variant(field, value, own_places, i, len(distinct))
-        chosen = {f: v or value for f, v in agreed.items()}  # only `field` has no agreed value
-        own = {**places, field: own_places}
-        variants.append(_call(c.id, check, metric, inputs, chosen, own, variant))
+        chosen = {f: v or (value, sources[field][own[0]]) for f, v in agreed.items()}  # only `field` has none
+        variants.append(_call(c, check, metric, inputs, chosen, {**places, field: own_places}, variant))
     return VariantGroup(c.id, check, metric, field, tuple(variants))
 
 
 def _call(
-    comparison: str, check: str, metric: str | None, inputs: dict[str, str],
-    chosen: dict[str, str], places: dict[str, tuple[Pointer, ...]], variant: Variant | None,
+    c: Comparison[Verified], check: str, metric: str | None, inputs: dict[str, str],
+    chosen: dict[str, tuple[str, ScaleSource]], places: dict[str, tuple[Pointer, ...]], variant: Variant | None,
 ) -> Call | Unmapped:
-    """The call with one read value per field, or an input error if its
-    values printed without `%` mix scales."""
-    reported = {f: v for f, v in chosen.items() if _kind(f) == "proportion"}
+    """The call with one value per field (as read, on its decided scale),
+    or an input error if the values left to the guess mix scales."""
+    guessed = {f: v for f, (v, src) in chosen.items() if _kind(f) == "proportion" and src == "guess"}
     try:
-        percent = _percent(reported)
+        percent = _percent(guessed)
     except InputError as e:
-        return Unmapped(comparison, check, metric, "input-error", tuple(reported), str(e), variant)
+        return Unmapped(c.id, check, metric, "input-error", tuple(guessed), str(e), variant, scale=True)
     values: dict[str, int | str] = {"metric": metric} if metric else {}
     sources: dict[str, tuple[Pointer, ...]] = {}
+    scales: dict[str, ScaleSource] = {}
     for f, name in inputs.items():  # input order
         if f in chosen:
-            v = chosen[f]
+            v, src = chosen[f]
             values[name] = int(v) if _kind(f) == "count" else v
             sources[f] = places[f]
-    return Call(comparison, check, values, percent, sources, metric, variant)
+            if _kind(f) == "proportion":
+                scales[f] = src
+                if stated := _scale_places(c, f, places[f]):
+                    sources[f"{f}_scale"] = stated
+    return Call(c.id, check, values, percent, sources, metric, variant, scales)
 
 
 def map_record(record: VerifiedRecord) -> Mapped:

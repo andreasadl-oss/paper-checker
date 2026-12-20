@@ -4,9 +4,10 @@
 A paper record lists every place a value is printed (docs/paper-record.md).
 For each comparison and value field printed two or more times, this reads
 each occurrence as the mapper does (`read`, by the field's kind) and asks
-whether they `agree` (read.py: rounding intervals that overlap, on one
-scale). An occurrence that cannot be read as its field's kind makes the
-field undecidable, like a scale that cannot be decided.
+whether they `agree` (read.py: rounding intervals that overlap, each on
+its decided scale: its sign, a stated percent (#66), else the guess). An
+occurrence that cannot be read as its field's kind makes the field
+undecidable, like a scale that cannot be decided.
 
 It serves two purposes that a disagreement alone cannot tell apart: a
 signal of extraction errors (one occurrence put into the wrong field or
@@ -25,10 +26,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from dtacheck.errors import InputError
-from dtacheck.pipeline.mapper import where
+from dtacheck.pipeline.mapper import stated_percent, where
 from dtacheck.pipeline.read import Kind, Verdict, agree, read
 from dtacheck.schema.provenance import Verified, VerifiedRecord
-from dtacheck.schema.record import COUNT_FIELDS, VALUE_FIELDS
+from dtacheck.schema.record import COUNT_FIELDS, VALUE_FIELDS, Comparison
 
 __all__ = ["Diagnostic", "Disagreement", "diagnose"]
 
@@ -72,12 +73,12 @@ def _kind(field: str) -> Kind:
     return "count" if field in COUNT_FIELDS else "proportion"
 
 
-def _verdict(field: str, occurrences: list[Verified]) -> Verdict:
+def _verdict(c: Comparison[Verified], field: str, occurrences: list[Verified]) -> Verdict:
     try:
         values = [read(o.text, _kind(field)) for o in occurrences]
     except InputError:
         return "undecidable"
-    return agree(values, _kind(field))
+    return agree(values, _kind(field), stated_percent(c, field))
 
 
 def diagnose(record: VerifiedRecord) -> Diagnostic:
@@ -88,7 +89,7 @@ def diagnose(record: VerifiedRecord) -> Diagnostic:
         for field, occurrences in c.values().items():
             if field not in VALUE_FIELDS or len(occurrences) < 2:
                 continue
-            verdict = _verdict(field, occurrences)
+            verdict = _verdict(c, field, occurrences)
             verdicts.append(verdict)
             if verdict == "disagree":
                 disagreements.append(Disagreement(c.id, field, tuple(occurrences)))

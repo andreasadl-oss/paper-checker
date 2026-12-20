@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Invented (ADR 0010): the percent scale stated by a header and by a caption, and not stated (issue #66). -->
+<article xmlns:xlink="http://www.w3.org/1999/xlink" article-type="research-article">
+  <front>
+    <article-meta>
+      <article-id pub-id-type="pmcid">PMC0000066</article-id>
+      <title-group><article-title>An invented multi-site accuracy study of test V</article-title></title-group>
+    </article-meta>
+  </front>
+  <body>
+    <sec id="s1">
+      <title>Methods</title>
+      <p id="m1">We evaluated test V against culture at five sites, 6250 patients at each.</p>
+    </sec>
+    <sec id="s2">
+      <title>Results</title>
+      <table-wrap id="t1">
+        <label>Table 1</label>
+        <caption><p>Test V against culture at site A.</p></caption>
+        <table>
+          <thead>
+            <tr><th>Site</th><th>TP</th><th>FP</th><th>FN</th><th>TN</th><th>Sensitivity (%)</th><th>Prevalence (%)</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>A</td><td>43</td><td>248</td><td>7</td><td>5952</td><td>86.0</td><td>0.8</td></tr>
+          </tbody>
+        </table>
+      </table-wrap>
+      <table-wrap id="t2">
+        <label>Table 2</label>
+        <caption><p>Test V against culture at site B. Values are percentages.</p></caption>
+        <table>
+          <thead>
+            <tr><th>Site</th><th>TP</th><th>FP</th><th>FN</th><th>TN</th><th>Sensitivity</th><th>Prevalence</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>B</td><td>43</td><td>248</td><td>7</td><td>5952</td><td>86.0</td><td>0.8</td></tr>
+          </tbody>
+        </table>
+      </table-wrap>
+      <table-wrap id="t3">
+        <label>Table 3</label>
+        <caption><p>Test V against culture at site C.</p></caption>
+        <table>
+          <thead>
+            <tr><th>Site</th><th>TP</th><th>FP</th><th>FN</th><th>TN</th><th>Sensitivity</th><th>Prevalence</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>C</td><td>43</td><td>248</td><td>7</td><td>5952</td><td>86.0</td><td>0.8</td></tr>
+          </tbody>
+        </table>
+      </table-wrap>
+      <table-wrap id="t4">
+        <label>Table 4</label>
+        <caption><p>Test V against culture at site D.</p></caption>
+        <table>
+          <thead>
+            <tr><th>Site</th><th>Sensitivity (%)</th><th>95% CI</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>D</td><td>0.86</td><td>73.3&#x2013;94.2</td></tr>
+          </tbody>
+        </table>
+      </table-wrap>
+      <p id="r1">At site A the sensitivity was 0.86 and the specificity 96.0%.</p>
+      <p id="r2">At site D the sensitivity was 86%.</p>
+      <p id="r3">At site E, test V found 43 of 50 patients with the condition (sensitivity 86.0) and 5952 of 6200 without.</p>
+    </sec>
+  </body>
+</article>
