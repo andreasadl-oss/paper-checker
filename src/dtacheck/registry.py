@@ -42,6 +42,8 @@ class Input:
     "points" is a list of points read from a figure, each two numbers (x, y)
     in data units, read exactly; "number" is one number the user declares
     (not a printed value), read exactly.
+    `flag` names the command-line flag of a "points" input, given once per
+    item (--corner X Y for "corners"); it is required for that kind.
     `percent_allowed` is false for a printed value that is never a
     percentage (a test statistic); the CLI then offers no --percent for it.
     """
@@ -55,6 +57,7 @@ class Input:
     required: bool = False
     percent_allowed: bool = True
     choices: tuple[str, ...] = ()  # the values a "choice" input takes
+    flag: str = ""  # the per-item flag of a "points" input, without "--"
 
 
 @dataclass(frozen=True)
@@ -761,12 +764,13 @@ _SPECS = (
             Input(
                 "markers", "points",
                 "each distinct marker read from the plot, X Y in data units (legend symbols are not data)",
-                required=True,
+                required=True, flag="marker",
             ),
             Input(
                 "overlaps", "points",
                 "each overlap blob read from the plot, X Y in data units at its centre; a blob holds at "
                 "least one point, possibly more",
+                flag="overlap",
             ),
             Input(
                 "tolerance_x", "number",
@@ -818,7 +822,7 @@ _SPECS = (
                 "corners", "points",
                 "every corner of the curve, in order from (0, 0) to (1, 1), each X Y in data units as "
                 "read from the figure: x = 1 - specificity, y = sensitivity, as proportions",
-                required=True,
+                required=True, flag="corner",
             ),
             Input(
                 "tolerance", "number",

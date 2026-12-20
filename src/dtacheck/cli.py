@@ -543,10 +543,11 @@ def _add_check_parser(sub: Any, spec: CheckSpec) -> None:
             )
             continue
         if i.kind == "points":
-            one = i.name.removesuffix("s").replace("_", "-")  # corners: --corner X Y, once per corner
+            if not i.flag:
+                raise AssertionError(f"points input {i.name!r} needs a flag in the registry")
             p.add_argument(
-                f"--{one}", dest=i.name, nargs=2, action="append", metavar=("X", "Y"),
-                required=i.required, help=help_ + f"; give --{one} once per {one}",
+                f"--{i.flag}", dest=i.name, nargs=2, action="append", metavar=("X", "Y"),
+                required=i.required, help=help_ + f"; give --{i.flag} once per {i.flag}",
             )
             continue
         if i.kind == "table":
