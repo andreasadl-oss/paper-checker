@@ -15,4 +15,5 @@ real paper. They use the JATS elements PMC articles use, without a DTD.
 | `provenance.xml` | the provenance check's cases (issue #43): decimal marks, minus signs and en dashes, token boundaries, a table footnote, captions (a table, a figure, a table printed only as an image), an abstract paragraph and table |
 | `cutoff_subgroup.xml` | the example paper records' document (issue #43): a table split by cutoff, one by cutoff × subgroup, a value only in the text |
 | `table_and_text.xml` | an example paper record's document (issue #43): estimates printed both in a table and, with a middle dot, in the text |
+| `occurrences_differ.xml` | an example paper record's document (issue #46): two readers' estimates and CIs in one cell each, two of them printed differently in the text |
 | `render.xml` | how extraction shows a document to the model (issue #45): an abstract left out, a header with `rowspan` and `colspan`, a cell citing a footnote, an empty cell, a table printed only as an image, a figure |

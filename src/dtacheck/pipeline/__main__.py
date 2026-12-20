@@ -1,0 +1,42 @@
+"""Run the pipeline over a corpus: `python -m dtacheck.pipeline RECORDS PAPERS`.
+
+RECORDS is a directory of paper records (`*.json`, docs/paper-record.md);
+PAPERS holds their JATS documents as `<document>.xml`, as the corpus
+download names them. Each record is verified (#43), mapped and run; one
+JSON result file per paper and `summary.json` go under --out (default
+data/private/pipeline/results, git-ignored: results on real papers stay
+private, ADR 0010, 0011).
+
+A module entry point, not a `dtacheck` subcommand: `dtacheck` is manual
+mode, the public tool; this runs the thesis pipeline over corpus files
+whose results stay private, like `python -m dtacheck.corpus`.
+"""
+
+from __future__ import annotations
+
+import argparse
+from pathlib import Path
+from typing import Sequence
+
+from dtacheck.pipeline.runner import DEFAULT_OUT, run_corpus
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    p = argparse.ArgumentParser(prog="python -m dtacheck.pipeline", description=__doc__,
+                                formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("records", type=Path, help="directory of paper record JSON files")
+    p.add_argument("papers", type=Path, help="directory of JATS documents, <document>.xml")
+    p.add_argument("--out", type=Path, default=DEFAULT_OUT, help=f"where results go (default {DEFAULT_OUT})")
+    args = p.parse_args(argv)
+    summary = run_corpus(args.records, args.papers, args.out)
+    papers = summary["papers"]
+    print(f"{papers['read']} of {papers['records']} records read; results and summary.json in {args.out}")  # type: ignore[index]
+    for check, s in summary["checks"].items():  # type: ignore[attr-defined]
+        tiers = ", ".join(f"{t} {c['calls']}" for t, c in s["tiers"].items())
+        print(f"  {check}: extracted {s['extracted']['calls']}, mapped {s['mapped']['calls']}, "
+              f"results {s['results']['calls']} ({tiers}); flags {s['flags']['calls']}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

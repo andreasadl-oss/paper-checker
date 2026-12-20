@@ -641,6 +641,7 @@ The checks are deterministic, following forensic metascience (Heathers
 adapters/  -> raw paper (JATS XML now, PDF later) to a normalised document
 extract/   -> LLM maps document to schema, with provenance for every value
 schema/    -> the shared structured paper format (the only thing checks see)
+pipeline/  -> mappers (paper record to check calls, in code), paper.toml export, runner
 checks/    -> one module per catalogue check, pure functions, no I/O
 corpus/    -> Europe PMC / PMC OA queries, download, caching
 validation/-> hand labels, planted errors, inter-rater agreement (κ)
@@ -670,6 +671,21 @@ paragraphs with ids and character offsets, table cells addressed by
 (table, row, column) with their headers, spans and footnotes, and tables
 printed only as images, figures and supplements listed but not read. Its tests use hand-written
 JATS only (`tests/fixtures/jats/`).
+
+`pipeline/` (issue #46) turns a verified paper record (`schema/`,
+docs/paper-record.md) into check calls: the **mappers** decide in code
+which printed values go into which check input (ADR 0002), one set of
+calls per comparison, for `two-by-two` and `sens-spec-ci`. Decimal commas
+and middle dots are read by field kind (a comma in a count separates
+thousands or is an input error), and a field whose occurrences read
+differently gives no call ("occurrences differ"). A record can be written
+as a `paper.toml` that `dtacheck run` accepts, labels pointing back to
+the comparison and the places each value was printed.
+`python -m dtacheck.pipeline RECORDS PAPERS` runs a directory of records
+against their JATS documents and writes per-paper JSON results (the
+`--json` schema, each result with its declaration source, ADR 0014) and
+a corpus summary (counts per check: extracted, mapped, checked, per
+tier, per note, flags) under `data/private/pipeline/results/`.
 
 ## Credits
 

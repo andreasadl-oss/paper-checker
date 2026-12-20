@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Invented (ADR 0010): a value printed differently in a table and in the text (issue #46). -->
+<article xmlns:xlink="http://www.w3.org/1999/xlink" article-type="research-article">
+  <front>
+    <article-meta>
+      <article-id pub-id-type="pmcid">PMC0000046</article-id>
+      <title-group><article-title>An invented two-reader accuracy study of test W</article-title></title-group>
+    </article-meta>
+  </front>
+  <body>
+    <sec id="s1">
+      <title>Methods</title>
+      <p id="m1">We evaluated test W against biopsy in 90 patients, 50 with the condition and 40 without.</p>
+    </sec>
+    <sec id="s2">
+      <title>Results</title>
+      <table-wrap id="t1">
+        <label>Table 1</label>
+        <caption><p>Test W by reader against biopsy.</p></caption>
+        <table>
+          <thead>
+            <tr><th>Reader</th><th>Sensitivity, % (95% CI)</th><th>Specificity, % (95% CI)</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>Reader A</td><td>86.0 (73.3&#x2013;94.2)</td><td>90.0 (76.3&#x2013;97.2)</td></tr>
+            <tr><td>Reader B</td><td>80.0 (66.3&#x2013;90.0)</td><td>85.0 (70.2&#x2013;94.3)</td></tr>
+          </tbody>
+        </table>
+      </table-wrap>
+      <p id="r1">Reader A had a sensitivity of 86%. For Reader B the 95% CI of the sensitivity was 66.3 to 90.5.</p>
+    </sec>
+  </body>
+</article>

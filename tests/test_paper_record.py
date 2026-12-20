@@ -131,6 +131,7 @@ EXAMPLES = {
     "cutoff_subgroup.json": "cutoff_subgroup.xml",
     "text_only.json": "cutoff_subgroup.xml",
     "table_and_text.json": "table_and_text.xml",
+    "occurrences_differ.json": "occurrences_differ.xml",
 }
 
 
