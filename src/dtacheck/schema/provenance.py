@@ -15,7 +15,7 @@ from __future__ import annotations
 import re
 from typing import Literal
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 
 from dtacheck.adapters.jats import Document
 from dtacheck.schema.record import (
@@ -107,8 +107,8 @@ def _find(printed: str, target: str) -> tuple[int, int] | None:
 
 # --- Results ---------------------------------------------------------------------------------
 
-Reason = Literal["absent", "no-such-target", "not-body", "image-table"]
-REASONS: tuple[Reason, ...] = ("absent", "no-such-target", "not-body", "image-table")
+Reason = Literal["absent", "no-such-target", "not-body", "image-table", "duplicate"]
+REASONS: tuple[Reason, ...] = ("absent", "no-such-target", "not-body", "image-table", "duplicate")
 
 
 class Verified(Printed):
@@ -140,6 +140,18 @@ class VerifiedRecord(_Model):
     failures: list[Failure] = []
 
     _ids = field_validator("comparisons")(_unique_ids)
+
+    @model_validator(mode="after")
+    def _distinct(self) -> VerifiedRecord:
+        # `verify` drops repeated pointers; a verified record never has one.
+        for c in self.comparisons:
+            lists = [(name, getattr(c, name)) for name in FIELDS]
+            lists += [(f"qualifiers[{k}]", q.value) for k, q in enumerate(c.qualifiers)]
+            for name, occurrences in lists:
+                sources = [o.source for o in occurrences]
+                if len(set(sources)) < len(sources):
+                    raise ValueError(f"{c.id} {name}: occurrences must point to distinct places")
+        return self
 
     def failure_counts(self) -> dict[str, int]:
         """Extraction failures in this paper, per reason (every reason listed)."""
@@ -199,15 +211,21 @@ def verify(record: PaperRecord, document: Document) -> VerifiedRecord:
     """Check every occurrence in a paper record against its normalised
     document. An occurrence that is not where it points is dropped and
     recorded as an extraction failure; the field keeps its other
-    occurrences. Nothing is repaired or searched for elsewhere."""
+    occurrences. Nothing is repaired or searched for elsewhere.
+
+    A pointer repeated within one field or qualifier is checked once: the
+    first occurrence is checked, each later one with the same pointer is
+    dropped unchecked as a `duplicate` failure (issue #65)."""
     if record.document != document.id:
         raise ValueError(f"the record is for {record.document!r}, the document is {document.id!r}")
     failures: list[Failure] = []
 
     def check(c: Comparison, name: str, occurrences: list[Printed]) -> list[Verified]:
         kept: list[Verified] = []
+        seen: set[Pointer] = set()
         for o in occurrences:
-            result = _check(o, document)
+            result: Verified | Reason = "duplicate" if o.source in seen else _check(o, document)
+            seen.add(o.source)
             if isinstance(result, Verified):
                 kept.append(result)
             else:

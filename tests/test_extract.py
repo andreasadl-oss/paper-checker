@@ -60,7 +60,7 @@ def test_a_canned_record_comes_back_verified_with_no_failures(tmp_path):
 
     assert result.document == "PMC0000045"
     assert not result.failed
-    assert result.failure_counts == {"absent": 0, "no-such-target": 0, "not-body": 0, "image-table": 0}
+    assert result.failure_counts == {"absent": 0, "no-such-target": 0, "not-body": 0, "image-table": 0, "duplicate": 0}
     values = result.record.values()["c1"]
     assert [(v.found, v.start, v.end) for v in values["sensitivity"]] == [("0.85", 0, 4), ("0·85", 28, 32)]
     assert [v.found for v in values["tp"]] == ["34"]
@@ -75,11 +75,35 @@ def test_one_bad_pointer_is_exactly_one_extraction_failure(tmp_path):
     fake = Canned({"comparisons": comparisons})
     result = extract(document("table_and_text.xml"), model=fake.model, cache_dir=tmp_path)
 
-    assert result.failure_counts == {"absent": 1, "no-such-target": 0, "not-body": 0, "image-table": 0}
+    assert result.failure_counts == {"absent": 1, "no-such-target": 0, "not-body": 0, "image-table": 0, "duplicate": 0}
     [failure] = result.record.failures
     assert (failure.comparison, failure.field, failure.text) == ("c1", "tp", "34")
     assert "tp" not in result.record.values()["c1"]
     assert [v.found for v in result.record.values()["c1"]["tn"]] == ["73"]  # the rest stays
+
+
+def test_a_repeated_pointer_is_dropped_as_a_duplicate_not_a_failed_extraction(tmp_path):
+    comparisons = canned_comparisons("table_and_text.json")
+    # tp "34" listed twice at row 3, column 1 (issue #65).
+    comparisons[0]["tp"] = [{"text": "34", "source": {"kind": "cell", "table": "t1", "row": 3, "col": 1}}] * 2
+    fake = Canned({"comparisons": comparisons})
+    result = extract(document("table_and_text.xml"), model=fake.model, cache_dir=tmp_path)
+
+    assert not result.failed and result.schema_error is None
+    assert result.failure_counts == {"absent": 0, "no-such-target": 0, "not-body": 0, "image-table": 0, "duplicate": 1}
+    [failure] = result.record.failures
+    assert (failure.comparison, failure.field, failure.text, failure.reason) == ("c1", "tp", "34", "duplicate")
+    assert [v.found for v in result.record.values()["c1"]["tp"]] == ["34"]
+
+
+def test_a_repeated_comparison_id_is_a_failed_extraction(tmp_path):
+    comparisons = canned_comparisons("table_and_text.json")
+    comparisons.append({"id": comparisons[0]["id"]})
+    fake = Canned({"comparisons": comparisons})
+    result = extract(document("table_and_text.xml"), model=fake.model, cache_dir=tmp_path)
+
+    assert result.failed
+    assert "unique" in result.schema_error
 
 
 def test_a_schema_invalid_output_is_a_failed_extraction_not_retried(tmp_path):
@@ -130,6 +154,29 @@ def test_the_key_changes_with_the_model_the_prompt_or_the_document(tmp_path, mon
     assert len(keys) == 2
     assert cache_key(doc, "mistral:x") != cache_key(doc, "mistral:y")
     assert cache_key(doc, "mistral:x") != cache_key(document("simple_table.xml"), "mistral:x")
+
+
+def test_the_key_changes_with_the_settings(tmp_path):
+    # Issue #65: the sampling settings as passed join the key.
+    fake = Canned({"comparisons": canned_comparisons("table_and_text.json")})
+    doc = document("table_and_text.xml")
+    extract(doc, model=fake.model, settings={"temperature": 0.0}, cache_dir=tmp_path)
+    extract(doc, model=fake.model, settings={"temperature": 0.7}, cache_dir=tmp_path)  # other value: a call
+    extract(doc, model=fake.model, cache_dir=tmp_path)                                # none given: a call
+    assert fake.calls == 3
+
+    # The same settings again: a hit for each.
+    again = extract(doc, model=fake.model, settings={"temperature": 0.7}, cache_dir=tmp_path)
+    extract(doc, model=fake.model, cache_dir=tmp_path)
+    assert fake.calls == 3
+    assert again.cached and again.request.settings == {"temperature": 0.7}
+    # The same settings given in another order: one key.
+    both = {"temperature": 0.0, "seed": 1}
+    extract(doc, model=fake.model, settings=both, cache_dir=tmp_path)
+    extract(doc, model=fake.model, settings={"seed": 1, "temperature": 0.0}, cache_dir=tmp_path)
+    assert fake.calls == 4
+    assert cache_key(doc, "mistral:x", {"temperature": 0.0}) != cache_key(doc, "mistral:x", {"temperature": 0.7})
+    assert cache_key(doc, "mistral:x") == cache_key(doc, "mistral:x", {})
 
 
 def test_no_model_is_validated_yet_so_every_output_is_marked_outside(tmp_path):
