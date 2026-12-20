@@ -49,7 +49,7 @@ from dtacheck.registry import REGISTRY
 from dtacheck.reported import CUTOFF_METRICS, CutoffRow, Reported
 from dtacheck.result import CheckResult, Note, Tier
 
-__all__ = ["CutoffTableResult", "check_cutoff_table"]
+__all__ = ["Conflict", "CutoffTableResult", "check_cutoff_table", "monotone_chain"]
 
 NAME = "cutoff-table"
 
@@ -71,14 +71,14 @@ class CutoffTableResult(CheckResult):
 
 
 @dataclass(frozen=True)
-class _Conflict:
+class Conflict:
     before: int  # row index (0-based) of the earlier row
     after: int
     reach: frozenset[Pair]  # the earlier row's tables that the rows before it allow
     allowed: frozenset[Pair]  # the later row's tables
 
 
-def _chain(rows: Sequence[tuple[int, frozenset[Pair]]]) -> list[Pair] | _Conflict:
+def monotone_chain(rows: Sequence[tuple[int, frozenset[Pair]]]) -> list[Pair] | Conflict:
     """A monotone choice of one (TP, TN) per row (TP never rising, TN never
     falling), or the first pair of rows where none exists."""
     first, pairs = rows[0]
@@ -99,7 +99,7 @@ def _chain(rows: Sequence[tuple[int, frozenset[Pair]]]) -> list[Pair] | _Conflic
             if k and best[k - 1][1] <= p[1]:
                 step[p] = best[k - 1]
         if not step:
-            return _Conflict(previous, index, frozenset(reach), allowed)
+            return Conflict(previous, index, frozenset(reach), allowed)
         reach, previous = step, index
         history.append(step)
     chain = [min(reach)]
@@ -119,7 +119,7 @@ def _row_name(rows: Sequence[CutoffRow], i: int) -> str:
     return f"row {i + 1} ({rows[i].cutoff})"
 
 
-def _conflict_text(rows: Sequence[CutoffRow], c: _Conflict) -> str:
+def _conflict_text(rows: Sequence[CutoffRow], c: Conflict) -> str:
     a, b = c.before + 1, c.after + 1
     head = f"rows {a} ({rows[c.before].cutoff}) and {b} ({rows[c.after].cutoff}): "
     tp_a, tp_b = {p[0] for p in c.reach}, {p[0] for p in c.allowed}
@@ -141,7 +141,7 @@ class _SplitOutcome:
     tier: Tier
     missing: tuple[int, ...]  # rows that fit no table here
     chain: tuple[tuple[int, Pair], ...]  # (row index, pair) when a chain exists
-    conflict: _Conflict | None
+    conflict: Conflict | None
     reversed_fits: bool
 
 
@@ -156,22 +156,22 @@ def _try_split(n_pos: int, n_neg: int, metrics: list[dict[str, Reported]]) -> _S
     present = [(i, either[i]) for i in range(len(metrics)) if either[i]]
 
     def found(
-        chain: list[Pair] | _Conflict, rows: list[tuple[int, frozenset[Pair]]]
+        chain: list[Pair] | Conflict, rows: list[tuple[int, frozenset[Pair]]]
     ) -> tuple[tuple[int, Pair], ...]:
         return tuple((i, p) for (i, _), p in zip(rows, chain)) if isinstance(chain, list) else ()
 
     if not missing and all(rounded):
-        chain = _chain(list(enumerate(rounded)))
+        chain = monotone_chain(list(enumerate(rounded)))
         if isinstance(chain, list):
             return _SplitOutcome(
                 n_pos, n_neg, Tier.FEASIBLE, (), found(chain, list(enumerate(rounded))), None, False
             )
-    chain = _chain(present) if present else _Conflict(0, 0, frozenset(), frozenset())
+    chain = monotone_chain(present) if present else Conflict(0, 0, frozenset(), frozenset())
     witnesses = found(chain, present)
-    conflict = chain if isinstance(chain, _Conflict) and len(present) > 1 else None
+    conflict = chain if isinstance(chain, Conflict) and len(present) > 1 else None
     if not missing and witnesses:
         return _SplitOutcome(n_pos, n_neg, Tier.UNUSUAL_ROUNDING, (), witnesses, None, False)
-    reversed_fits = not missing and isinstance(_chain(present[::-1]), list)
+    reversed_fits = not missing and isinstance(monotone_chain(present[::-1]), list)
     return _SplitOutcome(n_pos, n_neg, Tier.INFEASIBLE, missing, witnesses, conflict, reversed_fits)
 
 

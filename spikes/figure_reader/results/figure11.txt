@@ -1,0 +1,134 @@
+
+=== p. 44 at 600 dpi, 2550x1750 px, title not boxed
+frame Frame(left=337, top=28, right=2354, bottom=1495); 8 x ticks, 8 y ticks
+marker 30 px; tolerance x ±5.97, y ±0.820
+27 distinct points, 3 overlap blobs:
+  overlap at (758.3, 92.25), area 1627 px
+  overlap at (422.6, 49.02), area 1704 px
+  overlap at (449.5, 45.72), area 1383 px
+  points: (229.2, 28.71), (278.6, 32.07), (320.9, 30.85), (329.8, 53.77), (334.0, 48.34), (352.6, 28.50), (355.9, 48.63), (358.4, 43.11), (375.4, 48.18), (381.7, 91.92), (397.8, 91.98), (415.9, 35.31), (438.0, 37.89), (458.1, 58.91), (472.7, 92.25), (509.4, 59.49), (519.1, 66.53), (535.4, 49.97), (575.1, 56.00), (623.6, 91.90), (627.1, 87.00), (635.3, 91.90), (677.4, 64.52), (680.7, 67.64), (690.2, 91.90), (733.1, 92.27), (865.9, 87.35)
+Distinct points only:
+  n = 27
+  type 1: median X 458.1 (IQR 355.9-627.1);  median Y 58.9 (43.1-91.9)
+  type 2: median X 458.1 (IQR 355.9-627.1);  median Y 58.9 (43.1-91.9)
+  type 3: median X 458.1 (IQR 355.9-623.6);  median Y 58.9 (43.1-87.4)
+  type 4: median X 448.0 (IQR 355.1-624.5);  median Y 57.5 (41.8-88.5)
+  type 5: median X 458.1 (IQR 356.5-626.2);  median Y 58.9 (44.4-90.8)
+  type 6: median X 458.1 (IQR 355.9-627.1);  median Y 58.9 (43.1-91.9)
+  type 7: median X 458.1 (IQR 357.2-625.4);  median Y 58.9 (45.6-89.6)
+  type 8: median X 458.1 (IQR 356.3-626.5);  median Y 58.9 (44.0-91.1)
+  type 9: median X 458.1 (IQR 356.4-626.5);  median Y 58.9 (44.1-91.0)
+  Pearson r = 0.680, Spearman rho = 0.701
+Each overlap blob as two points at its centroid (comparison only):
+  n = 33
+  type 1: median X 449.5 (IQR 375.4-627.1);  median Y 56.0 (45.7-91.9)
+  type 2: median X 449.5 (IQR 375.4-627.1);  median Y 56.0 (45.7-91.9)
+  type 3: median X 449.5 (IQR 358.4-627.1);  median Y 53.8 (45.7-91.9)
+  type 4: median X 449.5 (IQR 362.6-626.2);  median Y 54.9 (45.7-90.8)
+  type 5: median X 449.5 (IQR 371.1-629.2);  median Y 56.0 (45.7-91.9)
+  type 6: median X 449.5 (IQR 366.9-631.2);  median Y 56.0 (45.7-91.9)
+  type 7: median X 449.5 (IQR 375.4-627.1);  median Y 56.0 (45.7-91.9)
+  type 8: median X 449.5 (IQR 369.7-629.8);  median Y 56.0 (45.7-91.9)
+  type 9: median X 449.5 (IQR 370.1-629.7);  median Y 56.0 (45.7-91.9)
+  Pearson r = 0.725, Spearman rho = 0.732
+
+=== p. 44 at 600 dpi, 2550x1750 px, title boxed out
+frame Frame(left=337, top=28, right=2354, bottom=1495); 8 x ticks, 8 y ticks
+marker 30 px; tolerance x ±5.97, y ±0.820
+20 distinct points, 2 overlap blobs:
+  overlap at (422.5, 49.05), area 1651 px
+  overlap at (449.6, 45.72), area 1329 px
+  points: (229.1, 28.73), (278.8, 32.07), (320.9, 30.85), (329.8, 53.77), (334.0, 48.32), (352.5, 28.49), (355.8, 48.63), (358.3, 43.14), (375.3, 48.18), (415.9, 35.32), (437.9, 37.89), (458.1, 58.91), (509.4, 59.49), (519.1, 66.53), (535.3, 49.98), (575.1, 56.02), (627.1, 87.00), (677.5, 64.52), (680.7, 67.64), (865.9, 87.34)
+Distinct points only:
+  n = 20
+  type 1: median X 415.9 (IQR 334.0-535.3);  median Y 48.6 (35.3-59.5)
+  type 2: median X 426.9 (IQR 343.3-555.2);  median Y 49.3 (36.6-62.0)
+  type 3: median X 415.9 (IQR 334.0-535.3);  median Y 48.6 (35.3-59.5)
+  type 4: median X 415.9 (IQR 334.0-535.3);  median Y 48.6 (35.3-59.5)
+  type 5: median X 426.9 (IQR 343.3-555.2);  median Y 49.3 (36.6-62.0)
+  type 6: median X 426.9 (IQR 338.6-565.2);  median Y 49.3 (36.0-63.3)
+  type 7: median X 426.9 (IQR 347.9-545.2);  median Y 49.3 (37.3-60.7)
+  type 8: median X 426.9 (IQR 341.7-558.5);  median Y 49.3 (36.4-62.4)
+  type 9: median X 426.9 (IQR 342.1-557.7);  median Y 49.3 (36.4-62.3)
+  Pearson r = 0.849, Spearman rho = 0.833
+Each overlap blob as two points at its centroid (comparison only):
+  n = 24
+  type 1: median X 422.5 (IQR 352.5-519.1);  median Y 48.6 (37.9-58.9)
+  type 2: median X 430.2 (IQR 354.2-527.2);  median Y 48.8 (40.5-59.2)
+  type 3: median X 422.5 (IQR 352.5-519.1);  median Y 48.6 (37.9-58.9)
+  type 4: median X 422.5 (IQR 352.5-519.1);  median Y 48.6 (37.9-58.9)
+  type 5: median X 430.2 (IQR 354.2-527.2);  median Y 48.8 (40.5-59.2)
+  type 6: median X 430.2 (IQR 353.4-531.2);  median Y 48.8 (39.2-59.3)
+  type 7: median X 430.2 (IQR 355.0-523.1);  median Y 48.8 (41.8-59.1)
+  type 8: median X 430.2 (IQR 353.9-528.5);  median Y 48.8 (40.1-59.2)
+  type 9: median X 430.2 (IQR 354.0-528.2);  median Y 48.8 (40.2-59.2)
+  Pearson r = 0.846, Spearman rho = 0.808
+
+=== embedded JPEG (native pixels), 1150x748 px, title not boxed
+frame Frame(left=211, top=29, right=1061, bottom=648); 8 x ticks, 8 y ticks
+marker 13 px; tolerance x ±6.41, y ±0.881
+28 distinct points, 3 overlap blobs:
+  overlap at (758.3, 92.26), area 292 px
+  overlap at (422.5, 49.04), area 310 px
+  overlap at (449.2, 45.73), area 245 px
+  points: (228.9, 28.70), (278.6, 32.08), (311.2, 91.95), (320.8, 30.82), (329.7, 53.81), (333.6, 48.34), (352.4, 28.52), (355.8, 48.62), (358.2, 43.12), (371.6, 91.95), (375.2, 48.18), (397.6, 92.01), (415.9, 35.34), (437.9, 37.92), (458.0, 58.93), (472.8, 92.27), (509.3, 59.50), (518.9, 66.54), (535.3, 49.99), (575.2, 56.04), (623.7, 91.95), (627.3, 87.04), (635.3, 91.90), (677.4, 64.53), (680.8, 67.67), (690.4, 91.88), (733.1, 92.31), (866.1, 87.39)
+Distinct points only:
+  n = 28
+  type 1: median X 437.9 (IQR 352.4-623.7);  median Y 58.9 (43.1-91.9)
+  type 2: median X 448.0 (IQR 354.1-625.5);  median Y 59.2 (45.6-91.9)
+  type 3: median X 437.9 (IQR 352.4-623.7);  median Y 58.9 (43.1-91.9)
+  type 4: median X 437.9 (IQR 352.4-623.7);  median Y 58.9 (43.1-91.9)
+  type 5: median X 448.0 (IQR 354.1-625.5);  median Y 59.2 (45.6-91.9)
+  type 6: median X 448.0 (IQR 353.2-626.4);  median Y 59.2 (44.4-91.9)
+  type 7: median X 448.0 (IQR 355.0-624.6);  median Y 59.2 (46.9-91.9)
+  type 8: median X 448.0 (IQR 353.8-625.8);  median Y 59.2 (45.2-91.9)
+  type 9: median X 448.0 (IQR 353.9-625.7);  median Y 59.2 (45.3-91.9)
+  Pearson r = 0.593, Spearman rho = 0.578
+Each overlap blob as two points at its centroid (comparison only):
+  n = 34
+  type 1: median X 449.2 (IQR 358.2-627.3);  median Y 56.0 (45.7-91.9)
+  type 2: median X 449.2 (IQR 358.2-627.3);  median Y 57.5 (45.7-91.9)
+  type 3: median X 449.2 (IQR 355.8-627.3);  median Y 56.0 (45.7-91.9)
+  type 4: median X 449.2 (IQR 357.0-625.5);  median Y 56.0 (45.7-91.9)
+  type 5: median X 449.2 (IQR 358.2-627.3);  median Y 57.5 (45.7-91.9)
+  type 6: median X 449.2 (IQR 357.6-629.3);  median Y 57.5 (45.7-91.9)
+  type 7: median X 449.2 (IQR 361.5-626.4);  median Y 57.5 (46.3-91.9)
+  type 8: median X 449.2 (IQR 358.0-627.9);  median Y 57.5 (45.7-91.9)
+  type 9: median X 449.2 (IQR 358.0-627.8);  median Y 57.5 (45.7-91.9)
+  Pearson r = 0.646, Spearman rho = 0.638
+
+=== embedded JPEG (native pixels), 1150x748 px, title boxed out
+frame Frame(left=211, top=29, right=1061, bottom=648); 8 x ticks, 8 y ticks
+marker 13 px; tolerance x ±6.41, y ±0.881
+21 distinct points, 1 overlap blobs:
+  overlap at (422.4, 49.09), area 295 px
+  points: (228.9, 28.74), (278.3, 32.08), (320.8, 30.82), (329.9, 53.77), (333.6, 48.30), (352.4, 28.49), (355.6, 48.62), (358.3, 43.15), (375.2, 48.18), (415.9, 35.34), (437.5, 37.92), (449.5, 45.73), (458.0, 58.93), (509.3, 59.50), (518.9, 66.54), (535.3, 49.99), (575.2, 56.04), (627.3, 87.04), (677.6, 64.53), (680.8, 67.67), (866.1, 87.35)
+Distinct points only:
+  n = 21
+  type 1: median X 437.5 (IQR 352.4-535.3);  median Y 48.6 (37.9-59.5)
+  type 2: median X 437.5 (IQR 352.4-535.3);  median Y 48.6 (37.9-59.5)
+  type 3: median X 415.9 (IQR 333.6-535.3);  median Y 48.3 (35.3-59.5)
+  type 4: median X 426.7 (IQR 338.3-531.2);  median Y 48.5 (36.0-59.4)
+  type 5: median X 437.5 (IQR 347.7-545.3);  median Y 48.6 (37.3-60.8)
+  type 6: median X 437.5 (IQR 343.0-555.2);  median Y 48.6 (36.6-62.0)
+  type 7: median X 437.5 (IQR 352.4-535.3);  median Y 48.6 (37.9-59.5)
+  type 8: median X 437.5 (IQR 346.1-548.6);  median Y 48.6 (37.1-61.2)
+  type 9: median X 437.5 (IQR 346.5-547.8);  median Y 48.6 (37.1-61.1)
+  Pearson r = 0.848, Spearman rho = 0.825
+Each overlap blob as two points at its centroid (comparison only):
+  n = 23
+  type 1: median X 422.4 (IQR 352.4-535.3);  median Y 49.1 (37.9-59.5)
+  type 2: median X 422.4 (IQR 352.4-535.3);  median Y 49.1 (37.9-59.5)
+  type 3: median X 422.4 (IQR 352.4-518.9);  median Y 49.1 (37.9-58.9)
+  type 4: median X 422.4 (IQR 347.7-523.0);  median Y 48.9 (37.3-59.1)
+  type 5: median X 422.4 (IQR 353.2-531.2);  median Y 49.1 (39.2-59.4)
+  type 6: median X 422.4 (IQR 352.4-535.3);  median Y 49.1 (37.9-59.5)
+  type 7: median X 422.4 (IQR 354.0-527.1);  median Y 49.1 (40.5-59.2)
+  type 8: median X 422.4 (IQR 352.9-532.6);  median Y 49.1 (38.8-59.4)
+  type 9: median X 422.4 (IQR 353.0-532.2);  median Y 49.1 (38.9-59.4)
+  Pearson r = 0.848, Spearman rho = 0.824
+
+=== 22 blobs seen, 3 points hidden if n = 25
+Pearson r over all 2024 placements: 0.795 to 0.907
+180 placements give the book's median X 441 (IQR 355-575) within ±6.0 (type 7); their r: 0.822 to 0.902
+Closest to all the book's numbers: hidden at (866, 87.3), (866, 87.3), (334, 48.3): r = 0.890, median X 437.9 (352.5-575.1), median Y 49.1 (43.1-64.5)
