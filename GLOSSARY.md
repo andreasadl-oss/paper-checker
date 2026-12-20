@@ -79,18 +79,33 @@ decisions, see `README.md` and `docs/adr/`.
   Proof of feasibility.
 - **Provenance**: for every extracted value, the source cell or text span
   it came from, verified mechanically against the source.
-- **Paper record**: the interface between any extractor and the checks
-  (docs/paper-record.md): a flat list of comparisons, each value a printed
-  string with a provenance pointer (a table cell, a body paragraph, or a
-  table footnote). Only what the paper prints; nothing derived.
-- **Comparison**: one index test against one reference standard in one
-  population, singled out by optional qualifiers (cutoff, subgroup, reader,
-  other). A paper split by cutoff × subgroup has one comparison per cell of
-  the split. The unit one set of check calls runs on.
-- **Extraction failure**: a value in a paper record that is not printed
-  where its pointer says (`absent`, `no-such-target`, `not-body`). It is
-  dropped and counted, never repaired or looked for elsewhere.
+- **Extraction failure**: an extracted value whose printed string is not
+  found in the cell or span its provenance points to. It is dropped and
+  counted, never repaired.
+- **Declaration source**: where a check's declaration comes from in the
+  pipeline: *none* (no declaration needed), *rule* (derived by fixed
+  code from extracted facts) or *judgement* (made by the LLM, quoting its
+  evidence; outside the thesis core). ADR 0014.
 - **Applicability**: share of papers where a check's inputs are present.
+  Measured from the inventory.
+- **Inventory**: for every sampled paper, what it contains, recorded
+  apart from extraction and whether or not anything is checked: which
+  reported quantities and figure kinds are present (e.g. an empirical or
+  smoothed ROC curve, a flow diagram) and in what form (a table as
+  markup, a table only as an image, a supplement). Gives the
+  denominators: present → extracted → checked → tier.
+- **Paper record**: what extraction produces for one paper: the values
+  it reports, grouped as the paper groups them (e.g. one index test
+  against one reference standard), each with its provenance. What
+  checks are run on is derived from it by code, never chosen by the LLM.
+- **Comparison**: one group in a paper record: one index test against
+  one reference standard, singled out by optional qualifiers (cutoff,
+  subgroup, reader, other). A paper split by cutoff × subgroup has one
+  comparison per cell of the split. The unit one set of check calls runs
+  on. See docs/paper-record.md.
+- **Result vs flag**: a *result* is any outcome of a check on a paper
+  (tier and notes); a *flag* is only a tier-1 result. Statistics are
+  computed on results; only flags count towards prevalence.
 - **Gate**: the conditions a check must pass before its results count
   (see docs/check-catalogue.md).
 - **Pipeline validation**: measuring the sensitivity and specificity of the
