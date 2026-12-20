@@ -1,0 +1,65 @@
+{
+  "schema_version": 1,
+  "document": "PMC0000046",
+  "comparisons": [
+    {
+      "id": "reader-a",
+      "index_test": [
+        {"text": "test W", "source": {"kind": "text", "paragraph": "m1"}}
+      ],
+      "reference_standard": [
+        {"text": "biopsy", "source": {"kind": "text", "paragraph": "m1"}},
+        {"text": "biopsy", "source": {"kind": "caption", "table": "t1"}}
+      ],
+      "qualifiers": [
+        {"kind": "reader", "value": [
+          {"text": "Reader A", "source": {"kind": "cell", "table": "t1", "row": 1, "col": 0}},
+          {"text": "Reader A", "source": {"kind": "text", "paragraph": "r1"}}
+        ]}
+      ],
+      "n_pos": [{"text": "50", "source": {"kind": "text", "paragraph": "m1"}}],
+      "n_neg": [{"text": "40", "source": {"kind": "text", "paragraph": "m1"}}],
+      "n_total": [{"text": "90", "source": {"kind": "text", "paragraph": "m1"}}],
+      "sensitivity": [
+        {"text": "86.0", "source": {"kind": "cell", "table": "t1", "row": 1, "col": 1}},
+        {"text": "86%", "source": {"kind": "text", "paragraph": "r1"}}
+      ],
+      "sensitivity_ci_lower": [{"text": "73.3", "source": {"kind": "cell", "table": "t1", "row": 1, "col": 1}}],
+      "sensitivity_ci_upper": [{"text": "94.2", "source": {"kind": "cell", "table": "t1", "row": 1, "col": 1}}],
+      "specificity": [{"text": "90.0", "source": {"kind": "cell", "table": "t1", "row": 1, "col": 2}}],
+      "specificity_ci_lower": [{"text": "76.3", "source": {"kind": "cell", "table": "t1", "row": 1, "col": 2}}],
+      "specificity_ci_upper": [{"text": "97.2", "source": {"kind": "cell", "table": "t1", "row": 1, "col": 2}}]
+    },
+    {
+      "id": "reader-b",
+      "index_test": [
+        {"text": "test W", "source": {"kind": "text", "paragraph": "m1"}}
+      ],
+      "reference_standard": [
+        {"text": "biopsy", "source": {"kind": "text", "paragraph": "m1"}},
+        {"text": "biopsy", "source": {"kind": "caption", "table": "t1"}}
+      ],
+      "qualifiers": [
+        {"kind": "reader", "value": [
+          {"text": "Reader B", "source": {"kind": "cell", "table": "t1", "row": 2, "col": 0}},
+          {"text": "Reader B", "source": {"kind": "text", "paragraph": "r1"}}
+        ]}
+      ],
+      "n_pos": [{"text": "50", "source": {"kind": "text", "paragraph": "m1"}}],
+      "n_neg": [{"text": "40", "source": {"kind": "text", "paragraph": "m1"}}],
+      "n_total": [{"text": "90", "source": {"kind": "text", "paragraph": "m1"}}],
+      "sensitivity": [{"text": "80.0", "source": {"kind": "cell", "table": "t1", "row": 2, "col": 1}}],
+      "sensitivity_ci_lower": [
+        {"text": "66.3", "source": {"kind": "cell", "table": "t1", "row": 2, "col": 1}},
+        {"text": "66.3", "source": {"kind": "text", "paragraph": "r1"}}
+      ],
+      "sensitivity_ci_upper": [
+        {"text": "90.0", "source": {"kind": "cell", "table": "t1", "row": 2, "col": 1}},
+        {"text": "90.5", "source": {"kind": "text", "paragraph": "r1"}}
+      ],
+      "specificity": [{"text": "85.0", "source": {"kind": "cell", "table": "t1", "row": 2, "col": 2}}],
+      "specificity_ci_lower": [{"text": "70.2", "source": {"kind": "cell", "table": "t1", "row": 2, "col": 2}}],
+      "specificity_ci_upper": [{"text": "94.3", "source": {"kind": "cell", "table": "t1", "row": 2, "col": 2}}]
+    }
+  ]
+}
