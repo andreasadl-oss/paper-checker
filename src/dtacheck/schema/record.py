@@ -1,29 +1,35 @@
 """The paper record: the interface between any extractor and the checks
 (issue #43; ADR 0002, ADR 0008; docs/paper-record.md).
 
-A paper record is a flat list of **comparisons**: one index test against one
-reference standard in one population, with optional qualifiers (cutoff,
-subgroup, reader, other). Every value is a **printed** string as the paper
-prints it, with a **provenance** pointer into the normalised document
-(`dtacheck.adapters.jats`). Nothing is derived or parsed here: a value the
-paper does not print is absent, and parsing is the checks' job.
+A paper record is what extraction produces for one paper (GLOSSARY.md): the
+values it reports, grouped as the paper groups them into a flat list of
+**comparisons**, each with its provenance. A comparison is one index test
+against one reference standard, singled out by optional qualifiers (cutoff,
+subgroup, reader, other).
 
-The models are generic over the value type, so the record an extractor
-returns (`Printed` values) and the record after the provenance check
-(`Verified` values, with their spans; `dtacheck.schema.provenance`) share
-one shape.
+Each field holds every place the paper prints its value: a list of
+**occurrences** (table cell, body paragraph, table footnote, caption). An
+occurrence is a printed string as the paper prints it, with a provenance
+pointer into the normalised document (`dtacheck.adapters.jats`). Nothing
+is derived or parsed here: a value the paper does not print has no
+occurrences (an empty list: absent), and parsing is the mappers' job.
+
+The models are generic over the occurrence type, so the record an
+extractor returns (`Printed` occurrences) and the record after the
+provenance check (`Verified` occurrences, with their spans;
+`dtacheck.schema.provenance`) share one shape.
 """
 
 from __future__ import annotations
 
 from typing import Annotated, Generic, Literal, TypeVar, Union
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 __all__ = [
-    "CI_FIELDS", "COUNT_FIELDS", "METRICS", "SCHEMA_VERSION", "VALUE_FIELDS",
-    "CellPointer", "Comparison", "FootnotePointer", "PaperRecord", "Pointer", "Printed",
-    "Qualifier", "TextPointer",
+    "CI_FIELDS", "COUNT_FIELDS", "FIELDS", "METRICS", "SCHEMA_VERSION", "VALUE_FIELDS",
+    "CaptionPointer", "CellPointer", "Comparison", "FigureCaptionPointer", "FootnotePointer",
+    "PaperRecord", "Pointer", "Printed", "Qualifier", "TextPointer",
 ]
 
 SCHEMA_VERSION = 1
@@ -33,6 +39,8 @@ COUNT_FIELDS = ("n_pos", "n_neg", "n_total", "tp", "fp", "fn", "tn")
 METRICS = ("sensitivity", "specificity", "ppv", "npv", "accuracy", "prevalence")
 CI_FIELDS = tuple(f"{m}_ci_{side}" for m in METRICS for side in ("lower", "upper"))
 VALUE_FIELDS = COUNT_FIELDS + METRICS + CI_FIELDS
+# Every field of a comparison that lists occurrences, qualifiers aside.
+FIELDS = ("index_test", "reference_standard") + VALUE_FIELDS
 
 
 class _Model(BaseModel):
@@ -63,13 +71,28 @@ class FootnotePointer(_Model):
     footnote: str
 
 
-Pointer = Annotated[Union[CellPointer, TextPointer, FootnotePointer], Field(discriminator="kind")]
+class CaptionPointer(_Model):
+    """A table's caption (title and caption text, as the adapter gives it)."""
+    kind: Literal["caption"] = "caption"
+    table: str
+
+
+class FigureCaptionPointer(_Model):
+    """A figure's caption."""
+    kind: Literal["figure-caption"] = "figure-caption"
+    figure: str
+
+
+Pointer = Annotated[
+    Union[CellPointer, TextPointer, FootnotePointer, CaptionPointer, FigureCaptionPointer],
+    Field(discriminator="kind"),
+]
 
 
 # --- Values ----------------------------------------------------------------------------------
 
 class Printed(_Model):
-    """A value as printed, and where it is printed."""
+    """One occurrence of a value: the string as printed, and where."""
     text: str = Field(min_length=1)
     source: Pointer
 
@@ -77,48 +100,72 @@ class Printed(_Model):
 V = TypeVar("V", bound=Printed)
 
 
+def _distinct_sources(name: str, occurrences: list[Printed]) -> None:
+    sources = [o.source for o in occurrences]
+    if len(set(sources)) < len(sources):
+        raise ValueError(f"{name}: occurrences must point to distinct places")
+
+
 class Qualifier(_Model, Generic[V]):
     """What singles a comparison out within its index test and reference
-    standard: a cutoff, a subgroup, a reader, or something else."""
+    standard: a cutoff, a subgroup, a reader, or something else, with every
+    place it is printed."""
     kind: Literal["cutoff", "subgroup", "reader", "other"]
-    value: V
+    value: list[V] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def _distinct(self) -> Qualifier[V]:
+        _distinct_sources(f"qualifier {self.kind}", self.value)
+        return self
 
 
 class Comparison(_Model, Generic[V]):
-    """One index test against one reference standard in one population,
-    under its qualifiers: the unit one set of checks runs on. A paper that
-    splits by cutoff × subgroup has one comparison per cell of the split."""
+    """One index test against one reference standard, under its qualifiers:
+    the unit one set of check calls runs on. A paper that splits by cutoff ×
+    subgroup has one comparison per cell of the split. Each field lists
+    every occurrence of its value; an empty list means absent."""
     id: str = Field(min_length=1)  # unique within the record, e.g. "c1"
-    index_test: V | None = None
-    reference_standard: V | None = None
+    index_test: list[V] = []
+    reference_standard: list[V] = []
     qualifiers: list[Qualifier[V]] = []
 
-    n_pos: V | None = None
-    n_neg: V | None = None
-    n_total: V | None = None
-    tp: V | None = None
-    fp: V | None = None
-    fn: V | None = None
-    tn: V | None = None
+    n_pos: list[V] = []
+    n_neg: list[V] = []
+    n_total: list[V] = []
+    tp: list[V] = []
+    fp: list[V] = []
+    fn: list[V] = []
+    tn: list[V] = []
 
-    sensitivity: V | None = None
-    sensitivity_ci_lower: V | None = None
-    sensitivity_ci_upper: V | None = None
-    specificity: V | None = None
-    specificity_ci_lower: V | None = None
-    specificity_ci_upper: V | None = None
-    ppv: V | None = None
-    ppv_ci_lower: V | None = None
-    ppv_ci_upper: V | None = None
-    npv: V | None = None
-    npv_ci_lower: V | None = None
-    npv_ci_upper: V | None = None
-    accuracy: V | None = None
-    accuracy_ci_lower: V | None = None
-    accuracy_ci_upper: V | None = None
-    prevalence: V | None = None
-    prevalence_ci_lower: V | None = None
-    prevalence_ci_upper: V | None = None
+    sensitivity: list[V] = []
+    sensitivity_ci_lower: list[V] = []
+    sensitivity_ci_upper: list[V] = []
+    specificity: list[V] = []
+    specificity_ci_lower: list[V] = []
+    specificity_ci_upper: list[V] = []
+    ppv: list[V] = []
+    ppv_ci_lower: list[V] = []
+    ppv_ci_upper: list[V] = []
+    npv: list[V] = []
+    npv_ci_lower: list[V] = []
+    npv_ci_upper: list[V] = []
+    accuracy: list[V] = []
+    accuracy_ci_lower: list[V] = []
+    accuracy_ci_upper: list[V] = []
+    prevalence: list[V] = []
+    prevalence_ci_lower: list[V] = []
+    prevalence_ci_upper: list[V] = []
+
+    @model_validator(mode="after")
+    def _distinct(self) -> Comparison[V]:
+        for name in FIELDS:
+            _distinct_sources(name, getattr(self, name))
+        return self
+
+    def values(self) -> dict[str, list[V]]:
+        """The occurrences of each field present (qualifiers aside), in
+        field order."""
+        return {name: occ for name in FIELDS if (occ := getattr(self, name))}
 
 
 def _unique_ids(comparisons: list[Comparison]) -> list[Comparison]:

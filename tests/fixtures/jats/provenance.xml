@@ -20,7 +20,7 @@
       <p id="r1">Of 187 patients, 87 had the condition; sensitivity was 0&#x00B7;87 (95% CI 82&#x2013;90).</p>
       <table-wrap id="t1">
         <label>Table 1</label>
-        <caption><p>Invented estimates.</p></caption>
+        <caption><p>Invented estimates at a cutoff of 3.</p></caption>
         <table>
           <thead>
             <tr><th>Measure</th><th>Estimate</th><th>95% CI</th></tr>
@@ -37,6 +37,16 @@
           <fn id="t1fa"><label>a</label><p>Sensitivity at a cutoff of 3 was 0,87.</p></fn>
         </table-wrap-foot>
       </table-wrap>
+      <table-wrap id="ti">
+        <label>Table 2</label>
+        <caption><p>Invented results, printed as an image: sensitivity 87 %.</p></caption>
+        <graphic xlink:href="inv-ti"/>
+      </table-wrap>
+      <fig id="f1">
+        <label>Figure 1</label>
+        <caption><p>Invented ROC curve; AUC 0.91.</p></caption>
+        <graphic xlink:href="inv-f1"/>
+      </fig>
     </sec>
   </body>
 </article>

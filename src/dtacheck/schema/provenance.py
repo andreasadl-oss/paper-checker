@@ -1,11 +1,13 @@
-"""The provenance check: is each printed value where its pointer says?
+"""The provenance check: is each occurrence printed where its pointer says?
 (issue #43; docs/paper-record.md)
 
-A value is kept only if its printed string, normalised, occurs as a token in
-exactly the cell, paragraph or table footnote it points to, normalised the
-same way. Otherwise it is dropped as an **extraction failure**, with a
-reason, and counted. It is never repaired and never looked for elsewhere.
-Only the JATS body is read (spec #54): a pointer into the abstract fails.
+An occurrence is kept only if its printed string, normalised, occurs as a
+token in exactly the cell, paragraph, table footnote or caption it points
+to, normalised the same way. Otherwise it is dropped as an **extraction
+failure**, with a reason, and counted; the field's other occurrences stay.
+It is never repaired and never looked for elsewhere. Only the JATS body is
+read (spec #54): a pointer into the abstract fails, and so does a pointer
+into a cell of a table printed only as an image.
 """
 
 from __future__ import annotations
@@ -17,8 +19,8 @@ from pydantic import Field, field_validator
 
 from dtacheck.adapters.jats import Document
 from dtacheck.schema.record import (
-    SCHEMA_VERSION, VALUE_FIELDS, CellPointer, Comparison, FootnotePointer, PaperRecord, Printed,
-    Qualifier, TextPointer, _Model, _unique_ids,
+    FIELDS, CaptionPointer, CellPointer, Comparison, FigureCaptionPointer, PaperRecord, Pointer,
+    Printed, Qualifier, TextPointer, _Model, _unique_ids,
 )
 
 __all__ = ["REASONS", "Failure", "Verified", "VerifiedRecord", "normalise", "verify"]
@@ -95,33 +97,33 @@ def _find(printed: str, target: str) -> tuple[int, int] | None:
 
 # --- Results ---------------------------------------------------------------------------------
 
-Reason = Literal["absent", "no-such-target", "not-body"]
-REASONS: tuple[Reason, ...] = ("absent", "no-such-target", "not-body")
+Reason = Literal["absent", "no-such-target", "not-body", "image-table"]
+REASONS: tuple[Reason, ...] = ("absent", "no-such-target", "not-body", "image-table")
 
 
 class Verified(Printed):
-    """A printed value found where its pointer says: `found` is exactly what
-    the target has at [start, end), offsets into the cell's, paragraph's or
-    footnote's text."""
+    """An occurrence found where its pointer says: `found` is exactly what
+    the target has at [start, end), offsets into the text of the cell,
+    paragraph, footnote or caption."""
     start: int = Field(ge=0)
     end: int = Field(ge=0)
     found: str
 
 
 class Failure(_Model):
-    """An extraction failure: a value dropped because it is not where its
-    pointer says. `field` names it in its comparison ("sensitivity",
-    "qualifiers[0]")."""
+    """An extraction failure: an occurrence dropped because it is not where
+    its pointer says. `field` names it in its comparison ("sensitivity",
+    "qualifiers[0]"); `source` tells it from the field's other occurrences."""
     comparison: str
     field: str
     text: str
-    source: CellPointer | TextPointer | FootnotePointer = Field(discriminator="kind")
+    source: Pointer
     reason: Reason
 
 
 class VerifiedRecord(_Model):
-    """A paper record after the provenance check: only verified values, and
-    every value dropped, with its reason."""
+    """A paper record after the provenance check: only verified occurrences,
+    and every occurrence dropped, with its reason."""
     schema_version: Literal[1] = 1  # SCHEMA_VERSION
     document: str
     comparisons: list[Comparison[Verified]]
@@ -137,65 +139,83 @@ class VerifiedRecord(_Model):
     def n_failures(self) -> int:
         return len(self.failures)
 
+    def values(self) -> dict[str, dict[str, list[Verified]]]:
+        """The verified occurrences per comparison id and field (fields with
+        none left out; qualifiers aside). For the mappers (#46) and for
+        comparing a value's occurrences with each other."""
+        return {c.id: c.values() for c in self.comparisons}
+
 
 # --- The check -------------------------------------------------------------------------------
 
-def _target(source: CellPointer | TextPointer | FootnotePointer, doc: Document) -> str | Reason:
+def _target(source: Pointer, doc: Document) -> str | Reason:
     """The text a pointer points to, or why there is none to read."""
     parts = {s.id: s.part for s in doc.sections}
     try:
         if isinstance(source, TextPointer):
             p = doc.paragraph(source.paragraph)
             return p.text if parts.get(p.section) == "body" else "not-body"
+        if isinstance(source, FigureCaptionPointer):
+            # The adapter gives a figure no section: its caption counts as body.
+            return next(f.caption for f in doc.figures if f.id == source.figure)
         table = doc.table(source.table)
         # A table outside any section (floats-group, back) counts as body.
         if table.section is not None and parts.get(table.section) != "body":
             return "not-body"
+        if isinstance(source, CaptionPointer):
+            return table.caption
         if isinstance(source, CellPointer):
+            if table.kind == "image":
+                return "image-table"
             return table.cell(source.row, source.col).text
         return table.footnote(source.footnote).text
-    except KeyError:
+    except (KeyError, StopIteration):
         return "no-such-target"
 
 
-def _check(value: Printed, doc: Document) -> Verified | Reason:
-    target = _target(value.source, doc)
+def _check(occurrence: Printed, doc: Document) -> Verified | Reason:
+    target = _target(occurrence.source, doc)
     if target in REASONS:
         return target  # type: ignore[return-value]
-    span = _find(value.text, target)
+    span = _find(occurrence.text, target)
     if span is None:
         return "absent"
     start, end = span
-    return Verified(text=value.text, source=value.source, start=start, end=end, found=target[start:end])
+    return Verified(text=occurrence.text, source=occurrence.source, start=start, end=end,
+                    found=target[start:end])
 
 
 def verify(record: PaperRecord, document: Document) -> VerifiedRecord:
-    """Check every value of a paper record against its normalised document.
-    A value that is not where it points is dropped and recorded as an
-    extraction failure; nothing is repaired or searched for elsewhere."""
+    """Check every occurrence in a paper record against its normalised
+    document. An occurrence that is not where it points is dropped and
+    recorded as an extraction failure; the field keeps its other
+    occurrences. Nothing is repaired or searched for elsewhere."""
     if record.document != document.id:
         raise ValueError(f"the record is for {record.document!r}, the document is {document.id!r}")
     failures: list[Failure] = []
 
-    def check(c: Comparison, name: str, value: Printed) -> Verified | None:
-        result = _check(value, document)
-        if isinstance(result, Verified):
-            return result
-        failures.append(Failure(comparison=c.id, field=name, text=value.text, source=value.source, reason=result))
-        return None
+    def check(c: Comparison, name: str, occurrences: list[Printed]) -> list[Verified]:
+        kept: list[Verified] = []
+        for o in occurrences:
+            result = _check(o, document)
+            if isinstance(result, Verified):
+                kept.append(result)
+            else:
+                failures.append(Failure(comparison=c.id, field=name, text=o.text, source=o.source, reason=result))
+        return kept
 
     comparisons: list[Comparison[Verified]] = []
     for c in record.comparisons:
         kept: dict[str, object] = {"id": c.id}
-        for name in ("index_test", "reference_standard") + VALUE_FIELDS:
-            if (value := getattr(c, name)) is not None:
-                kept[name] = check(c, name, value)
-        # A qualifier that fails is dropped from the list; its failure keeps
-        # the comparison id, so a mapper can tell the comparison is incomplete.
+        for name in FIELDS:
+            kept[name] = check(c, name, getattr(c, name))
+        # A qualifier none of whose occurrences passes is dropped from the
+        # list; its failures keep the comparison id, so a mapper can tell
+        # the comparison is incomplete.
         kept["qualifiers"] = [
             Qualifier[Verified](kind=q.kind, value=v)
             for k, q in enumerate(c.qualifiers)
-            if (v := check(c, f"qualifiers[{k}]", q.value)) is not None
+            if (v := check(c, f"qualifiers[{k}]", q.value))
         ]
         comparisons.append(Comparison[Verified].model_validate(kept))
     return VerifiedRecord(document=record.document, comparisons=comparisons, failures=failures)

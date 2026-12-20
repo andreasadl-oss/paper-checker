@@ -1,9 +1,11 @@
 """Tests for the provenance check (issue #43; docs/paper-record.md).
 
-A printed value in a paper record is kept only if, after the same
-normalisation on both sides, it occurs as a token in exactly the cell, the
-paragraph or the table footnote it points to. Otherwise it is dropped as an
-extraction failure, never repaired. Fixtures are invented (ADR 0010):
+Each field of a paper record lists every place its value is printed (its
+occurrences). An occurrence is kept only if, after the same normalisation
+on both sides, its printed string occurs as a token in exactly the cell,
+paragraph, table footnote or caption it points to. Otherwise it is dropped
+as an extraction failure, never repaired; the field's other occurrences
+stay. Fixtures are invented (ADR 0010):
 tests/fixtures/jats/provenance.xml. Expected spans are counted by hand
 from that file.
 """
@@ -55,6 +57,10 @@ def test_normalise(printed, normalised):
 # footnote t1fa: "Sensitivity at a cutoff of 3 was 0,87."
 # paragraph r1 (body): "Of 187 patients, 87 had the condition; sensitivity was 0·87 (95% CI 82–90)."
 # paragraph a1 and table ta are in the abstract.
+# t1's caption: "Invented estimates at a cutoff of 3."
+# table ti is printed only as an image; its caption:
+#   "Invented results, printed as an image: sensitivity 87 %."
+# figure f1's caption: "Invented ROC curve; AUC 0.91."
 DOC = parse_jats((FIXTURES / "provenance.xml").read_bytes(), source="provenance.xml")
 
 
@@ -70,16 +76,30 @@ def footnote(id, table="t1"):
     return {"kind": "footnote", "table": table, "footnote": id}
 
 
+def caption(table):
+    return {"kind": "caption", "table": table}
+
+
+def figure_caption(figure):
+    return {"kind": "figure-caption", "figure": figure}
+
+
+def at(printed, source):
+    """One occurrence: a printed string and where it is printed."""
+    return {"text": printed, "source": source}
+
+
 def check_one(printed, source, field="sensitivity"):
-    """Verify a record of one comparison with one value: (kept value or None, failure or None)."""
+    """Verify a record of one comparison with one occurrence of one value:
+    (kept occurrence or None, failure or None)."""
     record = PaperRecord.model_validate({
         "document": "PMC0000043",
-        "comparisons": [{"id": "c1", field: {"text": printed, "source": source}}],
+        "comparisons": [{"id": "c1", field: [at(printed, source)]}],
     })
     verified = verify(record, DOC)
     kept = getattr(verified.comparisons[0], field)
-    assert (kept is None) != (not verified.failures)  # dropped exactly when it failed
-    return kept, (verified.failures[0] if verified.failures else None)
+    assert len(kept) + len(verified.failures) == 1  # dropped exactly when it failed
+    return (kept[0] if kept else None), (verified.failures[0] if verified.failures else None)
 
 
 def kept_span(printed, source):
@@ -185,44 +205,126 @@ def test_en_dash_minus_and_range(printed, source, span):
         assert kept_span(printed, source) == span
 
 
-# Two comparisons, eight values: three kept, five dropped (two absent,
-# two no-such-target, one not-body), counted per paper and listed per
-# comparison and field. A failed qualifier is dropped from its comparison.
+# Captions are pointer targets: a table's caption, and a figure's. The
+# caption of a body table is body; of a table in the abstract, not.
+@pytest.mark.parametrize("printed, source, span", [
+    ("3", caption("t1"), (34, 35, "3")),
+    ("87%", caption("ti"), (51, 55, "87 %")),         # an image-only table's caption is text
+    ("0.91", figure_caption("f1"), (24, 28, "0.91")),
+])
+def test_caption_pointer_matches(printed, source, span):
+    assert kept_span(printed, source) == span
+
+
+@pytest.mark.parametrize("printed, source, reason", [
+    ("4", caption("t1"), "absent"),
+    ("0.87", figure_caption("f1"), "absent"),
+    ("3", caption("t9"), "no-such-target"),
+    ("0.91", figure_caption("f9"), "no-such-target"),
+    ("87%", caption("ta"), "not-body"),
+])
+def test_caption_pointer_fails(printed, source, reason):
+    assert failure_reason(printed, source) == reason
+
+
+def test_a_cell_of_a_table_printed_only_as_an_image_is_image_table():
+    assert failure_reason("87%", cell(1, 1, table="ti")) == "image-table"
+
+
+# --- every occurrence -----------------------------------------------------------------
+def verify_one(comparison):
+    return verify(PaperRecord.model_validate({"document": "PMC0000043", "comparisons": [comparison]}), DOC)
+
+
+# "0.87" is printed in t1 row 1 column 1 and, as "0·87", in r1 at 55-59.
+def test_a_value_printed_in_a_cell_and_a_paragraph_keeps_both_occurrences():
+    verified = verify_one({"id": "c1", "sensitivity": [at("0.87", cell(1, 1)), at("0.87", text("r1"))]})
+    assert verified.failures == []
+    (c,) = verified.comparisons
+    assert [(o.source.kind, o.start, o.end, o.found) for o in c.sensitivity] == [
+        ("cell", 0, 4, "0.87"),
+        ("text", 55, 59, "0\u00b787"),
+    ]
+
+
+def test_a_failed_occurrence_is_dropped_and_the_others_stay():
+    verified = verify_one({"id": "c1", "sensitivity": [at("0.87", cell(2, 1)), at("0.87", cell(1, 1))]})
+    (c,) = verified.comparisons
+    assert [(o.source.row, o.found) for o in c.sensitivity] == [(1, "0.87")]
+    assert [(f.comparison, f.field, f.source.row, f.reason) for f in verified.failures] == [
+        ("c1", "sensitivity", 2, "absent"),
+    ]
+    assert verified.n_failures == 1
+
+
+def test_a_field_whose_occurrences_all_fail_is_absent():
+    verified = verify_one({"id": "c1", "sensitivity": [at("0.87", cell(2, 1)), at("0.87", cell(9, 1))]})
+    assert verified.comparisons[0].sensitivity == []
+    assert [f.reason for f in verified.failures] == ["absent", "no-such-target"]
+
+
+def test_values_gives_the_occurrences_per_comparison_and_field():
+    verified = verify(PaperRecord.model_validate({"document": "PMC0000043", "comparisons": [
+        {"id": "c1", "sensitivity": [at("0.87", cell(1, 1)), at("0.87", text("r1"))],
+         "specificity": [at("87%", text("a1"))]},                      # fails: not-body
+        {"id": "c2", "n_total": [at("187", cell(4, 1))]},
+    ]}), DOC)
+    values = verified.values()
+    assert list(values) == ["c1", "c2"]
+    assert {f: [o.found for o in occ] for f, occ in values["c1"].items()} == {"sensitivity": ["0.87", "0\u00b787"]}
+    assert {f: [o.found for o in occ] for f, occ in values["c2"].items()} == {"n_total": ["187"]}
+
+
+# Two comparisons, eleven occurrences: four kept, seven dropped (three
+# absent, two no-such-target, one not-body, one image-table), counted per
+# paper and listed per
+# comparison and field. A qualifier keeps the occurrences that pass, and is
+# dropped when none does.
 def test_failures_are_recorded_and_counted_per_paper():
-    v = lambda printed, source: {"text": printed, "source": source}
     record = PaperRecord.model_validate({
         "document": "PMC0000043",
         "comparisons": [
             {
                 "id": "c1",
-                "qualifiers": [{"kind": "cutoff", "value": v("3", footnote("t1fa"))}],
-                "sensitivity": v("0.87", cell(1, 1)),                 # kept
-                "sensitivity_ci_lower": v("0.80", cell(1, 2)),        # kept
-                "sensitivity_ci_upper": v("0.93", cell(1, 2)),        # absent
+                "qualifiers": [{"kind": "cutoff", "value": [
+                    at("3", footnote("t1fa")),                          # kept
+                    at("3", caption("t1")),                             # kept
+                ]}],
+                "sensitivity": [at("0.87", cell(1, 1)),                 # kept
+                                at("0.87", cell(1, 2))],                # absent
+                "sensitivity_ci_lower": [at("0.80", cell(1, 2))],       # kept
+                "sensitivity_ci_upper": [at("0.93", cell(1, 2))],       # absent
             },
             {
                 "id": "c2",
-                "qualifiers": [{"kind": "subgroup", "value": v("adults", text("r1"))}],  # absent
-                "specificity": v("87%", text("a1")),                  # not-body
-                "n_total": v("187", cell(9, 1)),                      # no-such-target
-                "tp": v("43", cell(0, 0, table="t2")),                # no-such-target
+                "qualifiers": [{"kind": "subgroup", "value": [at("adults", text("r1"))]}],  # absent
+                "specificity": [at("87%", text("a1"))],                 # not-body
+                "n_total": [at("187", cell(9, 1)),                      # no-such-target
+                            at("187", cell(0, 0, table="t2"))],         # no-such-target
+                "tp": [at("43", cell(0, 0, table="ti"))],               # image-table
             },
         ],
     })
     verified = verify(record, DOC)
-    assert verified.failure_counts() == {"absent": 2, "no-such-target": 2, "not-body": 1}
-    assert verified.n_failures == 5
+    assert verified.failure_counts() == {
+        "absent": 3, "no-such-target": 2, "not-body": 1, "image-table": 1,
+    }
+    assert verified.n_failures == 7
     assert [(f.comparison, f.field, f.reason) for f in verified.failures] == [
+        ("c1", "sensitivity", "absent"),
         ("c1", "sensitivity_ci_upper", "absent"),
         ("c2", "n_total", "no-such-target"),
-        ("c2", "tp", "no-such-target"),
+        ("c2", "n_total", "no-such-target"),
+        ("c2", "tp", "image-table"),
         ("c2", "specificity", "not-body"),
         ("c2", "qualifiers[0]", "absent"),
     ]
     c1, c2 = verified.comparisons
-    assert (c1.sensitivity.found, c1.sensitivity_ci_lower.found, c1.sensitivity_ci_upper) == ("0.87", "0.80", None)
-    assert [(q.kind, q.value.found) for q in c1.qualifiers] == [("cutoff", "3")]
-    assert (c2.qualifiers, c2.specificity, c2.n_total, c2.tp) == ([], None, None, None)
+    assert [o.found for o in c1.sensitivity] == ["0.87"]
+    assert [o.found for o in c1.sensitivity_ci_lower] == ["0.80"]
+    assert c1.sensitivity_ci_upper == []
+    assert [(q.kind, [o.source.kind for o in q.value]) for q in c1.qualifiers] == [("cutoff", ["footnote", "caption"])]
+    assert (c2.qualifiers, c2.specificity, c2.n_total, c2.tp) == ([], [], [], [])
 
 
 def test_record_for_another_document_is_refused():
