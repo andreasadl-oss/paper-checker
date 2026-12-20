@@ -17,7 +17,9 @@ points on these terms:
 - **Hidden points are bounded over every placement.** Overplotting hides
   points and nothing in the image says where. A mark (a distinct marker or
   an overlap blob) holds at least one point, never assumed more; the
-  n − marks hidden points each lie within the tolerance of some mark. A
+  n − marks hidden points each lie under some mark: within the tolerance
+  of a marker, or within an overlap blob's declared extent plus the
+  tolerance (a blob of several markers reaches further than one). A
   statistic is flagged only when no placement fits it. Medians, quartiles
   and means are monotone in every value, so their bounds are exact.
 - **r is a note only** (ADR 0013). r is not monotone in the points, and on
