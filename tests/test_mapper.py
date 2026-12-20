@@ -27,6 +27,7 @@ DOCUMENTS = {
     "text_only": "cutoff_subgroup.xml",
     "table_and_text": "table_and_text.xml",
     "occurrences_differ": "occurrences_differ.xml",
+    "table1": "table1.xml",  # Table 1 summaries (#67): tests/test_summaries.py
 }
 
 

@@ -326,7 +326,8 @@ def test_with_inventories_the_summary_counts_what_is_present(corpus, tmp_path):
 
     def inventory(document: str, forms: dict[str, str], roc: bool) -> Inventory:
         quantities = {q: {"form": forms.get(q, "absent")}
-                      for q in ("two_by_two", "sens_spec", "sens_spec_ci", "group_sizes", "auc")}
+                      for q in ("two_by_two", "sens_spec", "sens_spec_ci", "group_sizes", "auc",
+                                                            "summary_order", "sd_range")}
         return Inventory.model_validate({
             "document": document, "tables": {"markup": [], "image": []}, "supplements": [],
             "figures": [{"id": "f1", "label": None, "kinds": ["roc"]}] if roc else [],

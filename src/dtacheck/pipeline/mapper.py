@@ -81,16 +81,24 @@ from dtacheck.errors import InputError
 from dtacheck.pipeline.read import Kind, agree, decided, most_precise, read, scale_contradicted
 from dtacheck.reported import Reported
 from dtacheck.schema.provenance import Verified, VerifiedRecord
-from dtacheck.schema.record import COUNT_FIELDS, Comparison, Pointer
+from dtacheck.schema.record import (
+    COUNT_FIELDS,
+    SUMMARY_COUNT_FIELDS,
+    SUMMARY_MEASURE_FIELDS,
+    Comparison,
+    Pointer,
+    Summary,
+)
 
 __all__ = [
     "CHECKS", "DECLARATION_SOURCE", "SCALE_SOURCES", "Call", "Mapped", "ScaleSource", "Unmapped", "Variant",
-    "VariantGroup", "map_record", "not_covering", "stated_percent", "where",
+    "VariantGroup", "field_kind", "map_record", "not_covering", "stated_percent", "where",
 ]
 
-CHECKS = ("two-by-two", "sens-spec-ci")
-# ADR 0014: neither check takes a declaration.
-DECLARATION_SOURCE: Mapping[str, str] = {"two-by-two": "none", "sens-spec-ci": "none"}
+CHECKS = ("two-by-two", "sens-spec-ci", "summary-order", "sd-range")
+# ADR 0014: none of these checks takes a declaration (summary-order's stated
+# limits are not mapped in v1: they would be facts for a rule, #49).
+DECLARATION_SOURCE: Mapping[str, str] = {check: "none" for check in CHECKS}
 
 _SIZES = ("n_pos", "n_neg", "n_total")
 _METRICS = ("sensitivity", "specificity", "ppv", "npv", "accuracy", "prevalence")
@@ -99,7 +107,15 @@ _CELLS = ("tp", "fp", "fn", "tn")
 _TWO_BY_TWO = _SIZES + _METRICS + _CELLS
 CI_METRICS = ("sensitivity", "specificity")  # the metrics sens-spec-ci takes a CI for
 
-Reason = Literal["input-error", "occurrences-differ", "missing-group-size"]
+Reason = Literal["input-error", "occurrences-differ", "missing-group-size", "missing-input"]
+REASONS: tuple[Reason, ...] = ("input-error", "occurrences-differ", "missing-group-size", "missing-input")
+
+# A summary's units (#67): summary-order takes any of the five-number
+# summary; sd-range an SD with its range, n and (optional) mean. Record
+# fields are named as the inputs.
+_ORDER = ("minimum", "q1", "median", "q3", "maximum")
+_SD_RANGE = ("sd", "minimum", "maximum", "n", "mean")
+_SD_RANGE_REQUIRED = ("sd", "minimum", "maximum", "n")
 ScaleSource = Literal["sign", "stated", "guess"]
 SCALE_SOURCES: tuple[ScaleSource, ...] = ("sign", "stated", "guess")
 
@@ -227,15 +243,29 @@ class Mapped:
         return tuple(out)
 
 
-def _kind(field: str) -> Kind:
-    return "count" if field in COUNT_FIELDS else "proportion"
+def field_kind(field: str) -> Kind:
+    """How a record field's printed strings are read (read.py): a count, a
+    proportion (a DTA metric or CI limit) or a measure (a summary's
+    statistic, #67)."""
+    if field in COUNT_FIELDS or field in SUMMARY_COUNT_FIELDS:
+        return "count"
+    return "measure" if field in SUMMARY_MEASURE_FIELDS else "proportion"
 
 
-def _units(c: Comparison[Verified]) -> list[tuple[str, str | None, dict[str, str]]]:
+def _units(c: Comparison[Verified] | Summary[Verified]) -> list[tuple[str, str | None, dict[str, str]]]:
     """(check, metric, record field -> input name) for each unit of the
-    comparison that has a value extracted, in order."""
+    comparison or summary that has a value extracted, in order."""
     present = c.values()
     units: list[tuple[str, str | None, dict[str, str]]] = []
+    if isinstance(c, Summary):
+        # summary-order: any of the five numbers (one alone is called, and
+        # the check says nothing could be tested); sd-range: an SD printed
+        # with a minimum or a maximum (an SD alone is no range check).
+        if any(f in present for f in _ORDER):
+            units.append(("summary-order", None, {f: f for f in _ORDER}))
+        if "sd" in present and ("minimum" in present or "maximum" in present):
+            units.append(("sd-range", None, {f: f for f in _SD_RANGE}))
+        return units
     if any(f in present for f in _TWO_BY_TWO):
         units.append(("two-by-two", None, {f: f for f in _TWO_BY_TWO}))
     for m in CI_METRICS:
@@ -254,6 +284,17 @@ def _missing_group_size(present: Mapping[str, object]) -> tuple[str, ...]:
     if pos and neg:
         return ()
     return tuple(name for name, known in (("n_pos", pos), ("n_neg", neg)) if not known) + ("n_total",)
+
+
+def _missing(check: str, present: Mapping[str, object]) -> tuple[Reason, tuple[str, ...], str] | None:
+    """Why a unit cannot be called for want of an input the check needs."""
+    if check in ("two-by-two", "sens-spec-ci"):
+        if missing := _missing_group_size(present):
+            return "missing-group-size", missing, "give n_pos and n_neg (or the cells that make them), or n_total"
+    elif check == "sd-range":
+        if missing := tuple(f for f in _SD_RANGE_REQUIRED if f not in present):
+            return "missing-input", missing, "sd-range needs sd, minimum, maximum and n"
+    return None
 
 
 def _covers(scale: Verified, occurrence: Pointer) -> bool:
@@ -275,14 +316,14 @@ def _covers(scale: Verified, occurrence: Pointer) -> bool:
     return occurrence == at
 
 
-def stated_percent(c: Comparison[Verified], field: str) -> list[bool]:
+def stated_percent(c: Comparison[Verified] | Summary[Verified], field: str) -> list[bool]:
     """For each occurrence of a field, whether a verified stated scale
     covers it (always false for a count)."""
     scales = c.scales().get(field, [])
     return [any(_covers(s, o.source) for s in scales) for o in getattr(c, field)]
 
 
-def _scale_places(c: Comparison[Verified], field: str, places: tuple[Pointer, ...]) -> tuple[Pointer, ...]:
+def _scale_places(c: Comparison[Verified] | Summary[Verified], field: str, places: tuple[Pointer, ...]) -> tuple[Pointer, ...]:
     """The stated scales covering any of these places of the field."""
     return tuple(s.source for s in c.scales().get(field, []) if any(_covers(s, p) for p in places))
 
@@ -315,7 +356,7 @@ def _percent(values: Mapping[str, str]) -> bool:
 
 
 def _map_unit(
-    c: Comparison[Verified], check: str, metric: str | None, inputs: dict[str, str]
+    c: Comparison[Verified] | Summary[Verified], check: str, metric: str | None, inputs: dict[str, str]
 ) -> Call | VariantGroup | Unmapped:
     present = {f: occ for f, occ in c.values().items() if f in inputs}
 
@@ -326,14 +367,14 @@ def _map_unit(
     errors: dict[str, str] = {}
     for f, occ in present.items():
         try:
-            read_values[f] = [read(o.text, _kind(f)) for o in occ]
+            read_values[f] = [read(o.text, field_kind(f)) for o in occ]
         except InputError as e:
             errors[f] = str(e)
     if errors:
         return unmapped("input-error", tuple(errors), "; ".join(f"{f}: {e}" for f, e in errors.items()))
     stated = {f: stated_percent(c, f) for f in present}
     contradicted = tuple(f for f, values in read_values.items()
-                         if _kind(f) == "proportion" and scale_contradicted(values, stated[f]))
+                         if field_kind(f) == "proportion" and scale_contradicted(values, stated[f]))
     if contradicted:
         detail = "; ".join(
             f"{f}: a stated percent contradicts the other places, which fit it only as a proportion: "
@@ -347,9 +388,9 @@ def _map_unit(
     sources = {f: [_source(v, s) for v, s in zip(read_values[f], stated[f])] for f in read_values}
     agreed: dict[str, tuple[str, ScaleSource] | None] = {}
     for f, values in values_on_scale.items():
-        if agree(values, _kind(f)) == "agree":
+        if agree(values, field_kind(f)) == "agree":
             cells = [o.source.kind == "cell" for o in present[f]]
-            k = most_precise(values, _kind(f), cells)
+            k = most_precise(values, field_kind(f), cells)
             agreed[f] = (values[k], sources[f][k])
         else:
             agreed[f] = None
@@ -359,9 +400,8 @@ def _map_unit(
             f"{f}: " + ", ".join(f"{o.text!r} at {where(o.source)}" for o in present[f]) for f in differ
         )
         return unmapped("occurrences-differ", differ, detail)
-    missing = _missing_group_size(present)
-    if missing:
-        return unmapped("missing-group-size", missing, "give n_pos and n_neg (or the cells that make them), or n_total")
+    if missing := _missing(check, present):
+        return unmapped(*missing)
     places = {f: tuple(o.source for o in occ) for f, occ in present.items()}
     if not differ:
         chosen = {f: v for f, v in agreed.items() if v is not None}
@@ -379,12 +419,12 @@ def _map_unit(
 
 
 def _call(
-    c: Comparison[Verified], check: str, metric: str | None, inputs: dict[str, str],
+    c: Comparison[Verified] | Summary[Verified], check: str, metric: str | None, inputs: dict[str, str],
     chosen: dict[str, tuple[str, ScaleSource]], places: dict[str, tuple[Pointer, ...]], variant: Variant | None,
 ) -> Call | Unmapped:
     """The call with one value per field (as read, on its decided scale),
     or an input error if the values left to the guess mix scales."""
-    guessed = {f: v for f, (v, src) in chosen.items() if _kind(f) == "proportion" and src == "guess"}
+    guessed = {f: v for f, (v, src) in chosen.items() if field_kind(f) == "proportion" and src == "guess"}
     try:
         percent = _percent(guessed)
     except InputError as e:
@@ -395,9 +435,9 @@ def _call(
     for f, name in inputs.items():  # input order
         if f in chosen:
             v, src = chosen[f]
-            values[name] = int(v) if _kind(f) == "count" else v
+            values[name] = int(v) if field_kind(f) == "count" else v
             sources[f] = places[f]
-            if _kind(f) == "proportion":
+            if field_kind(f) == "proportion":
                 scales[f] = src
                 if stated := _scale_places(c, f, places[f]):
                     sources[f"{f}_scale"] = stated
@@ -406,8 +446,10 @@ def _call(
 
 def map_record(record: VerifiedRecord) -> Mapped:
     """The check calls and variant groups for a verified paper record, and
-    the extracted units that give none."""
+    the extracted units that give none: the comparisons' units, then the
+    summaries' (#67)."""
+    groups: list[Comparison[Verified] | Summary[Verified]] = [*record.comparisons, *record.summaries]
     return Mapped(
-        tuple(_map_unit(c, check, metric, inputs) for c in record.comparisons for check, metric, inputs in _units(c)),
+        tuple(_map_unit(c, check, metric, inputs) for c in groups for check, metric, inputs in _units(c)),
         tuple((c.id, f, place) for c in record.comparisons for f, place in not_covering(c)),
     )

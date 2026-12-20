@@ -22,15 +22,15 @@ provenance check (`Verified` occurrences, with their spans;
 
 from __future__ import annotations
 
-from typing import Annotated, Generic, Literal, TypeVar
+from typing import Annotated, Generic, Literal, Sequence, TypeVar
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 __all__ = [
     "CI_FIELDS", "COUNT_FIELDS", "FIELDS", "METRICS", "PROPORTION_FIELDS", "SCALE_FIELDS", "SCHEMA_VERSION",
-    "VALUE_FIELDS",
+    "SUMMARY_COUNT_FIELDS", "SUMMARY_FIELDS", "SUMMARY_MEASURE_FIELDS", "SUMMARY_VALUE_FIELDS", "VALUE_FIELDS",
     "CaptionPointer", "CellPointer", "Comparison", "FigureCaptionPointer", "FootnotePointer",
-    "PaperRecord", "Pointer", "Printed", "Qualifier", "TextPointer",
+    "PaperRecord", "Pointer", "Printed", "Qualifier", "Summary", "TextPointer",
 ]
 
 SCHEMA_VERSION = 1
@@ -47,6 +47,14 @@ FIELDS = ("index_test", "reference_standard") + VALUE_FIELDS
 # The places that state a proportion field's values are percentages
 # (issue #66): `sensitivity_scale` for `sensitivity`, and so on.
 SCALE_FIELDS = tuple(f"{f}_scale" for f in PROPORTION_FIELDS)
+
+# A summary's statistics (issue #67), named as the checks' inputs
+# (`dtacheck summary-order --help`, `dtacheck sd-range --help`). None of
+# them shares a name with a comparison's field.
+SUMMARY_COUNT_FIELDS = ("n",)
+SUMMARY_MEASURE_FIELDS = ("mean", "sd", "median", "q1", "q3", "minimum", "maximum")
+SUMMARY_VALUE_FIELDS = SUMMARY_COUNT_FIELDS + SUMMARY_MEASURE_FIELDS
+SUMMARY_FIELDS = ("variable",) + SUMMARY_VALUE_FIELDS
 
 
 class _Model(BaseModel):
@@ -191,12 +199,44 @@ class Comparison(_Model, Generic[V]):
         return {name: occ for name in FIELDS if (occ := getattr(self, name))}
 
 
-def _unique_ids(comparisons: list[Comparison]) -> list[Comparison]:
-    ids = [c.id for c in comparisons]
+class Summary(_Model, Generic[V]):
+    """One row of descriptive statistics (a Table 1 row, issue #67): one
+    variable in one group, singled out by qualifiers (a subgroup such as
+    "Cases"; none: the whole sample), with every place each statistic is
+    printed. The unit `summary-order` and `sd-range` calls run on. Like a
+    comparison's, each field lists occurrences; an empty list is absent.
+    A range "23.0–45.0" gives a minimum and a maximum, an IQR "28.0–40.0" a
+    q1 and a q3; an IQR printed as one width has no field."""
+    id: str = Field(min_length=1)  # unique within the record, with the comparisons' ids, e.g. "s1"
+    variable: list[V] = []
+    qualifiers: list[Qualifier[V]] = []
+
+    n: list[V] = []
+    mean: list[V] = []
+    sd: list[V] = []
+    median: list[V] = []
+    q1: list[V] = []
+    q3: list[V] = []
+    minimum: list[V] = []
+    maximum: list[V] = []
+
+    def scales(self) -> dict[str, list[V]]:
+        """No scale is stated for a summary's statistics: always empty (the
+        same interface as a comparison's, for the mapper)."""
+        return {}
+
+    def values(self) -> dict[str, list[V]]:
+        """The occurrences of each field present (qualifiers aside), in
+        field order."""
+        return {name: occ for name in SUMMARY_FIELDS if (occ := getattr(self, name))}
+
+
+def _unique_ids(groups: Sequence[Comparison | Summary]) -> Sequence[Comparison | Summary]:
+    ids = [c.id for c in groups]
     dupes = sorted({i for i in ids if ids.count(i) > 1})
     if dupes:
-        raise ValueError(f"comparison ids must be unique: {', '.join(dupes)}")
-    return comparisons
+        raise ValueError(f"comparison and summary ids must be unique: {', '.join(dupes)}")
+    return groups
 
 
 class PaperRecord(_Model):
@@ -204,5 +244,10 @@ class PaperRecord(_Model):
     schema_version: Literal[1] = 1  # SCHEMA_VERSION
     document: str  # the normalised document's id (Document.id)
     comparisons: list[Comparison[Printed]]
+    summaries: list[Summary[Printed]] = []  # Table 1 rows (issue #67)
 
-    _ids = field_validator("comparisons")(_unique_ids)
+    @model_validator(mode="after")
+    def _ids(self) -> PaperRecord:
+        groups: list[Comparison[Printed] | Summary[Printed]] = [*self.comparisons, *self.summaries]
+        _unique_ids(groups)
+        return self

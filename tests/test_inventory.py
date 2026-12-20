@@ -95,7 +95,7 @@ def test_the_form_of_each_quantity_is_decided_in_code_from_the_places_that_pass(
     # the supplement: supplement. auc: the model named nothing (the figure caption's
     # "0.91" is not asked of the inventory unless the model points to it): absent.
     assert forms == {"two_by_two": "supplement", "sens_spec": "text", "sens_spec_ci": "image",
-                     "group_sizes": "text", "auc": "absent"}
+                     "group_sizes": "text", "auc": "absent", "summary_order": "absent", "sd_range": "absent"}
     assert [p.found for p in inv.quantities["sens_spec"].places] == ["86%", "90%"]
     assert inv.quantities["sens_spec"].image_tables == ["t2"]
     assert inv.quantities["two_by_two"].supplements == ["sup1"]
@@ -115,6 +115,22 @@ def test_a_place_in_a_cell_is_table_form(tmp_path):
 
     assert inv.quantities["two_by_two"].form == "table"
     assert inv.quantities["group_sizes"].form == "text"
+
+
+def test_table_1_summaries_are_quantities_of_their_own(tmp_path):
+    # Issue #67: a five-number summary (any two of min, Q1, median, Q3, max)
+    # for summary-order, and an SD printed with its range for sd-range. In
+    # table1.xml, "34.0 (28.0–40.0)" is a median (IQR); "15.0 (6.5)" a mean
+    # (SD) whose range "10–20" is printed in the row below and in r2.
+    def cell(row: int, col: int, printed: str) -> dict:
+        return {"text": printed, "source": {"kind": "cell", "table": "t1", "row": row, "col": col}}
+
+    answer = {"summary_order": [cell(1, 1, "34.0")],
+              "sd_range": [cell(3, 1, "6.5"), text("r2", "the SD among cases was 6.6")]}
+    inv = take_inventory(document("table1.xml"), model=Canned(answer).model, cache_dir=tmp_path)
+    assert inv.quantities["summary_order"].form == "table"
+    assert [p.found for p in inv.quantities["sd_range"].places] == ["6.5", "the SD among cases was 6.6"]
+    assert inv.printed("sd_range") is True and inv.printed("auc") is False
 
 
 def test_a_roc_curve_without_printed_values_is_counted_only_without_2x2_cells_and_sens_spec(tmp_path):
@@ -232,6 +248,8 @@ def test_a_corpus_inventory_writes_one_file_per_paper_and_counts_them(papers, tm
             "sens_spec_ci": {"table": 0, "text": 0, "image": 1, "supplement": 0, "absent": 1},
             "group_sizes": {"table": 0, "text": 1, "image": 0, "supplement": 0, "absent": 1},
             "auc": {"table": 0, "text": 0, "image": 0, "supplement": 0, "absent": 2},
+            "summary_order": {"table": 0, "text": 0, "image": 0, "supplement": 0, "absent": 2},
+            "sd_range": {"table": 0, "text": 0, "image": 0, "supplement": 0, "absent": 2},
         },
         "statements": {"scale_range": 1, "integer_scoring": 1, "binary_counts": 0, "categories": 0},
         "figures": {"roc": 2, "scatter": 1, "flow-diagram": 1, "other": 1},

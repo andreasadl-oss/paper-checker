@@ -44,7 +44,7 @@ DEFAULT_CACHE_DIR = Path("data/private/cache/inventory")  # git-ignored (ADR 001
 # for callers that must not import the library (ADR 0008).
 ModelArg = Any
 
-QuantityName = Literal["two_by_two", "sens_spec", "sens_spec_ci", "group_sizes", "auc"]
+QuantityName = Literal["two_by_two", "sens_spec", "sens_spec_ci", "group_sizes", "auc", "summary_order", "sd_range"]
 QUANTITIES: tuple[str, ...] = get_args(QuantityName)
 # Statements the rule-declared checks (#49) would need.
 STATEMENTS = ("scale_range", "integer_scoring", "binary_counts", "categories")
@@ -71,6 +71,8 @@ class InventoryOutput(_Model):
     sens_spec_ci: list[Printed] = Field(default_factory=list)
     group_sizes: list[Printed] = Field(default_factory=list)
     auc: list[Printed] = Field(default_factory=list)
+    summary_order: list[Printed] = Field(default_factory=list)
+    sd_range: list[Printed] = Field(default_factory=list)
     scale_range: list[Printed] = Field(default_factory=list)
     integer_scoring: list[Printed] = Field(default_factory=list)
     binary_counts: list[Printed] = Field(default_factory=list)
@@ -97,6 +99,11 @@ Quantities (one entry per table or paragraph that prints it is enough):
 - group_sizes: the number of participants with, or without, the target condition by the
   reference standard.
 - auc: an area under the ROC curve (AUC, AUROC, c statistic).
+- summary_order: descriptive statistics of a variable that give at least two of its
+  minimum, first quartile, median, third quartile and maximum (e.g. "median 34 (IQR
+  28-40)", "range 23-45").
+- sd_range: a standard deviation of a variable printed together with its minimum and
+  maximum (its range).
 
 Statements (one entry per place):
 - scale_range: the possible range of a scale or score ("ranges from 0 to 20").

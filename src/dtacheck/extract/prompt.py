@@ -14,17 +14,18 @@ import json
 from pydantic import BaseModel, ConfigDict
 
 from dtacheck.adapters.jats import Cell, Document, Table
-from dtacheck.schema.record import Comparison, Printed
+from dtacheck.schema.record import Comparison, Printed, Summary
 
 __all__ = ["INSTRUCTIONS", "ExtractionOutput", "document_sha", "prompt_sha", "render", "user_prompt"]
 
 
 class ExtractionOutput(BaseModel):
-    """What the model returns: the paper record's comparisons (#43's
-    models, unchanged). The document id is not asked for; it is the
-    normalised document's own (`Document.id`)."""
+    """What the model returns: the paper record's comparisons and summaries
+    (#43's and #67's models, unchanged). The document id is not asked for;
+    it is the normalised document's own (`Document.id`)."""
     model_config = ConfigDict(extra="forbid", frozen=True)
     comparisons: list[Comparison[Printed]]
+    summaries: list[Summary[Printed]] = []
 
 
 INSTRUCTIONS = """\
@@ -73,6 +74,18 @@ it is the row label: name the header over the value itself, not a "%" from anoth
 "percentages" from "Values are percentages". Only a percent scale is recorded this way. If
 nothing states the scale, leave the list empty: never infer it from what the numbers look
 like, and never take it from a value's own % sign.
+
+Summaries: also return a list of summaries, one per variable and group for which the
+paper prints descriptive statistics (typically the participant characteristics of Table
+1). Number them "s1", "s2", ... (never the same id as a comparison). For each fill, where
+printed: variable (its name, e.g. "Age"); qualifiers, for the group (kind "subgroup", e.g.
+"Cases" from a column header; none if the statistics are of the whole sample); n (the
+number of participants the statistics describe, e.g. "20" from "Cases (n = 20)"); mean;
+sd (standard deviation); median; q1 and q3 (the first and third quartiles: from "IQR
+28.0-40.0" q1 is "28.0" and q3 "40.0"); minimum and maximum (from "range 23-45" the
+minimum is "23" and the maximum "45"). Occurrences as above, each statistic on its own;
+an interquartile range printed as one number (its width) is not a quartile, so leave it
+out. A standard error is not an sd.
 
 If a value is not printed anywhere, leave its list empty. Never derive a value from other
 numbers, and never take one from outside the document below."""

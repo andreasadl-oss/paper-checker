@@ -92,7 +92,8 @@ def test_unmapped_units_are_comments():
     )
 
 
-@pytest.mark.parametrize("name", ["single_2x2", "cutoffs", "cutoff_subgroup", "table_and_text", "occurrences_differ"])
+@pytest.mark.parametrize("name", ["single_2x2", "cutoffs", "cutoff_subgroup", "table_and_text", "occurrences_differ",
+                                  "table1"])
 def test_round_trip(name, tmp_path):
     # record -> toml -> the entries `dtacheck run` loads = the mapper's
     # calls, each variant of a group included
@@ -102,6 +103,18 @@ def test_round_trip(name, tmp_path):
     paper, loaded = read_paper(str(path), REGISTRY, {})
     assert paper == verified_record.document
     assert loaded == entries(map_record(verified_record).all_calls)
+
+
+def test_dtacheck_run_accepts_a_summary_export(tmp_path, capsys):
+    # table1 (tests/test_summaries.py): s3's SD 6.5 and 6.6 are each above
+    # the largest SD of 20 values in [10, 20], and s5's median 6 is below
+    # its minimum 8: flags, so exit code 1.
+    path = tmp_path / "paper.toml"
+    path.write_text(to_toml(verified("table1")), encoding="utf-8")
+    assert main(["run", str(path)]) == 1
+    out = capsys.readouterr().out
+    assert out.count(": INFEASIBLE") == 3
+    assert "s5 | minimum: t1[5,1] | median: t1[5,1] | maximum: t1[5,1]: summary-order" in out
 
 
 def test_dtacheck_run_accepts_the_export(tmp_path, capsys):

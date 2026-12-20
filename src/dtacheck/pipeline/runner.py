@@ -113,6 +113,19 @@ _TWO_BY_TWO_FIELDS = (
 _FIELDS = {
     "two-by-two": set(_TWO_BY_TWO_FIELDS),
     "sens-spec-ci": set(_TWO_BY_TWO_FIELDS) | {f for f in CI_FIELDS if f.split("_ci_")[0] in ("sensitivity", "specificity")},
+    "summary-order": {"minimum", "q1", "median", "q3", "maximum"},
+    "sd-range": {"sd", "minimum", "maximum", "n", "mean"},
+}
+# What a check's unit lives in: a comparison (DTA results) or a summary
+# (a Table 1 row, #67). Its counts name it.
+_LEVEL = {"two-by-two": "comparisons", "sens-spec-ci": "comparisons",
+          "summary-order": "summaries", "sd-range": "summaries"}
+# The reasons a unit of the check can be not mapped (mapper.py).
+_NOT_MAPPED = {
+    "two-by-two": ("input-error", "occurrences-differ", "missing-group-size"),
+    "sens-spec-ci": ("input-error", "occurrences-differ", "missing-group-size"),
+    "summary-order": ("input-error", "occurrences-differ"),
+    "sd-range": ("input-error", "occurrences-differ", "missing-input"),
 }
 
 
@@ -278,11 +291,11 @@ def run_paper(name: str, record: PaperRecord, document: Document) -> PaperRun:
 Unit = tuple[str, str, str | None]  # (paper, comparison, metric)
 
 
-def _count(units: Iterable[Unit]) -> dict[str, int]:
+def _count_units(units: Iterable[Unit], level: str = "comparisons") -> dict[str, int]:
     units = set(units)
     return {
         "papers": len({u[0] for u in units}),
-        "comparisons": len({u[:2] for u in units}),
+        level: len({u[:2] for u in units}),
         "calls": len(units),
     }
 
@@ -291,6 +304,8 @@ def _count(units: Iterable[Unit]) -> dict[str, int]:
 _PRESENT = {
     "two-by-two": ("two_by_two", "sens_spec"),
     "sens-spec-ci": ("sens_spec_ci",),
+    "summary-order": ("summary_order",),
+    "sd-range": ("sd_range",),
 }
 
 
@@ -303,6 +318,9 @@ def _present(check: str, inventories: list[Inventory] | None) -> dict[str, int] 
 def _check_summary(check: str, runs: list[PaperRun], inventories: list[Inventory] | None = None) -> dict[str, object]:
     def unit(run: PaperRun, obj: Call | Unmapped | VariantGroup) -> Unit:
         return (run.name, obj.comparison, obj.metric)
+
+    def _count(units: Iterable[Unit]) -> dict[str, int]:
+        return _count_units(units, _LEVEL[check])
 
     groups = [(run, g) for run in runs for g in run.groups if g.group.check == check]
     agree = [(run, g.group) for run, g in groups if g.agree]
@@ -320,14 +338,14 @@ def _check_summary(check: str, runs: list[PaperRun], inventories: list[Inventory
     for run, c, o in results:
         for code in {n.code for n in o.result.notes}:
             notes.setdefault(code, set()).add(unit(run, c))
-    return {
+    summary: dict[str, object] = {
         "declaration_source": DECLARATION_SOURCE[check],
         "present": _present(check, inventories),
         "extraction_failures": {r: sum(f.reason == r for f in failures) for r in REASONS},
         "extracted": _count([unit(r, c) for r, c in calls] + [unit(r, u) for r, u in unmapped + depends]),
         "not_mapped": {
             **{reason: _count(unit(r, u) for r, u in unmapped if u.reason == reason)
-               for reason in ("input-error", "occurrences-differ", "missing-group-size")},
+               for reason in _NOT_MAPPED[check]},
             "depends-on-occurrence": _count(unit(r, g) for r, g in depends),
         },
         "variant_groups": {
@@ -343,7 +361,9 @@ def _check_summary(check: str, runs: list[PaperRun], inventories: list[Inventory
         },
         "notes": {code: _count(units) for code, units in sorted(notes.items())},
         "flags": _count(unit(r, c) for r, c, o in results if o.result.tier is Tier.INFEASIBLE),
-        "scale": {
+    }
+    if _LEVEL[check] == "comparisons":  # only a comparison has proportion fields, whose scale is decided
+        summary["scale"] = {
             "values": {s: sum(list(c.scales.values()).count(s) for c in made) for s in SCALE_SOURCES},
             "input_errors": _count(unit(r, u) for r, u in scale_errors),
             "scale-not-covering": {
@@ -351,8 +371,8 @@ def _check_summary(check: str, runs: list[PaperRun], inventories: list[Inventory
                 "comparisons": len(set(not_covering)),
                 "occurrences": len(not_covering),
             },
-        },
-    }
+        }
+    return summary
 
 
 def _scale_errors(mapped: Mapped) -> list[Unmapped]:

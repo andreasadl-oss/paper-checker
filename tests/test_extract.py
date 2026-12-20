@@ -68,6 +68,24 @@ def test_a_canned_record_comes_back_verified_with_no_failures(tmp_path):
     assert "fp" not in values  # not printed, not extracted
 
 
+def test_table_1_summaries_come_back_verified(tmp_path):
+    # Issue #67: the model also returns summaries (Table 1 rows), verified
+    # like the comparisons. table1.json has none of the latter.
+    summaries = json.loads((FIXTURES / "records" / "table1.json").read_text())["summaries"]
+    fake = Canned({"comparisons": [], "summaries": summaries})
+    result = extract(document("table1.xml"), model=fake.model, cache_dir=tmp_path)
+
+    assert not result.failed and result.record.failures == []
+    assert [s.id for s in result.record.summaries] == ["s1", "s2", "s3", "s4", "s5", "s6"]
+    assert [v.found for v in result.record.values()["s3"]["sd"]] == ["6.5", "6.6"]
+
+
+def test_an_output_without_summaries_has_none(tmp_path):
+    fake = Canned({"comparisons": canned_comparisons("table_and_text.json")})
+    result = extract(document("table_and_text.xml"), model=fake.model, cache_dir=tmp_path)
+    assert result.record.summaries == []
+
+
 def test_one_bad_pointer_is_exactly_one_extraction_failure(tmp_path):
     comparisons = canned_comparisons("table_and_text.json")
     # tp "34" pointed at row 2, column 1 (Specificity, "0.91") instead of row 3.

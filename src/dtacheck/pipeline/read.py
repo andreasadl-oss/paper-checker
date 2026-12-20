@@ -10,7 +10,15 @@ before a call the mapper converts each occurrence by the kind of its field
   digits is a decimal point (`87,5%` -> `87.5%`);
 - in a count field (n, TP/FP/FN/TN), a comma followed by exactly three
   digits is a thousands separator (`1,234` -> `1234`); any other comma is
-  an input error, never a guess.
+  an input error, never a guess;
+- in a measure field (a summary's mean, SD, median, quartile, minimum or
+  maximum, issue #67), a comma is a thousands separator if the value also
+  has a decimal point or has two or more commas (`1,234.5`, `1,234,567`),
+  each then followed by exactly three digits; else a decimal comma
+  (`12,5`), unless it is followed by exactly three digits (`1,234`), which
+  could be either: an input error, never a guess. A measure is on no
+  proportion scale: it is read as printed, `%` or not, and nothing is
+  guessed.
 
 Then the provenance check's `normalise` (whitespace, minus signs, `87 %`
 -> `87%`), so the occurrences of a field compare as the provenance check
@@ -36,7 +44,7 @@ from dtacheck.schema.provenance import normalise
 
 __all__ = ["Kind", "Verdict", "agree", "decided", "most_precise", "read", "scale_contradicted"]
 
-Kind = Literal["count", "proportion"]
+Kind = Literal["count", "proportion", "measure"]
 Verdict = Literal["agree", "disagree", "undecidable"]
 
 _MIDDLE_DOT = re.compile(r"(?<=\d)\u00b7(?=\d)")
@@ -60,8 +68,28 @@ def read(printed: str, kind: Kind) -> str:
         if not text.isdigit():
             raise InputError(f"count {printed!r} is not a whole number")
         return text
+    if kind == "measure":
+        text = _measure_commas(printed, text)
     text = normalise(_COMMA.sub(".", text))
     Reported(text)  # an input error unless it is one printed number
+    return text
+
+
+def _measure_commas(printed: str, text: str) -> str:
+    """A measure's commas: thousands separators removed, a decimal comma
+    left (for the proportion rule to turn into a point)."""
+    commas = len(_COMMA.findall(text))
+    if not commas:
+        return text
+    if "." in text or commas > 1:
+        stripped = _THOUSANDS.sub("", text)
+        if "," in stripped:
+            raise InputError(f"{printed!r}: a comma beside a decimal point, or one of several, must separate "
+                             "thousands (followed by exactly three digits)")
+        return stripped
+    if _THOUSANDS.search(text):
+        raise InputError(f"{printed!r}: a comma followed by exactly three digits may be a thousands separator "
+                         "or a decimal comma; not guessed")
     return text
 
 
@@ -88,6 +116,10 @@ def _intervals(values: Sequence[str], kind: Kind) -> list[Interval] | None:
     """
     if kind == "count":
         return [Interval(Fraction(int(v)), Fraction(int(v))) for v in values]
+    if kind == "measure":  # on the scale printed; nothing guessed (#67)
+        if len({v.endswith("%") for v in values}) > 1:
+            return None
+        return [Reported(v).conventional() for v in values]
     bare = [v for v in values if not v.endswith("%")]
     above = [v for v in bare if Reported(v).exact().lo > 1]
     if above and len(above) < len(bare):

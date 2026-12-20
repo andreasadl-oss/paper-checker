@@ -1,0 +1,616 @@
+{
+ "schema_version": 1,
+ "document": "PMC0000067",
+ "comparisons": [],
+ "summaries": [
+  {
+   "id": "s1",
+   "variable": [
+    {
+     "text": "Age",
+     "source": {
+      "kind": "cell",
+      "table": "t1",
+      "row": 1,
+      "col": 0
+     }
+    },
+    {
+     "text": "Age",
+     "source": {
+      "kind": "cell",
+      "table": "t1",
+      "row": 2,
+      "col": 0
+     }
+    },
+    {
+     "text": "age",
+     "source": {
+      "kind": "text",
+      "paragraph": "r1"
+     }
+    }
+   ],
+   "qualifiers": [
+    {
+     "kind": "subgroup",
+     "value": [
+      {
+       "text": "Cases",
+       "source": {
+        "kind": "cell",
+        "table": "t1",
+        "row": 0,
+        "col": 1
+       }
+      }
+     ]
+    }
+   ],
+   "n": [
+    {
+     "text": "20",
+     "source": {
+      "kind": "cell",
+      "table": "t1",
+      "row": 0,
+      "col": 1
+     }
+    }
+   ],
+   "median": [
+    {
+     "text": "34.0",
+     "source": {
+      "kind": "cell",
+      "table": "t1",
+      "row": 1,
+      "col": 1
+     }
+    },
+    {
+     "text": "34",
+     "source": {
+      "kind": "text",
+      "paragraph": "r1"
+     }
+    }
+   ],
+   "q1": [
+    {
+     "text": "28.0",
+     "source": {
+      "kind": "cell",
+      "table": "t1",
+      "row": 1,
+      "col": 1
+     }
+    }
+   ],
+   "q3": [
+    {
+     "text": "40.0",
+     "source": {
+      "kind": "cell",
+      "table": "t1",
+      "row": 1,
+      "col": 1
+     }
+    }
+   ],
+   "minimum": [
+    {
+     "text": "23.0",
+     "source": {
+      "kind": "cell",
+      "table": "t1",
+      "row": 2,
+      "col": 1
+     }
+    },
+    {
+     "text": "23",
+     "source": {
+      "kind": "text",
+      "paragraph": "r1"
+     }
+    }
+   ],
+   "maximum": [
+    {
+     "text": "45.0",
+     "source": {
+      "kind": "cell",
+      "table": "t1",
+      "row": 2,
+      "col": 1
+     }
+    },
+    {
+     "text": "45",
+     "source": {
+      "kind": "text",
+      "paragraph": "r1"
+     }
+    }
+   ]
+  },
+  {
+   "id": "s2",
+   "variable": [
+    {
+     "text": "Age",
+     "source": {
+      "kind": "cell",
+      "table": "t1",
+      "row": 1,
+      "col": 0
+     }
+    },
+    {
+     "text": "Age",
+     "source": {
+      "kind": "cell",
+      "table": "t1",
+      "row": 2,
+      "col": 0
+     }
+    }
+   ],
+   "qualifiers": [
+    {
+     "kind": "subgroup",
+     "value": [
+      {
+       "text": "Controls",
+       "source": {
+        "kind": "cell",
+        "table": "t1",
+        "row": 0,
+        "col": 2
+       }
+      }
+     ]
+    }
+   ],
+   "n": [
+    {
+     "text": "40",
+     "source": {
+      "kind": "cell",
+      "table": "t1",
+      "row": 0,
+      "col": 2
+     }
+    }
+   ],
+   "median": [
+    {
+     "text": "41.0",
+     "source": {
+      "kind": "cell",
+      "table": "t1",
+      "row": 1,
+      "col": 2
+     }
+    }
+   ],
+   "q1": [
+    {
+     "text": "35.5",
+     "source": {
+      "kind": "cell",
+      "table": "t1",
+      "row": 1,
+      "col": 2
+     }
+    }
+   ],
+   "q3": [
+    {
+     "text": "47.0",
+     "source": {
+      "kind": "cell",
+      "table": "t1",
+      "row": 1,
+      "col": 2
+     }
+    }
+   ],
+   "minimum": [
+    {
+     "text": "30.0",
+     "source": {
+      "kind": "cell",
+      "table": "t1",
+      "row": 2,
+      "col": 2
+     }
+    }
+   ],
+   "maximum": [
+    {
+     "text": "52.0",
+     "source": {
+      "kind": "cell",
+      "table": "t1",
+      "row": 2,
+      "col": 2
+     }
+    }
+   ]
+  },
+  {
+   "id": "s3",
+   "variable": [
+    {
+     "text": "Symptom score",
+     "source": {
+      "kind": "cell",
+      "table": "t1",
+      "row": 3,
+      "col": 0
+     }
+    },
+    {
+     "text": "Symptom score",
+     "source": {
+      "kind": "cell",
+      "table": "t1",
+      "row": 4,
+      "col": 0
+     }
+    }
+   ],
+   "qualifiers": [
+    {
+     "kind": "subgroup",
+     "value": [
+      {
+       "text": "Cases",
+       "source": {
+        "kind": "cell",
+        "table": "t1",
+        "row": 0,
+        "col": 1
+       }
+      }
+     ]
+    }
+   ],
+   "n": [
+    {
+     "text": "20",
+     "source": {
+      "kind": "cell",
+      "table": "t1",
+      "row": 0,
+      "col": 1
+     }
+    }
+   ],
+   "mean": [
+    {
+     "text": "15.0",
+     "source": {
+      "kind": "cell",
+      "table": "t1",
+      "row": 3,
+      "col": 1
+     }
+    }
+   ],
+   "sd": [
+    {
+     "text": "6.5",
+     "source": {
+      "kind": "cell",
+      "table": "t1",
+      "row": 3,
+      "col": 1
+     }
+    },
+    {
+     "text": "6.6",
+     "source": {
+      "kind": "text",
+      "paragraph": "r2"
+     }
+    }
+   ],
+   "minimum": [
+    {
+     "text": "10",
+     "source": {
+      "kind": "cell",
+      "table": "t1",
+      "row": 4,
+      "col": 1
+     }
+    },
+    {
+     "text": "10",
+     "source": {
+      "kind": "text",
+      "paragraph": "r2"
+     }
+    }
+   ],
+   "maximum": [
+    {
+     "text": "20",
+     "source": {
+      "kind": "cell",
+      "table": "t1",
+      "row": 4,
+      "col": 1
+     }
+    },
+    {
+     "text": "20",
+     "source": {
+      "kind": "text",
+      "paragraph": "r2"
+     }
+    }
+   ]
+  },
+  {
+   "id": "s4",
+   "variable": [
+    {
+     "text": "Symptom score",
+     "source": {
+      "kind": "cell",
+      "table": "t1",
+      "row": 3,
+      "col": 0
+     }
+    },
+    {
+     "text": "Symptom score",
+     "source": {
+      "kind": "cell",
+      "table": "t1",
+      "row": 4,
+      "col": 0
+     }
+    }
+   ],
+   "qualifiers": [
+    {
+     "kind": "subgroup",
+     "value": [
+      {
+       "text": "Controls",
+       "source": {
+        "kind": "cell",
+        "table": "t1",
+        "row": 0,
+        "col": 2
+       }
+      }
+     ]
+    }
+   ],
+   "n": [
+    {
+     "text": "40",
+     "source": {
+      "kind": "cell",
+      "table": "t1",
+      "row": 0,
+      "col": 2
+     }
+    }
+   ],
+   "mean": [
+    {
+     "text": "14.0",
+     "source": {
+      "kind": "cell",
+      "table": "t1",
+      "row": 3,
+      "col": 2
+     }
+    }
+   ],
+   "sd": [
+    {
+     "text": "5.13",
+     "source": {
+      "kind": "cell",
+      "table": "t1",
+      "row": 3,
+      "col": 2
+     }
+    }
+   ],
+   "minimum": [
+    {
+     "text": "10",
+     "source": {
+      "kind": "cell",
+      "table": "t1",
+      "row": 4,
+      "col": 2
+     }
+    },
+    {
+     "text": "10",
+     "source": {
+      "kind": "text",
+      "paragraph": "r2"
+     }
+    }
+   ],
+   "maximum": [
+    {
+     "text": "20",
+     "source": {
+      "kind": "cell",
+      "table": "t1",
+      "row": 4,
+      "col": 2
+     }
+    },
+    {
+     "text": "20",
+     "source": {
+      "kind": "text",
+      "paragraph": "r2"
+     }
+    }
+   ]
+  },
+  {
+   "id": "s5",
+   "variable": [
+    {
+     "text": "Duration",
+     "source": {
+      "kind": "cell",
+      "table": "t1",
+      "row": 5,
+      "col": 0
+     }
+    }
+   ],
+   "qualifiers": [
+    {
+     "kind": "subgroup",
+     "value": [
+      {
+       "text": "Cases",
+       "source": {
+        "kind": "cell",
+        "table": "t1",
+        "row": 0,
+        "col": 1
+       }
+      }
+     ]
+    }
+   ],
+   "n": [
+    {
+     "text": "20",
+     "source": {
+      "kind": "cell",
+      "table": "t1",
+      "row": 0,
+      "col": 1
+     }
+    }
+   ],
+   "median": [
+    {
+     "text": "6",
+     "source": {
+      "kind": "cell",
+      "table": "t1",
+      "row": 5,
+      "col": 1
+     }
+    }
+   ],
+   "minimum": [
+    {
+     "text": "8",
+     "source": {
+      "kind": "cell",
+      "table": "t1",
+      "row": 5,
+      "col": 1
+     }
+    }
+   ],
+   "maximum": [
+    {
+     "text": "24",
+     "source": {
+      "kind": "cell",
+      "table": "t1",
+      "row": 5,
+      "col": 1
+     }
+    }
+   ]
+  },
+  {
+   "id": "s6",
+   "variable": [
+    {
+     "text": "Duration",
+     "source": {
+      "kind": "cell",
+      "table": "t1",
+      "row": 5,
+      "col": 0
+     }
+    }
+   ],
+   "qualifiers": [
+    {
+     "kind": "subgroup",
+     "value": [
+      {
+       "text": "Controls",
+       "source": {
+        "kind": "cell",
+        "table": "t1",
+        "row": 0,
+        "col": 2
+       }
+      }
+     ]
+    }
+   ],
+   "n": [
+    {
+     "text": "40",
+     "source": {
+      "kind": "cell",
+      "table": "t1",
+      "row": 0,
+      "col": 2
+     }
+    }
+   ],
+   "median": [
+    {
+     "text": "12",
+     "source": {
+      "kind": "cell",
+      "table": "t1",
+      "row": 5,
+      "col": 2
+     }
+    }
+   ],
+   "minimum": [
+    {
+     "text": "3",
+     "source": {
+      "kind": "cell",
+      "table": "t1",
+      "row": 5,
+      "col": 2
+     }
+    }
+   ],
+   "maximum": [
+    {
+     "text": "30",
+     "source": {
+      "kind": "cell",
+      "table": "t1",
+      "row": 5,
+      "col": 2
+     }
+    }
+   ]
+  }
+ ]
+}

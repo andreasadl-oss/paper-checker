@@ -93,3 +93,45 @@ def test_agree_count(printed, verdict):
 ])
 def test_most_precise(values, cells, chosen):
     assert most_precise(values, "proportion", cells) == chosen
+
+
+# Measures (issue #67): a Table 1 statistic (mean, SD, median, quartile,
+# minimum, maximum) is any number, on no proportion scale. A comma there is
+# a decimal comma ("12,5") or a thousands separator ("1,234.5"); "1,234"
+# alone could be either, so it is an input error, never a guess. Two or
+# more commas can only separate thousands.
+
+@pytest.mark.parametrize("printed, value", [
+    ("12,5", "12.5"),
+    ("34·0", "34.0"),
+    ("1,234.5", "1234.5"),
+    ("1,234,567", "1234567"),
+    ("\u22123.2", "-3.2"),
+    ("6.5%", "6.5%"),
+    ("0,25", "0.25"),
+    ("1234", "1234"),
+])
+def test_read_measure(printed, value):
+    assert read(printed, "measure") == value
+
+
+@pytest.mark.parametrize("printed", ["1,234", "12,3,4", "1,23.5", "34 (28-40)", "n/a"])
+def test_read_measure_refuses(printed):
+    with pytest.raises(InputError):
+        read(printed, "measure")
+
+
+# Measures agree as proportions do (intervals sharing more than one point),
+# on the scale printed: no guess, so "6.5%" and "6.5" are undecidable.
+@pytest.mark.parametrize("values, verdict", [
+    (["34.0", "34"], "agree"),          # [33.95, 34.05] inside [33.5, 34.5]
+    (["6.5", "6.6"], "disagree"),       # [6.45, 6.55] and [6.55, 6.65] touch at 6.55 only
+    (["0.86", "86"], "disagree"),       # no scale is guessed: 0.86 is not 86
+    (["6.5%", "6.5"], "undecidable"),
+])
+def test_agree_measure(values, verdict):
+    assert agree(values, "measure") == verdict
+
+
+def test_most_precise_measure():
+    assert most_precise(["34", "34.0"], "measure", [False, True]) == 1

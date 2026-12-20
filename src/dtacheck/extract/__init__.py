@@ -103,7 +103,7 @@ def cache_key(document: Document, model: str | Model, settings: Mapping[str, Any
 def _parse(responses: list[dict[str, Any]], document: Document) -> tuple[VerifiedRecord | None, str | None]:
     try:
         output = ExtractionOutput.model_validate(_llm.output_payload(responses))
-        record = PaperRecord(document=document.id, comparisons=output.comparisons)
+        record = PaperRecord(document=document.id, comparisons=output.comparisons, summaries=output.summaries)
     except ValueError as e:  # includes pydantic's ValidationError and JSON errors
         return None, f"{type(e).__name__}: {e}"
     return verify(record, document), None

@@ -26,10 +26,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from dtacheck.errors import InputError
-from dtacheck.pipeline.mapper import stated_percent, where
-from dtacheck.pipeline.read import Kind, Verdict, agree, read
+from dtacheck.pipeline.mapper import field_kind, stated_percent, where
+from dtacheck.pipeline.read import Verdict, agree, read
 from dtacheck.schema.provenance import Verified, VerifiedRecord
-from dtacheck.schema.record import COUNT_FIELDS, VALUE_FIELDS, Comparison
+from dtacheck.schema.record import SUMMARY_VALUE_FIELDS, VALUE_FIELDS, Comparison, Summary
 
 __all__ = ["Diagnostic", "Disagreement", "diagnose"]
 
@@ -69,25 +69,23 @@ class Diagnostic:
                 "disagreements": [d.to_json() for d in self.disagreements]}
 
 
-def _kind(field: str) -> Kind:
-    return "count" if field in COUNT_FIELDS else "proportion"
-
-
-def _verdict(c: Comparison[Verified], field: str, occurrences: list[Verified]) -> Verdict:
+def _verdict(c: Comparison[Verified] | Summary[Verified], field: str, occurrences: list[Verified]) -> Verdict:
     try:
-        values = [read(o.text, _kind(field)) for o in occurrences]
+        values = [read(o.text, field_kind(field)) for o in occurrences]
     except InputError:
         return "undecidable"
-    return agree(values, _kind(field), stated_percent(c, field))
+    return agree(values, field_kind(field), stated_percent(c, field))
 
 
 def diagnose(record: VerifiedRecord) -> Diagnostic:
-    """The agreement counts for one verified paper record."""
+    """The agreement counts for one verified paper record: its comparisons'
+    value fields, then its summaries' (#67)."""
     verdicts: list[Verdict] = []
     disagreements: list[Disagreement] = []
-    for c in record.comparisons:
+    groups: list[Comparison[Verified] | Summary[Verified]] = [*record.comparisons, *record.summaries]
+    for c in groups:
         for field, occurrences in c.values().items():
-            if field not in VALUE_FIELDS or len(occurrences) < 2:
+            if field not in VALUE_FIELDS + SUMMARY_VALUE_FIELDS or len(occurrences) < 2:
                 continue
             verdict = _verdict(c, field, occurrences)
             verdicts.append(verdict)

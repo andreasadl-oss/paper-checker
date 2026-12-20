@@ -21,12 +21,13 @@ from __future__ import annotations
 import re
 from typing import Literal
 
-from pydantic import Field, field_validator, model_validator
+from pydantic import Field, model_validator
 
 from dtacheck.adapters.jats import Document
 from dtacheck.schema.record import (
     FIELDS,
     SCALE_FIELDS,
+    SUMMARY_FIELDS,
     CaptionPointer,
     CellPointer,
     Comparison,
@@ -35,6 +36,7 @@ from dtacheck.schema.record import (
     Pointer,
     Printed,
     Qualifier,
+    Summary,
     TextPointer,
     _Model,
     _unique_ids,
@@ -147,7 +149,9 @@ class Verified(Printed):
 class Failure(_Model):
     """An extraction failure: an occurrence dropped because it is not where
     its pointer says. `field` names it in its comparison ("sensitivity",
-    "qualifiers[0]"); `source` tells it from the field's other occurrences."""
+    "qualifiers[0]"); `source` tells it from the field's other occurrences.
+    `comparison` is the id of its comparison or summary (#67; ids are
+    unique across both)."""
     comparison: str
     field: str
     text: str
@@ -161,15 +165,17 @@ class VerifiedRecord(_Model):
     schema_version: Literal[1] = 1  # SCHEMA_VERSION
     document: str
     comparisons: list[Comparison[Verified]]
+    summaries: list[Summary[Verified]] = []  # Table 1 rows (issue #67)
     failures: list[Failure] = []
-
-    _ids = field_validator("comparisons")(_unique_ids)
 
     @model_validator(mode="after")
     def _distinct(self) -> VerifiedRecord:
+        groups: list[Comparison[Verified] | Summary[Verified]] = [*self.comparisons, *self.summaries]
+        _unique_ids(groups)
         # `verify` drops repeated pointers; a verified record never has one.
-        for c in self.comparisons:
-            lists = [(name, getattr(c, name)) for name in FIELDS + SCALE_FIELDS]
+        for c in groups:
+            names = FIELDS + SCALE_FIELDS if isinstance(c, Comparison) else SUMMARY_FIELDS
+            lists = [(name, getattr(c, name)) for name in names]
             lists += [(f"qualifiers[{k}]", q.value) for k, q in enumerate(c.qualifiers)]
             for name, occurrences in lists:
                 sources = [o.source for o in occurrences]
@@ -186,10 +192,11 @@ class VerifiedRecord(_Model):
         return len(self.failures)
 
     def values(self) -> dict[str, dict[str, list[Verified]]]:
-        """The verified occurrences per comparison id and field (fields with
-        none left out; qualifiers aside). For the mappers (#46) and for
-        comparing a value's occurrences with each other."""
-        return {c.id: c.values() for c in self.comparisons}
+        """The verified occurrences per comparison or summary id and field
+        (fields with none left out; qualifiers aside). For the mappers (#46)
+        and for comparing a value's occurrences with each other."""
+        groups: list[Comparison[Verified] | Summary[Verified]] = [*self.comparisons, *self.summaries]
+        return {c.id: c.values() for c in groups}
 
 
 # --- The check -------------------------------------------------------------------------------
@@ -257,7 +264,7 @@ def verify(record: PaperRecord, document: Document) -> VerifiedRecord:
         raise ValueError(f"the record is for {record.document!r}, the document is {document.id!r}")
     failures: list[Failure] = []
 
-    def check(c: Comparison, name: str, occurrences: list[Printed]) -> list[Verified]:
+    def check(c: Comparison | Summary, name: str, occurrences: list[Printed]) -> list[Verified]:
         kept: list[Verified] = []
         seen: set[Pointer] = set()
         for o in occurrences:
@@ -270,10 +277,9 @@ def verify(record: PaperRecord, document: Document) -> VerifiedRecord:
                 failures.append(Failure(comparison=c.id, field=name, text=o.text, source=o.source, reason=result))
         return kept
 
-    comparisons: list[Comparison[Verified]] = []
-    for c in record.comparisons:
+    def checked(c: Comparison[Printed] | Summary[Printed], names: tuple[str, ...]) -> dict[str, object]:
         kept: dict[str, object] = {"id": c.id}
-        for name in FIELDS + SCALE_FIELDS:
+        for name in names:
             kept[name] = check(c, name, getattr(c, name))
         # A qualifier none of whose occurrences passes is dropped from the
         # list; its failures keep the comparison id, so a mapper can tell
@@ -283,5 +289,8 @@ def verify(record: PaperRecord, document: Document) -> VerifiedRecord:
             for k, q in enumerate(c.qualifiers)
             if (v := check(c, f"qualifiers[{k}]", q.value))
         ]
-        comparisons.append(Comparison[Verified].model_validate(kept))
-    return VerifiedRecord(document=record.document, comparisons=comparisons, failures=failures)
+        return kept
+
+    comparisons = [Comparison[Verified].model_validate(checked(c, FIELDS + SCALE_FIELDS)) for c in record.comparisons]
+    summaries = [Summary[Verified].model_validate(checked(s, SUMMARY_FIELDS)) for s in record.summaries]
+    return VerifiedRecord(document=record.document, comparisons=comparisons, summaries=summaries, failures=failures)
