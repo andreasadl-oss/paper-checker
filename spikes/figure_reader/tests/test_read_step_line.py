@@ -76,3 +76,35 @@ def test_chance_diagonal_below_the_curve_is_ignored():
     draw_path(img, path)
     result = read_step_line(img, FRAME, CAL)
     assert flat((c.x, c.y) for c in result.corners) == pytest.approx(flat(path))
+
+
+# Axes exactly 0..1: the frame lines are the axes, so the curve's first
+# vertical step runs on the left spine and its last horizontal on the top.
+TIGHT = Calibration(x=calibrate(10, 190, 0, 1), y=calibrate(190, 10, 0, 1))
+
+
+def tight_px(fpr, sens):
+    return 10 + 180 * fpr, 190 - 180 * sens
+
+
+def draw_tight(img, corners, width):
+    h = width // 2
+    for (x0, y0), (x1, y1) in zip(corners, corners[1:]):
+        c0, r0 = (round(v) for v in tight_px(x0, y0))
+        c1, r1 = (round(v) for v in tight_px(x1, y1))
+        img[min(r0, r1) - h : max(r0, r1) + h + 1, min(c0, c1) - h : max(c0, c1) + h + 1] = 0
+
+
+def test_curve_on_the_spines_of_tight_axes():
+    img = blank()
+    draw_tight(img, STAIR, width=3)
+    result = read_step_line(img, FRAME, TIGHT)
+    assert flat((c.x, c.y) for c in result.corners) == pytest.approx(flat(STAIR))
+
+
+def test_curve_along_the_bottom_spine_then_up_the_right_one():
+    path = [(0, 0), (0.5, 0), (0.5, 0.5), (1, 0.5), (1, 1)]
+    img = blank()
+    draw_tight(img, path, width=3)
+    result = read_step_line(img, FRAME, TIGHT)
+    assert flat((c.x, c.y) for c in result.corners) == pytest.approx(flat(path))

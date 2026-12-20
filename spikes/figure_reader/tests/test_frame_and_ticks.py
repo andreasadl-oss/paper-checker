@@ -59,3 +59,19 @@ def test_two_px_wide_ticks_report_their_centre():
     xt, yt = find_ticks(img, find_frame(img))
     assert xt == [50.5, 150.5]
     assert yt == [140, 60]
+
+
+def test_specks_touching_the_spine_are_not_ticks():
+    # JPEG ringing leaves single dark pixels just outside a spine; a tick
+    # mark reaches further out.
+    img = boxed()
+    for c in (50, 150):
+        img[181:186, c] = 0
+    img[181, 70] = 0
+    img[181, 71] = 0
+    img[100, 29] = 0
+    for r in (60, 140):
+        img[r, 25:30] = 0
+    xt, yt = find_ticks(img, find_frame(img))
+    assert xt == [50, 150]
+    assert yt == [140, 60]

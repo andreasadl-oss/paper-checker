@@ -86,3 +86,80 @@ def test_specks_smaller_than_a_marker_are_ignored():
     img[120:122, 30:32] = 0  # 2x2
     result = read_scatter(img, FRAME, CAL)
     assert len(result.points) == 3
+
+
+def ring(img, col, row, size):
+    """An open square marker: a 1-px outline, ``size`` px across."""
+    h = size // 2
+    img[row - h : row + h + 1, col - h : col + h + 1] = 0
+    img[row - h + 1 : row + h, col - h + 1 : col + h] = 255
+
+
+def test_open_markers_are_read_as_filled():
+    img = blank()
+    ring(img, 50, 150, 7)   # data (40, 40)
+    ring(img, 100, 100, 7)  # data (90, 90)
+    ring(img, 150, 60, 7)   # data (140, 130)
+    result = read_scatter(img, FRAME, CAL)
+    assert flat((p.x, p.y) for p in result.points) == pytest.approx(
+        [40, 40, 90, 90, 140, 130]
+    )
+    assert result.overlaps == []
+
+
+def test_gridline_cells_are_not_filled_as_markers():
+    # Dark gridlines every 45 px enclose 44x44 cells: holes, but far larger
+    # than a marker's, so they stay empty.
+    img = blank()
+    for k in (55, 100, 145):
+        img[k, 11:190] = 0
+        img[11:190, k] = 0
+    square(img, 30, 170, 7)   # data (20, 20), clear of the grid
+    square(img, 120, 80, 7)   # data (110, 110)
+    result = read_scatter(img, FRAME, CAL)
+    assert flat((p.x, p.y) for p in result.points) == pytest.approx([20, 20, 110, 110])
+
+
+def test_lines_thicker_than_three_px_are_removed_when_markers_are_large():
+    # 11-px markers (a high-resolution image) and a 5-px-thick fitted line.
+    # The opening scales with the marker (0.6 x 11 -> 7 px), so the line goes.
+    img = blank()
+    for c in range(12, 189):
+        img[200 - c - 2 : 200 - c + 3, c] = 0
+    square(img, 50, 120, 11)  # data (40, 70)
+    square(img, 140, 150, 11)  # data (130, 40)
+    square(img, 160, 40, 11)   # on the line: data (150, 150)
+    result = read_scatter(img, FRAME, CAL)
+    assert flat((p.x, p.y) for p in result.points) == pytest.approx(
+        [40, 70, 130, 40, 150, 150]
+    )
+    assert result.overlaps == []
+    assert result.marker_px == 11
+
+
+def test_marks_inside_an_excluded_box_are_ignored():
+    # A legend symbol in the top-left corner, boxed out by the user as
+    # (col0, row0, col1, row1), inclusive.
+    img = blank()
+    square(img, 30, 25, 5)    # legend symbol
+    square(img, 50, 150, 5)   # data (40, 40)
+    square(img, 100, 100, 5)  # data (90, 90)
+    result = read_scatter(img, FRAME, CAL, exclude=[(15, 15, 80, 40)])
+    assert flat((p.x, p.y) for p in result.points) == pytest.approx([40, 40, 90, 90])
+
+
+def test_two_heavily_overlapping_markers_are_an_overlap_not_a_point():
+    # Two 7x7 markers 3 px apart make a 10x7 blob: only 70/49 = 1.4 times a
+    # marker's area, but 3 px longer than a marker is wide, so an overlap.
+    img = blank()
+    square(img, 50, 150, 7)   # data (40, 40)
+    square(img, 100, 100, 7)  # data (90, 90)
+    square(img, 150, 60, 7)   # data (140, 130)
+    square(img, 57, 120, 7)
+    square(img, 60, 120, 7)   # union: columns 54-63, rows 117-123
+    result = read_scatter(img, FRAME, CAL)
+    assert flat((p.x, p.y) for p in result.points) == pytest.approx(
+        [40, 40, 90, 90, 140, 130]
+    )
+    assert len(result.overlaps) == 1
+    assert (result.overlaps[0].x, result.overlaps[0].y) == pytest.approx((48.5, 70))

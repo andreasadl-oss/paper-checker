@@ -100,13 +100,50 @@ def to_gray(image) -> np.ndarray:
     return a
 
 
-def _interior(shape, frame: Frame, margin: int) -> np.ndarray:
+def _interior(shape, frame: Frame, margin: int, exclude=()) -> np.ndarray:
+    """Pixels read: inside the frame, ``margin`` px clear of it, outside every
+    excluded box (col0, row0, col1, row1), inclusive."""
     mask = np.zeros(shape, dtype=bool)
     mask[
         frame.top + 1 + margin : frame.bottom - margin,
         frame.left + 1 + margin : frame.right - margin,
     ] = True
+    for c0, r0, c1, r1 in exclude:
+        mask[max(r0, 0) : r1 + 1, max(c0, 0) : c1 + 1] = False
     return mask
+
+
+def _fill_small_holes(ink: np.ndarray, max_area: float) -> np.ndarray:
+    holes = ndimage.binary_fill_holes(ink) & ~ink
+    labels, n = ndimage.label(holes)
+    if n == 0:
+        return ink
+    areas = ndimage.sum_labels(holes, labels, np.arange(1, n + 1))
+    small = np.r_[False, areas <= max_area]
+    return ink | small[labels]
+
+
+def _inscribed_widths(ink: np.ndarray) -> np.ndarray:
+    """Per component: the widest square-ish blob inside it, 2 * max EDT - 1."""
+    labels, n = ndimage.label(ink)
+    if n == 0:
+        return np.array([])
+    edt = ndimage.distance_transform_edt(ink)
+    return 2 * ndimage.maximum(edt, labels, np.arange(1, n + 1)) - 1
+
+
+def _auto_opening(ink: np.ndarray) -> int:
+    """An odd opening size, about 0.6 of the typical marker width (>= 3).
+
+    The typical width is the 75th percentile of the components' inscribed
+    widths after a 3-px opening: markers are usually the widest marks in a
+    plot, wider than lines and text strokes.
+    """
+    widths = _inscribed_widths(ndimage.binary_opening(ink, structure=np.ones((3, 3))))
+    if widths.size == 0:
+        return 3
+    d = float(np.percentile(widths, 75))
+    return max(3, int(2 * round((0.6 * d - 1) / 2) + 1))
 
 
 def read_scatter(
@@ -115,21 +152,31 @@ def read_scatter(
     calibration: Calibration,
     *,
     ink_below: float = 128,
-    opening: int = 3,
+    opening: int | None = None,
     margin: int = 1,
     overlap_factor: float = 1.8,
     speck_factor: float = 0.3,
+    max_hole_fraction: float = 0.002,
+    exclude=(),
 ) -> ScatterResult:
-    """Find filled markers inside the frame, one centroid each.
+    """Find markers inside the frame, one centroid each.
 
-    Ink is any pixel darker than ``ink_below``. A binary opening with a
-    square of ``opening`` px removes lines thinner than that (a fitted line,
-    gridlines) and keeps filled markers. Components of more than
-    ``overlap_factor`` times the median area are overlaps; below
-    ``speck_factor`` times it, specks.
+    Ink is any pixel darker than ``ink_below``. Holes smaller than
+    ``max_hole_fraction`` of the frame's area are filled, so open markers
+    read as filled ones (the cells of a grid are far larger and stay open).
+    A binary opening with a square of ``opening`` px (by default about 0.6
+    of the typical marker's width, at least 3) removes lines thinner than
+    that (a fitted line, gridlines, most text) and keeps the markers.
+    Components of more than ``overlap_factor`` times the median area, or
+    longer than the typical marker by more than max(2 px, 35%), are
+    overlaps; below ``speck_factor`` times the median area, specks. ``exclude`` lists
+    boxes (col0, row0, col1, row1) the user marks as not data (a legend).
     """
     gray = to_gray(image)
-    ink = (gray < ink_below) & _interior(gray.shape, frame, margin)
+    interior = _interior(gray.shape, frame, margin, exclude)
+    ink = _fill_small_holes((gray < ink_below) & interior, max_hole_fraction * interior.sum())
+    if opening is None:
+        opening = _auto_opening(ink)
     if opening > 1:
         ink = ndimage.binary_opening(ink, structure=np.ones((opening, opening)))
     labels, n = ndimage.label(ink)
@@ -140,18 +187,21 @@ def read_scatter(
     centres = ndimage.center_of_mass(ink, labels, idx)
     slices = ndimage.find_objects(labels)
     typical = float(np.median(areas))
+    sides = np.array([max(sl[0].stop - sl[0].start, sl[1].stop - sl[1].start) for sl in slices])
+    typical_side = float(np.median(sides[areas >= speck_factor * typical]))
+    longest = typical_side + max(2.0, 0.35 * typical_side)
     points, overlaps, widths = [], [], []
-    for area, (row, col), sl in zip(areas, centres, slices):
+    for area, (row, col), side in zip(areas, centres, sides):
         if area < speck_factor * typical:
             continue
         p = Point(
             calibration.x.to_data(col), calibration.y.to_data(row), col, row, int(area)
         )
-        if area > overlap_factor * typical:
+        if area > overlap_factor * typical or side > longest:
             overlaps.append(p)
         else:
             points.append(p)
-            widths.append(max(sl[0].stop - sl[0].start, sl[1].stop - sl[1].start))
+            widths.append(side)
     marker = float(np.median(widths)) if widths else 0.0
     half = marker / 2 + 0.5
     return ScatterResult(
@@ -201,23 +251,30 @@ def read_step_line(
     calibration: Calibration,
     *,
     ink_below: float = 128,
-    margin: int = 1,
+    exclude=(),
 ) -> StepLineResult:
     """Corners of an empirical ROC (a monotone staircase) inside the frame.
 
     Per column, the topmost contiguous run of ink is taken as the curve, so
     marks below it (a chance diagonal under a curve above it) are ignored.
     Columns whose run is taller than the line is wide are a vertical step;
-    the others give the level of a horizontal step.
+    the others give the level of a horizontal step. The curve is read half a
+    line width clear of the frame; where it reaches that edge it is taken to
+    run on, hidden by the spine, to the frame's corner (axes exactly 0..1).
     """
     gray = to_gray(image)
-    ink = (gray < ink_below) & _interior(gray.shape, frame, margin)
-    runs = _top_runs(ink)
-    if not runs:
+    dark = gray < ink_below
+    first = _top_runs(dark & _interior(gray.shape, frame, 1, exclude))
+    if not first:
         return StepLineResult([], 0.0, 0.0, 0.0, calibration)
-    spans = np.array([b - t + 1 for _, t, b in runs])
-    width = float(np.median(spans))
+    width = float(np.median([b - t + 1 for _, t, b in first]))
     half_w = (width - 1) / 2
+    m = int(np.ceil(width / 2)) + 1
+    runs = _top_runs(dark & _interior(gray.shape, frame, m, exclude))
+    if not runs:
+        return StepLineResult([], 0.0, 0.0, width, calibration)
+    c_lo, c_hi = frame.left + 1 + m, frame.right - 1 - m
+    r_lo, r_hi = frame.top + 1 + m, frame.bottom - 1 - m
 
     # Group consecutive vertical columns into one vertical segment each.
     segments: list[list[tuple[int, int, int]]] = []
@@ -232,20 +289,34 @@ def read_step_line(
     verticals = []
     for seg in segments:
         x = float(np.mean([c for c, _, _ in seg]))
-        upper = min(t for _, t, _ in seg) + half_w
-        lower = max(b for _, _, b in seg) - half_w
+        top = min(t for _, t, _ in seg)
+        bottom = max(b for _, _, b in seg)
+        upper = float(frame.top) if top <= r_lo + 1 else top + half_w
+        lower = float(frame.bottom) if bottom >= r_hi - 1 else bottom - half_w
         verticals.append((x, lower, upper))
 
     pts: list[tuple[float, float]] = []
     first_col, first_top, first_bottom = runs[0]
     if not (verticals and verticals[0][0] - first_col <= width):
-        pts.append((first_col + half_w, (first_top + first_bottom) / 2))
+        level = (first_top + first_bottom) / 2
+        if first_col <= c_lo + 1:  # came up the left spine
+            pts += [(frame.left, frame.bottom), (frame.left, level)]
+        else:
+            pts.append((first_col + half_w, level))
+    elif verticals[0][1] == frame.bottom:  # came along the bottom spine
+        pts.append((frame.left, frame.bottom))
     for x, lower, upper in verticals:
         pts.append((x, lower))
         pts.append((x, upper))
     last_col, last_top, last_bottom = runs[-1]
     if not (verticals and last_col - verticals[-1][0] <= width):
-        pts.append((last_col - half_w, (last_top + last_bottom) / 2))
+        level = (last_top + last_bottom) / 2
+        if last_col >= c_hi - 1:  # goes on up the right spine
+            pts += [(frame.right, level), (frame.right, frame.top)]
+        else:
+            pts.append((last_col - half_w, level))
+    elif verticals[-1][2] == frame.top:  # goes on along the top spine
+        pts.append((frame.right, frame.top))
 
     corners: list[Corner] = []
     for col, row in pts:
@@ -316,7 +387,7 @@ def find_ticks(
     image, frame: Frame, *, ink_below: float = 128
 ) -> tuple[list[float], list[float]]:
     """Outward tick marks: (x tick columns left to right, y tick rows bottom
-    to top), read in the first pixel line outside each axis spine."""
+    to top), read just outside the bottom and left spines."""
     dark = to_gray(image) < ink_below
     below = frame.bottom
     while below + 1 < dark.shape[0] and dark[below + 1, frame.left + 1 : frame.right].mean() > 0.5:
@@ -324,10 +395,16 @@ def find_ticks(
     left = frame.left
     while left - 1 >= 0 and dark[frame.top + 1 : frame.bottom, left - 1].mean() > 0.5:
         left -= 1
+    # A tick is dark in at least 2 of the first 3 pixel lines outside the
+    # spine (a lone speck from JPEG ringing is not).
     x_strip = np.zeros(dark.shape[1], dtype=bool)
-    x_strip[frame.left : frame.right + 1] = dark[below + 1, frame.left : frame.right + 1]
+    x_strip[frame.left : frame.right + 1] = (
+        dark[below + 1 : below + 4, frame.left : frame.right + 1].sum(axis=0) >= 2
+    )
     y_strip = np.zeros(dark.shape[0], dtype=bool)
-    y_strip[frame.top : frame.bottom + 1] = dark[frame.top : frame.bottom + 1, left - 1]
+    y_strip[frame.top : frame.bottom + 1] = (
+        dark[frame.top : frame.bottom + 1, max(left - 3, 0) : left].sum(axis=1) >= 2
+    )
     xt = _tick_centres(x_strip)
     yt = sorted(_tick_centres(y_strip), reverse=True)
     return xt, yt
