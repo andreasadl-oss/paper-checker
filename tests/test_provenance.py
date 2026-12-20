@@ -251,7 +251,7 @@ def test_a_failed_occurrence_is_dropped_and_the_others_stay():
     verified = verify_one({"id": "c1", "sensitivity": [at("0.87", cell(2, 1)), at("0.87", cell(1, 1))]})
     (c,) = verified.comparisons
     assert [(o.source.row, o.found) for o in c.sensitivity] == [(1, "0.87")]
-    assert [(f.comparison, f.field, f.source.row, f.reason) for f in verified.failures] == [
+    assert [(f.item, f.field, f.source.row, f.reason) for f in verified.failures] == [
         ("c1", "sensitivity", 2, "absent"),
     ]
     assert verified.n_failures == 1
@@ -310,7 +310,7 @@ def test_failures_are_recorded_and_counted_per_paper():
         "absent": 3, "no-such-target": 2, "not-body": 1, "image-table": 1, "duplicate": 0, "not-a-scale": 0,
     }
     assert verified.n_failures == 7
-    assert [(f.comparison, f.field, f.reason) for f in verified.failures] == [
+    assert [(f.item, f.field, f.reason) for f in verified.failures] == [
         ("c1", "sensitivity", "absent"),
         ("c1", "sensitivity_ci_upper", "absent"),
         ("c2", "n_total", "no-such-target"),
@@ -339,7 +339,7 @@ def test_a_pointer_repeated_in_one_field_keeps_the_first_and_counts_a_duplicate(
     (c,) = verified.comparisons
     assert [(o.source.kind, o.found) for o in c.sensitivity] == [("cell", "0.87"), ("text", "0\u00b787")]
     assert [o.found for o in c.n_total] == ["187"]
-    assert [(f.comparison, f.field, f.text, f.source.kind, f.reason) for f in verified.failures] == [
+    assert [(f.item, f.field, f.text, f.source.kind, f.reason) for f in verified.failures] == [
         ("c1", "sensitivity", "0.87", "cell", "duplicate"),
     ]
     assert verified.failure_counts() == {

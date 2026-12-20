@@ -85,7 +85,7 @@ def test_a_count_not_where_it_points_is_an_extraction_failure_and_leaves_its_cel
     d = raw()
     d["tests"][3]["counts"][1][0] = [{"text": "118", "source": {"kind": "cell", "table": "t3", "row": 4, "col": 1}}]
     v = verify(record(d), document())
-    assert [(f.comparison, f.field, f.text, f.reason) for f in v.failures] == [("h4", "counts[1][0]", "118", "absent")]
+    assert [(f.item, f.field, f.text, f.reason) for f in v.failures] == [("h4", "counts[1][0]", "118", "absent")]
     assert [[len(c) for c in row] for row in v.tests[3].counts] == [[1, 1], [0, 1]]
 
 
@@ -110,8 +110,8 @@ def mapped(d: dict | None = None, xml: str | None = None):
 
 
 def test_calls_per_test():
-    calls = [(u.comparison, u.check, u.metric, u.values) for u in mapped().units
-             if isinstance(u, Call) and u.comparison.startswith("h")]
+    calls = [(u.item, u.check, u.metric, u.values) for u in mapped().units
+             if isinstance(u, Call) and u.item.startswith("h")]
     assert calls == [
         ("h1", "independent-t", None, {"mean1": "2060.10", "sd1": "411.40", "n1": 30, "mean2": "2115.03",
                                        "sd2": "457.96", "n2": 30, "t": "0.49", "p": "0.311", "sidedness": TWO}),
@@ -132,7 +132,7 @@ def test_calls_per_test():
 
 
 def test_a_call_names_every_place_it_used():
-    labels = {(u.comparison, u.check): u.label for u in mapped().calls}
+    labels = {(u.item, u.check): u.label for u in mapped().calls}
     assert labels["h1", "independent-t"] == (
         "h1 | s1.mean: t1[1,1] | s1.sd: t1[1,1] | s1.n: t1[0,1] | s2.mean: t1[1,2] | s2.sd: t1[1,2] | s2.n: t1[0,2]"
         " | t: r1 | p: t1[1,3], r1 | sidedness: m1")
@@ -147,12 +147,12 @@ def test_a_call_names_every_place_it_used():
 
 
 def unit_of(units, comparison, check):
-    (u,) = [u for u in units if (u.comparison, u.check) == (comparison, check)]
+    (u,) = [u for u in units if (u.item, u.check) == (comparison, check)]
     return u
 
 
 def test_units_in_record_order():
-    assert [(u.comparison, u.check, u.metric) for u in mapped().units if u.comparison.startswith("h")] == [
+    assert [(u.item, u.check, u.metric) for u in mapped().units if u.item.startswith("h")] == [
         ("h1", "independent-t", None), ("h1", "statistic-to-p", "t"),
         ("h2", "paired-t", None), ("h2", "statistic-to-p", "t"),
         ("h3", "one-way-anova", None), ("h3", "f-to-p", None),
@@ -166,7 +166,7 @@ def test_a_p_with_groups_but_no_statistic_is_no_group_unit():
     # or F says which check it is.
     d = raw()
     d["tests"][0]["t"] = []
-    assert [u.check for u in mapped(d).units if u.comparison == "h1"] == []
+    assert [u.check for u in mapped(d).units if u.item == "h1"] == []
 
 
 def test_an_f_stated_paired_is_no_one_way_anova():
@@ -174,7 +174,7 @@ def test_an_f_stated_paired_is_no_one_way_anova():
     # from F.
     d = raw()
     d["tests"][2]["paired"] = [{"text": "paired", "source": {"kind": "text", "paragraph": "r2"}}]
-    assert [u.check for u in mapped(d).units if u.comparison == "h3"] == ["f-to-p"]
+    assert [u.check for u in mapped(d).units if u.item == "h3"] == ["f-to-p"]
 
 
 def test_a_paired_n_printed_differently_in_one_place_is_not_merged():
@@ -340,7 +340,7 @@ def test_per_paper_results(corpus):
     _, _, out = corpus
     run_corpus(*corpus)
     doc = json.loads((out / "tests.json").read_text())
-    assert [(r["comparison"], r["check"], r["tier"]) for r in doc["results"]] == [
+    assert [(r["item"], r["check"], r["tier"]) for r in doc["results"]] == [
         ("h1", "independent-t", "infeasible"),
         ("h1", "statistic-to-p", "infeasible"),
         ("h2", "paired-t", "feasible"),

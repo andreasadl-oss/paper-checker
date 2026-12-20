@@ -12,9 +12,9 @@ the units its printed statistic allows (`_test_units`: independent-t or
 paired-t, one-way-anova, chi-squared, f-to-p, z-or-q, statistic-to-p).
 Each regression row (#69) gets one `regression` call if any of its
 coefficient, SE, statistic or p is extracted (one alone is called, as for
-summary-order); its CI is not mapped in v1. A unit's `comparison` is the
-id of its comparison, summary, test or regression row (unique across all
-four). A **unit** is
+summary-order); its CI is not mapped in v1. A unit's `item` is the id of
+its item (GLOSSARY.md: a comparison, summary, test or regression row;
+unique across all four). A **unit** is
 one such potential call; a unit is *extracted* when at least one of its
 values passed the provenance check, and each extracted unit is either
 mapped (a `Call`), a variant group (a `VariantGroup`, below) or not
@@ -202,7 +202,7 @@ class Call:
     ints, reported values as strings), and for each record field used, the
     occurrences it came from."""
 
-    comparison: str
+    item: str
     check: str
     values: dict[str, object]
     percent: bool
@@ -213,11 +213,11 @@ class Call:
 
     @property
     def label(self) -> str:
-        """The comparison id, the variant if any, and every occurrence used,
+        """The item id, the variant if any, and every occurrence used,
         field by field."""
         parts = [f"{name}: {', '.join(where(p) for p in places)}" for name, places in self.sources.items()]
         variant = [self.variant.label] if self.variant else []
-        return " | ".join([self.comparison, *variant, *parts])
+        return " | ".join([self.item, *variant, *parts])
 
     @property
     def declaration_source(self) -> str:
@@ -229,7 +229,7 @@ class Unmapped:
     """An extracted unit for which no call is made, and why. `fields` names
     the fields at fault (missing ones, for missing-group-size)."""
 
-    comparison: str
+    item: str
     check: str
     metric: str | None
     reason: Reason
@@ -245,7 +245,7 @@ class VariantGroup:
     differ (#63): one variant per distinct value, each a call or, if its
     values cannot be called, an input error."""
 
-    comparison: str
+    item: str
     check: str
     metric: str | None
     field: str
@@ -255,10 +255,10 @@ class VariantGroup:
 @dataclass(frozen=True)
 class Mapped:
     """What the mapper makes of one record: each extracted unit once, as a
-    call, a variant group or unmapped, in comparison order."""
+    call, a variant group or unmapped, in item order."""
 
     units: tuple[Call | VariantGroup | Unmapped, ...]
-    # (comparison, field, place) of each stated scale that covers none of
+    # (item, field, place) of each stated scale that covers none of
     # its field's values: not applied (#66)
     scale_not_covering: tuple[tuple[str, str, Pointer], ...] = ()
 

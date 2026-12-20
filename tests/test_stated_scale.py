@@ -153,7 +153,7 @@ def mapped():
 
     verified = verify(PaperRecord.model_validate_json(RECORD.read_text()), doc())
     assert verified.failures == []
-    return {u.comparison: u for u in map_record(verified).units}
+    return {u.item: u for u in map_record(verified).units}
 
 
 COUNTS = {"tp": 43, "fp": 248, "fn": 7, "tn": 5952}
@@ -408,7 +408,7 @@ def test_summary_counts_a_scale_not_covering_apart_from_extraction_failures(tmp_
     # sens-spec-ci takes the sensitivity too (with its CI).
     assert summary["checks"]["sens-spec-ci"]["scale"]["scale-not-covering"]["occurrences"] == 1
     paper = json.loads((out / "paper.json").read_text())
-    assert paper["scale_not_covering"] == [{"comparison": "site-f", "field": "sensitivity", "place": "t5[0,5]"}]
+    assert paper["scale_not_covering"] == [{"item": "site-f", "field": "sensitivity", "place": "t5[0,5]"}]
 
 
 # --- What the model is shown and asked ------------------------------------------------------

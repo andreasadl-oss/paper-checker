@@ -165,11 +165,11 @@ reader's values printed only in the text (`text_only.json`).
    `absent`.
 
 An occurrence that fails is an **extraction failure**: it is dropped and
-recorded (`Failure`: comparison id, field, printed text, pointer, reason),
+recorded (`Failure`: item id (GLOSSARY.md), field, printed text, pointer, reason),
 and the field keeps its other occurrences. A field whose occurrences all
 fail is absent. Nothing is repaired or searched for elsewhere. A qualifier
-none of whose occurrences passes is dropped from its comparison, and its
-failures name the comparison. `VerifiedRecord.failure_counts()` gives the
+none of whose occurrences passes is dropped from its item, and its
+failures name the item. `VerifiedRecord.failure_counts()` gives the
 failures in the paper per reason (`absent`, `no-such-target`, `not-body`,
 `image-table`, `duplicate`, `not-a-scale` (#66)), for the denominators beside the inventory (#47).
 
@@ -273,7 +273,7 @@ Example: `tests/fixtures/records/table1.json`, pointing into
   follow the same pattern: a list per kind of row, fields named as their
   checks' inputs, the same occurrences.
 - **Provenance**: checked exactly as a comparison's; a failure's
-  `comparison` is the summary's id.
+  `item` is the summary's id.
 - **Reading** (read.py, kind `measure`): a middle dot is a decimal point;
   a comma is a thousands separator if the value also has a decimal point
   or two or more commas (`1,234.5`, `1,234,567`), else a decimal comma
@@ -446,7 +446,7 @@ notes (ADR 0013).
 `src/dtacheck/pipeline/agreement.py`). Per paper: the fields printed two
 or more times, of those how many agree, disagree or are undecidable (an
 occurrence that cannot be read as its field's kind counts as
-undecidable), and each disagreement with its comparison, field and
+undecidable), and each disagreement with its item, field and
 occurrences (printed text and place). Written in the per-paper JSON under
 `data/private/` as `occurrence_agreement` and counted in the corpus
 summary, both marked experimental. It is never a tier, a flag or a note

@@ -80,7 +80,7 @@ def test_a_value_not_where_it_points_is_an_extraction_failure():
     d = raw()
     d["regressions"][0]["se"][0]["text"] = "0.12"
     v = verify(record(d), document())
-    assert [(f.comparison, f.field, f.text, f.reason) for f in v.failures] == [("b1", "se", "0.12", "absent")]
+    assert [(f.item, f.field, f.text, f.reason) for f in v.failures] == [("b1", "se", "0.12", "absent")]
 
 
 def test_ids_are_unique_across_every_list():
@@ -104,12 +104,12 @@ def mapped(d: dict | None = None, xml: str | None = None):
 
 
 def unit_of(units, comparison):
-    (u,) = [u for u in units if u.comparison == comparison]
+    (u,) = [u for u in units if u.item == comparison]
     return u
 
 
 def test_one_regression_call_per_row():
-    calls = [(u.comparison, u.check, u.metric, u.values) for u in mapped().units if isinstance(u, Call)]
+    calls = [(u.item, u.check, u.metric, u.values) for u in mapped().units if isinstance(u, Call)]
     assert calls == [
         ("b1", "regression", None, {"coefficient": "0.52", "se": "0.21", "statistic": "2.48", "df": 96,
                                     "p": ".015", "sidedness": TWO}),
@@ -125,7 +125,7 @@ def test_one_regression_call_per_row():
 
 
 def test_a_call_names_every_place_it_used_and_not_the_ci():
-    labels = {u.comparison: u.label for u in mapped().calls}
+    labels = {u.item: u.label for u in mapped().calls}
     assert labels["b1"] == (
         "b1 | coefficient: t1[1,1], r1 | se: t1[1,2], r1 | statistic: t1[1,3] | df: t1 caption"
         " | p: t1[1,4], r1 | sidedness: m1")
@@ -137,7 +137,7 @@ def test_a_row_with_only_a_ci_or_a_df_is_no_unit():
     d = raw()
     d["regressions"][3].update(coefficient=[], p=[])
     d["regressions"][1].update(coefficient=[], se=[], statistic=[], p=[])
-    assert [u.comparison for u in mapped(d).units] == ["b1", "b3", "b5"]
+    assert [u.item for u in mapped(d).units] == ["b1", "b3", "b5"]
 
 
 def test_a_coefficient_printed_differently_is_a_variant_group():
@@ -209,7 +209,7 @@ def test_per_paper_results(corpus):
     _, _, out = corpus
     run_corpus(*corpus)
     doc = json.loads((out / "regression.json").read_text())
-    assert [(r["comparison"], r["check"], r["tier"]) for r in doc["results"]] == [
+    assert [(r["item"], r["check"], r["tier"]) for r in doc["results"]] == [
         ("b1", "regression", "feasible"),
         ("b2", "regression", "infeasible"),
         ("b3", "regression", "feasible"),

@@ -147,7 +147,7 @@ def test_summary_written_with_per_paper_results(corpus):
     (result,) = doc["results"]
     assert result["check"] == "two-by-two" and result["tier"] == "feasible"
     assert result["declaration_source"] == "none"
-    assert result["comparison"] == "c1"
+    assert result["item"] == "c1"
     assert result["label"].startswith("c1 | n_pos: p1, s2.1.p1 |")
     assert result["inputs"]["tp"] == 43
     assert doc["summary"]["tiers"]["feasible"] == 1
@@ -162,7 +162,7 @@ def test_per_paper_failures_and_unmapped(corpus):
         ("two-by-two", "infeasible"), ("sens-spec-ci", "not_checkable"),
     ]
     assert infeasible["extraction_failures"] == [{
-        "comparison": "c1", "field": "specificity", "text": "91.0%",
+        "item": "c1", "field": "specificity", "text": "91.0%",
         "source": {"kind": "text", "paragraph": "r2"}, "reason": "absent",
     }]
     assert "framing" in infeasible  # a flag carries the framing, as in `dtacheck run --json`
@@ -229,11 +229,11 @@ def test_occurrences_that_agree_give_one_plain_result(variants):
     run_corpus(*variants)
     doc = json.loads((out / "variants.json").read_text())
     rounding, two_fields, _ = doc["results"]
-    assert (rounding["comparison"], rounding["tier"], rounding["label"], rounding["inputs"]["sensitivity"]) == (
+    assert (rounding["item"], rounding["tier"], rounding["label"], rounding["inputs"]["sensitivity"]) == (
         "agree-rounding", "feasible",
         "agree-rounding | n_pos: m1 | n_neg: m1 | sensitivity: r1, t1[1,1] | specificity: t1[1,2]", "86.0")
     assert "occurrences_differ" not in rounding
-    assert (two_fields["comparison"], two_fields["tier"], two_fields["inputs"]["sensitivity"],
+    assert (two_fields["item"], two_fields["tier"], two_fields["inputs"]["sensitivity"],
             two_fields["inputs"]["specificity"]) == ("agree-two-fields", "feasible", "86.0", "90.0")
     assert two_fields["sources"] == {"n_pos": ["m1"], "n_neg": ["m1"], "sensitivity": ["t1[4,1]", "r4"],
                                      "specificity": ["t1[4,2]", "r4"]}
@@ -244,7 +244,7 @@ def test_variants_that_agree_give_one_result_carrying_every_variant(variants):
     run_corpus(*variants)
     doc = json.loads((out / "variants.json").read_text())
     result = doc["results"][2]
-    assert result["comparison"] == "same-tier"
+    assert result["item"] == "same-tier"
     assert result["tier"] == "feasible"
     assert result["label"] == (
         "same-tier | variant 2/2 of sensitivity | n_pos: m1 | n_neg: m1 | sensitivity: t1[5,1] | specificity: t1[5,2]"
@@ -265,19 +265,19 @@ def test_variants_that_differ_give_no_result_but_are_kept(variants):
     run_corpus(*variants)
     doc = json.loads((out / "variants.json").read_text())
     tiers_differ, variant_error, two_fields = doc["not_mapped"]
-    assert (tiers_differ["comparison"], tiers_differ["reason"], tiers_differ["fields"]) == (
+    assert (tiers_differ["item"], tiers_differ["reason"], tiers_differ["fields"]) == (
         "tiers-differ", "depends-on-occurrence", ["sensitivity"])
     assert [(v["variant"], v["value"], v["places"], v["tier"]) for v in tiers_differ["variants"]] == [
         (1, "86", ["t1[2,1]"], "feasible"),
         (2, "87%", ["r2"], "infeasible"),
     ]
-    assert (variant_error["comparison"], variant_error["reason"]) == ("variant-error", "depends-on-occurrence")
+    assert (variant_error["item"], variant_error["reason"]) == ("variant-error", "depends-on-occurrence")
     first, second = variant_error["variants"]
     assert (first["variant"], first["value"], first["tier"]) == (1, "86.0", "feasible")
     assert (second["variant"], second["value"], second["places"]) == (2, "0.86", ["r3"])
     assert "tier" not in second and "some above 1 and some at most 1" in second["input_error"]
     assert "input error" in variant_error["detail"]
-    assert (two_fields["comparison"], two_fields["reason"], two_fields["fields"]) == (
+    assert (two_fields["item"], two_fields["reason"], two_fields["fields"]) == (
         "two-fields", "occurrences-differ", ["sensitivity", "specificity"])
     assert "variants" not in two_fields
     assert doc["input_errors"] == []
@@ -293,7 +293,7 @@ def test_agreement_diagnostic_per_paper(variants):
     assert diagnostic["experimental"] is True
     assert (diagnostic["several"], diagnostic["agree"], diagnostic["disagree"], diagnostic["undecidable"]) == (
         8, 3, 4, 1)
-    assert [(d["comparison"], d["field"], [(o["text"], o["place"]) for o in d["occurrences"]])
+    assert [(d["item"], d["field"], [(o["text"], o["place"]) for o in d["occurrences"]])
             for d in diagnostic["disagreements"]] == [
         ("tiers-differ", "sensitivity", [("86", "t1[2,1]"), ("87%", "r2")]),
         ("same-tier", "sensitivity", [("86%", "r5"), ("88.0", "t1[5,1]")]),

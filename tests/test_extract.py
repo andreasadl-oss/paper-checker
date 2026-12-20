@@ -125,7 +125,7 @@ def test_one_bad_pointer_is_exactly_one_extraction_failure(tmp_path):
 
     assert result.failure_counts == {"absent": 1, "no-such-target": 0, "not-body": 0, "image-table": 0, "duplicate": 0, "not-a-scale": 0}
     [failure] = result.record.failures
-    assert (failure.comparison, failure.field, failure.text) == ("c1", "tp", "34")
+    assert (failure.item, failure.field, failure.text) == ("c1", "tp", "34")
     assert "tp" not in result.record.values()["c1"]
     assert [v.found for v in result.record.values()["c1"]["tn"]] == ["73"]  # the rest stays
 
@@ -140,7 +140,7 @@ def test_a_repeated_pointer_is_dropped_as_a_duplicate_not_a_failed_extraction(tm
     assert not result.failed and result.schema_error is None
     assert result.failure_counts == {"absent": 0, "no-such-target": 0, "not-body": 0, "image-table": 0, "duplicate": 1, "not-a-scale": 0}
     [failure] = result.record.failures
-    assert (failure.comparison, failure.field, failure.text, failure.reason) == ("c1", "tp", "34", "duplicate")
+    assert (failure.item, failure.field, failure.text, failure.reason) == ("c1", "tp", "34", "duplicate")
     assert [v.found for v in result.record.values()["c1"]["tp"]] == ["34"]
 
 

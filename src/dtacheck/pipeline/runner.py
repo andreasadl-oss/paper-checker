@@ -6,7 +6,8 @@ map, run each call, and write the paper's results as JSON in the schema of
 `dtacheck run --json`, with these fields added (new fields need no schema
 bump):
 
-- per result: `comparison` (the id of its comparison, summary or test),
+- per result: `item` (the id of its item, GLOSSARY.md: a comparison,
+  summary, test or regression row),
   `declaration_source` (ADR 0014; `none` for every check mapped), `sources` (each record field
   used -> the places its occurrences came from, a stated scale as
   `<field>_scale`) and `scales` (each proportion field -> where its
@@ -236,13 +237,13 @@ class PaperRun:
     agreement: Diagnostic | None = None  # experimental (#63), apart from results
 
     def _group(self, unit: Call | VariantGroup) -> GroupRun | None:
-        key = (unit.comparison, unit.check, unit.metric)
-        return next((g for g in self.groups if (g.group.comparison, g.group.check, g.group.metric) == key), None)
+        key = (unit.item, unit.check, unit.metric)
+        return next((g for g in self.groups if (g.group.item, g.group.check, g.group.metric) == key), None)
 
     def to_json(self) -> dict[str, object]:
         doc = results_document([o for _, o in self.outcomes], self.record.document, summary=True)
         for result, (call, _) in zip(doc["results"], self.outcomes):  # type: ignore[call-overload]
-            result["comparison"] = call.comparison
+            result["item"] = call.item
             result["declaration_source"] = call.declaration_source
             result["sources"] = {f: [where(p) for p in places] for f, places in call.sources.items()}
             result["scales"] = dict(call.scales)
@@ -259,21 +260,21 @@ class PaperRun:
         not_mapped: list[dict[str, object]] = []
         for u in self.mapped.units:
             if isinstance(u, Unmapped):
-                not_mapped.append({"comparison": u.comparison, "check": u.check, "metric": u.metric,
+                not_mapped.append({"item": u.item, "check": u.check, "metric": u.metric,
                                    "reason": u.reason, "fields": list(u.fields), "detail": u.detail})
             elif isinstance(u, VariantGroup):
                 g = self._group(u)
                 assert g is not None
                 if not g.agree:
-                    not_mapped.append({"comparison": u.comparison, "check": u.check, "metric": u.metric,
+                    not_mapped.append({"item": u.item, "check": u.check, "metric": u.metric,
                                        "reason": "depends-on-occurrence", "fields": [u.field],
                                        "detail": g.detail(), "variants": [v.to_json() for v in g.variants]})
         doc["not_mapped"] = not_mapped
         doc["scale_not_covering"] = [
-            {"comparison": c, "field": f, "place": where(p)} for c, f, p in self.mapped.scale_not_covering
+            {"item": c, "field": f, "place": where(p)} for c, f, p in self.mapped.scale_not_covering
         ]
         doc["input_errors"] = [
-            {"comparison": c.comparison, "check": c.check, "label": c.label, "message": message}
+            {"item": c.item, "check": c.check, "label": c.label, "message": message}
             for c, message in self.input_errors
         ]
         if self.agreement is not None:
@@ -324,7 +325,7 @@ def run_paper(name: str, record: PaperRecord, document: Document) -> PaperRun:
 
 # --- Summary ---------------------------------------------------------------------------------
 
-Unit = tuple[str, str, str | None]  # (paper, comparison, metric)
+Unit = tuple[str, str, str | None]  # (paper, item, metric)
 
 
 def _count_units(units: Iterable[Unit], level: str = "comparisons") -> dict[str, int]:
@@ -361,7 +362,7 @@ def _present(check: str, inventories: list[Inventory] | None) -> dict[str, int] 
 
 def _check_summary(check: str, runs: list[PaperRun], inventories: list[Inventory] | None = None) -> dict[str, object]:
     def unit(run: PaperRun, obj: Call | Unmapped | VariantGroup) -> Unit:
-        return (run.name, obj.comparison, obj.metric)
+        return (run.name, obj.item, obj.metric)
 
     def _count(units: Iterable[Unit]) -> dict[str, int]:
         return _count_units(units, _LEVEL[check])
@@ -374,7 +375,7 @@ def _check_summary(check: str, runs: list[PaperRun], inventories: list[Inventory
     errors = [(run, c) for run in runs for c, _ in run.input_errors if c.check == check]
     results = [(run, c, o) for run in runs for c, o in run.outcomes if c.check == check]
     failures = [f for run in runs for f in run.record.failures
-                if _takes(check, f.field) and f.comparison in _of_level(run.record, _LEVEL[check])]
+                if _takes(check, f.field) and f.item in _of_level(run.record, _LEVEL[check])]
     made = [c for run in runs for c in run.mapped.all_calls if c.check == check]
     scale_errors = [(run, u) for run in runs for u in _scale_errors(run.mapped) if u.check == check]
     not_covering = [(run.name, c) for run in runs for c, f, _ in run.mapped.scale_not_covering if _takes(check, f)]

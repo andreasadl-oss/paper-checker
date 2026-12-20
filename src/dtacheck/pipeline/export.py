@@ -3,7 +3,8 @@
 Manual mode's format (README, "Many checks for one paper"), so pipeline
 output and hand labels share one format, and any paper can be re-run or
 corrected by hand with `dtacheck run`. Each `[[check]]` entry is one of the
-mapper's calls, its label naming the comparison and the occurrences used;
+mapper's calls, its label naming the item (a comparison, summary, test or regression
+row) and the occurrences used;
 each variant of a variant group is its own entry, labelled `variant i/n
 of <field>`. Units the mapper could not map, and variants that are input
 errors, are listed as comments at the end.
@@ -68,6 +69,6 @@ def to_toml(record: VerifiedRecord) -> str:
         lines = ["# Not mapped:"]
         for u in not_mapped:
             unit = u.check + (f" {u.metric}" if u.metric else "") + (f", {u.variant.label}" if u.variant else "")
-            lines.append(f"# {u.comparison}, {unit}: {u.reason} ({', '.join(u.fields)})")
+            lines.append(f"# {u.item}, {unit}: {u.reason} ({', '.join(u.fields)})")
         blocks.append("\n".join(lines) + "\n")
     return "\n".join(blocks)

@@ -69,7 +69,7 @@ def test_a_summary_value_not_where_it_points_is_an_extraction_failure():
     d = json.loads((FIXTURES / "records" / "table1.json").read_text())
     d["summaries"][2]["mean"].append({"text": "15.0", "source": {"kind": "text", "paragraph": "r2"}})
     v = verify(PaperRecord.model_validate(d), document())
-    assert [(f.comparison, f.field, f.text, f.reason) for f in v.failures] == [("s3", "mean", "15.0", "absent")]
+    assert [(f.item, f.field, f.text, f.reason) for f in v.failures] == [("s3", "mean", "15.0", "absent")]
     assert [o.text for o in v.summaries[2].mean] == ["15.0"]
 
 
@@ -96,7 +96,7 @@ def raw() -> dict:
 
 def test_calls_per_summary():
     units = mapped().units
-    plain = [(u.comparison, u.check, u.label, u.values, u.percent) for u in units if isinstance(u, Call)]
+    plain = [(u.item, u.check, u.label, u.values, u.percent) for u in units if isinstance(u, Call)]
     assert plain == [
         ("s1", "summary-order",
          "s1 | minimum: t1[2,1], r1 | q1: t1[1,1] | median: t1[1,1], r1 | q3: t1[1,1] | maximum: t1[2,1], r1",
@@ -120,7 +120,7 @@ def test_calls_per_summary():
 
 def test_an_sd_printed_differently_is_a_variant_group():
     (group,) = mapped().groups
-    assert (group.comparison, group.check, group.metric, group.field) == ("s3", "sd-range", None, "sd")
+    assert (group.item, group.check, group.metric, group.field) == ("s3", "sd-range", None, "sd")
     assert [(v.label, v.values) for v in group.variants] == [
         ("s3 | variant 1/2 of sd | sd: t1[3,1] | minimum: t1[4,1], r2 | maximum: t1[4,1], r2 | n: t1[0,1] | mean: t1[3,1]",
          {"sd": "6.5", "minimum": "10", "maximum": "20", "n": 20, "mean": "15.0"}),
@@ -130,7 +130,7 @@ def test_an_sd_printed_differently_is_a_variant_group():
 
 
 def test_units_in_record_order():
-    assert [(u.comparison, u.check) for u in mapped().units] == [
+    assert [(u.item, u.check) for u in mapped().units] == [
         ("s1", "summary-order"), ("s2", "summary-order"), ("s3", "summary-order"), ("s3", "sd-range"),
         ("s4", "summary-order"), ("s4", "sd-range"), ("s5", "summary-order"), ("s6", "summary-order"),
     ]
@@ -142,7 +142,7 @@ def test_a_summary_with_only_a_mean_and_sd_gives_no_unit():
     d = raw()
     for f in ("minimum", "maximum"):
         d["summaries"][3][f] = []
-    assert [(u.comparison, u.check) for u in mapped(d).units if u.comparison == "s4"] == []
+    assert [(u.item, u.check) for u in mapped(d).units if u.item == "s4"] == []
 
 
 def test_a_lone_median_is_called_and_left_to_the_check():
@@ -150,7 +150,7 @@ def test_a_lone_median_is_called_and_left_to_the_check():
     # made and the check says nothing could be tested.
     d = raw()
     d["summaries"][4]["minimum"] = d["summaries"][4]["maximum"] = []
-    (call,) = [u for u in mapped(d).units if u.comparison == "s5"]
+    (call,) = [u for u in mapped(d).units if u.item == "s5"]
     assert (call.check, call.values) == ("summary-order", {"median": "6"})
 
 
@@ -162,7 +162,7 @@ def test_sd_range_without_its_required_inputs_is_not_mapped(drop, missing):
     d = raw()
     for f in drop:
         d["summaries"][3][f] = []
-    (unit,) = [u for u in mapped(d).units if u.comparison == "s4" and u.check == "sd-range"]
+    (unit,) = [u for u in mapped(d).units if u.item == "s4" and u.check == "sd-range"]
     assert isinstance(unit, Unmapped)
     assert (unit.reason, unit.fields) == ("missing-input", missing)
 
@@ -175,7 +175,7 @@ def test_a_measure_that_cannot_be_read_is_an_input_error():
     d["summaries"][5]["maximum"][0]["text"] = "1,234"
     (unit,) = map_record(verify(PaperRecord.model_validate(d), parse_jats(xml.encode()))).units[-1:]
     assert isinstance(unit, Unmapped)
-    assert (unit.comparison, unit.check, unit.reason, unit.fields) == ("s6", "summary-order", "input-error", ("maximum",))
+    assert (unit.item, unit.check, unit.reason, unit.fields) == ("s6", "summary-order", "input-error", ("maximum",))
 
 
 # --- The runner and the corpus summary ------------------------------------------------------
@@ -239,7 +239,7 @@ def test_per_paper_results(corpus):
     _, _, out = corpus
     run_corpus(*corpus)
     doc = json.loads((out / "table1.json").read_text())
-    assert [(r["comparison"], r["check"], r["tier"]) for r in doc["results"]] == [
+    assert [(r["item"], r["check"], r["tier"]) for r in doc["results"]] == [
         ("s1", "summary-order", "feasible"),
         ("s2", "summary-order", "feasible"),
         ("s3", "summary-order", "feasible"),
@@ -259,7 +259,7 @@ def test_per_paper_results(corpus):
     # s1's median, min and max are each printed twice and agree; s3's SD disagrees.
     agreement = doc["occurrence_agreement"]
     assert (agreement["several"], agreement["agree"], agreement["disagree"]) == (8, 7, 1)
-    assert [(d["comparison"], d["field"]) for d in agreement["disagreements"]] == [("s3", "sd")]
+    assert [(d["item"], d["field"]) for d in agreement["disagreements"]] == [("s3", "sd")]
 
 
 def test_present_from_the_inventory(corpus, tmp_path):

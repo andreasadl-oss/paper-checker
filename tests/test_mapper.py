@@ -95,7 +95,7 @@ def test_text_only_has_no_group_size_so_no_call():
     # that give them). Both units are extracted but not mapped.
     mapped = map_record(verified("text_only"))
     assert mapped.calls == ()
-    assert [(u.comparison, u.check, u.metric, u.reason, u.fields) for u in mapped.unmapped] == [
+    assert [(u.item, u.check, u.metric, u.reason, u.fields) for u in mapped.unmapped] == [
         ("reader-b", "two-by-two", None, "missing-group-size", ("n_neg", "n_total")),
         ("reader-b", "sens-spec-ci", "sensitivity", "missing-group-size", ("n_neg", "n_total")),
     ]
@@ -133,7 +133,7 @@ def test_occurrences_that_agree_give_one_call_and_those_that_differ_a_variant_gr
     a_metrics = "sensitivity: t1[1,1], r1 | specificity: t1[1,2]"
     a_sens_ci = "sensitivity_ci_lower: t1[1,1] | sensitivity_ci_upper: t1[1,1]"
     a_spec_ci = "specificity_ci_lower: t1[1,2] | specificity_ci_upper: t1[1,2]"
-    groups = [(g.comparison, g.check, g.metric, g.field, [(v.label, v.values, v.percent) for v in g.variants])
+    groups = [(g.item, g.check, g.metric, g.field, [(v.label, v.values, v.percent) for v in g.variants])
               for g in mapped.groups]
     assert groups == [
         ("reader-b", "sens-spec-ci", "sensitivity", "sensitivity_ci_upper", [
@@ -163,7 +163,7 @@ def test_occurrences_that_agree_give_one_call_and_those_that_differ_a_variant_gr
     ]
     # Every call to run, in unit order: reader-a's three calls, then
     # reader-b's two-by-two, its sensitivity CI group, its specificity CI.
-    assert [(c.comparison, c.check, c.metric, c.variant and (c.variant.index, c.variant.of))
+    assert [(c.item, c.check, c.metric, c.variant and (c.variant.index, c.variant.of))
             for c in mapped.all_calls] == [
         ("reader-a", "two-by-two", None, None),
         ("reader-a", "sens-spec-ci", "sensitivity", None),
@@ -176,7 +176,7 @@ def test_occurrences_that_agree_give_one_call_and_those_that_differ_a_variant_gr
 
 def test_call_names_its_comparison_and_sources():
     (call,) = map_record(verified("single_2x2")).calls
-    assert call.comparison == "c1" and call.metric is None
+    assert call.item == "c1" and call.metric is None
     assert [p.model_dump() for p in call.sources["tp"]] == [
         {"kind": "cell", "table": "t1", "row": 1, "col": 1},
         {"kind": "text", "paragraph": "s2.1.p1"},

@@ -127,6 +127,11 @@ decisions, see `README.md` and `docs/adr/`.
   statistic (t, z, Wald or F, as printed), residual df and p, and the
   places stating it two- or one-sided. The unit `regression` runs on. See
   docs/paper-record.md.
+- **Item**: any one entry of a paper record's lists: a comparison, a
+  summary, a hypothesis test or a regression row. Its id is unique across
+  the record; results, extraction failures, units not mapped and
+  disagreements name the item they belong to (`item`). Not an inventory
+  item (a quantity the inventory looks for).
 - **Occurrence**: one place where a paper prints a value (a table cell,
   body text, a table footnote, a caption): the text as printed there and
   a pointer to the place. A paper record lists every occurrence of each

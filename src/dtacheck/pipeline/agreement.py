@@ -2,7 +2,8 @@
 (issue #63, decided with the user 2026-12-20).
 
 A paper record lists every place a value is printed (docs/paper-record.md).
-For each comparison and value field printed two or more times, this reads
+For each item (GLOSSARY.md: a comparison, summary, test or regression
+row) and value field printed two or more times, this reads
 each occurrence as the mapper does (`read`, by the field's kind) and asks
 whether they `agree` (read.py: rounding intervals that overlap, each on
 its decided scale: its sign, a stated percent (#66), else the guess). An
@@ -11,7 +12,7 @@ undecidable, like a scale that cannot be decided.
 
 It serves two purposes that a disagreement alone cannot tell apart: a
 signal of extraction errors (one occurrence put into the wrong field or
-comparison), and a look at a paper's internal consistency (a table and
+item), and a look at a paper's internal consistency (a table and
 its text that disagree). **The first assumption on a disagreement is that
 the extraction is wrong**; only after a person has checked it can it count
 as an inconsistency in the paper.
@@ -45,15 +46,15 @@ __all__ = ["Diagnostic", "Disagreement", "diagnose"]
 
 @dataclass(frozen=True)
 class Disagreement:
-    """A field whose occurrences disagree: the comparison, the field, and
+    """A field whose occurrences disagree: the item's id, the field, and
     every occurrence (printed text and place)."""
 
-    comparison: str
+    item: str
     field: str
     occurrences: tuple[Verified, ...]
 
     def to_json(self) -> dict[str, object]:
-        return {"comparison": self.comparison, "field": self.field,
+        return {"item": self.item, "field": self.field,
                 "occurrences": [{"text": o.text, "place": where(o.source)} for o in self.occurrences]}
 
 

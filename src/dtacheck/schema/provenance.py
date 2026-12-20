@@ -166,12 +166,12 @@ class Verified(Printed):
 
 class Failure(_Model):
     """An extraction failure: an occurrence dropped because it is not where
-    its pointer says. `field` names it in its comparison ("sensitivity",
+    its pointer says. `field` names it in its item ("sensitivity",
     "qualifiers[0]"); `source` tells it from the field's other occurrences.
-    `comparison` is the id of its comparison, summary (#67), test (#68) or
+    `item` is the id of its item (GLOSSARY.md): a comparison, summary (#67), test (#68) or
     regression row (#69; ids are unique across all four). A cell of a test's table of
     counts is named `counts[i][j]`."""
-    comparison: str
+    item: str
     field: str
     text: str
     source: Pointer
@@ -221,7 +221,8 @@ class VerifiedRecord(_Model):
         return len(self.failures)
 
     def values(self) -> dict[str, dict[str, list[Verified]]]:
-        """The verified occurrences per comparison or summary id and field
+        """The verified occurrences per item id (a comparison's, summary's,
+        test's or regression row's) and field
         (fields with none left out; qualifiers aside). For the mappers (#46)
         and for comparing a value's occurrences with each other."""
         return {c.id: c.values() for c in self.groups}
@@ -318,7 +319,7 @@ def verify(record: PaperRecord, document: Document) -> VerifiedRecord:
             if isinstance(result, Verified):
                 kept.append(result)
             else:
-                failures.append(Failure(comparison=c.id, field=name, text=o.text, source=o.source, reason=result))
+                failures.append(Failure(item=c.id, field=name, text=o.text, source=o.source, reason=result))
         return kept
 
     def checked(c: Comparison[Printed] | Summary[Printed] | HypothesisTest[Printed] | RegressionRow[Printed]
@@ -333,8 +334,8 @@ def verify(record: PaperRecord, document: Document) -> VerifiedRecord:
             kept["counts"] = [[check(c, f"counts[{i}][{j}]", cell) for j, cell in enumerate(row)]
                               for i, row in enumerate(c.counts)]
         # A qualifier none of whose occurrences passes is dropped from the
-        # list; its failures keep the comparison id, so a mapper can tell
-        # the comparison is incomplete.
+        # list; its failures keep the item id, so a mapper can tell the
+        # item is incomplete.
         kept["qualifiers"] = [
             Qualifier[Verified](kind=q.kind, value=v)
             for k, q in enumerate(c.qualifiers)

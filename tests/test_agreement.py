@@ -60,9 +60,9 @@ def test_counts():
 
 def test_each_disagreement_with_its_occurrences():
     assert diagnose(PAPER).to_json()["disagreements"] == [
-        {"comparison": "c1", "field": "fn", "occurrences": [
+        {"item": "c1", "field": "fn", "occurrences": [
             {"text": "7", "place": "c1-fn-0"}, {"text": "8", "place": "c1-fn-1"}]},
-        {"comparison": "c1", "field": "sensitivity_ci_lower", "occurrences": [
+        {"item": "c1", "field": "sensitivity_ci_lower", "occurrences": [
             {"text": "73.3", "place": "c1-sensitivity_ci_lower-0"},
             {"text": "73.8", "place": "c1-sensitivity_ci_lower-1"}]},
     ]
