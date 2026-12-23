@@ -42,7 +42,7 @@ PaperRecord
   summaries: [Summary]             # Table 1 rows (#67); ids unique with the comparisons'
   tests: [HypothesisTest]          # reported statistical tests (#68); ids unique with both
   regressions: [RegressionRow]     # coefficients of fitted models (#69); ids unique with all three
-  frequencies: [FrequencyRow]      # counts with their percentages (#49); ids unique with all four
+  frequency_tables: [FrequencyTable]  # counts with their percentages (#49); ids unique with all four
 
 Comparison
   id: str                          # unique in the record
@@ -84,16 +84,14 @@ RegressionRow
   df: [Printed]                    # the residual df (a count)
   p, sidedness: [Printed]          # as a test's
 
-FrequencyRow
+FrequencyTable
   id: str                          # unique in the record, e.g. "f1"
-  variable: [Printed]              # what the categories split, e.g. "Sex"
-  category: [Printed]              # e.g. "Women"; empty for a yes/no variable
-  qualifiers: [{kind, value: [Printed]}]   # the group, as a summary's
-  count: [Printed]                 # a count
-  percentage: [Printed]            # a proportion field: its scale is decided as a comparison's
-  n: [Printed]                     # the size of the group (a count)
-  denominator: [Printed]           # one printed with the count itself: "144" in "45/144 (31.2)"
-  percentage_scale: [Printed]      # places stating the format, as printed: "n (%)"
+  table: str                       # the table's id
+  label: [Printed]                 # places stating the format, as printed: "n (%)"
+  groups: [{qualifiers: [{kind, value: [Printed]}],   # as a summary's; none: the whole sample
+            n: [Printed],                             # the size of the group
+            count_col: int, percentage_col: int}]     # the same column for "45 (30.0)"
+  variables: [{name: [Printed], rows: [int]}]         # "Sex" and the rows of its categories; no cell's value
 
 Printed = {text: str, source: Pointer}             # one occurrence
 Pointer = {kind: "cell", table, row, col}          # the adapter's slot grid, from 0, header rows included
@@ -464,37 +462,53 @@ pointing into `tests/fixtures/jats/regression.xml` (invented; the book's
   (a regression row's `p` for `regression`, a test's for the test
   checks). Declaration source *none*.
 
-### Frequency rows (#49)
+### Frequency tables and rows (#49)
 
-A **frequency row** is one category of one variable in one group, printed
-as a count with its percentage: "Women | 45 (30.0)" under "Cases (n =
-150), n (%)". Example: `tests/fixtures/records/frequencies.json`, pointing
-into `tests/fixtures/jats/frequencies.xml` (invented, on the examples
-agreed on #49).
+A **frequency table** is one table that prints counts of participants with
+their percentages, usually Table 1. The extractor says where things are: the
+columns of each group, the rows of each variable, and the places that say
+"n (%)". It copies no cell. Code reads the cells and makes the **frequency
+rows**: one category of one variable in one group, "Women | 45 (30.0)" under
+"Cases (n = 150), n (%)". Example: `tests/fixtures/records/frequencies.json`,
+pointing into `tests/fixtures/jats/frequencies.xml` (invented, on the
+examples agreed on #49).
 
-- **Its own list**: a count and percentage is not a summary's statistic,
-  and its check (`grim-percentage`) needs a declaration the summaries'
-  checks do not. One row per category and group, a yes/no variable
-  ("Diabetes") without a category.
-- **Linked by place, not by the extractor**: rows whose count is in one
-  table column are one group, rows in one table row one category across
-  groups. Only a variable's categories need the extractor: they share the
-  variable's name as printed. No ids to keep in step, and a wrong link
-  cannot be invented for a table.
-- **"n (%)" is the percentage's stated scale** (`percentage_scale`), quoted
-  in full: the same places say both that the values are percentages (#66)
-  and that they are counts with percentages, which the rule tests. For a
-  frequency row, a heading above the row that prints its variable ("Sex, n
-  (%)" above "Women" and "Men") covers it too. A bare percentage below 1
-  ("1 (0.7)") stays an input error, as for every stated percent.
+- **One entry per table**, not one per cell: listing every cell costs about
+  20 times the output and is too much to label by hand. Counts and
+  percentages in running text are not extracted.
+- **Reading the cells** (`provenance.py`, after the places are checked): a
+  row is a count with its percentage, "45 (30.0)", "45/144 (31.2%)" or
+  "45, 30.0%". The percentage comes first only if the label says "% (n)". If the
+  two stand in separate columns, code joins them. Each value read keeps its
+  place, as an extracted one does.
+- **A cell that prints no such pair** ("-", "12.3 (4.5)", "28.6%" alone, a
+  cell merged over two groups) makes no row. It is listed per paper
+  (`cells_without_pair`) and counted in the corpus summary; it is no
+  extraction failure.
+- **Extraction failures**: a place where the text is not printed, as for
+  every field (`groups[0].n`); a row or column the table does not have
+  (`no-such-target`), and one named twice (`duplicate`). If a column does
+  not exist, the table gives no rows: a total over its groups would be
+  wrong.
+- **A row's id** is its table's id and its count's cell: `f1[2,1]`. Its
+  category is its row's label, read by code; a yes/no variable ("Diabetes",
+  "Male, n (%)") has none.
+- **"n (%)" is the percentage's stated scale** (`label`; a row's
+  `percentage_scale`), quoted in full: the same places say both that the
+  values are percentages (#66) and that they are counts with percentages,
+  which the rule tests. A heading above the row that prints its variable
+  ("Sex, n (%)" above "Women" and "Men") covers it too. For separate columns
+  a header "%" over the one and "n" (or "No.", "Number", ...) over the other
+  says the same. A bare percentage below 1 ("1 (0.7)") stays an input error,
+  as for every stated percent.
 - **What the table says around a cell**: a verified occurrence keeps the
   whole text it was found in (`context`), and one in a body cell its column
   headers, row labels, the headings above, the table's caption and
   footnotes and the footnotes cited (`around`). Read by code from the
   document, so a rule sees a word that stops it whether or not the
   extractor copied it. Not stored with an inventory's places.
-- **Units** (the mapper): one `grim-percentage` unit per row whose
-  percentage is extracted. Rules 1 and 2 (`n-percent`,
+- **Units** (the mapper): one `grim-percentage` unit per frequency row.
+  Rules 1 and 2 (`n-percent`,
   `n-percent-complete`; `src/dtacheck/pipeline/rules.py`, which lists every
   condition and blocker) declare it `binary_data` and choose the
   denominators accepted; otherwise it is `not-declared`, with the blocker.
@@ -639,19 +653,20 @@ correctly).
     inputs, the statistic one field whatever it is called, B taken where
     an odds ratio is printed too, the CI extracted but not mapped in v1.
     See "Regression rows (#69)".
-17. **Frequency rows as their own list (#49; not yet signed off)**: a count
-    with its percentage, one row per category and group, linked by table
-    row and column rather than by ids; "n (%)" extracted as the
-    percentage's stated scale; a denominator printed with the count its own
-    field; and verified occurrences keep what the table says around them,
-    for the rules. See "Frequency rows (#49)".
+17. **One entry per table of counts with percentages (#49; signed off
+    2026-12-23)**: the extractor names the groups' columns, the variables'
+    rows and the places stating "n (%)"; code reads the cells and makes the
+    frequency rows, which are no part of the record. This replaces one
+    entry per cell. Percentages in running text are out. Verified
+    occurrences keep what the table says around them, for the rules. See
+    "Frequency tables and rows (#49)".
 18. **A summary's stated limits and scoring as places, not values (#49;
-    awaiting sign-off)**: `limits` lists where the paper states the
+    signed off 2026-12-23)**: `limits` lists where the paper states the
     variable's possible range or eligibility limit, `scoring` where it
     states its items and how each is scored, in its own words; code reads
     the numbers. See "Summaries (#67)", Stated limits and Stated scoring.
-19. **Cutoff sets are made by code, not extracted (#49; the check is agreed,
-    these stricter points await sign-off)**: comparisons that differ only in
+19. **Cutoff sets are made by code, not extracted (#49; signed off
+    2026-12-23)**: comparisons that differ only in
     their cutoff give one `cutoff-table` call. A comparison is left out if
     its cutoff is not one number with an optional sign and unit ("1,000" may
     be 1 or 1000, so it is not read), if a qualifier of it was lost in the
@@ -662,6 +677,5 @@ correctly).
     (`same-cutoff`).
 20. **The abstract is read, the body goes first (#56; signed off
     2026-12-23)**: replaces the rule that a pointer into the abstract fails.
-    See "The abstract beside the body (#56)". Stricter than agreed and
-    awaiting sign-off: a count in the abstract is used only if the body
+    See "The abstract beside the body (#56)". A count in the abstract is used only if the body
     prints no count for that item.

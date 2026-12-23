@@ -17,9 +17,9 @@ the units its printed statistic allows (`_test_units`: independent-t or
 paired-t, one-way-anova, chi-squared, f-to-p, z-or-q, statistic-to-p).
 Each regression row (#69) gets one `regression` call if any of its
 coefficient, SE, statistic or p is extracted (one alone is called, as for
-summary-order); its CI is not mapped in v1. Each frequency row (#49) gets
-one `grim-percentage` call if its percentage is extracted and a rule
-(rules.py) declares it. Comparisons that differ only in their cutoff
+summary-order); its CI is not mapped in v1. Each frequency row (#49, one
+category in one group, read from the cells of a frequency table) gets
+one `grim-percentage` call if a rule (rules.py) declares it. Comparisons that differ only in their cutoff
 (cutoff_sets.py, #49) get one `cutoff-table` call together; its `item` is
 their ids joined, and its fields are named `<comparison id>.<field>`. A unit's `item` is the id of
 its item (GLOSSARY.md: a comparison, summary, test, regression row or
@@ -124,7 +124,7 @@ import re
 from dataclasses import dataclass
 from dataclasses import field as _field
 from fractions import Fraction
-from typing import Callable, Literal, Mapping
+from typing import Callable, Iterable, Literal, Mapping
 
 from dtacheck.errors import InputError
 from dtacheck.pipeline.abstract import body_first
@@ -140,6 +140,7 @@ from dtacheck.schema.record import (
     METRICS,
     Comparison,
     FrequencyRow,
+    FrequencyTable,
     HypothesisTest,
     Item,
     Pointer,
@@ -340,10 +341,6 @@ def _units(c: Item, facts: Facts, summaries: Mapping[str, Summary[Verified]]) ->
         return _test_units(c, summaries)
     present = c.values()
     if isinstance(c, FrequencyRow):
-        # A count alone claims nothing a check can test; a percentage without
-        # its count is a unit the rule does not declare.
-        if "percentage" not in present:
-            return []
         row = c
         fields = ("percentage", "count", "n", "denominator")
         return [_Unit("grim-percentage", None, {f: f for f in fields}, {f: present[f] for f in fields if f in present},
@@ -496,9 +493,16 @@ def _missing(unit: _Unit) -> tuple[Reason, tuple[str, ...], str] | None:
     return None
 
 
-def not_covering(c: Comparison[Verified] | FrequencyRow[Verified]) -> list[tuple[str, Pointer]]:
+def not_covering(c: Comparison[Verified] | FrequencyTable[Verified],
+                 rows: Iterable[FrequencyRow[Verified]] = ()) -> list[tuple[str, Pointer]]:
     """(field, place) of each stated scale that covers none of its field's
-    occurrences: never applied, and not an extraction failure (#66)."""
+    occurrences: never applied, and not an extraction failure (#66). For a
+    frequency table, each `label` over none of the record's frequency `rows`
+    read from it."""
+    if isinstance(c, FrequencyTable):
+        own = [r for r in rows if r.of.startswith(f"{c.id}.")]
+        return [("label", s.source) for s in c.label
+                if not any(scale_covers(r, s, o) for r in own for o in (*r.count, *r.percentage))]
     return [
         (f, s.source) for f, scales in c.scales().items() for s in scales
         if not any(scale_covers(c, s, o) for o in getattr(c, f))
@@ -679,9 +683,9 @@ def map_record(record: VerifiedRecord) -> Mapped:
     record = body_first(record)
     summaries = {s.id: s for s in record.summaries}
     facts = Facts(record)
-    scaled: list[Comparison[Verified] | FrequencyRow[Verified]] = [*record.comparisons, *record.frequencies]
+    scaled: list[Comparison[Verified] | FrequencyTable[Verified]] = [*record.comparisons, *record.frequency_tables]
     return Mapped(
         (*(_map_unit(c, unit) for c in record.groups for unit in _units(c, facts, summaries)),
          *(_map_unit(s, _cutoff_unit(s)) for s in cutoff_sets(record))),
-        tuple((c.id, f, place) for c in scaled for f, place in not_covering(c)),
+        tuple((c.id, f, place) for c in scaled for f, place in not_covering(c, record.frequencies)),
     )

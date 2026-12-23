@@ -744,7 +744,8 @@ summary (a Table 1 row of descriptive statistics, #67), for
 `independent-t`, `paired-t`, `one-way-anova`, `chi-squared`, `f-to-p`,
 `z-or-q` and `statistic-to-p`, and per regression row (a coefficient with
 its SE, statistic, df and p, #69), for `regression`, and per frequency
-row (a count with its percentage, "45 (30.0)", #49), for
+row (a count with its percentage, "45 (30.0)", which code reads from the
+cells of a table whose groups and variables the extractor names, #49), for
 `grim-percentage`. `grim-percentage`, `sd-or-se`, `grim` and `grimmer`
 need a declaration, which a **rule** derives (`pipeline/rules.py`, `pipeline/summary_rules.py`,
 ADR 0015): code tests the words quoted from the paper ("n (%)", "ranges

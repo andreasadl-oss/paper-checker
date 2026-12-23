@@ -8,7 +8,7 @@ from __future__ import annotations
 from dtacheck.errors import InputError
 from dtacheck.pipeline.read import Kind, agree, decided, most_precise, read, scale_contradicted
 from dtacheck.schema.provenance import Verified, normalise
-from dtacheck.schema.record import FIELD_KINDS, FrequencyRow, Item, Pointer
+from dtacheck.schema.record import FIELD_KINDS, FrequencyGroup, FrequencyRow, Item, Pointer
 
 __all__ = ["field_kind", "printed_values", "scale_beside", "scale_covers", "scale_places", "stated_percent", "where"]
 
@@ -109,7 +109,7 @@ def scale_places(c: Item, field: str, places: tuple[Pointer, ...]) -> tuple[Poin
     return tuple(s.source for s in c.scales().get(field, []) if any(scale_covers(c, s, o) for o in covered))
 
 
-def printed_values(c: Item, field: str) -> list[str]:
+def printed_values(c: Item | FrequencyGroup[Verified], field: str) -> list[str]:
     """A field's distinct printed values, read and on their decided scale:
     one (the most precise) if its places agree, several if they differ,
     none if it is absent or cannot be read (an input error of its own
@@ -123,6 +123,7 @@ def printed_values(c: Item, field: str) -> list[str]:
     except InputError:
         return []
     if kind == "proportion":
+        assert not isinstance(c, FrequencyGroup)
         stated = stated_percent(c, field)
         if scale_contradicted(values, stated) or scale_beside(c, field):
             return []

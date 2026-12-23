@@ -202,14 +202,14 @@ def test_a_table_in_the_abstract_declares_nothing():
     table = """<table-wrap id="ta"><caption><p>Patients.</p></caption><table>
     <thead><tr><th>Sex</th><th>Cases (n = 150), n (%)</th></tr></thead>
     <tbody><tr><td>Women</td><td>45 (30.0)</td></tr></tbody></table></table-wrap>"""
-    row = {"id": "f1", "variable": [cell("Women", 1, 0, "ta")], "count": [cell("45", 1, 1, "ta")],
-           "percentage": [cell("30.0", 1, 1, "ta")], "n": [cell("150", 0, 1, "ta")],
-           "percentage_scale": [cell("n (%)", 0, 1, "ta")]}
-    record = verify(PaperRecord.model_validate({"document": "P1", "comparisons": [], "frequencies": [row]}),
+    entry = {"id": "f1", "table": "ta", "label": [cell("n (%)", 0, 1, "ta")],
+             "groups": [{"n": [cell("150", 0, 1, "ta")], "count_col": 1, "percentage_col": 1}],
+             "variables": [{"name": [cell("Women", 1, 0, "ta")], "rows": [1]}]}
+    record = verify(PaperRecord.model_validate({"document": "P1", "comparisons": [], "frequency_tables": [entry]}),
                     document(abstract_table=table))
     assert record.failures == []
     (unit,) = map_record(record).unmapped
-    assert unit.not_declared.blocker == "not-in-one-cell"
+    assert unit.not_declared.blocker == "not-in-body"
 
 
 # --- The corpus summary ----------------------------------------------------------------------

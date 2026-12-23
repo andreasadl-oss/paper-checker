@@ -18,24 +18,23 @@ from html import escape
 import pytest
 
 from dtacheck.adapters.jats import parse_jats
-from dtacheck.pipeline.mapper import Call, Unmapped, VariantGroup, map_record
+from dtacheck.pipeline.mapper import Call, Unmapped, map_record
 from dtacheck.pipeline.rules import BLOCKERS
 from dtacheck.pipeline.runner import run_paper
 from dtacheck.schema.provenance import verify
 from dtacheck.schema.record import PaperRecord
 from rounding import round_fraction
 
-PAIR = re.compile(r"(\d+)(?:/(\d+))? \(([\d.]+%?)\)")
 N_PERCENT = re.compile(r"n(?:/N)? \(%\)|% \(n\)|[Nn]umber \(percentage\)")
 
 
 def paper(columns, rows, caption="Characteristics.", footnotes=(), text="", edit=None):
     """The document and record of a one-table paper. `columns`: the headers
-    after the first. `rows`: (label, cells), a heading if there are no cells;
-    a label starting with "- " is a category of the last heading, any other a
-    variable of its own. `edit` changes the record's frequency rows."""
-    body, freqs, heading = [], [], None
-    cells_of = {}
+    after the first, each a group. `rows`: (label, cells), a heading if there
+    are no cells; a label starting with "- " is a category of the last heading,
+    any other a variable of its own. `edit` changes the record's frequency
+    table."""
+    body, variables = [], []
     scale = [{"text": m[0], "source": {"kind": "cell", "table": "t1", "row": 0, "col": c}}
              for c, h in enumerate(columns, 1) if (m := N_PERCENT.search(h))]
     if m := N_PERCENT.search(caption):
@@ -52,41 +51,36 @@ def paper(columns, rows, caption="Characteristics.", footnotes=(), text="", edit
         body.append("<tr>" + "".join(f"<td>{re.sub(r'@(fn[0-9])', _xref, escape(t))}</td>" for t in (name, *cells))
                     + "</tr>")
         plain = re.sub(r"@fn\d", "", name)
-        own = [at(m[0], r, 0)] if (m := N_PERCENT.search(plain)) else []
-        if not rest:
-            heading = (plain, r, own)
-            continue
-        for c, cell in enumerate(cells, 1):
-            if not (m := PAIR.search(cell)):
-                continue
-            category = label.startswith("- ")
-            size = re.search(r"n = (\d+)", columns[c - 1])
-            freqs.append({
-                "id": f"{plain}/{c}",
-                "variable": [at(heading[0], heading[1], 0)] if category else [at(plain, r, 0)],
-                "category": [at(plain, r, 0)] if category else [],
-                "qualifiers": [{"kind": "subgroup", "value": [at(columns[c - 1].split(" (")[0], 0, c)]}],
-                "count": [at(m[1], r, c)], "percentage": [at(m[3], r, c)],
-                "denominator": [at(m[2], r, c)] if m[2] else [],
-                "n": [at(size[1], 0, c)] if size else [],
-                "percentage_scale": [s for s in scale if s["source"].get("col", c) == c] + own
-                + (heading[2] if category else []),
-            })
-            cells_of[f"{plain}/{c}"] = freqs[-1]
+        if m := N_PERCENT.search(plain):
+            scale.append(at(m[0], r, 0))
+        if label.startswith("- "):
+            variables[-1]["rows"].append(r)
+        else:
+            variables.append({"name": [at(plain, r, 0)], "rows": [r] if rest else []})
+    table = {"id": "f1", "table": "t1", "label": scale, "variables": variables, "groups": [
+        {"qualifiers": [{"kind": "subgroup", "value": [at(h.split(" (")[0], 0, c)]}],
+         "n": [at(m[1], 0, c)] if (m := re.search(r"n = (\d+)", h)) else [], "count_col": c, "percentage_col": c}
+        for c, h in enumerate(columns, 1)]}
     if edit:
-        edit(cells_of)
+        edit(table)
     head = "".join(f"<th>{escape(t)}</th>" for t in ("Characteristic", *columns))
     notes = "".join(f'<fn id="fn{k}"><p>{escape(t)}</p></fn>' for k, t in enumerate(footnotes, 1))
     xml = (f'<article><front><article-meta><article-id pub-id-type="pmcid">P1</article-id></article-meta></front>'
            f'<body><sec id="s1"><p id="r1">{escape(text) or "See Table 1."}</p><table-wrap id="t1"><caption>'
            f"<p>{escape(caption)}</p></caption><table><thead><tr>{head}</tr></thead><tbody>{''.join(body)}</tbody>"
            f"</table><table-wrap-foot>{notes}</table-wrap-foot></table-wrap></sec></body></article>")
-    return (PaperRecord.model_validate({"document": "P1", "comparisons": [], "frequencies": freqs}),
+    return (PaperRecord.model_validate({"document": "P1", "comparisons": [], "frequency_tables": [table]}),
             parse_jats(xml.encode()))
 
 
 def _xref(m):
     return f'<xref ref-type="table-fn" rid="{m[1]}">{m[1][-1]}</xref>'
+
+
+def names(rows):
+    """Each unit's id -> "label/column"."""
+    return {f"f1[{r},{c}]": re.sub(r"@fn\d", "", label.removeprefix("- ")) + f"/{c}"
+            for r, (label, *rest) in enumerate(rows, 1) for c in range(1, len(rest[0]) + 1 if rest else 1)}
 
 
 def outcomes(columns, rows, **kw):
@@ -97,12 +91,12 @@ def outcomes(columns, rows, **kw):
     out = {u.item: u.not_declared.blocker if u.not_declared else u.reason for u in run.mapped.unmapped}
     out.update({c.item: o.result.tier.value for c, o in run.outcomes})
     out.update({g.group.item: "depends-on-occurrence" for g in run.groups if not g.agree})
-    return out
+    return {names(rows)[k]: v for k, v in out.items()}
 
 
 def declared(columns, rows, **kw):
     record, document = paper(columns, rows, **kw)
-    return {c.item: c.declared for c in map_record(verify(record, document)).calls}
+    return {names(rows)[c.item]: c.declared for c in map_record(verify(record, document)).calls}
 
 
 CASES = ["Cases (n = 150), n (%)"]
@@ -193,9 +187,8 @@ def test_n_percent_is_stated_by_a_header_label_heading_caption_or_footnote(colum
 
 def words(text, quote=None):
     """The blocker (or tier) of 45 (30.0) under this header."""
-    def edit(cells):
-        for f in cells.values():
-            f["percentage_scale"] = [{"text": quote or text, "source": {"kind": "cell", "table": "t1", "row": 0, "col": 1}}]
+    def edit(table):
+        table["label"] = [{"text": quote or text, "source": {"kind": "cell", "table": "t1", "row": 0, "col": 1}}]
     return outcomes([f"Cases (n = 150), {text}"], [FEVER, ("Asthma", ["45 (30.0)"])], edit=edit)["Asthma/1"]
 
 
@@ -248,14 +241,11 @@ def test_the_cell_prints_the_count_and_the_percentage_and_nothing_else(cell, out
 
 
 def test_a_percentage_first_is_read_the_same():
-    def edit(cells):
-        for name, (count, share) in {"Fever/1": ("60", "40.0"), "Cough/1": ("75", "50.0"), "Asthma/1": ("45", "29.0")}.items():
-            cells[name]["count"][0]["text"], cells[name]["percentage"][0]["text"] = count, share
     rows = [("Fever", ["40.0 (60)"]), ("Cough", ["50.0 (75)"]), ("Asthma", ["29.0 (45)"])]
-    assert outcomes(["Cases (n = 150), % (n)"], rows, edit=edit) == {**FINE, "Asthma/1": "infeasible"}
+    assert outcomes(["Cases (n = 150), % (n)"], rows) == {**FINE, "Asthma/1": "infeasible"}
 
 
-def test_a_denominator_printed_with_the_count_is_accepted_and_must_be_extracted():
+def test_a_denominator_printed_with_the_count_is_accepted():
     # 45/210 (21.4), above the 150: its own denominator, 45/210 = 21.43%.
     rows = [*OTHERS, ("Lesions seen", ["45/210 (21.4)"]), ("Biopsied", ["45/210 (22.4)"])]
     assert outcomes(CASES, rows) == {**FINE, "Lesions seen/1": "feasible", "Biopsied/1": "infeasible"}
@@ -266,23 +256,50 @@ def test_a_denominator_printed_with_the_count_is_accepted_and_must_be_extracted(
     assert outcomes(["Cases, n (%)"], [("Asthma", ["45/144 (31.2)"]), ("Fever", ["45/144 (33.2)"])]) == {
         "Asthma/1": "feasible", "Fever/1": "infeasible"}
 
-    def drop(cells):
-        cells["Lesions seen/1"]["denominator"] = []
-    assert outcomes(CASES, rows, edit=drop)["Lesions seen/1"] == "cell-format"
+
+# --- Count and percentage in separate columns --------------------------------------------------
+
+def apart(rows, heads=("n", "%"), label=True, n="150", caption="Characteristics."):
+    """The outcome per row label of a table whose one group prints each
+    count and its percentage in two cells, under `heads`."""
+    body = "".join(f"<tr><td>{name}</td><td>{a}</td><td>{b}</td></tr>" for name, a, b in rows)
+    xml = (f"<article><body><sec id='s1'><table-wrap id='t1'><caption><p>{caption}</p></caption><table><thead>"
+           f"<tr><th rowspan='2'>Characteristic</th><th colspan='2'>Cases (n = {n})</th></tr>"
+           f"<tr><th>{heads[0]}</th><th>{heads[1]}</th></tr></thead><tbody>{body}</tbody></table></table-wrap></sec></body></article>")
+
+    def at(text, row, col):
+        return {"text": text, "source": {"kind": "cell", "table": "t1", "row": row, "col": col}}
+    table = {"id": "f1", "table": "t1", "label": [at(heads[1], 1, 2)] if label else [],
+             "groups": [{"n": [at(n, 0, 1)], "count_col": 1, "percentage_col": 2}],
+             "variables": [{"name": [at(name, r, 0)], "rows": [r]} for r, (name, *_) in enumerate(rows, 2)]}
+    record = PaperRecord.model_validate({"document": "p.xml", "comparisons": [], "frequency_tables": [table]})
+    run = run_paper("p", record, parse_jats(xml.encode(), source="p.xml"))
+    assert not run.record.failures and not run.input_errors
+    label_of = {f"f1[{r},1]": name for r, (name, *_) in enumerate(rows, 2)}
+    return {label_of[u.item]: u.not_declared.blocker for u in run.mapped.unmapped} | {
+        label_of[c.item]: o.result.tier.value for c, o in run.outcomes}
 
 
-def test_a_percentage_without_its_count_is_not_declared():
-    def edit(cells):
-        cells["Asthma/1"]["count"] = []
-    assert outcomes(CASES, [FEVER, ("Asthma", ["45 (30.0)"])], edit=edit)["Asthma/1"] == "no-count"
+APART = [("Fever", "60", "40.0"), ("Cough", "75", "50.0"), ("Diabetes", "45", "29.0")]
 
 
-def test_a_count_and_percentage_only_in_the_text_are_not_declared():
-    def edit(cells):
-        here = {"kind": "text", "paragraph": "r1"}
-        cells["Asthma/1"].update(count=[{"text": "45", "source": here}], percentage=[{"text": "29.0%", "source": here}])
-    assert outcomes(CASES, [FEVER, ("Asthma", ["45 (29.0)"])], text="Asthma: 45 (29.0%).", edit=edit)["Asthma/1"] == \
-        "not-in-one-cell"
+def test_count_and_percentage_in_separate_columns():
+    # As in one cell: 60/150 = 40.0%, 75/150 = 50.0%, and 45 (29.0) needs 155.
+    expected = {"Fever": "feasible", "Cough": "feasible", "Diabetes": "infeasible"}
+    assert apart(APART) == expected
+    assert apart(APART, heads=("No.", "Percent")) == expected
+    assert apart([(a, b, f"({c}%)") for a, b, c in APART]) == expected
+
+
+@pytest.mark.parametrize("heads", [("Mean", "%"), ("n", "% change"), ("n", "Weighted %"), ("Score", "%")])
+def test_separate_columns_must_be_headed_n_and_percent(heads):
+    assert set(apart(APART, heads=heads).values()) == {"no-n-percent"}
+
+
+def test_separate_columns_without_a_label_or_with_more_in_a_cell():
+    assert set(apart(APART, label=False).values()) == {"no-n-percent"}
+    assert apart([*APART[:2], ("Diabetes", "45", "29.0 *")])["Diabetes"] == "cell-format"
+    assert apart([*APART[:2], ("Diabetes", "45 *", "29.0")])["Diabetes"] == "cell-format"
 
 
 # --- Blockers: the group's n -----------------------------------------------------------------
@@ -293,8 +310,8 @@ def test_no_group_n():
 
 
 def test_another_columns_n_is_refused():
-    def edit(cells):
-        cells["Diabetes/1"]["n"] = cells["Diabetes/2"]["n"]
+    def edit(table):
+        table["groups"][0]["n"] = table["groups"][1]["n"]
     two = ["Cases (n = 150), n (%)", "Controls (n = 100), n (%)"]
     rows = [("Fever", ["60 (40.0)", "25 (25.0)"]), ("Diabetes", ["45 (30.0)", "30 (30.0)"])]
     assert outcomes(two, rows, edit=edit)["Diabetes/1"] == "n-of-other-column"
@@ -391,26 +408,13 @@ def test_another_columns_count_or_n_not_known():
 
 # --- Places that differ -----------------------------------------------------------------------
 
-def test_a_count_printed_differently_is_a_variant_group_each_under_the_rule():
-    def edit(cells):
-        here = {"kind": "text", "paragraph": "r1"}
-        cells["Asthma/1"]["count"].append({"text": "46", "source": here})
-        cells["Itch/1"]["count"].append({"text": "47", "source": here})
-    rows = [*OTHERS, ("Asthma", ["45 (30.0)"]), ("Itch", ["45 (29.0)"])]
-    text = "Asthma in 46 and itch in 47."
-    # Asthma: 45/150 fits; 46/153 would be 30.07%, 46/154 29.87%, both above
-    # 150: the variants' tiers differ. Itch: 47 (29.0) needs 162: both flag.
-    assert outcomes(CASES, rows, text=text, edit=edit) == {
-        **FINE, "Asthma/1": "depends-on-occurrence", "Itch/1": "infeasible"}
-    record, document = paper(CASES, rows, text=text, edit=edit)
-    (group, _) = [u for u in map_record(verify(record, document)).units if isinstance(u, VariantGroup)]
-    assert [(v.values["count"], v.declared.rule) for v in group.variants] == [(45, "n-percent"), (46, "n-percent")]
-
-
-def test_another_rows_count_that_differs_stops_rule_2_and_counts_in_the_totals():
-    def edit(cells):
-        cells["Women/1"]["count"].append({"text": "47", "source": {"kind": "text", "paragraph": "r1"}})
-    assert declared(CASES, [FEVER, *SEX], text="There were 47 women.", edit=edit)["Men/1"].rule == "n-percent"
+def test_every_n_printed_for_a_group_must_be_declared():
+    # The text says 150 cases, then 144: 60/144 is 41.7%, so no row shows that
+    # the percentages are of 144.
+    def edit(table):
+        table["groups"][0]["n"] = [{"text": n, "source": {"kind": "text", "paragraph": "r1"}} for n in ("150", "144")]
+    got = outcomes(["Cases, n (%)"], [*OTHERS, ("Diabetes", ["45 (29.0)"])], text="Of 150 cases, 144 had an MRI.", edit=edit)
+    assert set(got.values()) == {"n-not-confirmed"}
 
 
 def test_every_blocker_is_named_in_a_unit_and_known():

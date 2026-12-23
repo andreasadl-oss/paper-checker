@@ -28,10 +28,12 @@ mapper.py: here for frequency rows, in summary_rules.py for summaries.
 row's percentage is a count over a number of participants when:
 
 - one table cell of the body prints the count and the percentage and nothing else
-  ("45 (30.0)", "45/144 (31.2%)", "30.0% (45)");
+  ("45 (30.0)", "45/144 (31.2%)", "30.0% (45)"), or two cells of one row do,
+  one each;
 - a header over it, its row's label, a heading above it that prints its
   variable, or the table's caption or a footnote says "n (%)" or an
-  equivalent (`_N_PERCENT`);
+  equivalent (`_N_PERCENT`); or, for two cells, the one's header says "n"
+  and the other's "%", and nothing more;
 - the group's n is printed (or the cell's own denominator).
 
 The denominators accepted: every whole number from the count up to n (some
@@ -60,14 +62,14 @@ from dtacheck.errors import InputError
 from dtacheck.pipeline.occurrences import printed_values, scale_covers
 from dtacheck.pipeline.read import read
 from dtacheck.reported import Reported
-from dtacheck.schema.provenance import TableContext, Verified, VerifiedRecord, normalise
-from dtacheck.schema.record import CellPointer, FrequencyRow, Pointer, Summary
+from dtacheck.schema.provenance import PERCENT_FIRST, TableContext, Verified, VerifiedRecord, normalise
+from dtacheck.schema.record import CellPointer, FrequencyGroup, FrequencyRow, Pointer, Summary
 
 __all__ = ["BLOCKERS", "Blocker", "Declaration", "Declared", "Facts", "NotDeclared", "n_percent",
            "stopped"]
 
 Blocker = Literal[
-    "no-count", "not-in-one-cell", "cell-format", "footnote", "no-n-percent", "other-statistic", "weighted",
+    "not-in-body", "cell-format", "footnote", "no-n-percent", "other-statistic", "weighted",
     "other-denominator", "no-group-n", "n-of-other-column", "count-above-n", "other-unit", "n-not-confirmed",
     "total-unknown", "too-many-groups",
     # The rules on summaries (summary_rules.py):
@@ -78,8 +80,7 @@ Blocker = Literal[
 # What can stop a rule: rules 1 and 2 in the order tested, then the rules on
 # summaries.
 _BLOCKERS: Mapping[Blocker, str] = {
-    "no-count": "the percentage is printed without its count",
-    "not-in-one-cell": "no table cell in the body prints both the count and the percentage",
+    "not-in-body": "the count and the percentage are printed in a header or in the abstract",
     "cell-format": "the cell prints more than a count and its percentage",
     "footnote": "the cell or its row label cites a footnote that does not state n (%)",
     "no-n-percent": "no header, row label, caption or footnote over the cell states n (%)",
@@ -149,7 +150,10 @@ _PERCENT_WORD = r"(?:%|percent(?:ages?)?\b|per cent\b)"
 _N_PERCENT = re.compile(
     rf"(?i)(?<!\w){_COUNT_WORD}(?:\s?/\s?n)?(?: of [a-z -]{{1,30}}?)?\s?(?:[(\[,;/&|]|and|with)?\s?{_PERCENT_WORD}"
     r"(?!\s?(?:of\b|change|difference|reduction|increase|decrease|CI\b))"
-    rf"|{_PERCENT_WORD}\s?[(\[,;/]\s?(?:n|nos?\.?|numbers?|counts?)(?![\w=])")
+    rf"|{PERCENT_FIRST}")
+# The headers of a count's own column and of its percentage's: "n" and "%".
+_COUNT_HEADER = re.compile(r"(?i)\W*(?:n|nos?\.?|numbers?|counts?|frequenc(?:y|ies))(?: of [a-z -]{1,30})?\W*")
+_PERCENT_HEADER = re.compile(rf"(?i)[^\w%]*{_PERCENT_WORD}[^\w%]*")
 _STATISTIC = re.compile(r"(?i:\b(?:means?|medians?|average|interquartile|standard (?:deviation|error))\b)|\b(?:SDs?|IQR|SEM?)\b|±")
 _RANGE = re.compile(r"(?i)\brange\b")  # beside n (%) in a caption, another statistic; in a label ("normal range") not
 # Not "T2-weighted" or "diffusion-weighted": an image.
@@ -203,7 +207,7 @@ def _span(count: int, share: Reported) -> tuple[int, int | None]:
 
 @dataclass(frozen=True)
 class _Printed:
-    """A frequency row in one cell of a table: its cell, and its count,
+    """A frequency row in a table: its count's cell, and its count,
     percentage and n where each has one value (`counts`, `ns`: every value
     its places print)."""
 
@@ -230,15 +234,13 @@ class Facts:
         self._tables: dict[str, list[_Printed]] = {}
 
     def frequencies_in(self, table: str) -> list[_Printed]:
-        """Every frequency row with its count (or only its percentage) in a
-        cell of the table, once per such cell."""
+        """Every frequency row with its count in a cell of the table."""
         if table not in self._tables:
             self._tables[table] = [p for row in self.record.frequencies for p in self._read(row, table)]
         return self._tables[table]
 
     def _read(self, row: FrequencyRow[Verified], table: str) -> list[_Printed]:
-        cells = dict.fromkeys(o.source for o in (*row.count, *row.percentage)
-                              if isinstance(o.source, CellPointer) and o.source.table == table)
+        cells = [o.source for o in row.count if isinstance(o.source, CellPointer) and o.source.table == table]
         if not cells:
             return []
         shares = printed_values(row, "percentage")
@@ -249,20 +251,6 @@ class Facts:
 
 # --- n (%) -----------------------------------------------------------------------------------
 
-def n_percent(row: FrequencyRow[Verified], facts: Facts, values: Mapping[str, str]) -> Declaration:
-    """Rules 1 and 2 for a frequency row (the module docstring). A row
-    printed in several cells is declared by the first that qualifies."""
-    if not row.count:
-        return _blocked("no-count")
-    at = {o.source: o for o in row.percentage}
-    pairs = [(o, at[o.source]) for o in row.count
-             if isinstance(o.source, CellPointer) and not o.abstract and o.source in at]
-    if not pairs:
-        return _blocked("not-in-one-cell")
-    found = [_n_percent_at(row, facts, values, *pair) for pair in pairs]
-    return next((d for d in found if isinstance(d, Declared)), found[0])
-
-
 def stopped(rule: str, blocker: Blocker, detail: str = "") -> NotDeclared:
     """What a rule returns when a blocker stops it."""
     return NotDeclared(rule, blocker, _BLOCKERS[blocker] + (f": {detail}" if detail else ""))
@@ -272,22 +260,30 @@ def _blocked(blocker: Blocker, detail: str = "") -> NotDeclared:
     return stopped(N_PERCENT, blocker, detail)
 
 
-def _n_percent_at(row: FrequencyRow[Verified], facts: Facts, values: Mapping[str, str],
-                  counted: Verified, percentage: Verified) -> Declaration:
-    cell, around = counted.source, counted.around
+def n_percent(row: FrequencyRow[Verified], facts: Facts, values: Mapping[str, str]) -> Declaration:
+    """Rules 1 and 2 for a frequency row (the module docstring)."""
+    if not row.count or row.count[0].abstract:
+        return _blocked("not-in-body")
+    (counted,), (percentage,) = row.count, row.percentage  # read from the cells: one place each
+    cell = counted.source
     assert isinstance(cell, CellPointer)
-    if around is None:  # a header cell
-        return _blocked("not-in-one-cell")
+    if counted.around is None or percentage.around is None:  # a header cell
+        return _blocked("not-in-body")
+    around, apart = counted.around, percentage.source != cell
+    if apart:  # what stands over or is cited by either cell is about both
+        around = around.model_copy(update={
+            f: tuple(dict.fromkeys((*getattr(around, f), *getattr(percentage.around, f))))
+            for f in ("column_headers", "footnotes")})
     count, share = int(values["count"]), _share(values["percentage"])
     own = int(values["denominator"]) if "denominator" in values else None
-    if not _only_the_pair(row, counted, percentage):
-        return _blocked("cell-format", repr(counted.context))
+    if not _only_the_pair(counted, percentage):
+        return _blocked("cell-format", repr(counted.context) + (f", {percentage.context!r}" if apart else ""))
 
-    # What it is called: the row's label, with the variable and category as
-    # the extractor quotes them, and the headings above.
+    # What it is called: the row's label, with the variable's name wherever
+    # the extractor finds it, and the headings above.
     named = [o for o in (*row.variable, *row.category) if isinstance(o.source, CellPointer) and o.source.table == cell.table]
     labels = [*around.row_labels, *(o.context or "" for o in named)]
-    stated = _states_n_percent(row, counted, around, labels)
+    stated = _states_n_percent(row, counted, percentage, around, labels)
     if isinstance(stated, NotDeclared):
         return stated
     cited = [f for f in around.footnotes if not (stated.source.kind == "footnote" and stated.source.footnote == f)]
@@ -331,10 +327,10 @@ def _n_percent_at(row: FrequencyRow[Verified], facts: Facts, values: Mapping[str
     if isinstance(totals, NotDeclared):
         return totals
     others = totals | _whole_sample(facts.record) | ({own} if own is not None else set())
-    complete = own is None and _complete(siblings, size)
+    complete = own is None and bool(row.variable) and _complete(siblings, size)
     others = {d for d in others if d >= max(count, 1) and (d != size if complete else d > size)}
     places: dict[str, tuple[Pointer, ...]] = {
-        "n (%)": (stated.source,), "cell": (cell,), "n": tuple(o.source for o in (row.n or row.denominator))}
+        "n (%)": (stated.source,), "cell": (cell, percentage.source) if apart else (cell,), "n": tuple(o.source for o in (row.n or row.denominator))}
     if confirming:
         places["n confirmed by"] = confirming
     if complete:
@@ -345,39 +341,45 @@ def _n_percent_at(row: FrequencyRow[Verified], facts: Facts, values: Mapping[str
     return Declared(N_PERCENT_COMPLETE if complete else N_PERCENT, {**inputs, "binary_data": True}, places)
 
 
-def _only_the_pair(row: FrequencyRow[Verified], counted: Verified, percentage: Verified) -> bool:
+def _only_the_pair(counted: Verified, percentage: Verified) -> bool:
     """Whether the cell prints the count and its percentage and nothing
-    else; a denominator printed with the count must be the row's own."""
+    else, or each its own cell."""
     c, p = re.escape(normalise(counted.text)), re.escape(normalise(percentage.text).removesuffix("%").rstrip())
-    of = r"(?:\s?(?:/|of|out of)\s?(?P<of>\d[\d., ]*))?"
+    of = r"(?:\s?(?:/|of|out of)\s?\d[\d., ]*)?"
     text = normalise(counted.context or "")
-    m = (re.fullmatch(rf"{c}{of}\s?[(\[,;/ ]\s?{p}\s?%?\s?[)\]]?", text)
-         or re.fullmatch(rf"{p}\s?%?\s?[(\[,;/ ]\s?{c}{of}\s?[)\]]?", text))
-    if m is None:
-        return False
-    here = {normalise(o.text) for o in row.denominator if o.source == counted.source}
-    return here == ({m["of"].strip()} if m["of"] else set())
+    if percentage.source != counted.source:
+        return bool(re.fullmatch(c + of, text)
+                    and re.fullmatch(rf"[(\[]?\s?{p}\s?%?\s?[)\]]?", normalise(percentage.context or "")))
+    return bool(re.fullmatch(rf"{c}{of}\s?[(\[,;/ ]\s?{p}\s?%?\s?[)\]]?", text)
+                or re.fullmatch(rf"{p}\s?%?\s?[(\[,;/ ]\s?{c}{of}\s?[)\]]?", text))
 
 
-def _states_n_percent(row: FrequencyRow[Verified], counted: Verified, around: TableContext,
+def _states_n_percent(row: FrequencyRow[Verified], counted: Verified, percentage: Verified, around: TableContext,
                       labels: list[str]) -> Verified | NotDeclared:
     """The nearest place over the cell stating n (%): its row's label or a
     heading, else a header, else the caption or a footnote. A place that
     names another statistic too ("n (%) or mean (SD)") does not say which
     this cell is, so it states nothing. The further off the place, the more
-    must not name another statistic between it and the cell."""
+    must not name another statistic between it and the cell. Of two cells,
+    the header "%" of the one states it if the other's header is "n"."""
     ranks = {"label": 0, "header": 1, "note": 2}
 
     def rank(s: Verified) -> str:
         return "note" if s.source.kind != "cell" else "header" if s.header else "label"
 
+    def apart(s: Verified, whole: str) -> bool:
+        return (percentage.source != counted.source and s.header and scale_covers(row, s, percentage)
+                and bool(_PERCENT_HEADER.fullmatch(whole)) and counted.around is not None
+                and any(_COUNT_HEADER.fullmatch(normalise(t)) for t in counted.around.column_headers))
+
     ambiguous = False
     stating: list[Verified] = []
     for s in row.percentage_scale:
-        if s.source == counted.source or s.source.kind not in ("cell", "caption", "footnote"):
+        if s.source == counted.source:
             continue
         whole = normalise(s.context or "")
-        if not (scale_covers(row, s, counted) and _N_PERCENT.search(normalise(s.text)) and _N_PERCENT.search(whole)):
+        if not (apart(s, whole) or scale_covers(row, s, counted) and _N_PERCENT.search(normalise(s.text))
+                and _N_PERCENT.search(whole)):
             continue
         if _STATISTIC.search(whole) or _RANGE.search(whole):
             ambiguous = True
@@ -415,10 +417,11 @@ def _not_its_n(row: FrequencyRow[Verified], cell: CellPointer, around: TableCont
 
 
 def _same_variable(a: FrequencyRow[Verified], b: FrequencyRow[Verified]) -> bool:
+    """Whether the extractor lists them as one variable, or two of one name."""
     def names(r: FrequencyRow[Verified]) -> set[str]:
         return {normalise(o.text).casefold() for o in r.variable}
 
-    return bool(names(a) & names(b))
+    return a.of == b.of or bool(names(a) & names(b))
 
 
 def _of_another_number(siblings: list[_Printed], size: int) -> str:
@@ -482,10 +485,11 @@ def _totals(count: int, size: int, cell: CellPointer, table: list[_Printed]) -> 
 
 
 def _whole_sample(record: VerifiedRecord) -> set[int]:
-    """Every n printed for the whole sample: a frequency or summary row's
-    without a group, a comparison's n_total."""
+    """Every n printed for the whole sample: a frequency table's or summary
+    row's without a group, a comparison's n_total."""
     out: set[int] = set()
-    items: list[FrequencyRow[Verified] | Summary[Verified]] = [*record.frequencies, *record.summaries]
+    items: list[FrequencyGroup[Verified] | Summary[Verified]] = [
+        *(g for t in record.frequency_tables for g in t.groups), *record.summaries]
     for item in items:
         if not item.qualifiers:
             out |= {int(v) for v in printed_values(item, "n")}

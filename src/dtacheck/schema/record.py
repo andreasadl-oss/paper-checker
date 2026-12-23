@@ -21,8 +21,10 @@ per reported statistical test, its statistic, df, p and stated sidedness,
 pointing to the summaries it compares or holding its table of counts; 
 **regression rows** (issue #69): one per coefficient of a fitted model,
 its coefficient, SE, CI, statistic, df, p and stated sidedness; and
-**frequency rows** (issue #49): one category of one variable in one group,
-printed as a count with its percentage.
+**frequency tables** (issue #49): one per table that prints counts with
+percentages, naming its groups' columns and its variables' rows. Code reads
+the cells and makes the **frequency rows** from them, one category of one
+variable in one group; an extractor never writes those.
 
 The models are generic over the occurrence type, so the record an
 extractor returns (`Printed` occurrences) and the record after the
@@ -41,7 +43,8 @@ __all__ = [
     "SUMMARY_COUNT_FIELDS", "SUMMARY_FIELDS", "SUMMARY_MEASURE_FIELDS", "SUMMARY_VALUE_FIELDS", "TEST_COUNT_FIELDS",
     "TEST_FIELDS", "TEST_STATISTIC_FIELDS", "TEST_VALUE_FIELDS", "VALUE_FIELDS", "REGRESSION_FIELDS",
     "REGRESSION_MEASURE_FIELDS", "REGRESSION_VALUE_FIELDS", "FREQUENCY_FIELDS", "FREQUENCY_VALUE_FIELDS",
-    "CaptionPointer", "CellPointer", "Comparison", "FigureCaptionPointer", "FootnotePointer", "FrequencyRow", "HypothesisTest", "Item",
+    "CaptionPointer", "CellPointer", "Comparison", "FigureCaptionPointer", "FootnotePointer", "FrequencyGroup", "FrequencyRow",
+    "FrequencyTable", "FrequencyVariable", "HypothesisTest", "Item",
     "Kind", "PaperRecord", "Pointer", "Printed", "Qualifier", "RegressionRow", "Summary", "TextPointer",
 ]
 
@@ -64,8 +67,8 @@ VALUE_FIELDS = COUNT_FIELDS + PROPORTION_FIELDS
 FIELDS = ("index_test", "reference_standard") + VALUE_FIELDS
 # The places that state a proportion field's values are percentages
 # (issue #66): `sensitivity_scale` for `sensitivity`, and so on; and
-# `percentage_scale`, a frequency row's places stating "n (%)" (#49).
-SCALE_FIELDS = tuple(f"{f}_scale" for f in PROPORTION_FIELDS + ("percentage",))
+# `label`, a frequency table's places stating "n (%)" (#49).
+SCALE_FIELDS = tuple(f"{f}_scale" for f in PROPORTION_FIELDS) + ("label",)
 
 # A summary's statistics (issue #67), named as the checks' inputs
 # (`dtacheck summary-order --help`, `dtacheck sd-range --help`). None of
@@ -396,10 +399,43 @@ class RegressionRow(_Model, Generic[V]):
         return {name: occ for name in REGRESSION_FIELDS if (occ := getattr(self, name))}
 
 
+class FrequencyGroup(_Model, Generic[V]):
+    """One group of a frequency table: its qualifiers, as a summary's (none:
+    the whole sample), the places of its n, and its columns, counted from 0
+    as a cell pointer's. A cell "45 (30.0)" prints both, so its two columns
+    are the same."""
+    qualifiers: list[Qualifier[V]] = []
+    n: list[V] = []
+    count_col: int = Field(ge=0)
+    percentage_col: int = Field(ge=0)
+
+
+class FrequencyVariable(_Model, Generic[V]):
+    """One variable of a frequency table: the places of its name ("Sex"), and
+    the row of each of its categories ("Women", "Men"), or the one row of a
+    yes/no variable ("Diabetes", "Male, n (%)")."""
+    name: list[V] = []
+    rows: list[Annotated[int, Field(ge=0)]] = []
+
+
+class FrequencyTable(_Model, Generic[V]):
+    """One table that prints counts with their percentages (issue #49), as an
+    extractor returns it: where things are, no cell's value. `label` lists
+    the places stating the format, in the words printed ("n (%)"). The
+    provenance check reads the cells and makes the frequency rows of them
+    (`dtacheck.schema.provenance`)."""
+    id: str = Field(min_length=1)  # unique within the record, with every other list's ids, e.g. "f1"
+    table: str
+    label: list[V] = []
+    groups: list[FrequencyGroup[V]] = []
+    variables: list[FrequencyVariable[V]] = []
+
+
 class FrequencyRow(_Model, Generic[V]):
     """One category of one variable in one group, printed as a count with
     its percentage (issue #49; "Women | 45 (30.0)"): the unit
-    `grim-percentage` calls run on.
+    `grim-percentage` calls run on. Made by code from a frequency table, and
+    no part of what an extractor returns.
 
     `variable` is what the categories split ("Sex"), `category` the one
     counted ("Women"; empty for a yes/no variable such as "Diabetes"), the
@@ -407,18 +443,19 @@ class FrequencyRow(_Model, Generic[V]):
     `percentage` are the printed pair, `n` the size of the group (from the
     column header "Cases (n = 150)"), `denominator` a denominator printed
     with the count itself ("144" in "45/144 (31.2)"). `percentage_scale`
-    lists the places stating the format, in the words printed ("n (%)"):
+    lists the frequency table's `label` places over the cell ("n (%)"):
     the fact a rule tests (pipeline/rules.py), and the percentage's stated
     scale (#66).
 
-    Rows are linked by where they are printed, not by the extractor: rows
-    in one table column are one group, rows in one table row one category
-    across groups; the categories of a variable share its name."""
+    Rows are linked by where they are printed: rows in one table column are
+    one group, rows in one table row one category across groups. The
+    categories of a variable share `of`, the variable's place in the record."""
     OCCURRENCE_FIELDS: ClassVar[tuple[str, ...]] = FREQUENCY_FIELDS + ("percentage_scale",)
     KINDS: ClassVar[Mapping[str, Kind]] = {
         "count": "count", "percentage": "proportion", "n": "count", "denominator": "count"}
 
-    id: str = Field(min_length=1)  # unique within the record, with every other list's ids, e.g. "f1"
+    id: str = Field(min_length=1)  # its table's id and its count's cell, "f1[2,1]"
+    of: str = ""  # its variable, "f1.variables[0]"
     variable: list[V] = []
     category: list[V] = []
     qualifiers: list[Qualifier[V]] = []
@@ -459,12 +496,11 @@ def _field_kinds() -> dict[str, Kind]:
 FIELD_KINDS: Mapping[str, Kind] = _field_kinds()
 
 
-def _unique_ids(groups: Sequence[Item]) -> Sequence[Item]:
+def _unique_ids(groups: Sequence[Item | FrequencyTable]) -> None:
     ids = [c.id for c in groups]
     dupes = sorted({i for i in ids if ids.count(i) > 1})
     if dupes:
-        raise ValueError(f"comparison, summary, test, regression row and frequency row ids must be unique: {', '.join(dupes)}")
-    return groups
+        raise ValueError(f"comparison, summary, test, regression row and frequency table ids must be unique: {', '.join(dupes)}")
 
 
 class PaperRecord(_Model):
@@ -475,9 +511,9 @@ class PaperRecord(_Model):
     summaries: list[Summary[Printed]] = []  # Table 1 rows (issue #67)
     tests: list[HypothesisTest[Printed]] = []  # hypothesis tests (issue #68)
     regressions: list[RegressionRow[Printed]] = []  # regression rows (issue #69)
-    frequencies: list[FrequencyRow[Printed]] = []  # frequency rows (issue #49)
+    frequency_tables: list[FrequencyTable[Printed]] = []  # counts with percentages, per table (issue #49)
 
     @model_validator(mode="after")
     def _ids(self) -> PaperRecord:
-        _unique_ids([*self.comparisons, *self.summaries, *self.tests, *self.regressions, *self.frequencies])
+        _unique_ids([*self.comparisons, *self.summaries, *self.tests, *self.regressions, *self.frequency_tables])
         return self

@@ -108,15 +108,15 @@ def test_regression_rows_come_back_verified(tmp_path):
 def test_frequency_rows_come_back_verified(tmp_path):
     # Issue #49: counts with their percentages, verified like the rest.
     d = json.loads((FIXTURES / "records" / "frequencies.json").read_text())
-    fake = Canned({"comparisons": [], "frequencies": d["frequencies"]})
+    fake = Canned({"comparisons": [], "frequency_tables": d["frequency_tables"]})
     result = extract(document("frequencies.xml"), model=fake.model, cache_dir=tmp_path)
     assert not result.failed and result.record.failures == []
-    assert [v.found for v in result.record.values()["f11"]["denominator"]] == ["144"]
+    assert [v.found for v in result.record.values()["f1[7,1]"]["denominator"]] == ["144"]
 
 
-def test_the_prompt_asks_for_frequency_rows():
+def test_the_prompt_asks_for_frequency_tables():
     from dtacheck.extract.prompt import INSTRUCTIONS
-    assert "Frequency rows:" in INSTRUCTIONS and '"f1"' in INSTRUCTIONS and "percentage_scale" in INSTRUCTIONS
+    assert "Frequency tables:" in INSTRUCTIONS and '"f1"' in INSTRUCTIONS and "count_col" in INSTRUCTIONS
 
 
 def test_the_prompt_asks_for_regression_rows():

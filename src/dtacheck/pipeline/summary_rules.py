@@ -69,7 +69,7 @@ from dtacheck.pipeline.rules import (
 )
 from dtacheck.reported import Reported, decimal_text
 from dtacheck.schema.provenance import Verified, normalise
-from dtacheck.schema.record import SUMMARY_VALUE_FIELDS, FrequencyRow, Pointer, Summary
+from dtacheck.schema.record import SUMMARY_VALUE_FIELDS, FrequencyGroup, Pointer, Summary
 
 __all__ = ["INTEGER_ITEMS", "STATED_LIMITS", "mean_could_fail", "mean_items", "order_limits", "own_n", "spread_items",
            "spread_limits"]
@@ -348,7 +348,8 @@ def _age_limits(o: Verified, row: _Row, facts: Facts) -> Limits | NotDeclared:
 
 def _has_healthy(facts: Facts) -> bool:
     """Whether some row of the paper is of people who are not patients."""
-    items: list[Summary[Verified] | FrequencyRow[Verified]] = [*facts.record.summaries, *facts.record.frequencies]
+    items: list[Summary[Verified] | FrequencyGroup[Verified]] = [
+        *facts.record.summaries, *(g for t in facts.record.frequency_tables for g in t.groups)]
     return any(_HEALTHY.search(o.context or o.text) for item in items for q in item.qualifiers for o in q.value)
 
 

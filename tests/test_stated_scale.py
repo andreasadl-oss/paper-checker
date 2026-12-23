@@ -520,8 +520,8 @@ def test_a_percent_beside_a_frequency_rows_percentage_is_an_input_error_too():
     xml = ("<article><body><sec id='s1'><table-wrap id='t1'><table><thead><tr><th>Sex</th><th>Cases</th><th>Unit</th></tr>"
            "</thead><tbody><tr><td>Women</td><td>45 (30.0)</td><td>n (%)</td></tr></tbody></table></table-wrap></sec></body></article>")
     document = parse_jats(xml.encode(), source="b.xml")
-    record = PaperRecord.model_validate({"document": document.id, "comparisons": [], "frequencies": [{
-        "id": "f1", "count": at("45", cell("t1", 1, 1)), "percentage": at("30.0", cell("t1", 1, 1)),
-        "percentage_scale": at("n (%)", cell("t1", 1, 2))}]})
+    record = PaperRecord.model_validate({"document": document.id, "comparisons": [], "frequency_tables": [{
+        "id": "f1", "table": "t1", "label": at("n (%)", cell("t1", 1, 2)),
+        "groups": [{"count_col": 1, "percentage_col": 1}], "variables": [{"rows": [1]}]}]})
     (unit,) = map_record(verify(record, document)).units
     assert (unit.reason, unit.fields, unit.scale) == ("input-error", ("percentage",), True)

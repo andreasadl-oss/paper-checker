@@ -170,15 +170,18 @@ decisions, see `README.md` and `docs/adr/`.
   statistic (t, z, Wald or F, as printed), residual df and p, and the
   places stating it two- or one-sided. The unit `regression` runs on. See
   docs/paper-record.md.
-- **Frequency row**: one category of one variable in one group in a paper
-  record, printed as a count with its percentage ("Women, n (%)": 45
-  (30.0)): the count, the percentage, the group's n, a denominator printed
-  with the count ("45/144"), and the places stating "n (%)". Rows are
-  linked by where they are printed: one table column is one group, one
-  table row one category; a variable's categories share its name. The unit
-  `grim-percentage` runs on. See docs/paper-record.md.
+- **Frequency table**: one table of counts with percentages in a paper
+  record: which columns are which group (with its n), which rows are the
+  categories of which variable, and the places stating "n (%)". No cell's
+  value: code reads the cells. See docs/paper-record.md.
+- **Frequency row**: one category of one variable in one group, printed as
+  a count with its percentage ("Women, n (%)": 45 (30.0)), read by code from
+  the cells of a frequency table: the count, the percentage, the group's n
+  and a denominator printed with the count ("45/144"). No part of the paper
+  record. The unit `grim-percentage` runs on.
 - **Item**: any one entry of a paper record's lists: a comparison, a
-  summary row, a hypothesis test, a regression row or a frequency row. Its id is unique across
+  summary row, a hypothesis test, a regression row or a frequency table. A
+  frequency row, which code makes, counts as an item too. Its id is unique across
   the record; results, extraction failures, units not mapped and
   disagreements name the item they belong to (`item`). Not an inventory
   item (a quantity the inventory looks for).

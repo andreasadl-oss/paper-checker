@@ -16,7 +16,8 @@ bump):
   used -> the places its occurrences came from, a stated scale as
   `<field>_scale`) and `scales` (each proportion field -> where its
   scale came from: sign, stated or guess; #66);
-- per paper: `flagged_items` (the ids of the items with at least one flag,
+- per paper: `cells_without_pair` (#49: the cells of a frequency table that
+  print no count with a percentage, so gave no frequency row), `flagged_items` (the ids of the items with at least one flag,
   once each; Counting flags, below), `extraction_failures` (each occurrence dropped by the
   provenance check), `not_mapped` (each extracted unit no result was made
   for, and why; a `not-declared` one with the `rule` that did not hold and
@@ -84,6 +85,10 @@ only in their cutoff) and calls (each set one):
                    only for a check a rule declares (ADR 0015): the results
                    per rule, and the units not declared per blocker. For
                    summary-order `rules` only: it runs undeclared too
+    cells_without_pair
+                   only for grim-percentage: the papers and cells of its
+                   frequency tables that print no count with a percentage
+                   ("-", "12.3 (4.5)"), so are no unit
     mean_could_fail
                    only for grim: the summaries whose mean GRIM could fail at
                    its printed decimals and n (ADR 0012), whether or not whole
@@ -97,7 +102,7 @@ only in their cutoff) and calls (each set one):
                    takes that cover none of its values, so were not applied
                    (papers, comparisons, occurrences); never an extraction
                    failure. Only for the checks on comparisons and
-                   frequency rows: the others have no proportion field
+                   frequency rows (counted by frequency table): the others have no proportion field
 
 **Which papers** (#47, decided 2026-12-23). With inventories, every count
 from the records is over the same papers, so present, extracted, checked and
@@ -127,6 +132,7 @@ for the values printed in both the abstract and the body.
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Iterable
@@ -191,7 +197,7 @@ _FIELDS = {
     "z-or-q": {"z", "q", "df", "p", "sidedness"},
     "statistic-to-p": {"t", "chi2", "r", "df", "p", "sidedness"},
     "regression": {"coefficient", "se", "statistic", "df", "p", "sidedness"},  # not the CI: not mapped in v1
-    "grim-percentage": {"count", "percentage", "n", "denominator"},
+    "grim-percentage": {"table", "label", "n", "count_col", "percentage_col", "rows"},  # of a frequency table
 }
 _TEST_CHECKS = ("independent-t", "paired-t", "one-way-anova", "chi-squared", "f-to-p", "z-or-q", "statistic-to-p")
 # What a check's unit lives in: a comparison (DTA results), a summary (a
@@ -203,8 +209,9 @@ _LEVEL = {"two-by-two": "comparisons", "sens-spec-ci": "comparisons",
           "summary-order": "summaries", "sd-range": "summaries", **dict.fromkeys(("sd-or-se", "grim", "grimmer"), "summaries"),
           **dict.fromkeys(_TEST_CHECKS, "tests"),
           "regression": "regressions", "grim-percentage": "frequencies"}
-_LIST = {**_LEVEL, "cutoff-table": "comparisons"}
-_SCALED = ("comparisons", "frequencies")  # the lists whose items have a proportion field, whose scale is decided
+# The list its extraction failures and stated scales are in.
+_LIST = {**_LEVEL, "cutoff-table": "comparisons", "grim-percentage": "frequency_tables"}
+_SCALED = ("comparisons", "frequency_tables")  # the lists whose items have a proportion field, whose scale is decided
 # The reasons a unit of the check can be not mapped (mapper.py).
 _NOT_MAPPED = {
     "two-by-two": ("input-error", "occurrences-differ", "missing-group-size"),
@@ -220,14 +227,15 @@ _NOT_MAPPED = {
 
 
 def _takes(check: str, field: str) -> bool:
-    """Whether the check takes this record field (a failure's `field`)."""
-    name = field.removesuffix("_scale")
+    """Whether the check takes this record field (a failure's `field`); of a
+    frequency table's part by its own name ("variables[0].rows[1]": rows)."""
+    name = re.sub(r"^(?:groups|variables)\[\d+\]\.(\w+)(?:\[\d+\])?$", r"\1", field).removesuffix("_scale")
     return name in _FIELDS[check] or (name.startswith("counts[") and "counts[" in _FIELDS[check])
 
 
 def _of_level(record: VerifiedRecord, level: str) -> set[str]:
     """The ids of the record's comparisons, summaries, tests, regression
-    rows or frequency rows (`level`, the list's name)."""
+    rows or frequency tables (`level`, the list's name)."""
     return {c.id for c in getattr(record, level)}
 
 
@@ -354,6 +362,8 @@ class PaperRun:
                                        "reason": "depends-on-occurrence", "fields": [u.field],
                                        "detail": g.detail(), "variants": [v.to_json() for v in g.variants]})
         doc["not_mapped"] = not_mapped
+        doc["cells_without_pair"] = [
+            {"item": c.item, "text": c.text, "place": where(c.source)} for c in self.record.no_pair]
         doc["scale_not_covering"] = [
             {"item": c, "field": f, "place": where(p)} for c, f, p in self.mapped.scale_not_covering
         ]
@@ -536,6 +546,9 @@ def _check_summary(check: str, runs: list[PaperRun], inventories: dict[str, Inve
         by_blocker = [(r, u, u.not_declared.blocker) for r, u in unmapped if u.not_declared]
         summary["not_declared_by"] = {blocker: _count(unit(r, u) for r, u, k in by_blocker if k == blocker)
                                       for blocker in sorted({k for *_, k in by_blocker})}
+    if check == "grim-percentage":
+        unread = [run.name for run in runs for _ in run.record.no_pair]
+        summary["cells_without_pair"] = {"papers": len(set(unread)), "cells": len(unread)}
     if check == "grim":
         could = {(run.name, s.id) for run in runs for s in run.record.summaries if mean_could_fail(s)}
         summary["mean_could_fail"] = {"papers": len({name for name, _ in could}), "summaries": len(could)}
