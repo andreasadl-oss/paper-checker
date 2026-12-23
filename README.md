@@ -202,6 +202,7 @@ dtacheck grim --mean 3.51 --n 30 --integer-data
 dtacheck grimmer --mean .90 --sd 1.87 --n 30 --integer-data
 dtacheck grim-percentage --percentage 49.1% --n 160 --binary-data
 dtacheck grim-percentage --percentage 49.1% --max-n 161 --binary-data
+dtacheck grim-percentage --percentage 29.0% --count 45 --max-n 150 --denominators 155 300 --binary-data
 dtacheck debit --mean 0.01 --sd 0.75 --n 2988 --binary-data
 dtacheck scatter-count --markers 26 --n 25 --one-sample
 dtacheck scatter-stats --marker 1 10 --marker 2 20 --marker 3 30 --overlap 4 40 0 0 \
@@ -586,6 +587,13 @@ result is NOT_CHECKABLE; the n are still listed. Like GRIM, it runs only
 when you declare the data binary (`--binary-data`, or `binary_data = true`
 in a file): the percentage is a count out of n, never a mean percentage,
 a percent change, or a weighted or imputed share.
+When the paper prints the count too ("45 (30.0%)"), give it as `count`:
+only the denominator is then open. Say which ones you accept: `n` accepts
+n alone; `max_n` accepts every whole number from the count up to it (some
+participants may be missing, so enter the group's size); `denominators`
+(`[155, 300]` in a file) adds others, such as the row total of a row
+percentage or the whole sample. It is flagged only if the count over none
+of them gives the printed percentage.
 DEBIT takes the mean (a proportion, `"0.41"`) and SD of a variable coded
 0/1, with n. Some whole count of ones must give the mean, and its SD must
 round to the printed one with the denominator n − 1 or n (papers rarely

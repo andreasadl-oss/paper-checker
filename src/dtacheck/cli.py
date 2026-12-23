@@ -239,6 +239,10 @@ def evaluate(entry: Entry) -> Outcome:
             kwargs[name] = _points(name, raw)
         elif kind == "blobs":
             kwargs[name] = _blobs(name, raw)
+        elif kind == "counts":
+            if not isinstance(raw, list):
+                raise InputError(f"{name} must be a list of whole numbers, e.g. [155, 300] (got {raw!r})")
+            kwargs[name] = [_count(f"each of {name}", item) for item in raw]
         elif kind == "number":
             kwargs[name] = _number(name, raw)
         elif kind == "reported_list":
@@ -543,7 +547,7 @@ def _add_check_parser(sub: Any, spec: CheckSpec) -> None:
     )
     metavars = {
         "count": "N", "reported": "TEXT", "reported_list": "TEXT", "p": "TEXT", "p_list": "TEXT",
-        "named-counts": "NAME=N", "relations": "RELATION", "number": "NUMBER",
+        "named-counts": "NAME=N", "relations": "RELATION", "number": "NUMBER", "counts": "N",
     }
     for i in spec.inputs:
         flag = "--" + i.name.replace("_", "-")
@@ -583,7 +587,7 @@ def _add_check_parser(sub: Any, spec: CheckSpec) -> None:
             )
             continue
         many: dict[str, Any] = {}
-        if i.kind in ("reported_list", "p_list"):
+        if i.kind in ("reported_list", "p_list", "counts"):
             many = {"nargs": "+"}
         elif i.kind in ("named-counts", "relations"):
             many = {"nargs": "+", "action": "extend"}

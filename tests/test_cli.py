@@ -1250,10 +1250,35 @@ def test_grim_percentage_help(capsys):
     flat = " ".join(out.split())
     assert "§4.4.2" in flat and "EXPERIMENTAL" in flat
     assert "Required inputs: percentage" in flat
-    assert "Optional inputs: n, max_n, binary_data" in flat
+    assert "Optional inputs: n, max_n, count, denominators, binary_data" in flat
     assert "--binary-data" in flat
     assert "n or max_n (not both)" in flat
     assert "--max-n" in flat and "--percent" in flat
+
+
+# With the count (tests/test_grim_percentage_count.py): 45 (29.0) needs 155,
+# above the group's 150: a flag unless 155 is accepted.
+def test_grim_percentage_with_the_count(capsys, tmp_path):
+    argv = ["grim-percentage", "--percentage", "29.0%", "--count", "45", "--max-n", "150", "--binary-data"]
+    code, out, _ = run(capsys, *argv)
+    assert code == 1
+    assert "denominators_tried:" in out and "45 to 150" in out
+    code, out, _ = run(capsys, *argv, "--denominators", "155", "300")
+    assert code == 0 and "FEASIBLE" in out
+    toml = ('[[check]]\nkind = "grim-percentage"\npercentage = "29.0%"\ncount = 45\nmax_n = 150\n'
+            'denominators = [155, 300]\nbinary_data = true\n')
+    code, out, _ = run(capsys, "run", "--json", write(tmp_path, toml))
+    [result] = json.loads(out)["results"]
+    assert (code, result["tier"], result["evidence"]["denominators_that_fit"]) == (0, "feasible", ["155"])
+    assert result["inputs"]["denominators"] == [155, 300]
+
+
+@pytest.mark.parametrize("value, message", [('"155"', "must be a list"), ('["155.5"]', "whole number")])
+def test_grim_percentage_denominators_must_be_whole_numbers(capsys, tmp_path, value, message):
+    toml = ('[[check]]\nkind = "grim-percentage"\npercentage = "29.0%"\ncount = 45\nmax_n = 150\n'
+            f'denominators = {value}\nbinary_data = true\n')
+    code, _, err = run(capsys, "run", write(tmp_path, toml))
+    assert code == 2 and message in err
 
 
 # Inputs are the hand examples from test_sens_spec_ci.py: 80% of 50 is
