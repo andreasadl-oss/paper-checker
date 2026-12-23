@@ -624,3 +624,13 @@ correctly).
     variable's possible range or eligibility limit, `scoring` where it
     states its items and how each is scored, in its own words; code reads
     the numbers. See "Summaries (#67)", Stated limits and Stated scoring.
+19. **Cutoff sets are made by code, not extracted (#49; the check is agreed,
+    these stricter points await sign-off)**: comparisons that differ only in
+    their cutoff give one `cutoff-table` call. A comparison is left out if
+    its cutoff is not one number with an optional sign and unit ("1,000" may
+    be 1 or 1000, so it is not read), if a qualifier of it was lost in the
+    provenance check, or if its group sizes are neither in its own table row
+    or column nor at one place the whole set shares. Both group sizes must
+    be known: a total alone is not enough. Only sensitivity and specificity
+    are used. Two comparisons at one cutoff: the set is not mapped
+    (`same-cutoff`).

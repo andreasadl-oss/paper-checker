@@ -7,7 +7,8 @@ map, run each call, and write the paper's results as JSON in the schema of
 bump):
 
 - per result: `item` (the id of its item, GLOSSARY.md: a comparison,
-  summary, test, regression row or frequency row),
+  summary, test, regression row or frequency row; for cutoff-table the ids
+  of its comparisons, joined by " + "),
   `declaration_source` (ADR 0015; `none`, or `rule`: grim-percentage,
   sd-or-se, grim, grimmer, and summary-order where a stated limit was derived),
   `declaration` for a check a rule declares: the `rule` and the `places` of
@@ -45,17 +46,20 @@ calls; for the test-statistic checks (#68), papers, tests and calls (a
 test's Z and Q are two z-or-q calls, its t and chi2 two statistic-to-p
 calls); for regression (#69), papers, regressions (regression rows) and
 calls; for grim-percentage (#49), papers, frequencies (frequency rows) and
-calls:
+calls; for cutoff-table (#49), papers, cutoff_sets (comparisons that differ
+only in their cutoff) and calls (each set one):
 
     present        from the inventory (#47), if one is given: papers whose
                    inventory finds the check's inputs printed in the body
                    (table or text); papers only, the inventory has no
-                   comparisons; null without an inventory
+                   comparisons; null without an inventory, and for
+                   cutoff-table (it does not record several cutoffs)
     extracted      units with a value that passed the provenance check
     not_mapped     per reason the check can have: input-error, occurrences-differ,
                    missing-group-size (two-by-two, sens-spec-ci), missing-input
                    (sd-range, sd-or-se, grim, grimmer, the test checks),
                    not-declared (grim-percentage, sd-or-se, grim, grimmer: the rule did not hold); and
+                   same-cutoff (cutoff-table);
                    depends-on-occurrence
     variant_groups groups whose variants agree (counted in mapped too) and
                    groups that depend on the occurrence
@@ -95,13 +99,14 @@ agreement counts over the corpus and per paper.
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Iterable
 
 from pydantic import ValidationError
 
 from dtacheck.adapters.jats import Document, parse_jats
+from dtacheck.checks.cutoff_table import CutoffTableResult
 from dtacheck.cli import Outcome, evaluate, results_document
 from dtacheck.errors import InputError
 from dtacheck.pipeline.agreement import Diagnostic, diagnose
@@ -142,6 +147,8 @@ _TWO_BY_TWO_FIELDS = (
 _FIELDS = {
     "two-by-two": set(_TWO_BY_TWO_FIELDS),
     "sens-spec-ci": set(_TWO_BY_TWO_FIELDS) | {f for f in CI_FIELDS if f.split("_ci_")[0] in ("sensitivity", "specificity")},
+    # Its failures and stated scales are counted over every comparison.
+    "cutoff-table": {"sensitivity", "specificity", "n_pos", "n_neg", "n_total"},
     "summary-order": {"minimum", "q1", "median", "q3", "maximum", "limits"},
     "sd-range": {"sd", "minimum", "maximum", "n", "mean"},
     "sd-or-se": {"mean", "sd", "n", "limits"},
@@ -163,14 +170,17 @@ _TEST_CHECKS = ("independent-t", "paired-t", "one-way-anova", "chi-squared", "f-
 # frequency row (#49).
 # Its counts name it; it is the record's list of that name.
 _LEVEL = {"two-by-two": "comparisons", "sens-spec-ci": "comparisons",
+          "cutoff-table": "cutoff_sets",  # no list of the record: made of comparisons (cutoff_sets.py)
           "summary-order": "summaries", "sd-range": "summaries", **dict.fromkeys(("sd-or-se", "grim", "grimmer"), "summaries"),
           **dict.fromkeys(_TEST_CHECKS, "tests"),
           "regression": "regressions", "grim-percentage": "frequencies"}
+_LIST = {**_LEVEL, "cutoff-table": "comparisons"}
 _SCALED = ("comparisons", "frequencies")  # the lists whose items have a proportion field, whose scale is decided
 # The reasons a unit of the check can be not mapped (mapper.py).
 _NOT_MAPPED = {
     "two-by-two": ("input-error", "occurrences-differ", "missing-group-size"),
     "sens-spec-ci": ("input-error", "occurrences-differ", "missing-group-size"),
+    "cutoff-table": ("input-error", "occurrences-differ", "missing-group-size", "same-cutoff"),
     "summary-order": ("input-error", "occurrences-differ"),
     "sd-range": ("input-error", "occurrences-differ", "missing-input"),
     **dict.fromkeys(("sd-or-se", "grim", "grimmer"), ("input-error", "occurrences-differ", "missing-input", "not-declared")),
@@ -314,11 +324,28 @@ class PaperRun:
 
 
 def _run(call: Call) -> Outcome | str:
-    """The call's outcome, or the check's input error."""
+    """The call's outcome, or the check's input error. A cutoff table is
+    tried in both directions, since a low value can be the abnormal one: the
+    order that gives the better tier is kept, and shown in the inputs."""
+    entry = entries([call])[0]
     try:
-        return evaluate(entries([call])[0])
+        outcome = evaluate(entry)
+        if call.check == "cutoff-table" and outcome.result.tier is Tier.INFEASIBLE:
+            rows = entry.values["rows"]
+            assert isinstance(rows, list)
+            other = evaluate(replace(entry, values={**entry.values, "rows": rows[::-1]}))
+            if other.result.tier is not Tier.INFEASIBLE or _only_rows(outcome) < _only_rows(other):
+                return other
+        return outcome
     except InputError as e:
         return str(e)
+
+
+def _only_rows(o: Outcome) -> bool:
+    """Whether a cutoff table is flagged only for rows that fit no 2x2 table
+    by themselves (`two-by-two`'s finding): the other rows can be ordered."""
+    return (isinstance(o.result, CutoffTableResult) and bool(o.result.rows_without_table)
+            and not o.result.conflicts)
 
 
 def run_paper(name: str, record: PaperRecord, document: Document) -> PaperRun:
@@ -369,6 +396,7 @@ def _count_units(units: Iterable[Unit], level: str = "comparisons") -> dict[str,
 
 
 # The inventory's quantities (#47) that count as a check's inputs present.
+# None for cutoff-table: it does not record whether there are several cutoffs.
 _PRESENT = {
     "two-by-two": ("two_by_two", "sens_spec"),
     "sens-spec-ci": ("sens_spec_ci",),
@@ -392,7 +420,7 @@ _PRESENT_STATED = {"sd-or-se": "scale_range", "grim": "integer_scoring", "grimme
 
 
 def _present(check: str, inventories: list[Inventory] | None) -> dict[str, int] | None:
-    if inventories is None:
+    if inventories is None or check not in _PRESENT:
         return None
     stated = _PRESENT_STATED.get(check)
     return {"papers": sum(1 for i in inventories if any(i.printed(q) for q in _PRESENT[check])
@@ -414,7 +442,7 @@ def _check_summary(check: str, runs: list[PaperRun], inventories: list[Inventory
     errors = [(run, c) for run in runs for c, _ in run.input_errors if c.check == check]
     results = [(run, c, o) for run in runs for c, o in run.outcomes if c.check == check]
     failures = [f for run in runs for f in run.record.failures
-                if _takes(check, f.field) and f.item in _of_level(run.record, _LEVEL[check])]
+                if _takes(check, f.field) and f.item in _of_level(run.record, _LIST[check])]
     made = [c for run in runs for c in run.mapped.all_calls if c.check == check]
     scale_errors = [(run, u) for run in runs for u in _scale_errors(run.mapped) if u.check == check]
     not_covering = [(run.name, c) for run in runs for c, f, _ in run.mapped.scale_not_covering if _takes(check, f)]
@@ -457,13 +485,13 @@ def _check_summary(check: str, runs: list[PaperRun], inventories: list[Inventory
     if check == "grim":
         could = {(run.name, s.id) for run in runs for s in run.record.summaries if mean_could_fail(s)}
         summary["mean_could_fail"] = {"papers": len({name for name, _ in could}), "summaries": len(could)}
-    if _LEVEL[check] in _SCALED:
+    if _LIST[check] in _SCALED:
         summary["scale"] = {
             "values": {s: sum(list(c.scales.values()).count(s) for c in made) for s in SCALE_SOURCES},
             "input_errors": _count(unit(r, u) for r, u in scale_errors),
             "scale-not-covering": {
                 "papers": len({name for name, _ in not_covering}),
-                _LEVEL[check]: len(set(not_covering)),
+                _LIST[check]: len(set(not_covering)),
                 "occurrences": len(not_covering),
             },
         }

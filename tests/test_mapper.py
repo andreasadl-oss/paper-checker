@@ -75,6 +75,16 @@ def test_cutoffs_one_call_per_cutoff_read_as_percent():
         ("two-by-two", label(3),
          {"n_pos": 50, "n_total": 90, "sensitivity": "70.0", "specificity": "97.5",
           "tp": 35, "fp": 1, "fn": 15, "tn": 39}, True),
+        # The three differ only in their cutoff: one cutoff set (#49;
+        # tests/test_cutoff_sets.py).
+        ("cutoff-table",
+         "cutoff-2 + cutoff-3 + cutoff-4 | cutoff-2.sensitivity: t2[1,5] | cutoff-2.specificity: t2[1,6] | "
+         "cutoff-3.sensitivity: t2[2,5] | cutoff-3.specificity: t2[2,6] | "
+         "cutoff-4.sensitivity: t2[3,5] | cutoff-4.specificity: t2[3,6] | n_pos: m1 | n_total: m1 | "
+         "cutoff-2.cutoff: t2[1,0] | cutoff-3.cutoff: t2[2,0], t3[2,0] | cutoff-4.cutoff: t2[3,0], t3[3,0]",
+         {"rows": [{"cutoff": "≥2", "sensitivity": "94.0", "specificity": "70.0"},
+                   {"cutoff": "≥3", "sensitivity": "86.0", "specificity": "90.0"},
+                   {"cutoff": "≥4", "sensitivity": "70.0", "specificity": "97.5"}], "n_pos": 50, "n_total": 90}, True),
     ]
 
 

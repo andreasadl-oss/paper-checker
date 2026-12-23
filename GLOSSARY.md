@@ -140,6 +140,11 @@ decisions, see `README.md` and `docs/adr/`.
   subgroup, reader, other). A paper split by cutoff × subgroup has one
   comparison per cell of the split. The unit one set of check calls runs
   on. See docs/paper-record.md.
+- **Cutoff set**: two or more comparisons that differ only in their
+  cutoff: same index test, reference standard, other qualifiers and group
+  sizes. The unit `cutoff-table` runs on. Made by code, not listed in the
+  paper record; named by its comparisons' ids joined with " + ". See
+  `src/dtacheck/pipeline/cutoff_sets.py`.
 - **Summary row**: one row of descriptive statistics in a paper record (a
   Table 1 row): one variable in one group (a subgroup qualifier), with
   every place its n, mean, SD, median, quartiles, minimum and maximum are

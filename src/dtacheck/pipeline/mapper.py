@@ -19,7 +19,9 @@ Each regression row (#69) gets one `regression` call if any of its
 coefficient, SE, statistic or p is extracted (one alone is called, as for
 summary-order); its CI is not mapped in v1. Each frequency row (#49) gets
 one `grim-percentage` call if its percentage is extracted and a rule
-(rules.py) declares it. A unit's `item` is the id of
+(rules.py) declares it. Comparisons that differ only in their cutoff
+(cutoff_sets.py, #49) get one `cutoff-table` call together; its `item` is
+their ids joined, and its fields are named `<comparison id>.<field>`. A unit's `item` is the id of
 its item (GLOSSARY.md: a comparison, summary, test, regression row or
 frequency row; unique across all five). A **unit** is
 one such potential call; a unit is *extracted* when at least one of its
@@ -56,6 +58,7 @@ A unit is not mapped when:
   with an input error without any of them; a test's check its required
   inputs (each group's mean, SD and n; every count of its table; df1 and
   df2 for f-to-p; df for a Q or statistic-to-p);
+- **same-cutoff**: two comparisons of a cutoff set have the same cutoff;
 - **not-declared**: the check runs only on a declaration, and the rule that
   would derive it (ADR 0015; rules.py) does not hold. The unit names the
   rule and what stopped it (`blocker`). In a variant group every variant
@@ -121,6 +124,8 @@ from fractions import Fraction
 from typing import Callable, Literal, Mapping
 
 from dtacheck.errors import InputError
+from dtacheck.pipeline.cutoff_sets import METRICS as CUTOFF_SET_METRICS
+from dtacheck.pipeline.cutoff_sets import CutoffSet, cutoff_places, cutoff_sets
 from dtacheck.pipeline.occurrences import field_kind, scale_covers, scale_places, stated_percent, where
 from dtacheck.pipeline.read import agree, decided, most_precise, read, scale_contradicted
 from dtacheck.pipeline.rules import Declaration, Declared, Facts, NotDeclared, n_percent
@@ -143,7 +148,7 @@ __all__ = [
     "VariantGroup", "field_kind", "map_record", "not_covering", "stated_percent", "where",
 ]
 
-CHECKS = ("two-by-two", "sens-spec-ci", "summary-order", "sd-range", "sd-or-se", "grim", "grimmer", "independent-t", "paired-t", "one-way-anova",
+CHECKS = ("two-by-two", "sens-spec-ci", "cutoff-table", "summary-order", "sd-range", "sd-or-se", "grim", "grimmer", "independent-t", "paired-t", "one-way-anova",
           "chi-squared", "f-to-p", "z-or-q", "statistic-to-p", "regression", "grim-percentage")
 # ADR 0015: a rule (rules.py, summary_rules.py) declares what these take; the
 # others take no declaration (a test's or regression row's sidedness is an
@@ -159,8 +164,8 @@ _CELLS = ("tp", "fp", "fn", "tn")
 _TWO_BY_TWO = _SIZES + METRICS + _CELLS
 CI_METRICS = ("sensitivity", "specificity")  # the metrics sens-spec-ci takes a CI for
 
-Reason = Literal["input-error", "occurrences-differ", "missing-group-size", "missing-input", "not-declared"]
-REASONS: tuple[Reason, ...] = ("input-error", "occurrences-differ", "missing-group-size", "missing-input", "not-declared")
+Reason = Literal["input-error", "occurrences-differ", "missing-group-size", "missing-input", "same-cutoff", "not-declared"]
+REASONS: tuple[Reason, ...] = ("input-error", "occurrences-differ", "missing-group-size", "missing-input", "same-cutoff", "not-declared")
 
 # A summary's units (#67): summary-order takes any of the five-number
 # summary; sd-range an SD with its range, n and (optional) mean. Record
@@ -312,6 +317,16 @@ class _Unit:
     rule: Callable[[Mapping[str, str]], Declaration] | None = None
     by_rule: tuple[str, ...] = ()
     undeclared_too: bool = False
+    # cutoff-table: inputs that are no value (each row's cutoff), and the
+    # comparison each `<id>.<field>` belongs to.
+    labels: dict[str, str] = _field(default_factory=dict)
+    owners: Mapping[str, Comparison[Verified]] = _field(default_factory=dict)
+
+    def owner(self, c: Item | CutoffSet, field: str) -> tuple[Item, str]:
+        """The item a field's occurrences are listed in, and its name there."""
+        if isinstance(c, CutoffSet):
+            return self.owners[field], field.rsplit(".", 1)[-1]
+        return c, field
 
 
 def _units(c: Item, facts: Facts, summaries: Mapping[str, Summary[Verified]]) -> list[_Unit]:
@@ -439,6 +454,23 @@ def _test_units(h: HypothesisTest[Verified], summaries: Mapping[str, Summary[Ver
     return units
 
 
+def _cutoff_unit(s: CutoffSet) -> _Unit:
+    """The cutoff-table unit of a set: its rows in order, then the group
+    sizes. The cutoff is a label, as printed (in a table cell, if any)."""
+    inputs, present, labels, owners = {}, {}, {}, {}
+    cutoffs: dict[str, tuple[Pointer, ...]] = {}
+    for k, c in enumerate(s.rows):
+        places = cutoff_places(c)
+        labels[f"rows[{k}].cutoff"] = next((o for o in places if o.source.kind == "cell"), places[0]).text
+        cutoffs[f"{c.id}.cutoff"] = tuple(o.source for o in places)
+        for m in CUTOFF_SET_METRICS:
+            if occ := getattr(c, m):
+                field = f"{c.id}.{m}"
+                inputs[field], present[field], owners[field] = f"rows[{k}].{m}", occ, c
+    return _Unit("cutoff-table", None, {**inputs, **{n: n for n in s.sizes}}, {**present, **s.sizes}, extra=cutoffs,
+                 labels=labels, owners=owners)
+
+
 def _missing_group_size(present: Mapping[str, object]) -> tuple[str, ...]:
     """The sizes to give when the checks could not tell the group sizes."""
     if "n_total" in present:
@@ -487,13 +519,15 @@ def _percent(values: Mapping[str, str]) -> bool:
     return bool(above)
 
 
-def _map_unit(c: Item, unit: _Unit
+def _map_unit(c: Item | CutoffSet, unit: _Unit
               ) -> Call | VariantGroup | Unmapped:
     check, metric, present = unit.check, unit.metric, unit.present
 
     def unmapped(reason: Reason, fields: tuple[str, ...], detail: str) -> Unmapped:
         return Unmapped(c.id, check, metric, reason, fields, detail)
 
+    if isinstance(c, CutoffSet) and c.problem:
+        return unmapped(*c.problem)
     if unit.error:
         return unmapped("input-error", *unit.error)
     read_values: dict[str, list[str]] = {}
@@ -505,7 +539,7 @@ def _map_unit(c: Item, unit: _Unit
             errors[f] = str(e)
     if errors:
         return unmapped("input-error", tuple(errors), "; ".join(f"{f}: {e}" for f, e in errors.items()))
-    stated = {f: stated_percent(c, f) if field_kind(f) == "proportion" else [False] * len(occ)
+    stated = {f: stated_percent(*unit.owner(c, f)) if field_kind(f) == "proportion" else [False] * len(occ)
               for f, occ in present.items()}
     contradicted = tuple(f for f, values in read_values.items()
                          if field_kind(f) == "proportion" and scale_contradicted(values, stated[f]))
@@ -569,7 +603,7 @@ def _map_unit(c: Item, unit: _Unit
 
 
 def _call(
-    c: Item, unit: _Unit,
+    c: Item | CutoffSet, unit: _Unit,
     chosen: dict[str, tuple[str, ScaleSource]], places: dict[str, tuple[Pointer, ...]], variant: Variant | None,
     declared: Declared | None,
 ) -> Call | Unmapped:
@@ -581,7 +615,7 @@ def _call(
         percent = _percent(guessed)
     except InputError as e:
         return Unmapped(c.id, check, metric, "input-error", tuple(guessed), str(e), variant, scale=True)
-    values: dict[str, int | str] = {"metric": metric} if metric and check == "sens-spec-ci" else {}
+    values: dict[str, int | str] = {"metric": metric} if metric and check == "sens-spec-ci" else {**unit.labels}
     sources: dict[str, tuple[Pointer, ...]] = {}
     scales: dict[str, ScaleSource] = {}
     for f, name in unit.inputs.items():  # input order
@@ -592,7 +626,7 @@ def _call(
             sources[f] = places[f]
             if field_kind(f) == "proportion":
                 scales[f] = src
-                if stated := scale_places(c, f, places[f]):
+                if stated := scale_places(*unit.owner(c, f), places[f]):
                     sources[f"{f}_scale"] = stated
     sources.update({k: v for k, v in unit.extra.items() if v})
     inputs = {**_assemble(values), **(declared.inputs if declared else {})}
@@ -606,8 +640,8 @@ _ELEMENT = re.compile(r"^(\w+)\[(\d+)\](?:\.(\w+)|\[(\d+)\])$")
 
 def _assemble(flat: dict[str, int | str]) -> dict[str, object]:
     """The inputs as the check takes them: list elements gathered into
-    their list (`groups`: a list of {mean, sd, n}; `table`: rows of
-    counts), in order, at the place of their first element."""
+    their list (`groups`: a list of {mean, sd, n}; `rows`: of {cutoff,
+    sensitivity, specificity}; `table`: rows of counts), in order, at the place of their first element."""
     out: dict[str, object] = {}
     for name, v in flat.items():
         m = _ELEMENT.match(name)
@@ -629,12 +663,13 @@ def _assemble(flat: dict[str, int | str]) -> dict[str, object]:
 def map_record(record: VerifiedRecord) -> Mapped:
     """The check calls and variant groups for a verified paper record, and
     the extracted units that give none: the comparisons' units, then the
-    summaries' (#67), the tests' (#68), the regression rows' (#69) and the
-    frequency rows' (#49)."""
+    summaries' (#67), the tests' (#68), the regression rows' (#69), the
+    frequency rows' (#49) and the cutoff sets' (#49)."""
     summaries = {s.id: s for s in record.summaries}
     facts = Facts(record)
     scaled: list[Comparison[Verified] | FrequencyRow[Verified]] = [*record.comparisons, *record.frequencies]
     return Mapped(
-        tuple(_map_unit(c, unit) for c in record.groups for unit in _units(c, facts, summaries)),
+        (*(_map_unit(c, unit) for c in record.groups for unit in _units(c, facts, summaries)),
+         *(_map_unit(s, _cutoff_unit(s)) for s in cutoff_sets(record))),
         tuple((c.id, f, place) for c in scaled for f, place in not_covering(c)),
     )

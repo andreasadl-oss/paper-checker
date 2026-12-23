@@ -1,0 +1,262 @@
+"""Cutoff sets: the pipeline's `cutoff-table` calls (issue #49, round 4).
+
+A set is two or more comparisons that differ only in their cutoff. Every
+paper here is invented (ADR 0010): one table, a row per cutoff, with 100
+patients with and 100 without the condition, so a percentage printed whole
+is its own count (90% -> [89.5, 90.5] of 100: TP 90) and the hand-worked
+outcomes can be read off the values. A stricter cutoff may not raise TP nor
+lower TN; the runner tries both directions.
+"""
+
+import tomllib
+
+import pytest
+
+from dtacheck.adapters.jats import parse_jats
+from dtacheck.pipeline.cutoff_sets import cutoff_sets
+from dtacheck.pipeline.export import to_toml
+from dtacheck.pipeline.runner import run_paper, summarise
+from dtacheck.schema.record import PaperRecord
+
+SIZES = {"n_pos": "100", "n_neg": "100"}
+# The issue's examples: sensitivity 90, 80, 85 goes down, then up, in either
+# direction; 90, 85, 80 only goes down.
+FLAGGED = [("≥1", "90%", "60%"), ("≥2", "80%", "70%"), ("≥3", "85%", "80%")]
+FITS = [("≥1", "90%", "60%"), ("≥2", "85%", "70%"), ("≥3", "80%", "80%")]
+
+
+def paper(rows, sizes=SIZES, more=None, text=(), name="PMC1"):
+    """Run an invented paper. Table t1 prints `rows` (cutoff, sensitivity,
+    specificity), one comparison each ("c1", ...). The group sizes are
+    printed at one place for all (paragraph m1). `more[k]` changes row k:
+    `own` group sizes, printed in the row; `qualifiers` added, as (kind,
+    text, paragraph); `also`, more places of a value, as (field, text,
+    paragraph); any other field's places instead, as (text, paragraph).
+    `text`: extra paragraphs p0, p1, ..."""
+    more = more or {}
+    own = {k: m.pop("own") for k, m in more.items() if "own" in m}
+    body = "".join(
+        f"<tr>{''.join(f'<td>{v}</td>' for v in (*(x.replace('<', '&lt;') for x in row), *own.get(k, {}).values()))}</tr>"
+        for k, row in enumerate(rows))
+    paragraphs = "".join(f'<p id="p{i}">{t.replace("<", "&lt;")}</p>' for i, t in enumerate(text))
+    xml = f"""<article><front><article-meta><article-id pub-id-type="pmcid">{name}</article-id></article-meta></front>
+    <body><sec id="s1"><title>Results</title>
+    <p id="m1">Test Z against histology in {sizes.get('n_pos', 'some')} cases, {sizes.get('n_neg', 'some')} controls.</p>
+    {paragraphs}
+    <table-wrap id="t1"><caption><p>Test Z.</p></caption><table><thead><tr><th>Cutoff</th><th>Se</th><th>Sp</th></tr></thead>
+    <tbody>{body}</tbody></table></table-wrap></sec></body></article>"""
+
+    def at(paragraph, value):
+        return [{"text": value, "source": {"kind": "text", "paragraph": paragraph}}]
+
+    def cell(k, col, value):
+        return [{"text": value, "source": {"kind": "cell", "table": "t1", "row": k + 1, "col": col}}]
+
+    comparisons = []
+    for k, (cutoff, sens, spec) in enumerate(rows):
+        c = {"id": f"c{k + 1}", "index_test": at("m1", "Test Z"), "reference_standard": at("m1", "histology"),
+             "qualifiers": [{"kind": "cutoff", "value": cell(k, 0, cutoff)}],
+             "sensitivity": cell(k, 1, sens), "specificity": cell(k, 2, spec),
+             **{f: at("m1", v) for f, v in sizes.items()}}
+        for j, (f, v) in enumerate(own.get(k, {}).items()):
+            c[f] = cell(k, 3 + j, v)
+        for f, v in more.get(k, {}).items():
+            if f == "qualifiers":
+                c[f] = c[f] + [{"kind": kind, "value": at(p, t)} for kind, t, p in v]
+            elif f == "also":  # further places of a field
+                for field, t, p in v:
+                    c[field] = c[field] + at(p, t)
+            else:
+                c[f] = [o for t, p in v for o in at(p, t)]
+        comparisons.append(c)
+    record = PaperRecord.model_validate({"document": name, "comparisons": comparisons})
+    return run_paper(name, record, parse_jats(xml.encode()))
+
+
+def results(run):
+    return [(c.item, o.result.tier.value) for c, o in run.outcomes if c.check == "cutoff-table"]
+
+
+def not_mapped(run):
+    return [(u.item, u.reason, u.fields) for u in run.mapped.unmapped if u.check == "cutoff-table"]
+
+
+def no_set(run):
+    return not results(run) and not not_mapped(run)
+
+
+# --- The hand-worked examples ---------------------------------------------------------------
+
+def test_sensitivity_that_falls_then_rises_is_flagged_in_either_direction():
+    # TP 90, 80, 85: 80 -> 85 rises; reversed 85, 80, 90: 80 -> 90 rises.
+    run = paper(FLAGGED)
+    assert results(run) == [("c1 + c2 + c3", "infeasible")]
+    (call,) = [c for c in run.mapped.calls if c.check == "cutoff-table"]
+    assert call.values == {"rows": [
+        {"cutoff": "≥1", "sensitivity": "90%", "specificity": "60%"},
+        {"cutoff": "≥2", "sensitivity": "80%", "specificity": "70%"},
+        {"cutoff": "≥3", "sensitivity": "85%", "specificity": "80%"}], "n_pos": 100, "n_neg": 100}
+    assert call.declaration_source == "none"
+    assert call.label == (
+        "c1 + c2 + c3 | c1.sensitivity: t1[1,1] | c1.specificity: t1[1,2] | c2.sensitivity: t1[2,1] | "
+        "c2.specificity: t1[2,2] | c3.sensitivity: t1[3,1] | c3.specificity: t1[3,2] | n_pos: m1 | n_neg: m1 | "
+        "c1.cutoff: t1[1,0] | c2.cutoff: t1[2,0] | c3.cutoff: t1[3,0]")
+
+
+def test_monotone_set_fits():
+    assert results(paper(FITS)) == [("c1 + c2 + c3", "feasible")]
+
+
+def test_rows_are_sorted_by_the_number_not_as_printed_or_as_text():
+    # 9 before 10 (as text "10" < "9"), printed strictest first.
+    run = paper([("≥10", "80%", "80%"), ("≥9", "85%", "70%"), ("≥8.5", "90%", "60%")])
+    assert results(run) == [("c3 + c2 + c1", "feasible")]
+
+
+def test_a_low_value_can_be_the_abnormal_one():
+    # A cutoff with no sign: higher cutoffs catch more, as for a test where
+    # low is abnormal. TP 80, 85, 90 rises from 5 to 7, but reversed it falls.
+    run = paper([("5", "80%", "80%"), ("6", "85%", "70%"), ("7", "90%", "60%")])
+    assert results(run) == [("c1 + c2 + c3", "feasible")]
+    (row, *_) = [o.entry.values["rows"][0] for c, o in run.outcomes if c.check == "cutoff-table"]
+    assert row["cutoff"] == "7"
+
+
+def test_a_less_than_sign_puts_the_highest_cutoff_first():
+    run = paper([("<5", "80%", "80%"), ("<6", "85%", "70%")])
+    assert results(run) == [("c2 + c1", "feasible")]
+
+
+# --- What is a set ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("cutoffs", [
+    ("≥1", "≤2", "3"),  # signs that point different ways, or none
+    ("≥1 ng/mL", "≥2 µg/L", "≥3"),  # different units, or none
+    ("optimal", "Youden index", "≥3"),  # unreadable
+    ("≥500", "≥1,000", "≥1,500 "),  # "1,000" may be 1 or 1000
+    ("1-2", "3-4", "5 to 6"),  # ranges, not cutoffs
+    ("≥1", "2 + 3", "1:40"),
+])
+def test_cutoffs_that_make_no_set(cutoffs):
+    assert no_set(paper([(c, *v) for c, (_, *v) in zip(cutoffs, FLAGGED)]))
+
+
+@pytest.mark.parametrize("cutoffs", [
+    (">1", "≥2", ">= 3"), ("≥ 1 ng/mL", "≥2 ng/mL", ">3.0 ng/mL"), ("10%", "20%", "30%"), ("0·5", ".6", "0.75")])
+def test_cutoffs_that_make_a_set(cutoffs):
+    assert results(paper([(c, *v) for c, (_, *v) in zip(cutoffs, FLAGGED)])) == [("c1 + c2 + c3", "infeasible")]
+
+
+def test_an_unreadable_cutoff_only_leaves_its_own_row_out():
+    # Without c3, TP 90, 80 and TN 60, 70 are in order.
+    rows = [*FLAGGED[:2], ("optimal", "85%", "80%")]
+    assert results(paper(rows)) == [("c1 + c2", "feasible")]
+
+
+def test_a_cutoff_printed_in_two_ways_is_one_cutoff():
+    # "≥3" in the table, "3 points" in the text: the unit then differs from
+    # the others'. "≥ 3" in the text: the same. "4": two cutoffs, no row.
+    record = paper(FLAGGED).record
+    (cutoff,) = record.comparisons[2].qualifiers
+    (cell,) = cutoff.value
+    for print_, joins in (("≥ 3", True), ("3", True), ("3 points", False), ("4", False)):
+        cutoff.value[:] = [cell, cell.model_copy(update={"text": print_})]
+        assert [s.id for s in cutoff_sets(record)] == [("c1 + c2 + c3" if joins else "c1 + c2")]
+
+
+def test_other_qualifiers_must_match_exactly():
+    # c3 is about a subgroup: only c1 and c2 are left.
+    run = paper(FLAGGED, more={2: {"qualifiers": [("subgroup", "women", "p0")]}}, text=["In women."])
+    assert results(run) == [("c1 + c2", "feasible")]
+    # All three about women (once in capitals): one set.
+    women = {k: {"qualifiers": [("subgroup", w, "p0")]} for k, w in enumerate(("women", "Women", "women"))}
+    assert results(paper(FLAGGED, more=women, text=["Women; in women."])) == [("c1 + c2 + c3", "infeasible")]
+
+
+def test_a_qualifier_lost_in_the_provenance_check_leaves_the_comparison_out():
+    # "men" is not printed in p0: an extraction failure, so c3 may be about
+    # other patients.
+    run = paper(FLAGGED, more={2: {"qualifiers": [("subgroup", "adults", "p0")]}}, text=["In women."])
+    assert len(run.record.failures) == 1
+    assert results(run) == [("c1 + c2", "feasible")]
+
+
+def test_another_index_test_or_none_is_no_row():
+    text = ["Test Y was also run."]
+    assert results(paper(FLAGGED, more={2: {"index_test": [("Test Y", "p0")]}}, text=text)) == [("c1 + c2", "feasible")]
+    assert results(paper(FLAGGED, more={2: {"index_test": []}})) == [("c1 + c2", "feasible")]
+
+
+def test_two_comparisons_at_one_cutoff_are_not_mapped():
+    # "≥2" and "≥2.0" (two analyses?): neither is chosen.
+    run = paper([*FLAGGED, ("≥2.0", "82%", "75%")])
+    assert results(run) == []
+    assert not_mapped(run) == [("c1 + c2 + c4 + c3", "same-cutoff", ("c2", "c4"))]
+
+
+# --- Group sizes -----------------------------------------------------------------------------
+
+def test_different_group_sizes_are_no_set():
+    own = {k: {"own": {"n_pos": n, "n_neg": "100"}} for k, n in enumerate(("100", "100", "98"))}
+    assert no_set(paper(FLAGGED, sizes={}, more=own))
+
+
+def test_sizes_printed_in_each_row():
+    own = {k: {"own": {"n_pos": "100", "n_neg": "100"}} for k in range(3)}
+    assert results(paper(FLAGGED, sizes={}, more=own)) == [("c1 + c2 + c3", "infeasible")]
+
+
+def test_a_row_without_its_own_size_needs_one_place_for_the_whole_set():
+    # c1 and c2 print 100 in their rows; c3's 100 is in a sentence that the
+    # others do not name: it may be about other patients.
+    more = {k: {"own": {"n_pos": "100", "n_neg": "100"}} for k in range(2)}
+    more[2] = {"n_pos": [("100", "p0")], "n_neg": [("100", "p0")]}
+    assert results(paper(FLAGGED, sizes={}, more=more, text=["100 cases."])) == [("c1 + c2", "feasible")]
+
+
+def test_unknown_group_sizes_are_not_mapped():
+    run = paper(FLAGGED, sizes={"n_pos": "100"})
+    assert not_mapped(run) == [("c1 + c2 + c3", "missing-group-size", ("n_neg", "n_total"))]
+
+
+def test_the_total_gives_the_other_group_size():
+    run = paper(FLAGGED, sizes={"n_pos": "100"}, text=["200 patients."],
+                more={k: {"n_total": [("200", "p0")]} for k in range(3)})
+    (call,) = [c for c in run.mapped.calls if c.check == "cutoff-table"]
+    assert (call.values["n_pos"], call.values["n_total"]) == (100, 200) and "n_neg" not in call.values
+    assert results(run) == [("c1 + c2 + c3", "infeasible")]
+
+
+# --- Variants and scale, as in the other units -----------------------------------------------
+
+def test_one_value_printed_differently_gives_a_variant_group():
+    # c3's sensitivity: 85% in the table (rises: flagged), 75% in the text
+    # (90, 80, 75: fits): it depends on the occurrence, so no result.
+    run = paper(FLAGGED, more={2: {"also": [("sensitivity", "75%", "p0")]}}, text=["It was 75%, or 86%."])
+    assert results(run) == [] and not_mapped(run) == []
+    (group,) = [g for g in run.groups if g.group.check == "cutoff-table"]
+    assert (group.group.field, group.agree) == ("c3.sensitivity", False)
+    # 86% in the text rises too: one flag.
+    run = paper(FLAGGED, more={2: {"also": [("sensitivity", "86%", "p0")]}}, text=["It was 75%, or 86%."])
+    assert results(run) == [("c1 + c2 + c3", "infeasible")]
+
+
+def test_values_on_two_scales_are_an_input_error():
+    run = paper([("≥1", "0.90", "0.60"), ("≥2", "80", "70")])
+    assert [(i, r) for i, r, _ in not_mapped(run)] == [("c1 + c2", "input-error")]
+
+
+# --- Export and counts -----------------------------------------------------------------------
+
+def test_export_writes_the_rows():
+    doc = tomllib.loads(to_toml(paper(FLAGGED).record))
+    (entry,) = [e for e in doc["check"] if e["kind"] == "cutoff-table"]
+    assert entry["rows"][0] == {"cutoff": "≥1", "sensitivity": "90%", "specificity": "60%"}
+
+
+def test_corpus_summary_counts_sets():
+    checks = summarise([paper(FLAGGED), paper([*FLAGGED, ("≥2", "82%", "75%")], name="PMC2")], [])["checks"]
+    one = {"papers": 1, "cutoff_sets": 1, "calls": 1}
+    s = checks["cutoff-table"]
+    assert (s["declaration_source"], s["flags"], s["not_mapped"]["same-cutoff"]) == ("none", one, one)
+    assert s["extracted"] == {"papers": 2, "cutoff_sets": 2, "calls": 2}

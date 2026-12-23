@@ -62,6 +62,8 @@ def to_toml(record: VerifiedRecord) -> str:
         if c.declared:
             rests = "; ".join(f"{fact}: {', '.join(where(p) for p in places)}" for fact, places in c.declared.places.items())
             lines.append(f"# declared by rule {c.declared.rule} ({rests})")
+        if c.check == "cutoff-table":
+            lines.append("# loosest cutoff first; the pipeline flags it only if the reversed order does not fit either")
         lines += [f"{name} = {_value(v)}" for name, v in c.values.items()]
         blocks.append("\n".join(lines) + "\n")
     not_mapped: list[Unmapped] = []

@@ -736,6 +736,8 @@ JATS only (`tests/fixtures/jats/`).
 docs/paper-record.md) into check calls: the **mappers** decide in code
 which printed values go into which check input (ADR 0002), one set of
 calls per comparison, for `two-by-two` and `sens-spec-ci`, and per
+set of comparisons that differ only in their cutoff, for `cutoff-table`
+(both directions of the cutoff are tried, #49), and per
 summary (a Table 1 row of descriptive statistics, #67), for
 `summary-order`, `sd-range`, `sd-or-se`, `grim` and `grimmer`, and per hypothesis test (a reported t, F,
 χ², Z, Q or r with its df, p and stated sidedness, #68), for
