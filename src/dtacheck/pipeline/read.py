@@ -37,8 +37,9 @@ Then whether the occurrences of a field agree (`agree`, #63), and which one
 the mapper uses when they do (`most_precise`), each occurrence on its
 decided scale (#66): its own `%` sign; else a stated percent (a header
 "Sensitivity (%)", passed as `stated`); else the guess from the values
-printed with neither. A stated percent that only a proportion reading fits
-is a contradiction (`scale_contradicted`), never resolved.
+printed with neither. A value below 1 printed without "%" under a stated
+percent is a contradiction (`scale_contradicted`): an input error, never
+resolved, since it could be a proportion or a small percentage.
 """
 
 from __future__ import annotations
@@ -120,7 +121,7 @@ def _measure_commas(printed: str, text: str) -> str:
 
 def decided(values: Sequence[str], stated: Sequence[bool] | None) -> list[str]:
     """Each value (already `read`) with its stated percent written on as the
-    sign a check reads: "0.8" under "Prevalence (%)" -> "0.8%". A value with
+    sign a check reads: "86" under "Sensitivity (%)" -> "86%". A value with
     its own sign, or with no stated scale, is left as it is."""
     if stated is None:
         return list(values)
@@ -210,14 +211,11 @@ def most_precise(values: Sequence[str], kind: Kind, cells: Sequence[bool],
 
 
 def scale_contradicted(values: Sequence[str], stated: Sequence[bool]) -> bool:
-    """Whether a proportion field's stated percent contradicts its other
-    places (#66): read on the decided scale, the occurrences do not agree,
-    but read with each stated value at most 1 as a proportion instead (its
-    "%" ignored), they do. "0.86" under "Sensitivity (%)" beside "86.0" or
-    "86%" is one. A lone value under "%" never is: "0.8" under
-    "Prevalence (%)" is 0.8%. Values that disagree either way are a plain
-    disagreement, for the variant rule."""
-    if agree(values, "proportion", stated) == "agree":
-        return False
-    as_proportion = [s and Reported(v).exact().lo > 1 for v, s in zip(values, stated)]
-    return as_proportion != list(stated) and agree(values, "proportion", as_proportion) == "agree"
+    """Whether a proportion field's stated percent is contradicted (#66,
+    decided 2026-12-23): some value covered by it (`stated`) is printed
+    without its own "%" and is below 1. It could be a proportion or a small
+    percentage ("0.86" under "Sensitivity (%)", "0.8" under "Prevalence
+    (%)"), so it is an input error, never resolved, alone or beside other
+    places. A value of 1 or more under "%" is a percentage ("86" -> 86%); a
+    value with its own sign is read by it ("0.86%")."""
+    return any(s and not v.endswith("%") and Reported(v).exact().lo < 1 for v, s in zip(values, stated))

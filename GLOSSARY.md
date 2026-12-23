@@ -146,7 +146,9 @@ decisions, see `README.md` and `docs/adr/`.
   decides the scale of the values it *covers* (a header cell: the cells
   below it in its columns, or along its row if it is the row label; a
   caption or table footnote: the whole table) when they carry no `%` sign;
-  only when neither says, the scale is guessed from the values. A
+  only when neither says, the scale is guessed from the values. A covered
+  value below 1 without its own `%` ("0.86" under `Sensitivity (%)`) is
+  an input error: a proportion or a small percentage, never guessed. A
   proportion is never "stated" by absence. See docs/paper-record.md.
 - **Variant group**: a check call one of whose fields has occurrences
   that do not agree: one call (a *variant*) per distinct printed value,

@@ -182,9 +182,10 @@ number reading, so it is not part of this check).
 
 A paper often states the scale once, not on each value: a column header
 "Sensitivity (%)", a row header "Prevalence, %", a caption "Values are
-percentages". Guessing the scale from the values fails for small
-percentages printed without a sign (a prevalence "0.8" meaning 0.8%), so
-the statement is extracted as a fact of its own.
+percentages". Guessing the scale from the values ignores what the paper
+says, and cannot tell a small percentage printed without a sign (a
+prevalence "0.8" meaning 0.8%) from a proportion, so the statement is
+extracted as a fact of its own.
 
 - **Shape: one list per proportion field, `<field>_scale`**
   (`sensitivity_scale`, `sensitivity_ci_lower_scale`, ...; none for
@@ -227,20 +228,20 @@ the statement is extracted as a fact of its own.
   is where it points, only not over the value.
 - **Order per value** (the mapper): (1) a `%` sign on the value; (2) a
   verified stated scale that covers it, written onto the value as the
-  sign a check reads ("0.8" -> "0.8%"); (3) the old guess, the call's one
+  sign a check reads ("86" -> "86%"); (3) the old guess, the call's one
   `percent` switch, from the values left: all above 1, percentages; all at
   most 1, proportions; a mix, an input error. Since only a percent is
   stated, a sign never contradicts a stated scale.
-- **Contradiction**: a stated percent contradicts the field's other
-  places if, on the decided scales, the occurrences do not agree, while
-  reading each stated value at most 1 as a proportion instead makes them
-  agree: "0.86" under "Sensitivity (%)" beside "86.0" or "86%". An input
-  error (marked as about the scale), never resolved. A lone value under
-  "%" never contradicts: "0.8" under "Prevalence (%)" is 0.8%, the case
-  this exists for. Values that disagree on either reading ("0.86" under
-  "%" beside "87%") are a plain disagreement, for the variant rule.
-  Across fields nothing is inferred: "0.86" alone under "Sensitivity (%)"
-  is taken as 0.86%, and the check decides whether it fits.
+- **Contradiction** (decided 2026-12-23, replacing the rule of
+  2026-12-20 that fired only against another occurrence): a value covered
+  by a stated percent, printed without its own `%` and below 1, is an
+  input error (marked as about the scale), never resolved, alone or
+  beside other places: it could be a proportion or a small percentage.
+  "0.86" under "Sensitivity (%)" and "0.8" under "Prevalence (%)" are
+  both input errors; "86" under it is 86%, and "1" is 1%; "0.86%" with
+  its own sign is 0.86%. The trade-off: a true small percentage printed
+  bare under a "%" header ("0.8" meaning 0.8%) is not checked, rather
+  than a proportion printed there by mistake giving a false flag.
 - **Agreement and precision** use each occurrence's decided scale, so a
   scale stated in a header makes bare values decidable: "86" under "%"
   and "0.86" in the text agree.
@@ -248,8 +249,9 @@ the statement is extracted as a fact of its own.
   from (`scales`: sign, stated, guess) and lists the stated scales it used
   among its sources (`sensitivity_scale: t1[0,5]`). The corpus summary
   counts, per check, the values of every call made by source, the units
-  not mapped for an input error about the scale, and the stated scales
-  not covering.
+  not mapped for an input error about the scale (`scale.input_errors`: a
+  contradiction, as above, or a guess that cannot read the values), and
+  the stated scales not covering.
 
 ### Summaries (#67)
 
