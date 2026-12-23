@@ -183,7 +183,7 @@ _FIELDS = {
     "two-by-two": set(_TWO_BY_TWO_FIELDS),
     "sens-spec-ci": set(_TWO_BY_TWO_FIELDS) | {f for f in CI_FIELDS if f.split("_ci_")[0] in ("sensitivity", "specificity")},
     # Its failures and stated scales are counted over every comparison.
-    "cutoff-table": {"sensitivity", "specificity", "n_pos", "n_neg", "n_total"},
+    "cutoff-table": {"sensitivity", "specificity", "tp", "fp", "fn", "tn", "n_pos", "n_neg", "n_total"},
     "summary-order": {"minimum", "q1", "median", "q3", "maximum", "limits"},
     "sd-range": {"sd", "minimum", "maximum", "n", "mean"},
     "sd-or-se": {"mean", "sd", "n", "limits"},

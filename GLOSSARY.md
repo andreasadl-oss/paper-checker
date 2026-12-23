@@ -146,7 +146,7 @@ decisions, see `README.md` and `docs/adr/`.
   on. See docs/paper-record.md.
 - **Cutoff set**: two or more comparisons that differ only in their
   cutoff: same index test, reference standard, other qualifiers and group
-  sizes. The unit `cutoff-table` runs on. Made by code, not listed in the
+  sizes, each printing a sensitivity, a specificity or a 2×2 cell. The unit `cutoff-table` runs on. Made by code, not listed in the
   paper record; named by its comparisons' ids joined with " + ". See
   `src/dtacheck/pipeline/cutoff_sets.py`.
 - **Summary row**: one row of descriptive statistics in a paper record (a

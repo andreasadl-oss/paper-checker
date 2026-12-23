@@ -129,7 +129,7 @@ from typing import Callable, Iterable, Literal, Mapping
 
 from dtacheck.errors import InputError
 from dtacheck.pipeline.abstract import body_first
-from dtacheck.pipeline.cutoff_sets import METRICS as CUTOFF_SET_METRICS
+from dtacheck.pipeline.cutoff_sets import VALUES as CUTOFF_ROW_VALUES
 from dtacheck.pipeline.cutoff_sets import CutoffSet, cutoff_places, cutoff_sets
 from dtacheck.pipeline.occurrences import field_kind, scale_beside, scale_covers, scale_places, stated_percent, where
 from dtacheck.pipeline.read import agree, decided, most_precise, read, scale_contradicted
@@ -467,7 +467,7 @@ def _cutoff_unit(s: CutoffSet) -> _Unit:
         places = cutoff_places(c)
         labels[f"rows[{k}].cutoff"] = next((o for o in places if o.source.kind == "cell"), places[0]).text
         cutoffs[f"{c.id}.cutoff"] = tuple(o.source for o in places)
-        for m in CUTOFF_SET_METRICS:
+        for m in CUTOFF_ROW_VALUES:
             if occ := getattr(c, m):
                 field = f"{c.id}.{m}"
                 inputs[field], present[field], owners[field] = f"rows[{k}].{m}", occ, c
@@ -658,7 +658,7 @@ _ELEMENT = re.compile(r"^(\w+)\[(\d+)\](?:\.(\w+)|\[(\d+)\])$")
 def _assemble(flat: dict[str, int | str]) -> dict[str, object]:
     """The inputs as the check takes them: list elements gathered into
     their list (`groups`: a list of {mean, sd, n}; `rows`: of {cutoff,
-    sensitivity, specificity}; `table`: rows of counts), in order, at the place of their first element."""
+    sensitivity, specificity, tp, ...}; `table`: rows of counts), in order, at the place of their first element."""
     out: dict[str, object] = {}
     for name, v in flat.items():
         m = _ELEMENT.match(name)

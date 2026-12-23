@@ -227,6 +227,44 @@ def test_the_total_gives_the_other_group_size():
     assert results(run) == [("c1 + c2 + c3", "infeasible")]
 
 
+# --- Printed cells ---------------------------------------------------------------------------
+#
+# With 30 cases, a sensitivity printed "0.9" is TP 26 to 28 (0.85 to 0.95 of
+# 30: 25.5 to 28.5).
+THIRTY = {"n_pos": "30", "n_neg": "100"}
+
+
+def test_the_cells_printed_at_a_cutoff_narrow_its_row():
+    # TP 26 to 28 at every cutoff: they fit. With TP 26 printed at >= 1 and 27
+    # at >= 2, and TN 60, 70: TP rises at the stricter cutoff. In the other
+    # direction TN 70, 60 falls. A flag, though each row fits a table.
+    rows = [("≥1", "0.9", "0.60"), ("≥2", "0.9", "0.70")]
+    assert results(paper(rows, sizes=THIRTY)) == [("c1 + c2", "feasible")]
+    cells = {0: {"tp": [("26", "p0")]}, 1: {"tp": [("27", "p0")]}}
+    run = paper(rows, sizes=THIRTY, more=cells, text=["TP was 26 and 27."])
+    assert results(run) == [("c1 + c2", "infeasible")]
+    (call,) = [c for c in run.mapped.calls if c.check == "cutoff-table"]
+    assert call.values["rows"] == [{"cutoff": "≥1", "sensitivity": "0.9", "specificity": "0.60", "tp": 26},
+                                   {"cutoff": "≥2", "sensitivity": "0.9", "specificity": "0.70", "tp": 27}]
+    assert run.to_json()["flagged_items"] == ["c1 + c2"]
+
+
+def test_a_row_of_cells_alone_joins_a_set():
+    # c3 prints TP 85 and TN 80, no metric: 90, 80, 85 as in the first example.
+    alone = {2: {"sensitivity": [], "specificity": [], "tp": [("85", "p0")], "tn": [("80", "p0")]}}
+    run = paper(FLAGGED, more=alone, text=["At ≥3: TP 85, TN 80."])
+    assert results(run) == [("c1 + c2 + c3", "infeasible")]
+    fits = {2: {"sensitivity": [], "specificity": [], "tp": [("75", "p0")], "tn": [("80", "p0")]}}
+    assert results(paper(FLAGGED, more=fits, text=["At ≥3: TP 75, TN 80."])) == [("c1 + c2 + c3", "feasible")]
+
+
+def test_group_sizes_in_the_row_of_the_cells_count_as_the_rows_own():
+    # c3's only values are cells, printed in the table beside its group sizes.
+    own = {k: {"own": {"n_pos": "100", "n_neg": "100"}} for k in range(2)}
+    own[2] = {"own": {"n_pos": "100", "n_neg": "100", "tp": "85", "tn": "80"}, "sensitivity": [], "specificity": []}
+    assert results(paper(FLAGGED, sizes={}, more=own)) == [("c1 + c2 + c3", "infeasible")]
+
+
 # --- Variants and scale, as in the other units -----------------------------------------------
 
 def test_one_value_printed_differently_gives_a_variant_group():

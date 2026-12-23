@@ -1,13 +1,14 @@
 """The sets of comparisons a `cutoff-table` call runs on (issue #49, round 4).
 
-A paper that prints one test's sensitivity and specificity at several
+A paper that prints one test's accuracy at several
 cutoffs has one comparison per cutoff (docs/paper-record.md), so this
 check's unit is no single item but a **cutoff set**: two or more
 comparisons that differ only in their cutoff. No declaration is needed
 (ADR 0015, source none): that they are the same patients is read from what
 is printed. A comparison joins a set if:
 
-- it prints a sensitivity or a specificity, and names an index test and a
+- it prints a sensitivity, a specificity or a cell of its 2x2 table (TP, FP,
+  FN, TN; a cell alone is enough), and names an index test and a
   reference standard, both the same as the others' (every print,
   normalised, in any letter case);
 - it has one cutoff, a number with an optional sign and unit ("≥ 5",
@@ -25,7 +26,7 @@ cutoff (">= 5" and "> 5" too) are perhaps two analyses: the set is not
 mapped (`same-cutoff`), and neither is chosen. Leaving a comparison out can
 never cause a flag: it only takes a row away from the order tested.
 
-Only sensitivity and specificity are used: a PPV or NPV may be for another
+Only sensitivity, specificity and the printed cells are used: a PPV or NPV may be for another
 prevalence, and is `two-by-two`'s to test.
 """
 
@@ -42,9 +43,9 @@ from dtacheck.reported import Reported
 from dtacheck.schema.provenance import Verified, VerifiedRecord, normalise, place
 from dtacheck.schema.record import Comparison
 
-__all__ = ["METRICS", "CutoffSet", "cutoff_sets"]
+__all__ = ["VALUES", "CutoffSet", "cutoff_sets"]
 
-METRICS = ("sensitivity", "specificity")
+VALUES = ("sensitivity", "specificity", "tp", "fp", "fn", "tn")  # what a row gives the check
 _SIZES = ("n_pos", "n_neg", "n_total")
 _SIZE_PAIRS = (("n_pos", "n_neg"), ("n_pos", "n_total"), ("n_neg", "n_total"))
 
@@ -108,7 +109,7 @@ def _in_own_row(size: Verified, c: Comparison[Verified]) -> bool:
     a = size.source
     return a.kind == "cell" and any(
         b.kind == "cell" and b.table == a.table and (b.row == a.row or b.col == a.col)
-        for m in METRICS for o in getattr(c, m) for b in [o.source])
+        for m in VALUES for o in getattr(c, m) for b in [o.source])
 
 
 def _size(o: Verified) -> str:
@@ -148,7 +149,7 @@ def cutoff_sets(record: VerifiedRecord) -> list[CutoffSet]:
     for c in record.comparisons:
         cutoff = _cutoff(c)
         if (cutoff is None or c.id in incomplete or not c.index_test or not c.reference_standard
-                or not any(getattr(c, m) for m in METRICS)):
+                or not any(getattr(c, m) for m in VALUES)):
             continue
         direction, number, unit = cutoff
         others = tuple(sorted((q.kind, tuple(sorted(_names(q.value)))) for q in c.qualifiers if q.kind != "cutoff"))

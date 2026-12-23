@@ -475,7 +475,7 @@ pointing into `tests/fixtures/jats/frequencies.xml` (invented, on the
 examples agreed on #49).
 
 - **One entry per table**, not one per cell: listing every cell costs about
-  20 times the output and is too much to label by hand. Counts and
+  15 times the output and is too much to label by hand. Counts and
   percentages in running text are not extracted.
 - **Reading the cells** (`provenance.py`, after the places are checked): a
   row is a count with its percentage, "45 (30.0)", "45/144 (31.2%)" or
@@ -678,8 +678,9 @@ correctly).
     be 1 or 1000, so it is not read), if a qualifier of it was lost in the
     provenance check, or if its group sizes are neither in its own table row
     or column nor at one place the whole set shares. Both group sizes must
-    be known: a total alone is not enough. Only sensitivity and specificity
-    are used. Two comparisons at one cutoff: the set is not mapped
+    be known: a total alone is not enough. Only sensitivity, specificity and
+    the printed cells (TP, FP, FN, TN) are used; a comparison that prints
+    only cells may join a set. Two comparisons at one cutoff: the set is not mapped
     (`same-cutoff`).
 20. **The abstract is read, the body goes first (#56; signed off
     2026-12-23)**: replaces the rule that a pointer into the abstract fails.
