@@ -27,7 +27,7 @@ mapper.py: here for frequency rows, in summary_rules.py for summaries.
 **`n-percent`** (rule 1: `binary_data` for `grim-percentage`). A frequency
 row's percentage is a count over a number of participants when:
 
-- one table cell prints the count and the percentage and nothing else
+- one table cell of the body prints the count and the percentage and nothing else
   ("45 (30.0)", "45/144 (31.2%)", "30.0% (45)");
 - a header over it, its row's label, a heading above it that prints its
   variable, or the table's caption or a footnote says "n (%)" or an
@@ -79,7 +79,7 @@ Blocker = Literal[
 # summaries.
 _BLOCKERS: Mapping[Blocker, str] = {
     "no-count": "the percentage is printed without its count",
-    "not-in-one-cell": "no table cell prints both the count and the percentage",
+    "not-in-one-cell": "no table cell in the body prints both the count and the percentage",
     "cell-format": "the cell prints more than a count and its percentage",
     "footnote": "the cell or its row label cites a footnote that does not state n (%)",
     "no-n-percent": "no header, row label, caption or footnote over the cell states n (%)",
@@ -255,7 +255,8 @@ def n_percent(row: FrequencyRow[Verified], facts: Facts, values: Mapping[str, st
     if not row.count:
         return _blocked("no-count")
     at = {o.source: o for o in row.percentage}
-    pairs = [(o, at[o.source]) for o in row.count if isinstance(o.source, CellPointer) and o.source in at]
+    pairs = [(o, at[o.source]) for o in row.count
+             if isinstance(o.source, CellPointer) and not o.abstract and o.source in at]
     if not pairs:
         return _blocked("not-in-one-cell")
     found = [_n_percent_at(row, facts, values, *pair) for pair in pairs]

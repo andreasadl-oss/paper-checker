@@ -213,7 +213,7 @@ def test_corpus_summary_counts_summary_order(corpus):
     assert s == {
         "declaration_source": "none or rule",
         "present": None,
-        "extraction_failures": {"absent": 0, "no-such-target": 0, "not-body": 0, "image-table": 0, "duplicate": 0,
+        "extraction_failures": {"absent": 0, "no-such-target": 0, "image-table": 0, "duplicate": 0,
                                 "not-a-scale": 0},
         "extracted": units(6),
         "not_mapped": {"input-error": zero(), "occurrences-differ": zero(),

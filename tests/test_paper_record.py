@@ -125,7 +125,7 @@ def test_comparison_ids_are_unique():
 
 # --- Example records --------------------------------------------------------------------
 # Invented records on invented documents (tests/fixtures/records/README.md).
-# Each is written by hand, lists every place in the body where a value is
+# Each is written by hand, lists every place where a value is
 # printed, and verifies against its document with no failure.
 FIXTURES = Path(__file__).parent / "fixtures"
 EXAMPLES = {

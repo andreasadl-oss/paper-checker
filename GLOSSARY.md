@@ -187,6 +187,10 @@ decisions, see `README.md` and `docs/adr/`.
   more than one point (`86%` and `86.0`; not `86%` and `87%`); the scale
   is *undecidable* if values printed with neither `%` nor a stated scale
   lie on both sides of 1 (`86` and `0.86`). See docs/paper-record.md.
+- **Abstract and body disagree**: a value printed in both whose print in the
+  abstract fits none in the body ("88%" and "86.7%"; not "87%" and "86.7%").
+  The checks use the body's value. Listed and counted apart: never a flag,
+  no variant group. See `src/dtacheck/pipeline/abstract.py`.
 - **Stated scale**: a place where the paper states that a field's values
   are percentages (a header `Sensitivity (%)`, a caption "values are
   percentages"), extracted with its pointer and checked like a value. It

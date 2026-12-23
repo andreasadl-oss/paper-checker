@@ -150,7 +150,7 @@ def test_corpus_summary_counts_grim_percentage(corpus):
     assert s == {
         "declaration_source": "rule",
         "present": None,
-        "extraction_failures": {"absent": 0, "no-such-target": 0, "not-body": 0, "image-table": 0, "duplicate": 0,
+        "extraction_failures": {"absent": 0, "no-such-target": 0, "image-table": 0, "duplicate": 0,
                                 "not-a-scale": 0},
         "extracted": units(15),
         "not_mapped": {"input-error": units(0), "occurrences-differ": units(0), "not-declared": units(3),

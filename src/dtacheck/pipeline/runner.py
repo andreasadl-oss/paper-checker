@@ -26,7 +26,11 @@ bump):
   printed two or more times, how many agree, disagree or are
   undecidable, and each disagreement with its occurrences. Never a tier,
   flag or note (ADR 0003, 0013); the first assumption on a disagreement
-  is an extraction error.
+  is an extraction error;
+- also per paper `abstract_and_body` (#56; `abstract.py`): the values printed in
+  both the abstract and the body, how many agree, disagree or are
+  undecidable, and each disagreement. The body's value is the one used;
+  a disagreement is no flag either, and makes no variant group.
 
 **Variant groups** (mapper.py; decided 2026-12-20). Every variant of a
 group is run. If every variant gives a result and all give the same tier,
@@ -103,7 +107,8 @@ none where `two-by-two` has flagged one of its comparisons.
 Also the inventory's own counts (`inventory`, see inventory.py; null
 without one), the extraction failures, overall and per check (occurrences in the
 fields the check takes), and `occurrence_agreement` (experimental): the
-agreement counts over the corpus and per paper.
+agreement counts over the corpus and per paper; `abstract_and_body` the same
+for the values printed in both the abstract and the body.
 """
 
 from __future__ import annotations
@@ -119,6 +124,7 @@ from dtacheck.adapters.jats import Document, parse_jats
 from dtacheck.checks.cutoff_table import CutoffTableResult
 from dtacheck.cli import Outcome, evaluate, results_document
 from dtacheck.errors import InputError
+from dtacheck.pipeline.abstract import AbstractAgreement, body_first, compare
 from dtacheck.pipeline.agreement import Diagnostic, diagnose
 from dtacheck.pipeline.export import entries
 from dtacheck.pipeline.inventory import Inventory
@@ -275,12 +281,13 @@ class PaperRun:
     reported variant), in unit order."""
 
     name: str  # the record file's stem
-    record: VerifiedRecord
+    record: VerifiedRecord  # without the abstract's values that the body replaces (#56)
     mapped: Mapped
     outcomes: tuple[tuple[Call, Outcome], ...]
     input_errors: tuple[tuple[Call, str], ...]
     groups: tuple[GroupRun, ...] = ()
     agreement: Diagnostic | None = None  # experimental (#63), apart from results
+    abstract: AbstractAgreement | None = None  # abstract against body (#56), apart from results
 
     def _group(self, unit: Call | VariantGroup) -> GroupRun | None:
         key = (unit.item, unit.check, unit.metric)
@@ -343,6 +350,8 @@ class PaperRun:
         ]
         if self.agreement is not None:
             doc["occurrence_agreement"] = self.agreement.to_json()
+        if self.abstract is not None:
+            doc["abstract_and_body"] = self.abstract.to_json()
         return doc
 
 
@@ -375,7 +384,8 @@ def run_paper(name: str, record: PaperRecord, document: Document) -> PaperRun:
     """Verify, map and run one paper. A call the check refuses (an input
     error) is kept apart; the others still run. Every variant of a group
     is run (see the module docstring)."""
-    verified = verify(record, document)
+    everything = verify(record, document)
+    verified = body_first(everything)
     mapped = map_record(verified)
     outcomes: list[tuple[Call, Outcome]] = []
     errors: list[tuple[Call, str]] = []
@@ -401,7 +411,8 @@ def run_paper(name: str, record: PaperRecord, document: Document) -> PaperRun:
                 chosen = group.variants[group.reported[0]]
                 assert isinstance(chosen.variant, Call) and chosen.outcome is not None
                 outcomes.append((chosen.variant, chosen.outcome))
-    return PaperRun(name, verified, mapped, tuple(outcomes), tuple(errors), tuple(groups), diagnose(verified))
+    return PaperRun(name, verified, mapped, tuple(outcomes), tuple(errors), tuple(groups), diagnose(verified),
+                    compare(everything))
 
 
 # --- Summary ---------------------------------------------------------------------------------
@@ -546,6 +557,18 @@ def _agreement_summary(runs: list[PaperRun]) -> dict[str, object]:
     }
 
 
+def _abstract_summary(runs: list[PaperRun]) -> dict[str, object]:
+    """The values printed in both the abstract and the body (#56), over the
+    corpus and per paper. Apart from the checks' counts: never a flag."""
+    found = [(run.name, run.abstract) for run in runs if run.abstract is not None]
+    return {
+        "papers": sum(1 for _, a in found if a.both),
+        "papers_with_disagreement": sum(1 for _, a in found if a.disagreements),
+        **{k: sum(a.counts()[k] for _, a in found) for k in ("both", "agree", "disagree", "undecidable")},
+        "by_paper": [{"paper": name, **a.counts()} for name, a in found],
+    }
+
+
 def summarise(runs: list[PaperRun], not_read: list[dict[str, str]],
               inventories: list[Inventory] | None = None) -> dict[str, object]:
     """The corpus summary of the papers run, and of the records not read;
@@ -566,6 +589,7 @@ def summarise(runs: list[PaperRun], not_read: list[dict[str, str]],
         "checks": {check: _check_summary(check, runs, inventories) for check in CHECKS},
         "inventory": None if inventories is None else summarise_inventories(inventories),
         "occurrence_agreement": _agreement_summary(runs),
+        "abstract_and_body": _abstract_summary(runs),
         "not_read": not_read,
     }
 

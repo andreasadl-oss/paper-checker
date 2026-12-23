@@ -111,7 +111,7 @@ def figure_hrefs(xml: bytes) -> list[str]:
     """The image files a JATS article points to from figures and from
     tables printed as images (`<graphic>` in `<fig>` or `<table-wrap>`),
     in document order, without repeats. Inline graphics and supplements are
-    left out: v1 reads the body only."""
+    left out: v1 does not read them."""
     root = ET.fromstring(xml)
     found: list[str] = []
     for parent in root.iter():

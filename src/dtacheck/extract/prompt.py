@@ -36,7 +36,7 @@ INSTRUCTIONS = """\
 You extract the numbers a diagnostic test accuracy study prints into a paper record. You
 copy; you do not judge, check, compute, round or convert anything.
 
-The document is the body of one paper: its paragraphs (each with an id), its tables (each
+The document is the abstract and the body of one paper: their paragraphs (each with an id), its tables (each
 cell with its row and column, counted from 0, header rows included), table footnotes (each
 with an id), and table and figure captions.
 
@@ -53,8 +53,10 @@ n_pos (participants with the target condition by the reference standard), n_neg
 specificity, ppv, npv, accuracy, prevalence, and the lower and upper limits of their 95%
 confidence intervals (for example sensitivity_ci_lower and sensitivity_ci_upper).
 
-Each field is a list of occurrences: every place in the document where that value is
-printed for that comparison, each place once. An occurrence is
+Each field is a list of occurrences: every place in the document, the abstract included, where
+that value is printed for that comparison, each place once. A result the abstract repeats
+belongs to the comparison (or other item) the body prints it for: add the place there, also
+if the numbers differ, and do not make a second one. An occurrence is
 - text: the value exactly as printed at that place. Copy the characters: keep the decimal
   mark and a % sign as printed, do not turn a percentage into a proportion. Give each CI
   limit on its own: from "0.70 to 0.94" the lower limit is "0.70" and the upper "0.94".
@@ -191,19 +193,17 @@ def _table(t: Table) -> list[str]:
 
 
 def render(document: Document) -> str:
-    """The normalised document as the model reads it: the body's paragraphs,
-    tables (cells by row and column, footnotes, captions) and figure
-    captions, each with the id a pointer uses. The abstract is left out
-    (v1 reads the JATS body only)."""
+    """The normalised document as the model reads it: the paragraphs of
+    the abstract and the body, marked which, the tables (cells by row and column, footnotes, captions) and figure
+    captions, each with the id a pointer uses."""
     sections = {s.id: s for s in document.sections}
-    body = {s.id for s in document.sections if s.part == "body"}
     blocks: list[list[str]] = [[f"TITLE: {document.title}"]]
     for p in document.paragraphs:
-        if p.section in body:
-            blocks.append([f"PARAGRAPH {p.id} (section: {sections[p.section].title or p.section}):", p.text])
+        s = sections[p.section]
+        place = "abstract, section" if s.part == "abstract" else "section"
+        blocks.append([f"PARAGRAPH {p.id} ({place}: {s.title or s.id}):", p.text])
     for t in document.tables:
-        if t.section is None or t.section in body:
-            blocks.append(_table(t))
+        blocks.append(_table(t))
     for f in document.figures:
         blocks.append([f"FIGURE {f.id}" + (f" ({f.label})" if f.label else ""), f"CAPTION: {f.caption}"])
     return "\n\n".join("\n".join(b) for b in blocks) + "\n"

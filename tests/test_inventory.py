@@ -299,7 +299,7 @@ def test_a_corpus_inventory_writes_one_file_per_paper_and_counts_them(papers, tm
         "roc_curve": 2,
         "roc_without_printed_values": {"papers": 1, "unknown": 0},
         "failures": {"papers": 1, "places": 2,
-                     "by_reason": {"absent": 1, "no-such-target": 0, "not-body": 0, "image-table": 0,
+                     "by_reason": {"absent": 1, "no-such-target": 0, "image-table": 0,
                                    "duplicate": 0, "not-a-scale": 0, "not-an-image-table": 1,
                                    "not-a-supplement": 0}},
     }

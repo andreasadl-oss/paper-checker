@@ -5,9 +5,10 @@ An occurrence is kept only if its printed string, normalised, occurs as a
 token in exactly the cell, paragraph, table footnote or caption it points
 to, normalised the same way. Otherwise it is dropped as an **extraction
 failure**, with a reason, and counted; the field's other occurrences stay.
-It is never repaired and never looked for elsewhere. Only the JATS body is
-read (spec #54): a pointer into the abstract fails, and so does a pointer
-into a cell of a table printed only as an image.
+It is never repaired and never looked for elsewhere. The abstract and the
+body are read (#56); an occurrence in the abstract is marked (`abstract`),
+since the body's value goes before it (pipeline/abstract.py). A pointer into
+a cell of a table printed only as an image fails.
 
 A stated scale (`<field>_scale`, issue #66) is checked the same way, and
 must also state a percent ("%" not right after a digit, or "percent"):
@@ -137,8 +138,8 @@ def place(o: Printed) -> tuple[Pointer, str]:
 
 # --- Results ---------------------------------------------------------------------------------
 
-Reason = Literal["absent", "no-such-target", "not-body", "image-table", "duplicate", "not-a-scale"]
-REASONS: tuple[Reason, ...] = ("absent", "no-such-target", "not-body", "image-table", "duplicate", "not-a-scale")
+Reason = Literal["absent", "no-such-target", "image-table", "duplicate", "not-a-scale"]
+REASONS: tuple[Reason, ...] = ("absent", "no-such-target", "image-table", "duplicate", "not-a-scale")
 
 # What states a percent scale (issue #66): "percent" in any case
 # ("percentages", "Percent"), or a "%" not right after a digit ("(%)", ", %";
@@ -181,6 +182,7 @@ class Verified(Printed):
     # stub; `Table.label_columns`). Only these carry a scale to other cells.
     header: bool = False
     row_label: bool = False
+    abstract: bool = False  # printed in the abstract, not the body (#56)
     # The whole text of the cell, paragraph, footnote or caption, and for a
     # body cell what the table says around it: for the rules (issue #49).
     context: str | None = None
@@ -256,18 +258,12 @@ class VerifiedRecord(_Model):
 
 def _target(source: Pointer, doc: Document) -> str | Reason:
     """The text a pointer points to, or why there is none to read."""
-    parts = {s.id: s.part for s in doc.sections}
     try:
         if isinstance(source, TextPointer):
-            p = doc.paragraph(source.paragraph)
-            return p.text if parts.get(p.section) == "body" else "not-body"
+            return doc.paragraph(source.paragraph).text
         if isinstance(source, FigureCaptionPointer):
-            # The adapter gives a figure no section: its caption counts as body.
             return next(f.caption for f in doc.figures if f.id == source.figure)
         table = doc.table(source.table)
-        # A table outside any section (floats-group, back) counts as body.
-        if table.section is not None and parts.get(table.section) != "body":
-            return "not-body"
         if isinstance(source, CaptionPointer):
             return table.caption
         if isinstance(source, CellPointer):
@@ -277,6 +273,15 @@ def _target(source: Pointer, doc: Document) -> str | Reason:
         return table.footnote(source.footnote).text
     except (KeyError, StopIteration):
         return "no-such-target"
+
+
+def _in_abstract(source: Pointer, doc: Document) -> bool:
+    """Whether a place (one that exists) is in the abstract. A figure, and a
+    table outside any section (floats-group, back), count as body."""
+    if isinstance(source, FigureCaptionPointer):
+        return False
+    section = doc.paragraph(source.paragraph).section if isinstance(source, TextPointer) else doc.table(source.table).section
+    return any(s.id == section and s.part == "abstract" for s in doc.sections)
 
 
 _N_EQUALS = re.compile(r"\b[nN]\s*=\s*\d")
@@ -329,7 +334,7 @@ def _check(occurrence: Printed, doc: Document, scale: bool = False) -> Verified 
         around = _around(table, c.row, c.col)
     return Verified(text=occurrence.text, source=occurrence.source, start=start, end=end,
                     found=target[start:end], slots=slots, header=header, row_label=row_label,
-                    context=target, around=around)
+                    abstract=_in_abstract(src, doc), context=target, around=around)
 
 
 def check_occurrence(occurrence: Printed, document: Document) -> Verified | Reason:

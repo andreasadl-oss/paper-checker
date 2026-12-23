@@ -117,7 +117,7 @@ class CellPointer(_Model):
 
 
 class TextPointer(_Model):
-    """A body paragraph. The extractor gives no offsets; the provenance check
+    """A paragraph of the abstract or the body. The extractor gives no offsets; the provenance check
     finds the span."""
     kind: Literal["text"] = "text"
     paragraph: str

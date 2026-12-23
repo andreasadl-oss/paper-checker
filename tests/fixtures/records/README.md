@@ -2,7 +2,7 @@
 
 Invented paper records (issue #43; ADR 0010): every number, name and
 sentence is made up, and each record points into an invented JATS fixture
-in `tests/fixtures/jats/`. Each lists every place in the body where a
+in `tests/fixtures/jats/`. Each lists every place where a
 value is printed, and verifies against its document with no extraction
 failure. The shape is described in `docs/paper-record.md`.
 

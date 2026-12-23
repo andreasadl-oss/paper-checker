@@ -726,8 +726,8 @@ with `--figures`, because the URL they come from is not yet verified
 written under `data/private/corpus/`, which is never committed (ADR 0010,
 0011).
 `adapters/jats.py` turns a JATS article into the normalised document
-that extraction reads and provenance points into: sections and
-paragraphs with ids and character offsets, table cells addressed by
+that extraction reads and provenance points into, the abstract and the
+body: sections and paragraphs with ids and character offsets, table cells addressed by
 (table, row, column) with their headers, spans and footnotes, and tables
 printed only as images, figures and supplements listed but not read. Its tests use hand-written
 JATS only (`tests/fixtures/jats/`).
@@ -770,7 +770,9 @@ a corpus summary (papers with at least one flag, flagged items, and
 counts per check: extracted, not mapped by reason,
 variant groups, mapped, checked, per tier, per note, flags) under `data/private/pipeline/results/`,
 with an experimental count of fields whose occurrences agree, disagree
-or cannot be compared (#63; a pipeline diagnostic, never a flag).
+or cannot be compared (#63; a pipeline diagnostic, never a flag), and a
+count of the values the abstract prints otherwise than the body (#56; the
+body's value is used, the abstract's only where the body prints none).
 `python -m dtacheck.pipeline.inventory PAPERS --model M` takes each
 paper's **inventory** (#47; GLOSSARY): what it contains, apart from
 extraction, for the denominators. Tables printed only as images,

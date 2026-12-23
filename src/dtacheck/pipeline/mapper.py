@@ -124,6 +124,7 @@ from fractions import Fraction
 from typing import Callable, Literal, Mapping
 
 from dtacheck.errors import InputError
+from dtacheck.pipeline.abstract import body_first
 from dtacheck.pipeline.cutoff_sets import METRICS as CUTOFF_SET_METRICS
 from dtacheck.pipeline.cutoff_sets import CutoffSet, cutoff_places, cutoff_sets
 from dtacheck.pipeline.occurrences import field_kind, scale_covers, scale_places, stated_percent, where
@@ -664,7 +665,9 @@ def map_record(record: VerifiedRecord) -> Mapped:
     """The check calls and variant groups for a verified paper record, and
     the extracted units that give none: the comparisons' units, then the
     summaries' (#67), the tests' (#68), the regression rows' (#69), the
-    frequency rows' (#49) and the cutoff sets' (#49)."""
+    frequency rows' (#49) and the cutoff sets' (#49). A value in the abstract
+    is used only where the body prints none (#56, abstract.py)."""
+    record = body_first(record)
     summaries = {s.id: s for s in record.summaries}
     facts = Facts(record)
     scaled: list[Comparison[Verified] | FrequencyRow[Verified]] = [*record.comparisons, *record.frequencies]

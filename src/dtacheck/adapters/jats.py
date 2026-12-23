@@ -18,9 +18,9 @@ points into, so every piece of it has a stable address:
 
 A table printed only as an image (`<graphic>` in `<table-wrap>`, no
 `<table>`) is recorded with `kind = "image"` and its file, not dropped.
-Figures and supplementary material are listed, never read (v1 reads the
-JATS body only; the abstract is kept as its own section, `part =
-"abstract"`).
+Figures and supplementary material are listed, never read. v1 reads the
+abstract and the body (#56); the abstract is a section of its own, `part =
+"abstract"`.
 
 Text is kept as printed apart from whitespace, which is collapsed; no
 other normalisation happens here (provenance does its own, ADR 0008).

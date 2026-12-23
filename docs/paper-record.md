@@ -24,8 +24,8 @@ separate population field: a subgroup qualifier, or `other`, says which
 patients a comparison is about (e.g. "patients with a valid index test
 result"); without one it is the whole study.
 
-Each field lists **every place in the body where its value is printed**:
-table cell, body text, table footnote, caption. Each such **occurrence** is
+Each field lists **every place in the abstract and the body where its value
+is printed**: table cell, body text, table footnote, caption. Each such **occurrence** is
 the text as the paper prints it at that place, plus a pointer to the
 place, and is checked on its own. An empty list means the value is absent
 (not printed). Occurrences in one field are distinct places: a place is a
@@ -154,12 +154,10 @@ reader's values printed only in the text (`text_only.json`).
 `verify(record, document) -> VerifiedRecord`. For each occurrence:
 
 1. Resolve the pointer. A table, row, column, paragraph, footnote or
-   figure that does not exist is `no-such-target`. A paragraph, or a
-   table (its cells, footnotes and caption), in the abstract
-   (`Section.part == "abstract"`) is `not-body`: v1 reads the JATS body
-   only. A table outside any section (`floats-group`, `back`) counts as
-   body, and so does a figure caption (the adapter gives figures no
-   section). A cell pointer into a table printed only as an image
+   figure that does not exist is `no-such-target`. The abstract is read like
+   the body, and an occurrence there is marked (`abstract`; #56, below). A
+   table outside any section (`floats-group`, `back`) counts as body, and so
+   does a figure caption (the adapter gives figures no section). A cell pointer into a table printed only as an image
    (`Table.kind == "image"`) is `image-table`: it has no cells to read.
    Its caption and footnotes are text and are read as usual.
 2. **Normalise** the printed string and the target text the same way:
@@ -184,13 +182,35 @@ and the field keeps its other occurrences. A field whose occurrences all
 fail is absent. Nothing is repaired or searched for elsewhere. A qualifier
 none of whose occurrences passes is dropped from its item, and its
 failures name the item. `VerifiedRecord.failure_counts()` gives the
-failures in the paper per reason (`absent`, `no-such-target`, `not-body`,
+failures in the paper per reason (`absent`, `no-such-target`,
 `image-table`, `duplicate`, `not-a-scale` (#66)), for the denominators beside the inventory (#47).
 
 `VerifiedRecord.values()` gives the verified occurrences per comparison
 and field. The mappers (#46) read values from it, and whether a value's
 occurrences agree with each other is decided there (#63, below; it needs
 number reading, so it is not part of this check).
+
+### The abstract beside the body (#56)
+
+Decided 2026-12-23 (`src/dtacheck/pipeline/abstract.py`; it replaces the
+rule that only the body is read):
+
+- **The body goes first.** The checks use the body's value, and the
+  abstract's only where the body prints none. A value printed in both
+  counts once: the body's places alone decide the value used, the variants
+  and the experimental agreement diagnostic. A name and a qualifier likewise.
+- **Abstract and body disagree.** Each value printed in both is compared
+  (`agree`): "87%" in the abstract and "86.7%" in the body agree, "88%" and
+  "86.7%" do not. A disagreement is listed per paper and counted in the
+  corpus summary (`abstract_and_body`), apart from the results: never a tier
+  or a flag, and no variant group.
+- **Counts are not mixed.** A count in the abstract is used only if the body
+  prints no count for that item. "75 patients were enrolled" beside 30 + 40
+  analysed in a table is no error, but 30 + 40 ≠ 75 would be flagged as one.
+- **Places that state a fact** for a rule or a test (`limits`, `scoring`,
+  `paired`) are read in both. `sidedness` goes by the body first, since two
+  places that differ would make variants. A table in the abstract never
+  declares a frequency row.
 
 ### The stated scale (#66)
 
@@ -634,3 +654,8 @@ correctly).
     be known: a total alone is not enough. Only sensitivity and specificity
     are used. Two comparisons at one cutoff: the set is not mapped
     (`same-cutoff`).
+20. **The abstract is read, the body goes first (#56; signed off
+    2026-12-23)**: replaces the rule that a pointer into the abstract fails.
+    See "The abstract beside the body (#56)". Stricter than agreed and
+    awaiting sign-off: a count in the abstract is used only if the body
+    prints no count for that item.

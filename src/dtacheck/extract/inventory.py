@@ -67,7 +67,7 @@ class Hint(_Model):
 
 class InventoryOutput(_Model):
     """What the model returns: for each quantity and statement, the places
-    it is printed in the body (one place per table or paragraph is
+    it is printed in the abstract or the body (one place per table or paragraph is
     enough), and the image-only tables and supplements whose captions
     name a quantity."""
     two_by_two: list[Printed] = Field(default_factory=list)
@@ -100,7 +100,7 @@ You take an inventory of what a diagnostic test accuracy study prints. You do no
 every value, judge or compute anything: for each kind of thing below, say where in the
 document it is printed.
 
-The document is the body of one paper: its paragraphs (each with an id), its tables (each
+The document is the abstract and the body of one paper: their paragraphs (each with an id), its tables (each
 cell with its row and column, counted from 0, header rows included), table footnotes, table
 and figure captions, and the supplementary files it lists. Some tables are printed only as
 an image: only their caption is shown.
