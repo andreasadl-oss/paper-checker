@@ -11,7 +11,8 @@ preregistration is frozen, a documented deviation after):
   #67; one per test-statistic check, as it is named, #68: `independent_t`,
   `paired_t`, `one_way_anova`, `chi_squared`, `f_to_p`, `z_or_q`,
   `statistic_to_p`; `regression`, a coefficient with its SE, statistic or
-  p, #69): its **form**, the first that
+  p, #69; `grim_percentage`, a count of participants with its percentage
+  and the group's size, #49): its **form**, the first that
   holds of `table` (printed in a table's cells), `text` (in a paragraph,
   footnote or caption), `image` (only named in the caption of a table
   printed as an image), `supplement` (only named in a supplement's

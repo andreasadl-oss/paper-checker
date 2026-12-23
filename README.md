@@ -202,6 +202,7 @@ dtacheck grim --mean 3.51 --n 30 --integer-data
 dtacheck grimmer --mean .90 --sd 1.87 --n 30 --integer-data
 dtacheck grim-percentage --percentage 49.1% --n 160 --binary-data
 dtacheck grim-percentage --percentage 49.1% --max-n 161 --binary-data
+dtacheck grim-percentage --percentage 29.0% --count 45 --max-n 150 --denominators 155 300 --binary-data
 dtacheck debit --mean 0.01 --sd 0.75 --n 2988 --binary-data
 dtacheck scatter-count --markers 26 --n 25 --one-sample
 dtacheck scatter-stats --marker 1 10 --marker 2 20 --marker 3 30 --overlap 4 40 0 0 \
@@ -586,6 +587,13 @@ result is NOT_CHECKABLE; the n are still listed. Like GRIM, it runs only
 when you declare the data binary (`--binary-data`, or `binary_data = true`
 in a file): the percentage is a count out of n, never a mean percentage,
 a percent change, or a weighted or imputed share.
+When the paper prints the count too ("45 (30.0%)"), give it as `count`:
+only the denominator is then open. Say which ones you accept: `n` accepts
+n alone; `max_n` accepts every whole number from the count up to it (some
+participants may be missing, so enter the group's size); `denominators`
+(`[155, 300]` in a file) adds others, such as the row total of a row
+percentage or the whole sample. It is flagged only if the count over none
+of them gives the printed percentage.
 DEBIT takes the mean (a proportion, `"0.41"`) and SD of a variable coded
 0/1, with n. Some whole count of ones must give the mean, and its SD must
 round to the printed one with the denominator n − 1 or n (papers rarely
@@ -733,7 +741,13 @@ summary (a Table 1 row of descriptive statistics, #67), for
 χ², Z, Q or r with its df, p and stated sidedness, #68), for
 `independent-t`, `paired-t`, `one-way-anova`, `chi-squared`, `f-to-p`,
 `z-or-q` and `statistic-to-p`, and per regression row (a coefficient with
-its SE, statistic, df and p, #69), for `regression`. Decimal commas
+its SE, statistic, df and p, #69), for `regression`, and per frequency
+row (a count with its percentage, "45 (30.0)", #49), for
+`grim-percentage`. That check needs a declaration, which a **rule**
+derives (`pipeline/rules.py`, ADR 0015): code tests the words quoted from
+the paper ("n (%)") and what the table says around the cell; if the rule
+does not hold, the check is not run and the row is counted as not
+declared, with what stopped it. Decimal commas
 and middle dots are read by field kind (a comma in a count separates
 thousands or is an input error). A field's occurrences agree if their
 rounding intervals overlap ("86.0" in a "%" column and "86%" in the
@@ -759,7 +773,7 @@ supplements and figures (ROC curve, scatter plot, flow diagram, other,
 from their labels and captions; no image is read) come from the JATS
 structure; where the check inputs (2×2 cells, sensitivity and
 specificity, their CIs, group sizes, AUC, Table 1 summaries, test
-statistics, regression rows) and the statements the
+statistics, regression rows, counts with percentages) and the statements the
 rule-declared checks need are printed comes from a separate LLM call
 with its own prompt, each place checked like provenance, the form
 (table, text, only an image, only a supplement, absent) decided in code.

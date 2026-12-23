@@ -42,6 +42,7 @@ PaperRecord
   summaries: [Summary]             # Table 1 rows (#67); ids unique with the comparisons'
   tests: [HypothesisTest]          # reported statistical tests (#68); ids unique with both
   regressions: [RegressionRow]     # coefficients of fitted models (#69); ids unique with all three
+  frequencies: [FrequencyRow]      # counts with their percentages (#49); ids unique with all four
 
 Comparison
   id: str                          # unique in the record
@@ -80,6 +81,17 @@ RegressionRow
   statistic: [Printed]             # as printed: t, z, Wald, F (a measure)
   df: [Printed]                    # the residual df (a count)
   p, sidedness: [Printed]          # as a test's
+
+FrequencyRow
+  id: str                          # unique in the record, e.g. "f1"
+  variable: [Printed]              # what the categories split, e.g. "Sex"
+  category: [Printed]              # e.g. "Women"; empty for a yes/no variable
+  qualifiers: [{kind, value: [Printed]}]   # the group, as a summary's
+  count: [Printed]                 # a count
+  percentage: [Printed]            # a proportion field: its scale is decided as a comparison's
+  n: [Printed]                     # the size of the group (a count)
+  denominator: [Printed]           # one printed with the count itself: "144" in "45/144 (31.2)"
+  percentage_scale: [Printed]      # places stating the format, as printed: "n (%)"
 
 Printed = {text: str, source: Pointer}             # one occurrence
 Pointer = {kind: "cell", table, row, col}          # the adapter's slot grid, from 0, header rows included
@@ -401,6 +413,47 @@ pointing into `tests/fixtures/jats/regression.xml` (invented; the book's
   (a regression row's `p` for `regression`, a test's for the test
   checks). Declaration source *none*.
 
+### Frequency rows (#49)
+
+A **frequency row** is one category of one variable in one group, printed
+as a count with its percentage: "Women | 45 (30.0)" under "Cases (n =
+150), n (%)". Example: `tests/fixtures/records/frequencies.json`, pointing
+into `tests/fixtures/jats/frequencies.xml` (invented, on the examples
+agreed on #49).
+
+- **Its own list**: a count and percentage is not a summary's statistic,
+  and its check (`grim-percentage`) needs a declaration the summaries'
+  checks do not. One row per category and group, a yes/no variable
+  ("Diabetes") without a category.
+- **Linked by place, not by the extractor**: rows whose count is in one
+  table column are one group, rows in one table row one category across
+  groups. Only a variable's categories need the extractor: they share the
+  variable's name as printed. No ids to keep in step, and a wrong link
+  cannot be invented for a table.
+- **"n (%)" is the percentage's stated scale** (`percentage_scale`), quoted
+  in full: the same places say both that the values are percentages (#66)
+  and that they are counts with percentages, which the rule tests. For a
+  frequency row, a heading above the row that prints its variable ("Sex, n
+  (%)" above "Women" and "Men") covers it too. A bare percentage below 1
+  ("1 (0.7)") stays an input error, as for every stated percent.
+- **What the table says around a cell**: a verified occurrence keeps the
+  whole text it was found in (`context`), and one in a body cell its column
+  headers, row labels, the headings above, the table's caption and
+  footnotes and the footnotes cited (`around`). Read by code from the
+  document, so a rule sees a word that stops it whether or not the
+  extractor copied it. Not stored with an inventory's places.
+- **Units** (the mapper): one `grim-percentage` unit per row whose
+  percentage is extracted. Rules 1 and 2 (`n-percent`,
+  `n-percent-complete`; `src/dtacheck/pipeline/rules.py`, which lists every
+  condition and blocker) declare it `binary_data` and choose the
+  denominators accepted; otherwise it is `not-declared`, with the blocker.
+  Declaration source *rule*: each result names the rule and its places
+  (`declaration`).
+- **Counted** per row in the corpus summary (`papers`, `frequencies`,
+  `calls`), with the results per rule (`rules`) and the units not declared
+  per blocker (`not_declared_by`), and in the inventory as
+  `grim_percentage`.
+
 ### Decimal marks and thousands in the checks
 
 The paper record keeps every string as printed; this check only
@@ -535,3 +588,9 @@ correctly).
     inputs, the statistic one field whatever it is called, B taken where
     an odds ratio is printed too, the CI extracted but not mapped in v1.
     See "Regression rows (#69)".
+17. **Frequency rows as their own list (#49; not yet signed off)**: a count
+    with its percentage, one row per category and group, linked by table
+    row and column rather than by ids; "n (%)" extracted as the
+    percentage's stated scale; a denominator printed with the count its own
+    field; and verified occurrences keep what the table says around them,
+    for the rules. See "Frequency rows (#49)".

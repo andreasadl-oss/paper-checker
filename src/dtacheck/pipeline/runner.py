@@ -7,14 +7,17 @@ map, run each call, and write the paper's results as JSON in the schema of
 bump):
 
 - per result: `item` (the id of its item, GLOSSARY.md: a comparison,
-  summary, test or regression row),
-  `declaration_source` (ADR 0015; `none` for every check mapped), `sources` (each record field
+  summary, test, regression row or frequency row),
+  `declaration_source` (ADR 0015; `none`, or `rule` for grim-percentage),
+  `declaration` for a check a rule declares: the `rule` and the `places` of
+  each fact it rests on (rules.py), `sources` (each record field
   used -> the places its occurrences came from, a stated scale as
   `<field>_scale`) and `scales` (each proportion field -> where its
   scale came from: sign, stated or guess; #66);
 - per paper: `extraction_failures` (each occurrence dropped by the
   provenance check), `not_mapped` (each extracted unit no result was made
-  for, and why), `scale_not_covering` (each verified stated scale that
+  for, and why; a `not-declared` one with the `rule` that did not hold and
+  the `blocker`), `scale_not_covering` (each verified stated scale that
   covers none of its field's values, so was not applied; #66), `input_errors` (calls the check refused) and
   `occurrence_agreement` (experimental, #63; `agreement.py`): the fields
   printed two or more times, how many agree, disagree or are
@@ -40,6 +43,7 @@ summary-order and sd-range, papers, summaries (Table 1 rows, #67) and
 calls; for the test-statistic checks (#68), papers, tests and calls (a
 test's Z and Q are two z-or-q calls, its t and chi2 two statistic-to-p
 calls); for regression (#69), papers, regressions (regression rows) and
+calls; for grim-percentage (#49), papers, frequencies (frequency rows) and
 calls:
 
     present        from the inventory (#47), if one is given: papers whose
@@ -49,7 +53,8 @@ calls:
     extracted      units with a value that passed the provenance check
     not_mapped     per reason the check can have: input-error, occurrences-differ,
                    missing-group-size (two-by-two, sens-spec-ci), missing-input
-                   (sd-range, the test checks); and depends-on-occurrence
+                   (sd-range, the test checks), not-declared (grim-percentage:
+                   its rule did not hold); and depends-on-occurrence
     variant_groups groups whose variants agree (counted in mapped too) and
                    groups that depend on the occurrence
     mapped         units that became a call (a variant group whose variants agree
@@ -60,6 +65,9 @@ calls:
     tiers          results per tier, every tier listed
     notes          results per note code
     flags          tier-1 results only (GLOSSARY: result vs flag)
+    rules, not_declared_by
+                   only for a check a rule declares (ADR 0015): the results
+                   per rule, and the units not declared per blocker
     scale          values: the proportion values of every call made (every
                    variant included) by where their scale came from (#66):
                    sign, stated, guess; input_errors: units (or variants)
@@ -67,8 +75,8 @@ calls:
                    scale-not-covering: stated scales of a field the check
                    takes that cover none of its values, so were not applied
                    (papers, comparisons, occurrences); never an extraction
-                   failure. Only for the checks on comparisons: a summary has
-                   no proportion field
+                   failure. Only for the checks on comparisons and
+                   frequency rows: the others have no proportion field
 
 and the inventory's own counts (`inventory`, see inventory.py; null
 without one), the extraction failures, overall and per check (occurrences in the
@@ -135,14 +143,17 @@ _FIELDS = {
     "z-or-q": {"z", "q", "df", "p", "sidedness"},
     "statistic-to-p": {"t", "chi2", "r", "df", "p", "sidedness"},
     "regression": {"coefficient", "se", "statistic", "df", "p", "sidedness"},  # not the CI: not mapped in v1
+    "grim-percentage": {"count", "percentage", "n", "denominator"},
 }
 _TEST_CHECKS = ("independent-t", "paired-t", "one-way-anova", "chi-squared", "f-to-p", "z-or-q", "statistic-to-p")
 # What a check's unit lives in: a comparison (DTA results), a summary (a
-# Table 1 row, #67), a hypothesis test (#68) or a regression row (#69).
+# Table 1 row, #67), a hypothesis test (#68), a regression row (#69) or a
+# frequency row (#49).
 # Its counts name it; it is the record's list of that name.
 _LEVEL = {"two-by-two": "comparisons", "sens-spec-ci": "comparisons",
           "summary-order": "summaries", "sd-range": "summaries", **dict.fromkeys(_TEST_CHECKS, "tests"),
-          "regression": "regressions"}
+          "regression": "regressions", "grim-percentage": "frequencies"}
+_SCALED = ("comparisons", "frequencies")  # the lists whose items have a proportion field, whose scale is decided
 # The reasons a unit of the check can be not mapped (mapper.py).
 _NOT_MAPPED = {
     "two-by-two": ("input-error", "occurrences-differ", "missing-group-size"),
@@ -151,6 +162,7 @@ _NOT_MAPPED = {
     "sd-range": ("input-error", "occurrences-differ", "missing-input"),
     **dict.fromkeys(_TEST_CHECKS, ("input-error", "occurrences-differ", "missing-input")),
     "regression": ("input-error", "occurrences-differ"),
+    "grim-percentage": ("input-error", "occurrences-differ", "not-declared"),
 }
 
 
@@ -161,8 +173,8 @@ def _takes(check: str, field: str) -> bool:
 
 
 def _of_level(record: VerifiedRecord, level: str) -> set[str]:
-    """The ids of the record's comparisons, summaries, tests or regression
-    rows (`level`, the list's name)."""
+    """The ids of the record's comparisons, summaries, tests, regression
+    rows or frequency rows (`level`, the list's name)."""
     return {c.id for c in getattr(record, level)}
 
 
@@ -245,6 +257,9 @@ class PaperRun:
         for result, (call, _) in zip(doc["results"], self.outcomes):  # type: ignore[call-overload]
             result["item"] = call.item
             result["declaration_source"] = call.declaration_source
+            if call.declared is not None:
+                result["declaration"] = {"rule": call.declared.rule, "places": {
+                    fact: [where(p) for p in places] for fact, places in call.declared.places.items()}}
             result["sources"] = {f: [where(p) for p in places] for f, places in call.sources.items()}
             result["scales"] = dict(call.scales)
             group = self._group(call) if call.variant else None
@@ -262,6 +277,8 @@ class PaperRun:
             if isinstance(u, Unmapped):
                 not_mapped.append({"item": u.item, "check": u.check, "metric": u.metric,
                                    "reason": u.reason, "fields": list(u.fields), "detail": u.detail})
+                if u.not_declared is not None:
+                    not_mapped[-1].update(rule=u.not_declared.rule, blocker=u.not_declared.blocker)
             elif isinstance(u, VariantGroup):
                 g = self._group(u)
                 assert g is not None
@@ -351,6 +368,7 @@ _PRESENT = {
     "z-or-q": ("z_or_q",),
     "statistic-to-p": ("statistic_to_p",),
     "regression": ("regression",),
+    "grim-percentage": ("grim_percentage",),
 }
 
 
@@ -407,13 +425,20 @@ def _check_summary(check: str, runs: list[PaperRun], inventories: list[Inventory
         "notes": {code: _count(units) for code, units in sorted(notes.items())},
         "flags": _count(unit(r, c) for r, c, o in results if o.result.tier is Tier.INFEASIBLE),
     }
-    if _LEVEL[check] == "comparisons":  # only a comparison has proportion fields, whose scale is decided
+    if DECLARATION_SOURCE[check] == "rule":
+        by_rule, by_blocker = [(r, c, c.declared.rule) for r, c, _ in results if c.declared], [
+            (r, u, u.not_declared.blocker) for r, u in unmapped if u.not_declared]
+        summary["rules"] = {rule: _count(unit(r, c) for r, c, k in by_rule if k == rule)
+                            for rule in sorted({k for *_, k in by_rule})}
+        summary["not_declared_by"] = {blocker: _count(unit(r, u) for r, u, k in by_blocker if k == blocker)
+                                      for blocker in sorted({k for *_, k in by_blocker})}
+    if _LEVEL[check] in _SCALED:
         summary["scale"] = {
             "values": {s: sum(list(c.scales.values()).count(s) for c in made) for s in SCALE_SOURCES},
             "input_errors": _count(unit(r, u) for r, u in scale_errors),
             "scale-not-covering": {
                 "papers": len({name for name, _ in not_covering}),
-                "comparisons": len(set(not_covering)),
+                _LEVEL[check]: len(set(not_covering)),
                 "occurrences": len(not_covering),
             },
         }

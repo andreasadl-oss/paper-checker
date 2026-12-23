@@ -14,21 +14,22 @@ import json
 from pydantic import BaseModel, ConfigDict
 
 from dtacheck.adapters.jats import Cell, Document, Table
-from dtacheck.schema.record import Comparison, HypothesisTest, Printed, RegressionRow, Summary
+from dtacheck.schema.record import Comparison, FrequencyRow, HypothesisTest, Printed, RegressionRow, Summary
 
 __all__ = ["INSTRUCTIONS", "ExtractionOutput", "document_sha", "prompt_sha", "render", "user_prompt"]
 
 
 class ExtractionOutput(BaseModel):
     """What the model returns: the paper record's comparisons, summaries,
-    tests and regression rows (#43's, #67's, #68's and #69's models,
-    unchanged). The document id is not asked for;
+    tests, regression rows and frequency rows (#43's, #67's, #68's, #69's
+    and #49's models, unchanged). The document id is not asked for;
     it is the normalised document's own (`Document.id`)."""
     model_config = ConfigDict(extra="forbid", frozen=True)
     comparisons: list[Comparison[Printed]]
     summaries: list[Summary[Printed]] = []
     tests: list[HypothesisTest[Printed]] = []
     regressions: list[RegressionRow[Printed]] = []
+    frequencies: list[FrequencyRow[Printed]] = []
 
 
 INSTRUCTIONS = """\
@@ -118,6 +119,23 @@ test statistic as printed, whatever it is called: t, z, Wald, F); df (the model'
 degrees of freedom, if printed; not the 1 df of a Wald test); p, as printed with its sign;
 sidedness as for tests. Only one coefficient per row: if a table prints B beside an odds
 ratio or a standardised beta, take B.
+
+Frequency rows: also return a list of frequencies, one per category and group for which
+the paper prints a count of participants with its percentage, or the percentage alone
+(typically the "n (%)" rows of Table 1; not a sensitivity, specificity or other result of
+the index test). Number them "f1", "f2", ... (never the same id as anything above). List
+every category of a variable and every group column, a total column too, each as its own
+row. For each fill, where printed: variable (what the categories split, e.g. "Sex", with
+the same words for all its categories; for a yes/no characteristic its name, e.g.
+"Diabetes"); category (e.g. "Women"; leave it empty for a yes/no characteristic);
+qualifiers, for the group, as for summaries; count (from "45 (30.0)" the count is "45");
+percentage ("30.0", with its % sign only if printed on it); n (the number of participants
+in the group, e.g. "150" from the column header "Cases (n = 150)"); denominator (only one
+printed with the count itself: from "45/144 (31.2)" it is "144"); percentage_scale: every
+place that states the values are counts with percentages, the text exactly those words
+("n (%)", "No. (%)", "number (percentage)"): the column header, the row label, the label
+of the variable above its categories, the table's caption or a footnote. Leave it empty if
+nothing states it. A mean with its standard deviation in parentheses is not a frequency.
 
 If a value is not printed anywhere, leave its list empty. Never derive a value from other
 numbers, and never take one from outside the document below."""

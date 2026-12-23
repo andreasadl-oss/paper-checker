@@ -12,9 +12,11 @@ the units its printed statistic allows (`_test_units`: independent-t or
 paired-t, one-way-anova, chi-squared, f-to-p, z-or-q, statistic-to-p).
 Each regression row (#69) gets one `regression` call if any of its
 coefficient, SE, statistic or p is extracted (one alone is called, as for
-summary-order); its CI is not mapped in v1. A unit's `item` is the id of
-its item (GLOSSARY.md: a comparison, summary, test or regression row;
-unique across all four). A **unit** is
+summary-order); its CI is not mapped in v1. Each frequency row (#49) gets
+one `grim-percentage` call if its percentage is extracted and a rule
+(rules.py) declares it. A unit's `item` is the id of
+its item (GLOSSARY.md: a comparison, summary, test, regression row or
+frequency row; unique across all five). A **unit** is
 one such potential call; a unit is *extracted* when at least one of its
 values passed the provenance check, and each extracted unit is either
 mapped (a `Call`), a variant group (a `VariantGroup`, below) or not
@@ -48,7 +50,11 @@ A unit is not mapped when:
 - **missing-input**: sd-range needs sd, minimum, maximum and n, and stops
   with an input error without any of them; a test's check its required
   inputs (each group's mean, SD and n; every count of its table; df1 and
-  df2 for f-to-p; df for a Q or statistic-to-p).
+  df2 for f-to-p; df for a Q or statistic-to-p);
+- **not-declared**: the check runs only on a declaration, and the rule that
+  would derive it (ADR 0015; rules.py) does not hold. The unit names the
+  rule and what stopped it (`blocker`). In a variant group every variant
+  must be declared, else the whole unit is not.
 
 A test (#68) takes the mean, SD and n of the summaries it names in
 `groups`, as fields named `<summary id>.<field>` ("s1.mean": its places in
@@ -107,16 +113,18 @@ import re
 from dataclasses import dataclass
 from dataclasses import field as _field
 from fractions import Fraction
-from typing import Literal, Mapping
+from typing import Callable, Literal, Mapping
 
 from dtacheck.errors import InputError
-from dtacheck.pipeline.read import Kind, agree, decided, most_precise, read, scale_contradicted
+from dtacheck.pipeline.occurrences import field_kind, scale_covers, scale_places, stated_percent, where
+from dtacheck.pipeline.read import agree, decided, most_precise, read, scale_contradicted
+from dtacheck.pipeline.rules import Declaration, Declared, Facts, NotDeclared, n_percent
 from dtacheck.reported import Reported
 from dtacheck.schema.provenance import Verified, VerifiedRecord, place
 from dtacheck.schema.record import (
-    FIELD_KINDS,
     METRICS,
     Comparison,
+    FrequencyRow,
     HypothesisTest,
     Item,
     Pointer,
@@ -130,11 +138,11 @@ __all__ = [
 ]
 
 CHECKS = ("two-by-two", "sens-spec-ci", "summary-order", "sd-range", "independent-t", "paired-t", "one-way-anova",
-          "chi-squared", "f-to-p", "z-or-q", "statistic-to-p", "regression")
-# ADR 0015: none of these checks takes a declaration (summary-order's stated
-# limits are not mapped in v1: they would be facts for a rule, #49; a
+          "chi-squared", "f-to-p", "z-or-q", "statistic-to-p", "regression", "grim-percentage")
+# ADR 0015: a rule (rules.py) declares grim-percentage's data; the others
+# take no declaration (summary-order's stated limits are not mapped yet; a
 # test's or regression row's sidedness is an extracted fact, #68, #69).
-DECLARATION_SOURCE: Mapping[str, str] = {check: "none" for check in CHECKS}
+DECLARATION_SOURCE: Mapping[str, str] = {**{check: "none" for check in CHECKS}, "grim-percentage": "rule"}
 
 _SIZES = ("n_pos", "n_neg", "n_total")
 _CELLS = ("tp", "fp", "fn", "tn")
@@ -142,8 +150,8 @@ _CELLS = ("tp", "fp", "fn", "tn")
 _TWO_BY_TWO = _SIZES + METRICS + _CELLS
 CI_METRICS = ("sensitivity", "specificity")  # the metrics sens-spec-ci takes a CI for
 
-Reason = Literal["input-error", "occurrences-differ", "missing-group-size", "missing-input"]
-REASONS: tuple[Reason, ...] = ("input-error", "occurrences-differ", "missing-group-size", "missing-input")
+Reason = Literal["input-error", "occurrences-differ", "missing-group-size", "missing-input", "not-declared"]
+REASONS: tuple[Reason, ...] = ("input-error", "occurrences-differ", "missing-group-size", "missing-input", "not-declared")
 
 # A summary's units (#67): summary-order takes any of the five-number
 # summary; sd-range an SD with its range, n and (optional) mean. Record
@@ -158,20 +166,6 @@ _REGRESSION_TESTED = ("coefficient", "se", "statistic", "p")
 
 ScaleSource = Literal["sign", "stated", "guess"]
 SCALE_SOURCES: tuple[ScaleSource, ...] = ("sign", "stated", "guess")
-
-
-def where(p: Pointer) -> str:
-    """A short name for a place: `t1[1,2]` (a cell), `p3` (a paragraph),
-    `t1 caption`, `t1 footnote fn1`, `f1 caption` (a figure)."""
-    if p.kind == "cell":
-        return f"{p.table}[{p.row},{p.col}]"
-    if p.kind == "text":
-        return p.paragraph
-    if p.kind == "caption":
-        return f"{p.table} caption"
-    if p.kind == "footnote":
-        return f"{p.table} footnote {p.footnote}"
-    return f"{p.figure} caption"
 
 
 @dataclass(frozen=True)
@@ -205,6 +199,7 @@ class Call:
     metric: str | None = None  # sens-spec-ci: the metric whose CI this is
     variant: Variant | None = None  # set for a call in a variant group
     scales: dict[str, ScaleSource] = _field(default_factory=dict)  # proportion field -> where its value's scale came from
+    declared: Declared | None = None  # the rule that declared it, and its places (ADR 0015)
 
     @property
     def label(self) -> str:
@@ -232,6 +227,7 @@ class Unmapped:
     detail: str
     variant: Variant | None = None  # set for a variant of a group that is an input error
     scale: bool = False  # an input error about the scale (#66)
+    not_declared: NotDeclared | None = None  # the rule that did not hold, and what stopped it
 
 
 @dataclass(frozen=True)
@@ -283,24 +279,6 @@ class Mapped:
         return tuple(out)
 
 
-def field_kind(field: str) -> Kind:
-    """How a record field's printed strings are read (read.py): a count, a
-    proportion (a DTA metric or CI limit), a measure (a summary's statistic,
-    #67, a test statistic, #68, or a regression row's coefficient, SE, CI
-    limit or statistic, #69), a p or a sidedness (#68). A field of a
-    summary a test compares is named `<summary id>.<field>` ("s1.mean"), a
-    cell of a test's counts `counts[i][j]`. Kinds are declared per item
-    type (`KINDS` on the record's models); a field none declares is an
-    error, never a guess."""
-    name = field.rsplit(".", 1)[-1]
-    if name.startswith("counts["):
-        return "count"
-    try:
-        return FIELD_KINDS[name]
-    except KeyError:
-        raise ValueError(f"no item type declares a kind for the field {field!r}") from None
-
-
 @dataclass(frozen=True)
 class _Unit:
     """One potential call, before reading: the check, the metric (or the
@@ -308,7 +286,9 @@ class _Unit:
     input it goes to (`groups[0].mean` and `table[0][1]` are assembled
     into the check's lists), the occurrences extracted, the fields the
     check cannot do without, places used that are no value (where a test
-    is stated paired), and an input error found before any value is read."""
+    is stated paired), an input error found before any value is read, and
+    for a check that needs a declaration the rule that derives it, with the
+    fields only the rule reads: it turns them into inputs (`by_rule`)."""
 
     check: str
     metric: str | None
@@ -317,15 +297,25 @@ class _Unit:
     required: tuple[str, ...] = ()
     extra: dict[str, tuple[Pointer, ...]] = _field(default_factory=dict)
     error: tuple[tuple[str, ...], str] | None = None
+    rule: Callable[[Mapping[str, str]], Declaration] | None = None
+    by_rule: tuple[str, ...] = ()
 
 
-def _units(c: Item,
-           summaries: Mapping[str, Summary[Verified]]) -> list[_Unit]:
-    """Each unit of the comparison, summary, test or regression row that
-    has a value extracted, in order."""
+def _units(c: Item, facts: Facts, summaries: Mapping[str, Summary[Verified]]) -> list[_Unit]:
+    """Each unit of the comparison, summary, test, regression row or
+    frequency row that has a value extracted, in order."""
     if isinstance(c, HypothesisTest):
         return _test_units(c, summaries)
     present = c.values()
+    if isinstance(c, FrequencyRow):
+        # A count alone claims nothing a check can test; a percentage without
+        # its count is a unit the rule does not declare.
+        if "percentage" not in present:
+            return []
+        row = c
+        fields = ("percentage", "count", "n", "denominator")
+        return [_Unit("grim-percentage", None, {f: f for f in fields}, {f: present[f] for f in fields if f in present},
+                      rule=lambda values: n_percent(row, facts, values), by_rule=("n", "denominator"))]
     if isinstance(c, RegressionRow):
         # One regression call if the row prints any value the check tests
         # (one alone is called, and the check says nothing could be tested);
@@ -442,44 +432,12 @@ def _missing(unit: _Unit) -> tuple[Reason, tuple[str, ...], str] | None:
     return None
 
 
-def _covers(scale: Verified, occurrence: Pointer) -> bool:
-    """Whether a stated scale covers a value printed at `occurrence`. A
-    header cell's covers a cell below it in a column it spans; a row
-    label's (a body cell in the table's leading label columns, #66) covers
-    a cell to its right in a row it spans; any other cell's covers nothing
-    else. A table's caption or footnote covers all its cells; a scale
-    elsewhere covers its own place."""
-    at = scale.source
-    if at.kind in ("caption", "footnote"):
-        return occurrence.kind == "cell" and occurrence.table == at.table
-    if at.kind == "cell":
-        if occurrence.kind != "cell" or occurrence.table != at.table or scale.slots is None:
-            return False
-        row, col, rowspan, colspan = scale.slots
-        above = scale.header and row + rowspan <= occurrence.row and col <= occurrence.col < col + colspan
-        beside = scale.row_label and row <= occurrence.row < row + rowspan and occurrence.col >= col + colspan
-        return above or beside
-    return occurrence == at
-
-
-def stated_percent(c: Item, field: str) -> list[bool]:
-    """For each occurrence of a field, whether a verified stated scale
-    covers it (always false for a count)."""
-    scales = c.scales().get(field, [])
-    return [any(_covers(s, o.source) for s in scales) for o in getattr(c, field)]
-
-
-def _scale_places(c: Item, field: str, places: tuple[Pointer, ...]) -> tuple[Pointer, ...]:
-    """The stated scales covering any of these places of the field."""
-    return tuple(s.source for s in c.scales().get(field, []) if any(_covers(s, p) for p in places))
-
-
-def not_covering(c: Comparison[Verified]) -> list[tuple[str, Pointer]]:
+def not_covering(c: Comparison[Verified] | FrequencyRow[Verified]) -> list[tuple[str, Pointer]]:
     """(field, place) of each stated scale that covers none of its field's
     occurrences: never applied, and not an extraction failure (#66)."""
     return [
         (f, s.source) for f, scales in c.scales().items() for s in scales
-        if not any(_covers(s, o.source) for o in getattr(c, f))
+        if not any(scale_covers(c, s, o) for o in getattr(c, f))
     ]
 
 
@@ -552,9 +510,19 @@ def _map_unit(c: Item, unit: _Unit
     if missing := _missing(unit):
         return unmapped(*missing)
     places = {f: tuple(o.source for o in occ) for f, occ in present.items()}
+
+    def declare(chosen: dict[str, tuple[str, ScaleSource]]) -> Declared | Unmapped | None:
+        if unit.rule is None:
+            return None
+        found = unit.rule({f: v for f, (v, _) in chosen.items()})
+        if isinstance(found, Declared):
+            return found
+        return Unmapped(c.id, check, metric, "not-declared", (), found.detail, not_declared=found)
+
     if not differ:
         chosen = {f: v for f, v in agreed.items() if v is not None}
-        return _call(c, unit, chosen, places, None)
+        declared = declare(chosen)
+        return declared if isinstance(declared, Unmapped) else _call(c, unit, chosen, places, None, declared)
     (field,) = differ
     distinct = list(dict.fromkeys(values_on_scale[field]))  # in the order first printed
     variants: list[Call | Unmapped] = []
@@ -563,13 +531,17 @@ def _map_unit(c: Item, unit: _Unit
         own_places = tuple(present[field][k].source for k in own)
         variant = Variant(field, value, own_places, i, len(distinct))
         chosen = {f: v or (value, sources[field][own[0]]) for f, v in agreed.items()}  # only `field` has none
-        variants.append(_call(c, unit, chosen, {**places, field: own_places}, variant))
+        declared = declare(chosen)
+        if isinstance(declared, Unmapped):
+            return declared
+        variants.append(_call(c, unit, chosen, {**places, field: own_places}, variant, declared))
     return VariantGroup(c.id, check, metric, field, tuple(variants))
 
 
 def _call(
     c: Item, unit: _Unit,
     chosen: dict[str, tuple[str, ScaleSource]], places: dict[str, tuple[Pointer, ...]], variant: Variant | None,
+    declared: Declared | None,
 ) -> Call | Unmapped:
     """The call with one value per field (as read, on its decided scale),
     or an input error if the values left to the guess mix scales."""
@@ -585,14 +557,16 @@ def _call(
     for f, name in unit.inputs.items():  # input order
         if f in chosen:
             v, src = chosen[f]
-            values[name] = int(v) if field_kind(f) == "count" else v
+            if f not in unit.by_rule:
+                values[name] = int(v) if field_kind(f) == "count" else v
             sources[f] = places[f]
             if field_kind(f) == "proportion":
                 scales[f] = src
-                if stated := _scale_places(c, f, places[f]):
+                if stated := scale_places(c, f, places[f]):
                     sources[f"{f}_scale"] = stated
     sources.update({k: v for k, v in unit.extra.items() if v})
-    return Call(c.id, check, _assemble(values), percent, sources, metric, variant, scales)
+    inputs = {**_assemble(values), **(declared.inputs if declared else {})}
+    return Call(c.id, check, inputs, percent, sources, metric, variant, scales, declared)
 
 
 # An input that is one element of a check's list: "groups[0].mean" (a
@@ -625,9 +599,12 @@ def _assemble(flat: dict[str, int | str]) -> dict[str, object]:
 def map_record(record: VerifiedRecord) -> Mapped:
     """The check calls and variant groups for a verified paper record, and
     the extracted units that give none: the comparisons' units, then the
-    summaries' (#67), the tests' (#68) and the regression rows' (#69)."""
+    summaries' (#67), the tests' (#68), the regression rows' (#69) and the
+    frequency rows' (#49)."""
     summaries = {s.id: s for s in record.summaries}
+    facts = Facts(record)
+    scaled: list[Comparison[Verified] | FrequencyRow[Verified]] = [*record.comparisons, *record.frequencies]
     return Mapped(
-        tuple(_map_unit(c, unit) for c in record.groups for unit in _units(c, summaries)),
-        tuple((c.id, f, place) for c in record.comparisons for f, place in not_covering(c)),
+        tuple(_map_unit(c, unit) for c in record.groups for unit in _units(c, facts, summaries)),
+        tuple((c.id, f, place) for c in scaled for f, place in not_covering(c)),
     )

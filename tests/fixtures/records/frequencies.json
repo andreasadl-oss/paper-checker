@@ -1,0 +1,1198 @@
+{
+  "schema_version": 1,
+  "document": "PMC0000049",
+  "comparisons": [],
+  "frequencies": [
+    {
+      "id": "f1",
+      "variable": [
+        {
+          "text": "Sex",
+          "source": {
+            "kind": "cell",
+            "table": "t1",
+            "row": 1,
+            "col": 0
+          }
+        }
+      ],
+      "category": [
+        {
+          "text": "Women",
+          "source": {
+            "kind": "cell",
+            "table": "t1",
+            "row": 2,
+            "col": 0
+          }
+        }
+      ],
+      "qualifiers": [
+        {
+          "kind": "subgroup",
+          "value": [
+            {
+              "text": "Cases",
+              "source": {
+                "kind": "cell",
+                "table": "t1",
+                "row": 0,
+                "col": 1
+              }
+            }
+          ]
+        }
+      ],
+      "count": [
+        {
+          "text": "45",
+          "source": {
+            "kind": "cell",
+            "table": "t1",
+            "row": 2,
+            "col": 1
+          }
+        }
+      ],
+      "percentage": [
+        {
+          "text": "30.0",
+          "source": {
+            "kind": "cell",
+            "table": "t1",
+            "row": 2,
+            "col": 1
+          }
+        }
+      ],
+      "n": [
+        {
+          "text": "150",
+          "source": {
+            "kind": "cell",
+            "table": "t1",
+            "row": 0,
+            "col": 1
+          }
+        }
+      ],
+      "percentage_scale": [
+        {
+          "text": "n (%)",
+          "source": {
+            "kind": "cell",
+            "table": "t1",
+            "row": 0,
+            "col": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "f2",
+      "variable": [
+        {
+          "text": "Sex",
+          "source": {
+            "kind": "cell",
+            "table": "t1",
+            "row": 1,
+            "col": 0
+          }
+        }
+      ],
+      "category": [
+        {
+          "text": "Women",
+          "source": {
+            "kind": "cell",
+            "table": "t1",
+            "row": 2,
+            "col": 0
+          }
+        }
+      ],
+      "qualifiers": [
+        {
+          "kind": "subgroup",
+          "value": [
+            {
+              "text": "Controls",
+              "source": {
+                "kind": "cell",
+                "table": "t1",
+                "row": 0,
+                "col": 2
+              }
+            }
+          ]
+        }
+      ],
+      "count": [
+        {
+          "text": "40",
+          "source": {
+            "kind": "cell",
+            "table": "t1",
+            "row": 2,
+            "col": 2
+          }
+        }
+      ],
+      "percentage": [
+        {
+          "text": "40.0",
+          "source": {
+            "kind": "cell",
+            "table": "t1",
+            "row": 2,
+            "col": 2
+          }
+        }
+      ],
+      "n": [
+        {
+          "text": "100",
+          "source": {
+            "kind": "cell",
+            "table": "t1",
+            "row": 0,
+            "col": 2
+          }
+        }
+      ],
+      "percentage_scale": [
+        {
+          "text": "n (%)",
+          "source": {
+            "kind": "cell",
+            "table": "t1",
+            "row": 0,
+            "col": 2
+          }
+        }
+      ]
+    },
+    {
+      "id": "f3",
+      "variable": [
+        {
+          "text": "Sex",
+          "source": {
+            "kind": "cell",
+            "table": "t1",
+            "row": 1,
+            "col": 0
+          }
+        }
+      ],
+      "category": [
+        {
+          "text": "Men",
+          "source": {
+            "kind": "cell",
+            "table": "t1",
+            "row": 3,
+            "col": 0
+          }
+        }
+      ],
+      "qualifiers": [
+        {
+          "kind": "subgroup",
+          "value": [
+            {
+              "text": "Cases",
+              "source": {
+                "kind": "cell",
+                "table": "t1",
+                "row": 0,
+                "col": 1
+              }
+            }
+          ]
+        }
+      ],
+      "count": [
+        {
+          "text": "105",
+          "source": {
+            "kind": "cell",
+            "table": "t1",
+            "row": 3,
+            "col": 1
+          }
+        }
+      ],
+      "percentage": [
+        {
+          "text": "70.9",
+          "source": {
+            "kind": "cell",
+            "table": "t1",
+            "row": 3,
+            "col": 1
+          }
+        }
+      ],
+      "n": [
+        {
+          "text": "150",
+          "source": {
+            "kind": "cell",
+            "table": "t1",
+            "row": 0,
+            "col": 1
+          }
+        }
+      ],
+      "percentage_scale": [
+        {
+          "text": "n (%)",
+          "source": {
+            "kind": "cell",
+            "table": "t1",
+            "row": 0,
+            "col": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "f4",
+      "variable": [
+        {
+          "text": "Sex",
+          "source": {
+            "kind": "cell",
+            "table": "t1",
+            "row": 1,
+            "col": 0
+          }
+        }
+      ],
+      "category": [
+        {
+          "text": "Men",
+          "source": {
+            "kind": "cell",
+            "table": "t1",
+            "row": 3,
+            "col": 0
+          }
+        }
+      ],
+      "qualifiers": [
+        {
+          "kind": "subgroup",
+          "value": [
+            {
+              "text": "Controls",
+              "source": {
+                "kind": "cell",
+                "table": "t1",
+                "row": 0,
+                "col": 2
+              }
+            }
+          ]
+        }
+      ],
+      "count": [
+        {
+          "text": "60",
+          "source": {
+            "kind": "cell",
+            "table": "t1",
+            "row": 3,
+            "col": 2
+          }
+        }
+      ],
+      "percentage": [
+        {
+          "text": "60.0",
+          "source": {
+            "kind": "cell",
+            "table": "t1",
+            "row": 3,
+            "col": 2
+          }
+        }
+      ],
+      "n": [
+        {
+          "text": "100",
+          "source": {
+            "kind": "cell",
+            "table": "t1",
+            "row": 0,
+            "col": 2
+          }
+        }
+      ],
+      "percentage_scale": [
+        {
+          "text": "n (%)",
+          "source": {
+            "kind": "cell",
+            "table": "t1",
+            "row": 0,
+            "col": 2
+          }
+        }
+      ]
+    },
+    {
+      "id": "f5",
+      "variable": [
+        {
+          "text": "Smoker",
+          "source": {
+            "kind": "cell",
+            "table": "t1",
+            "row": 4,
+            "col": 0
+          }
+        }
+      ],
+      "qualifiers": [
+        {
+          "kind": "subgroup",
+          "value": [
+            {
+              "text": "Cases",
+              "source": {
+                "kind": "cell",
+                "table": "t1",
+                "row": 0,
+                "col": 1
+              }
+            }
+          ]
+        }
+      ],
+      "count": [
+        {
+          "text": "45",
+          "source": {
+            "kind": "cell",
+            "table": "t1",
+            "row": 4,
+            "col": 1
+          }
+        }
+      ],
+      "percentage": [
+        {
+          "text": "31.2",
+          "source": {
+            "kind": "cell",
+            "table": "t1",
+            "row": 4,
+            "col": 1
+          }
+        }
+      ],
+      "n": [
+        {
+          "text": "150",
+          "source": {
+            "kind": "cell",
+            "table": "t1",
+            "row": 0,
+            "col": 1
+          }
+        }
+      ],
+      "percentage_scale": [
+        {
+          "text": "n (%)",
+          "source": {
+            "kind": "cell",
+            "table": "t1",
+            "row": 0,
+            "col": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "f6",
+      "variable": [
+        {
+          "text": "Smoker",
+          "source": {
+            "kind": "cell",
+            "table": "t1",
+            "row": 4,
+            "col": 0
+          }
+        }
+      ],
+      "qualifiers": [
+        {
+          "kind": "subgroup",
+          "value": [
+            {
+              "text": "Controls",
+              "source": {
+                "kind": "cell",
+                "table": "t1",
+                "row": 0,
+                "col": 2
+              }
+            }
+          ]
+        }
+      ],
+      "count": [
+        {
+          "text": "20",
+          "source": {
+            "kind": "cell",
+            "table": "t1",
+            "row": 4,
+            "col": 2
+          }
+        }
+      ],
+      "percentage": [
+        {
+          "text": "20.0",
+          "source": {
+            "kind": "cell",
+            "table": "t1",
+            "row": 4,
+            "col": 2
+          }
+        }
+      ],
+      "n": [
+        {
+          "text": "100",
+          "source": {
+            "kind": "cell",
+            "table": "t1",
+            "row": 0,
+            "col": 2
+          }
+        }
+      ],
+      "percentage_scale": [
+        {
+          "text": "n (%)",
+          "source": {
+            "kind": "cell",
+            "table": "t1",
+            "row": 0,
+            "col": 2
+          }
+        }
+      ]
+    },
+    {
+      "id": "f7",
+      "variable": [
+        {
+          "text": "Diabetes",
+          "source": {
+            "kind": "cell",
+            "table": "t1",
+            "row": 5,
+            "col": 0
+          }
+        }
+      ],
+      "qualifiers": [
+        {
+          "kind": "subgroup",
+          "value": [
+            {
+              "text": "Cases",
+              "source": {
+                "kind": "cell",
+                "table": "t1",
+                "row": 0,
+                "col": 1
+              }
+            }
+          ]
+        }
+      ],
+      "count": [
+        {
+          "text": "45",
+          "source": {
+            "kind": "cell",
+            "table": "t1",
+            "row": 5,
+            "col": 1
+          }
+        }
+      ],
+      "percentage": [
+        {
+          "text": "29.0",
+          "source": {
+            "kind": "cell",
+            "table": "t1",
+            "row": 5,
+            "col": 1
+          }
+        },
+        {
+          "text": "29.0%",
+          "source": {
+            "kind": "text",
+            "paragraph": "r1"
+          }
+        }
+      ],
+      "n": [
+        {
+          "text": "150",
+          "source": {
+            "kind": "cell",
+            "table": "t1",
+            "row": 0,
+            "col": 1
+          }
+        }
+      ],
+      "percentage_scale": [
+        {
+          "text": "n (%)",
+          "source": {
+            "kind": "cell",
+            "table": "t1",
+            "row": 0,
+            "col": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "f8",
+      "variable": [
+        {
+          "text": "Diabetes",
+          "source": {
+            "kind": "cell",
+            "table": "t1",
+            "row": 5,
+            "col": 0
+          }
+        }
+      ],
+      "qualifiers": [
+        {
+          "kind": "subgroup",
+          "value": [
+            {
+              "text": "Controls",
+              "source": {
+                "kind": "cell",
+                "table": "t1",
+                "row": 0,
+                "col": 2
+              }
+            }
+          ]
+        }
+      ],
+      "count": [
+        {
+          "text": "30",
+          "source": {
+            "kind": "cell",
+            "table": "t1",
+            "row": 5,
+            "col": 2
+          }
+        }
+      ],
+      "percentage": [
+        {
+          "text": "30.0",
+          "source": {
+            "kind": "cell",
+            "table": "t1",
+            "row": 5,
+            "col": 2
+          }
+        },
+        {
+          "text": "30.0%",
+          "source": {
+            "kind": "text",
+            "paragraph": "r1"
+          }
+        }
+      ],
+      "n": [
+        {
+          "text": "100",
+          "source": {
+            "kind": "cell",
+            "table": "t1",
+            "row": 0,
+            "col": 2
+          }
+        }
+      ],
+      "percentage_scale": [
+        {
+          "text": "n (%)",
+          "source": {
+            "kind": "cell",
+            "table": "t1",
+            "row": 0,
+            "col": 2
+          }
+        }
+      ]
+    },
+    {
+      "id": "f9",
+      "variable": [
+        {
+          "text": "Fever",
+          "source": {
+            "kind": "cell",
+            "table": "t1",
+            "row": 6,
+            "col": 0
+          }
+        }
+      ],
+      "qualifiers": [
+        {
+          "kind": "subgroup",
+          "value": [
+            {
+              "text": "Cases",
+              "source": {
+                "kind": "cell",
+                "table": "t1",
+                "row": 0,
+                "col": 1
+              }
+            }
+          ]
+        }
+      ],
+      "count": [
+        {
+          "text": "60",
+          "source": {
+            "kind": "cell",
+            "table": "t1",
+            "row": 6,
+            "col": 1
+          }
+        }
+      ],
+      "percentage": [
+        {
+          "text": "40.0",
+          "source": {
+            "kind": "cell",
+            "table": "t1",
+            "row": 6,
+            "col": 1
+          }
+        }
+      ],
+      "n": [
+        {
+          "text": "150",
+          "source": {
+            "kind": "cell",
+            "table": "t1",
+            "row": 0,
+            "col": 1
+          }
+        }
+      ],
+      "percentage_scale": [
+        {
+          "text": "n (%)",
+          "source": {
+            "kind": "cell",
+            "table": "t1",
+            "row": 0,
+            "col": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "f10",
+      "variable": [
+        {
+          "text": "Fever",
+          "source": {
+            "kind": "cell",
+            "table": "t1",
+            "row": 6,
+            "col": 0
+          }
+        }
+      ],
+      "qualifiers": [
+        {
+          "kind": "subgroup",
+          "value": [
+            {
+              "text": "Controls",
+              "source": {
+                "kind": "cell",
+                "table": "t1",
+                "row": 0,
+                "col": 2
+              }
+            }
+          ]
+        }
+      ],
+      "count": [
+        {
+          "text": "25",
+          "source": {
+            "kind": "cell",
+            "table": "t1",
+            "row": 6,
+            "col": 2
+          }
+        }
+      ],
+      "percentage": [
+        {
+          "text": "25.0",
+          "source": {
+            "kind": "cell",
+            "table": "t1",
+            "row": 6,
+            "col": 2
+          }
+        }
+      ],
+      "n": [
+        {
+          "text": "100",
+          "source": {
+            "kind": "cell",
+            "table": "t1",
+            "row": 0,
+            "col": 2
+          }
+        }
+      ],
+      "percentage_scale": [
+        {
+          "text": "n (%)",
+          "source": {
+            "kind": "cell",
+            "table": "t1",
+            "row": 0,
+            "col": 2
+          }
+        }
+      ]
+    },
+    {
+      "id": "f11",
+      "variable": [
+        {
+          "text": "Family history",
+          "source": {
+            "kind": "cell",
+            "table": "t1",
+            "row": 7,
+            "col": 0
+          }
+        }
+      ],
+      "qualifiers": [
+        {
+          "kind": "subgroup",
+          "value": [
+            {
+              "text": "Cases",
+              "source": {
+                "kind": "cell",
+                "table": "t1",
+                "row": 0,
+                "col": 1
+              }
+            }
+          ]
+        }
+      ],
+      "count": [
+        {
+          "text": "45",
+          "source": {
+            "kind": "cell",
+            "table": "t1",
+            "row": 7,
+            "col": 1
+          }
+        }
+      ],
+      "percentage": [
+        {
+          "text": "31.2",
+          "source": {
+            "kind": "cell",
+            "table": "t1",
+            "row": 7,
+            "col": 1
+          }
+        }
+      ],
+      "n": [
+        {
+          "text": "150",
+          "source": {
+            "kind": "cell",
+            "table": "t1",
+            "row": 0,
+            "col": 1
+          }
+        }
+      ],
+      "denominator": [
+        {
+          "text": "144",
+          "source": {
+            "kind": "cell",
+            "table": "t1",
+            "row": 7,
+            "col": 1
+          }
+        }
+      ],
+      "percentage_scale": [
+        {
+          "text": "n (%)",
+          "source": {
+            "kind": "cell",
+            "table": "t1",
+            "row": 0,
+            "col": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "f12",
+      "variable": [
+        {
+          "text": "Family history",
+          "source": {
+            "kind": "cell",
+            "table": "t1",
+            "row": 7,
+            "col": 0
+          }
+        }
+      ],
+      "qualifiers": [
+        {
+          "kind": "subgroup",
+          "value": [
+            {
+              "text": "Controls",
+              "source": {
+                "kind": "cell",
+                "table": "t1",
+                "row": 0,
+                "col": 2
+              }
+            }
+          ]
+        }
+      ],
+      "count": [
+        {
+          "text": "12",
+          "source": {
+            "kind": "cell",
+            "table": "t1",
+            "row": 7,
+            "col": 2
+          }
+        }
+      ],
+      "percentage": [
+        {
+          "text": "12.0",
+          "source": {
+            "kind": "cell",
+            "table": "t1",
+            "row": 7,
+            "col": 2
+          }
+        }
+      ],
+      "n": [
+        {
+          "text": "100",
+          "source": {
+            "kind": "cell",
+            "table": "t1",
+            "row": 0,
+            "col": 2
+          }
+        }
+      ],
+      "denominator": [
+        {
+          "text": "100",
+          "source": {
+            "kind": "cell",
+            "table": "t1",
+            "row": 7,
+            "col": 2
+          }
+        }
+      ],
+      "percentage_scale": [
+        {
+          "text": "n (%)",
+          "source": {
+            "kind": "cell",
+            "table": "t1",
+            "row": 0,
+            "col": 2
+          }
+        }
+      ]
+    },
+    {
+      "id": "f13",
+      "variable": [
+        {
+          "text": "Site",
+          "source": {
+            "kind": "cell",
+            "table": "t2",
+            "row": 0,
+            "col": 0
+          }
+        }
+      ],
+      "category": [
+        {
+          "text": "Left lung",
+          "source": {
+            "kind": "cell",
+            "table": "t2",
+            "row": 1,
+            "col": 0
+          }
+        }
+      ],
+      "qualifiers": [
+        {
+          "kind": "subgroup",
+          "value": [
+            {
+              "text": "Cases",
+              "source": {
+                "kind": "cell",
+                "table": "t2",
+                "row": 0,
+                "col": 1
+              }
+            }
+          ]
+        }
+      ],
+      "count": [
+        {
+          "text": "120",
+          "source": {
+            "kind": "cell",
+            "table": "t2",
+            "row": 1,
+            "col": 1
+          }
+        }
+      ],
+      "percentage": [
+        {
+          "text": "57.1",
+          "source": {
+            "kind": "cell",
+            "table": "t2",
+            "row": 1,
+            "col": 1
+          }
+        }
+      ],
+      "n": [
+        {
+          "text": "150",
+          "source": {
+            "kind": "cell",
+            "table": "t2",
+            "row": 0,
+            "col": 1
+          }
+        }
+      ],
+      "percentage_scale": [
+        {
+          "text": "n (%)",
+          "source": {
+            "kind": "cell",
+            "table": "t2",
+            "row": 1,
+            "col": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "f14",
+      "variable": [
+        {
+          "text": "Site",
+          "source": {
+            "kind": "cell",
+            "table": "t2",
+            "row": 0,
+            "col": 0
+          }
+        }
+      ],
+      "category": [
+        {
+          "text": "Right lung",
+          "source": {
+            "kind": "cell",
+            "table": "t2",
+            "row": 2,
+            "col": 0
+          }
+        }
+      ],
+      "qualifiers": [
+        {
+          "kind": "subgroup",
+          "value": [
+            {
+              "text": "Cases",
+              "source": {
+                "kind": "cell",
+                "table": "t2",
+                "row": 0,
+                "col": 1
+              }
+            }
+          ]
+        }
+      ],
+      "count": [
+        {
+          "text": "90",
+          "source": {
+            "kind": "cell",
+            "table": "t2",
+            "row": 2,
+            "col": 1
+          }
+        }
+      ],
+      "percentage": [
+        {
+          "text": "42.9",
+          "source": {
+            "kind": "cell",
+            "table": "t2",
+            "row": 2,
+            "col": 1
+          }
+        }
+      ],
+      "n": [
+        {
+          "text": "150",
+          "source": {
+            "kind": "cell",
+            "table": "t2",
+            "row": 0,
+            "col": 1
+          }
+        }
+      ],
+      "percentage_scale": [
+        {
+          "text": "n (%)",
+          "source": {
+            "kind": "cell",
+            "table": "t2",
+            "row": 2,
+            "col": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "f15",
+      "variable": [
+        {
+          "text": "Calcified",
+          "source": {
+            "kind": "cell",
+            "table": "t2",
+            "row": 3,
+            "col": 0
+          }
+        }
+      ],
+      "qualifiers": [
+        {
+          "kind": "subgroup",
+          "value": [
+            {
+              "text": "Cases",
+              "source": {
+                "kind": "cell",
+                "table": "t2",
+                "row": 0,
+                "col": 1
+              }
+            }
+          ]
+        }
+      ],
+      "percentage": [
+        {
+          "text": "28.6%",
+          "source": {
+            "kind": "cell",
+            "table": "t2",
+            "row": 3,
+            "col": 1
+          }
+        }
+      ],
+      "n": [
+        {
+          "text": "150",
+          "source": {
+            "kind": "cell",
+            "table": "t2",
+            "row": 0,
+            "col": 1
+          }
+        }
+      ],
+      "percentage_scale": []
+    }
+  ]
+}

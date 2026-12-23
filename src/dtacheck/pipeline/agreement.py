@@ -2,8 +2,8 @@
 (issue #63, decided with the user 2026-12-20).
 
 A paper record lists every place a value is printed (docs/paper-record.md).
-For each item (GLOSSARY.md: a comparison, summary, test or regression
-row) and value field printed two or more times, this reads
+For each item (GLOSSARY.md: a comparison, summary, test, regression row
+or frequency row) and value field printed two or more times, this reads
 each occurrence as the mapper does (`read`, by the field's kind) and asks
 whether they `agree` (read.py: rounding intervals that overlap, each on
 its decided scale: its sign, a stated percent (#66), else the guess). An
@@ -27,7 +27,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from dtacheck.errors import InputError
-from dtacheck.pipeline.mapper import field_kind, stated_percent, where
+from dtacheck.pipeline.occurrences import field_kind, stated_percent, where
 from dtacheck.pipeline.read import Verdict, agree, read
 from dtacheck.schema.provenance import Verified, VerifiedRecord
 from dtacheck.schema.record import Item
@@ -85,7 +85,7 @@ def diagnose(record: VerifiedRecord) -> Diagnostic:
     """The agreement counts for one verified paper record: its comparisons'
     value fields, then its summaries' (#67), then its tests' (#68: the
     statistic, df, p, sidedness and each count), then its regression
-    rows' (#69: the CI limits too)."""
+    rows' (#69: the CI limits too), then its frequency rows' (#49)."""
     verdicts: list[Verdict] = []
     disagreements: list[Disagreement] = []
     for c in record.groups:
