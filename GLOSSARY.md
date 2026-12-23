@@ -143,8 +143,8 @@ decisions, see `README.md` and `docs/adr/`.
 - **Summary row**: one row of descriptive statistics in a paper record (a
   Table 1 row): one variable in one group (a subgroup qualifier), with
   every place its n, mean, SD, median, quartiles, minimum and maximum are
-  printed, and the places stating its limits. The unit `summary-order`,
-  `sd-range` and `sd-or-se` calls run on, as a
+  printed, and the places stating its limits and its scoring. The unit `summary-order`,
+  `sd-range`, `sd-or-se`, `grim` and `grimmer` calls run on, as a
   comparison is for the DTA checks. See docs/paper-record.md.
 - **Stated limits**: the lowest and highest value a variable can have,
   as the paper states them: a scale's possible range ("ranges from 0 to

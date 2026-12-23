@@ -263,9 +263,11 @@ class Summary(_Model, Generic[V]):
 
     `limits` lists the places stating which values the variable can have: a
     scale's possible range ("ranges from 0 to 20") or an eligibility limit
-    ("aged 18 or older"), in the words printed (issue #49). No value: a rule
-    tests the words (pipeline/summary_rules.py)."""
-    OCCURRENCE_FIELDS: ClassVar[tuple[str, ...]] = SUMMARY_FIELDS + ("limits",)
+    ("aged 18 or older"); `scoring` those stating how many items a score has
+    and how each is scored ("10 items, each scored 0-3"); both in the words
+    printed (issue #49). No values: a rule tests the words
+    (pipeline/summary_rules.py)."""
+    OCCURRENCE_FIELDS: ClassVar[tuple[str, ...]] = SUMMARY_FIELDS + ("limits", "scoring")
     KINDS: ClassVar[Mapping[str, Kind]] = {
         **dict.fromkeys(SUMMARY_COUNT_FIELDS, "count"), **dict.fromkeys(SUMMARY_MEASURE_FIELDS, "measure")}
 
@@ -282,6 +284,7 @@ class Summary(_Model, Generic[V]):
     minimum: list[V] = []
     maximum: list[V] = []
     limits: list[V] = []
+    scoring: list[V] = []
 
     def scales(self) -> dict[str, list[V]]:
         """No scale is stated for a summary's statistics: always empty (the
@@ -289,8 +292,8 @@ class Summary(_Model, Generic[V]):
         return {}
 
     def values(self) -> dict[str, list[V]]:
-        """The occurrences of each field present (qualifiers and `limits`
-        aside), in field order."""
+        """The occurrences of each field present (qualifiers, `limits`
+        and `scoring` aside), in field order."""
         return {name: occ for name in SUMMARY_FIELDS if (occ := getattr(self, name))}
 
 

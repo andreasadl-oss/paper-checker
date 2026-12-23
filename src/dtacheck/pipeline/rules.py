@@ -73,6 +73,7 @@ Blocker = Literal[
     # The rules on summaries (summary_rules.py):
     "not-stated", "no-pattern", "several-limits", "observed-range", "one-group", "not-eligibility", "per-item",
     "other-scale", "not-named", "limits-differ", "one-limit", "no-sd-label",
+    "n-not-in-row", "not-whole", "raters", "items-differ",
 ]
 # What can stop a rule: rules 1 and 2 in the order tested, then the rules on
 # summaries.
@@ -104,6 +105,10 @@ _BLOCKERS: Mapping[Blocker, str] = {
     "limits-differ": "the places state different limits",
     "one-limit": "only one end is stated, and the check needs both",
     "no-sd-label": "nothing around the value says that the spread is an SD, or something says SE",
+    "n-not-in-row": "n is not printed in the value's cell or its own table row",
+    "not-whole": "the score may be made of other than whole numbers",
+    "raters": "the scores may be averages over raters or occasions",
+    "items-differ": "the places state different numbers of items",
 }
 BLOCKERS: tuple[Blocker, ...] = tuple(_BLOCKERS)
 

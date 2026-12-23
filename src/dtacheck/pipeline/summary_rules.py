@@ -26,6 +26,25 @@ transformed or a change.
 An upper age limit X includes someone aged X and eleven months, so the bound
 is X + 1. A strict limit ("older than 18") is taken as the inclusive one.
 `sd-or-se` needs both ends, and the spread labelled an SD where it is printed.
+
+**`integer-items`** (rule 4: `integer_data` for `grim` and `grimmer`). The
+places quoted in the summary's `scoring` make a mean one of whole numbers
+when:
+
+- the words quoted state, by a fixed pattern, how many items there are and
+  that each is scored in whole numbers ("10 items, each scored 0-3");
+- the same variable is named there and in the row, as for a range;
+- n is printed in the value's cell or its own table row, and is no other
+  group's or variable's: one missing score under a header's n makes an
+  honest mean look impossible.
+
+`items` is 1 only if the sentence says the score is a sum or total and its
+place nowhere speaks of an average; otherwise the number of items, the finer
+grid. The whole place and what is printed around the value are read for what
+stops the rule: values adjusted, weighted, standardised, transformed, imputed
+or prorated; half points, visual analogue scales, items scored above 10,
+something else that goes into the score ("and the temperature");
+averages over raters or occasions. `grimmer` needs the spread labelled an SD.
 """
 
 from __future__ import annotations
@@ -35,23 +54,28 @@ from dataclasses import dataclass
 from fractions import Fraction
 from typing import Iterable, Mapping, Sequence, TypeVar
 
+from dtacheck.checks._grim import PrintedGrain
 from dtacheck.pipeline.occurrences import printed_values
 from dtacheck.pipeline.rules import (
     _ADJUSTED,
     _WEIGHTED,
+    Blocker,
     Declaration,
     Declared,
     Facts,
     NotDeclared,
+    _ns,
     stopped,
 )
 from dtacheck.reported import Reported, decimal_text
 from dtacheck.schema.provenance import Verified, normalise
 from dtacheck.schema.record import SUMMARY_VALUE_FIELDS, FrequencyRow, Pointer, Summary
 
-__all__ = ["STATED_LIMITS", "order_limits", "spread_limits"]
+__all__ = ["INTEGER_ITEMS", "STATED_LIMITS", "mean_could_fail", "mean_items", "order_limits", "own_n", "spread_items",
+           "spread_limits"]
 
 STATED_LIMITS = "stated-limits"
+INTEGER_ITEMS = "integer-items"
 
 T = TypeVar("T")
 
@@ -135,11 +159,13 @@ def _distinct(items: Iterable[T]) -> tuple[T, ...]:
 
 # --- What a statement is about ---------------------------------------------------------------
 
-# Words that may stand between a variable's name and what is stated of it, or
-# right before the name, without making it another variable.
+# Words that may stand between a variable's name and what is stated of it
+# without making it another variable.
 _BETWEEN = frozenset("the a an total overall score scores scale questionnaire index instrument tool value values which that "
                      "is are has have can may could ( , : its".split())
-_BEFORE = frozenset("the a an our this total overall of on for ( ) , : ;".split())
+_ARTICLE = frozenset("the a an our this (".split())
+_OF = frozenset("of on for in".split())
+_WHOLE_OF = frozenset("score scores sum total value values".split())  # "scores on the symptom score", not "part of"
 _ABBREVIATION = re.compile(r"\(\s?[A-Z][A-Za-z]*[A-Z0-9-]*\s?\)")
 _N_ITEM = re.compile(r"^\d+-item$")
 
@@ -159,8 +185,17 @@ def _about(text: str, names: Sequence[frozenset[str]], between: frozenset[str] =
                 first = i
             elif words[i] not in between:
                 break
-        before = words[first - 1] if first else "the"
-        return bool(name) and found == name and (before in _BEFORE or bool(_N_ITEM.match(before)))
+        if not name or found != name:
+            return False
+        rest = words[:first]
+        while rest and rest[-1] in ("total", "overall"):
+            rest.pop()
+        article = bool(rest) and rest[-1] in _ARTICLE
+        while rest and rest[-1] in _ARTICLE:
+            rest.pop()
+        if rest and rest[-1] in _OF:
+            return len(rest) == 1 or rest[-2] in _WHOLE_OF
+        return not rest or article or rest[-1] in "),:;" or bool(_N_ITEM.match(rest[-1]))
 
     return any(ends_with(name) for name in names)
 
@@ -365,3 +400,167 @@ def _labelled_sd(row: Summary[Verified]) -> tuple[Pointer, ...]:
         if nearest:
             out.append(o.source)
     return tuple(out)
+
+
+# --- Rule 4: items scored in whole numbers ---------------------------------------------------
+
+_NUMERALS = {w: k for k, w in enumerate(
+    "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen "
+    "nineteen twenty".split(), 1)}
+_WHOLE = r"(?<![\d.])\d+(?!\.?\d)"
+_LINK = r"(?:[ ,(]|\b(?:each|all|of|which|them|that|are|is|were|was|being|item|and)\b)*"
+_ITEMS = re.compile(
+    rf"(?i)\b(?P<k>\d+|{'|'.join(_NUMERALS)}) (?:[\w-]+ )?items?\b(?: (?:of|in|on) (?P<of>[^.;,()]{{1,60}}?))?{_LINK}"
+    r"\b(?:scored|rated|graded|coded)\b(?: (?:in|as) (?:whole (?:numbers|points)|integers)\b"
+    rf"|(?: (?:as|from|between|with|on a scale (?:of|from)))? {_WHOLE}{_ANCHOR}\s?(?:to|-|,|or|and)\s?(?P<top>{_WHOLE}))")
+_CONSISTS = _BETWEEN | frozenset("consists consist consisting comprises comprise contains contain includes include with of sum "
+                                 "sums made up".split())
+_MAX_ITEM_SCORE = 10  # above it an item is likely a slider or a percentage
+_NOT_WHOLE = re.compile(r"(?i)\bhal(?:f|ves)\b|\bdecimals?\b|\bvisual[ -]analog|\bVAS\b|\bmm\b|\bcontinuous\b|\bslider")
+_HALF_POINT = re.compile(r"\b\d*\.5\b")
+_TRANSFORMED = re.compile(r"(?i)\b(?:adjusted|weight(?:ed|s|ing)|standardi[sz]\w+|corrected|transform\w+|normali[sz]\w+|"
+                          r"[tz][- ]?scores?|imput\w+|pro-?rat\w+|rescal\w+|convert\w+|multipl\w+|divid\w+|percent\w*|"
+                          r"missing items?)\b")
+# Something else may go into the score ("..., and the temperature").
+_AND_MORE = re.compile(r"(?i)\b(?:plus|except|additional\w*|as well as|together with)\b|^,? ?(?:and|with) "
+                       r"(?!(?:the |its |a )?(?:total|sum|summed|scores?|ranges?|is|are|has) ?)")
+_SUM = re.compile(r"(?i)\b(?:sum|sums|summed|summing|added (?:up|together)|total (?:[\w-]+ ){0,2}scores?)\b")
+_AVERAGE = re.compile(r"(?i)\b(?:averag\w*|means?)\b")
+_RATERS = re.compile(r"(?i)\b(?:raters?|observers?|readers?|assessors?|reviewers?|examiners?|clinicians?|occasions?|visits?|"
+                     r"measurements?|sessions?)\b")
+_AVERAGED = re.compile(r"(?i)\baverag\w*|\bmean of\b")
+_SIZE_HEADER = re.compile(r"(?i)^\W*(?:n|nos?\.?|numbers?(?: of [\w-]+)?|sample size|participants|patients|subjects)\W*$")
+
+
+def own_n(row: Summary[Verified]) -> list[Verified]:
+    """The places of n in the cell of the row's mean, or in its own table
+    row (its label included)."""
+    means = [o for o in row.mean if o.slots is not None]
+    out = []
+    for o in row.n:
+        if o.slots is None or o.header or o.source.kind != "cell":
+            continue
+        if any(m.source.kind == "cell" and m.source.table == o.source.table and _same_row(m, o) for m in means):
+            out.append(o)
+    return out
+
+
+def _same_row(a: Verified, b: Verified) -> bool:
+    assert a.slots is not None and b.slots is not None
+    (ra, _, ha, _), (rb, _, hb, _) = a.slots, b.slots
+    return ra < rb + hb and rb < ra + ha
+
+
+def _its_n(row: Summary[Verified], facts: Facts) -> tuple[Pointer, ...] | NotDeclared:
+    """The places in the row that print this mean's own n: called n there,
+    and no other summary's."""
+    places = own_n(row)
+    if not places:
+        return stopped(INTEGER_ITEMS, "n-not-in-row")
+    kept = []
+    for o in places:
+        text = normalise(o.context or "")
+        says_n = normalise(o.text) in map(str, _ns([text])) or (
+            text == normalise(o.text) and o.around is not None and any(_SIZE_HEADER.match(h) for h in o.around.column_headers))
+        if not says_n:
+            return stopped(INTEGER_ITEMS, "n-not-in-row", f"{o.context!r} is not called n")
+        if any(m.source == o.source for m in row.mean):
+            kept.append(o.source)
+            continue
+        for other in facts.record.summaries:
+            beside = [m for m in other.mean if m.slots is not None and m.source.kind == "cell"
+                      and o.source.kind == "cell" and m.source.table == o.source.table and _same_row(m, o)]
+            if other.id == row.id or not beside:
+                continue
+            theirs = own_n(other)
+            between = any(_between(o, m, mine) for m in beside for mine in row.mean if mine.slots is not None)
+            if not theirs or between or any(t.source == o.source for t in theirs):
+                return stopped(INTEGER_ITEMS, "n-of-other-column", f"{o.text} may be the n of {other.id}")
+        kept.append(o.source)
+    return tuple(kept)
+
+
+def _between(a: Verified, x: Verified, b: Verified) -> bool:
+    assert a.slots is not None and x.slots is not None and b.slots is not None
+    lo, hi = sorted((a.slots[1], b.slots[1]))
+    return lo < x.slots[1] < hi
+
+
+def _items(row: Summary[Verified]) -> tuple[int, tuple[Pointer, ...]] | NotDeclared:
+    """The number of whole-number scores each participant's is an average
+    of (1 for a sum), and the places stating it."""
+    if not row.scoring:
+        return stopped(INTEGER_ITEMS, "not-stated")
+    around = _Row.of(row)
+    if altered := around.altered():
+        return stopped(INTEGER_ITEMS, "weighted", repr(altered))
+    places = [normalise(o.context or o.text) for o in row.scoring]
+    printed = [*places, *around.labels, *around.above, *around.values, *around.notes]
+    blockers: tuple[tuple[Blocker, list[str]], ...] = (
+        ("weighted", [t for t in places if _TRANSFORMED.search(t)]),
+        ("not-whole", [t for t in printed if _NOT_WHOLE.search(t)] + [t for t in places if _HALF_POINT.search(t)]),
+        ("raters", [t for t in printed if _AVERAGED.search(t) and _RATERS.search(t)]))
+    for blocker, hits in blockers:
+        if hits:
+            return stopped(INTEGER_ITEMS, blocker, repr(hits[0]))
+    found: list[tuple[int, bool, Pointer]] = []
+    why: list[NotDeclared] = []
+    for o in row.scoring:
+        sentence = _sentence(o)
+        matches = _matches(_ITEMS, o, sentence)
+        if len(matches) != 1:
+            why.append(stopped(INTEGER_ITEMS, "no-pattern", repr(o.text)))
+            continue
+        (m,) = matches
+        if m["top"] and int(m["top"]) > _MAX_ITEM_SCORE:
+            return stopped(INTEGER_ITEMS, "not-whole", f"an item is scored up to {m['top']}")
+        if not (_about(m["of"], around.names) if m["of"] else _about(sentence[:m.start()], around.names, _CONSISTS)):
+            why.append(stopped(INTEGER_ITEMS, "not-named", repr(sentence)))
+            continue
+        if _AND_MORE.search(sentence[m.end():]):
+            return stopped(INTEGER_ITEMS, "not-whole", f"something else may go into the score: {sentence!r}")
+        k = _NUMERALS.get(m["k"].lower()) or int(m["k"])
+        if k:
+            alone = len(list(_ITEMS.finditer(sentence))) == 1  # else the sum may be of another score's items
+            found.append((k, alone and bool(_SUM.search(sentence)), o.source))
+    if not found:
+        return why[0] if why else stopped(INTEGER_ITEMS, "no-pattern")
+    counts = {k for k, _, _ in found}
+    if len(counts) > 1:
+        return stopped(INTEGER_ITEMS, "items-differ", ", ".join(map(str, sorted(counts))))
+    summed = any(s for _, s, _ in found) and not any(_AVERAGE.search(t) for t in places)
+    return 1 if summed else counts.pop(), _distinct(p for *_, p in found)
+
+
+def mean_items(row: Summary[Verified], facts: Facts, values: Mapping[str, str]) -> Declaration:
+    """Rule 4 for `grim`."""
+    items = _items(row)
+    if isinstance(items, NotDeclared):
+        return items
+    if _on_percent({f: v for f, v in values.items() if f != "n"}):
+        return stopped(INTEGER_ITEMS, "weighted", "the row's values are percentages")
+    n = _its_n(row, facts)
+    if isinstance(n, NotDeclared):
+        return n
+    k, places = items
+    return Declared(INTEGER_ITEMS, {"items": k, "integer_data": True}, {"items": places, "n in the row": n})
+
+
+def spread_items(row: Summary[Verified], facts: Facts, values: Mapping[str, str]) -> Declaration:
+    """Rule 4 for `grimmer`: as for `grim`, and the spread labelled an SD."""
+    found = mean_items(row, facts, values)
+    if isinstance(found, NotDeclared):
+        return found
+    labelled = _labelled_sd(row)
+    if not labelled:
+        return stopped(INTEGER_ITEMS, "no-sd-label")
+    return Declared(found.rule, found.inputs, {**found.places, "SD stated": labelled})
+
+
+def mean_could_fail(row: Summary[Verified]) -> bool:
+    """Whether GRIM could fail this mean at its printed decimals and n (ADR
+    0012), if its data were whole numbers: a count for the pilot (#49), no
+    declaration. Any printed n of the group serves; items = 1."""
+    means = [Reported(v) for v in printed_values(row, "mean")]
+    ns = [int(v) for v in printed_values(row, "n")]
+    return any(0 < n * PrintedGrain.of(m).unit < 1 for m in means if not m.is_percent for n in ns)

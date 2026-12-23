@@ -93,6 +93,10 @@ out. A standard error is not an sd. limits: every place that states which values
 variable can have, the text exactly those words: the possible range of a scale or score
 ("ranges from 0 to 20", "possible range 0-20"), or an eligibility limit on the variable
 ("aged 18 or older", "aged 18 to 75 years"). Not the range of the values observed.
+scoring: every place that states how many items a score has and how each is scored, the
+text exactly those words ("10 items, each scored 0-3"); leave it empty for anything that
+is not a score made of items. n: name the number printed in the row itself too, if there
+is one, not only the column header's.
 
 Tests: also return a list of tests, one per statistical test whose result the paper prints
 (not the index test, and not a regression coefficient: those are regression rows, below).

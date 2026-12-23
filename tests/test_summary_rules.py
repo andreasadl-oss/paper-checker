@@ -1,6 +1,7 @@
 """The rules for Table 1 summaries (issue #49; src/dtacheck/pipeline/summary_rules.py):
 rule 3, `stated-limits` (a stated range or age limit, for `sd-or-se` and
-`summary-order`).
+`summary-order`), and rule 4, `integer-items` (a score of items each scored
+in whole numbers, for `grim` and `grimmer`).
 
 Seen through the runner: an invented paper is written as JATS (a methods
 paragraph and one Table 1), with the record a faithful extractor would make
@@ -10,6 +11,8 @@ code.
 
 import random
 import re
+from decimal import ROUND_HALF_UP
+from fractions import Fraction
 from html import escape
 
 import pytest
@@ -17,20 +20,21 @@ import pytest
 from dtacheck.adapters.jats import parse_jats
 from dtacheck.pipeline.runner import run_paper, summarise
 from dtacheck.schema.record import PaperRecord
+from rounding import round_fraction
 
 N = re.compile(r"n = (\d+)")
 MEAN_SD = re.compile(r"(-?[\d.]+%?)(?: (?:\(|± )([\d.]+)\)?)?")
 RANGE = re.compile(r"([\d.]+)–([\d.]+)")
 
 
-def paper(rows, methods="", limits=(), columns=("Cases (n = 50)",), caption="Characteristics.",
+def paper(rows, methods="", limits=(), scoring=(), columns=("Cases (n = 50)",), caption="Characteristics.",
           footnotes=(), edit=None):
     """The document and record of a paper with one Table 1. `rows`: (label,
     cells); a label with "range" prints a minimum and maximum, any other a
     mean, perhaps with its SD; no cells: a heading. A column or cell headed
     "n" holds sizes. Rows of one variable (the label up to its first comma)
-    and column are one summary, "<variable>/<column>". `limits`:
-    the words quoted from the methods, for every summary."""
+    and column are one summary, "<variable>/<column>". `limits`,
+    `scoring`: the words quoted from the methods, for every summary."""
     summaries, body = {}, []
 
     def at(text, row, col):
@@ -48,7 +52,7 @@ def paper(rows, methods="", limits=(), columns=("Cases (n = 50)",), caption="Cha
                 continue
             name = label.split(",")[0]
             s = summaries.setdefault(f"{name}/{c}", {
-                "id": f"{name}/{c}", "variable": [], "limits": quotes(limits), "n": [],
+                "id": f"{name}/{c}", "variable": [], "limits": quotes(limits), "scoring": quotes(scoring), "n": [],
                 "qualifiers": [{"kind": "subgroup", "value": [at(columns[c - 1].split(" (")[0], 0, c)]}]})
             s["variable"].append(at(name, r, 0))
             own = [at(cells[k - 1], r, k) for k in sizes if k < c][-1:] or (
@@ -164,6 +168,7 @@ def test_one_limit_is_not_enough_for_an_sd():
     ("The total symptom score (SS) ranges from 0 (none) to 20 (worst).", "ranges from 0 (none) to 20"),
     ("We used the symptom score (possible range 0–20).", "possible range 0–20"),
     ("The possible range of the symptom score is 0 to 20.", "possible range of the symptom score is 0 to 20"),
+    ("Scores on the symptom score range from 0 to 20.", "range from 0 to 20"),
     ("The 10-item symptom score can range from 0 to 20.", "can range from 0 to 20"),
     ("The symptom score ranges from 0 to 20, with higher scores indicating more severe disease.", "ranges from 0 to 20"),
     ("The pain index ranges from 0 to 10 and the symptom score ranges from 0 to 20.", "ranges from 0 to 20"),
@@ -182,6 +187,7 @@ def test_a_possible_range(text, quote):
     ("Disease is mild when the symptom score ranges from 0 to 4.", "ranges from 0 to 4", "per-item"),
     ("The symptom score ranges from 0 to 4 in mild disease.", "ranges from 0 to 4", "per-item"),
     ("The pain index ranges from 0 to 10.", "ranges from 0 to 10", "not-named"),
+    ("The pain part of the symptom score ranges from 0 to 5.", "ranges from 0 to 5", "not-named"),
     ("Patients completed the symptom score and the pain index, which ranges from 0 to 10.", "ranges from 0 to 10",
      "not-named"),
     ("The WOMAC symptom score ranges from 0 to 8.", "ranges from 0 to 8", "not-named"),
@@ -332,3 +338,168 @@ def test_property_honest_scores_and_ages_never_flag():
         assert all(o.result.tier.value == "feasible" for _, o in r.outcomes), (rows, text)
         ran += sum(c.declared is not None for c, _ in r.outcomes)
     assert ran == 800  # both checks, every time
+
+
+# --- Rule 4: whole-number items, with n in the row --------------------------------------------
+
+SUM = "The symptom score is the sum of 10 items, each scored 0–3."
+SUM_Q = ("10 items, each scored 0–3",)
+OWN_N = ("n", "Cases")  # the size in a column of its own
+
+
+def score(mean="3.51", n="28", methods=SUM, scoring=SUM_Q, label="Symptom score, mean", check="grim", **kw):
+    (got,) = outcomes([(label, [n, mean])], methods, check, scoring=scoring, columns=OWN_N, **kw).values()
+    return got
+
+
+def items(methods, quote="10 items, each scored 0–3", **kw):
+    """The number of items in the grim call made, else what stopped it."""
+    r = run([("Symptom score, mean", ["28", "3.51"])], methods, scoring=(quote,), columns=OWN_N, **kw)
+    calls = [c for c in r.mapped.calls if c.check == "grim"]
+    return calls[0].values.get("items") if calls else r.mapped.unmapped[0].not_declared.blocker
+
+
+def test_the_books_mean_flags_when_the_items_are_stated_and_n_is_in_the_row():
+    # Heathers (2025) §4.4.1, p. 21: 98/28 = 3.50, 99/28 = 3.54, so no 3.51.
+    assert score("3.51") == "infeasible"
+    assert score("3.54") == "feasible"
+    r = run([("Symptom score, mean", ["28", "3.51"])], SUM, scoring=SUM_Q, columns=OWN_N)
+    (call,) = [c for c in r.mapped.calls if c.check == "grim"]
+    assert call.values == {"mean": "3.51", "n": 28, "items": 1, "integer_data": True}
+    assert (call.declared.rule, call.declaration_source) == ("integer-items", "rule")
+    assert {k: [str(p.kind) for p in v] for k, v in call.declared.places.items()} == {
+        "items": ["text"], "n in the row": ["cell"]}
+
+
+def test_n_only_in_the_column_header_is_not_enough():
+    assert outcomes([("Symptom score, mean", ["3.51"])], SUM, "grim", scoring=SUM_Q, columns=("Cases (n = 28)",)) == {
+        "Symptom score/1": "n-not-in-row"}
+
+
+def test_n_in_the_values_cell_or_the_row_label():
+    for rows in ([("Symptom score, mean", ["3.51 (n = 28)"])], [("Symptom score, mean (n = 28)", ["3.51"])]):
+        assert outcomes(rows, SUM, "grim", scoring=SUM_Q, columns=("Cases (n = 30)",)) == {"Symptom score/1": "infeasible"}
+
+
+def test_an_n_that_may_be_anothers():
+    # A label's or a column's n for two groups: of which, or of both?
+    two = {"scoring": SUM_Q, "check": "grim"}
+    assert set(outcomes([("Symptom score, mean (n = 28)", ["3.51", "3.54"])], SUM, columns=("Cases", "Controls"), **two)
+               .values()) == {"n-of-other-column"}
+    assert set(outcomes([("Symptom score, mean", ["28", "3.51", "3.54"])], SUM, columns=("n", "Cases", "Controls"), **two)
+               .values()) == {"n-of-other-column"}
+    # Each its own.
+    assert outcomes([("Symptom score, mean", ["28", "3.51", "28", "3.54"])], SUM, columns=("n", "Cases", "n", "Controls"),
+                    **two) == {"Symptom score/2": "infeasible", "Symptom score/4": "feasible"}
+
+    def not_a_size(summaries):  # a number the table does not call n
+        s = summaries["Symptom score/2"]
+        s["n"] = [{"text": "28", "source": {"kind": "cell", "table": "t1", "row": 1, "col": 1}}]
+    assert outcomes([("Symptom score, mean", ["28", "3.51"])], SUM, columns=("Median", "Cases"),
+                    edit=lambda s: (s.pop("Symptom score/1"), not_a_size(s)), **two) == {"Symptom score/2": "n-not-in-row"}
+
+
+def test_grimmer_needs_the_spread_labelled_sd():
+    # The book's .90 with n = 30 (§4.6, pp. 27-28): S = 27, and Q = 127 gives
+    # an SD of 1.8817; 125 gives 1.8634: 1.88 fits, 1.87 does not.
+    for sd, outcome in (("1.88", "feasible"), ("1.87", "infeasible")):
+        assert score(f"0.90 ({sd})", "30", label="Symptom score, mean (SD)", check="grimmer") == outcome
+    assert score("0.90 (1.87)", "30", label="Symptom score, mean (SE)", check="grimmer") == "no-sd-label"
+    assert score("0.90 (1.87)", "30", label="Symptom score, mean (SE)", check="grim") == "feasible"
+
+
+@pytest.mark.parametrize("text, quote, k", [
+    # A sum, in words: whole numbers per participant.
+    ("The symptom score sums 10 items, each scored 0–3.", "10 items, each scored 0–3", 1),
+    ("The symptom score is the sum of ten items scored from 0 (never) to 3 (always).", "ten items scored from 0 (never) to 3", 1),
+    # Not said to be a sum, or also an average: the finer grid.
+    ("The symptom score has 10 items, each scored 0–3.", "10 items, each scored 0–3", 10),
+    ("The pain index is the sum of 5 items, each scored 0–1; the symptom score has 10 items, each scored 0–3.",
+     "10 items, each scored 0–3", 10),  # the sum is another score's
+    ("The symptom score has 10 items, each scored 0–3, and the total score ranges from 0 to 30.",
+     "10 items, each scored 0–3", 1),
+    ("The symptom score consists of a total of 10 items, each scored 0–3.", "10 items, each scored 0–3", 10),
+    ("The 12 items of the symptom score are each rated from 1 to 5.", "12 items of the symptom score are each rated from 1 to 5", 12),
+    ("The symptom score (10 items, each scored in whole numbers) was used.", "10 items, each scored in whole numbers", 10),
+    (SUM + " Item averages are reported.", "10 items, each scored 0–3", 10),
+    (SUM + " The mean of the items was used.", "10 items, each scored 0–3", 10),
+])
+def test_the_grain(text, quote, k):
+    assert items(text, quote) == k
+
+
+@pytest.mark.parametrize("text, quote, blocker", [
+    ("The symptom score has 10 items.", "10 items", "no-pattern"),
+    ("The symptom score ranges from 0 to 30.", "ranges from 0 to 30", "no-pattern"),
+    ("The symptom score has 10 items, each scored 0–2.5.", "10 items, each scored 0–2.5", "not-whole"),
+    ("The symptom score has 10 items, each scored 0–100.", "10 items, each scored 0–100", "not-whole"),
+    ("The symptom score has 10 items, each scored 0–10 on a visual analogue scale.", "10 items, each scored 0–10", "not-whole"),
+    # Something else goes into the score: 27 points and a temperature of 38.4.
+    ("The symptom score is the sum of 10 items, each scored 0–3, and the temperature.", "10 items, each scored 0–3", "not-whole"),
+    ("The symptom score has 10 items, each scored 0–3, plus the CRP level.", "10 items, each scored 0–3", "not-whole"),
+    (SUM + " Half points were allowed.", "10 items, each scored 0–3", "not-whole"),
+    (SUM + " Missing items were imputed.", "10 items, each scored 0–3", "weighted"),
+    (SUM + " Scores were prorated.", "10 items, each scored 0–3", "weighted"),
+    (SUM + " It was converted to a T-score.", "10 items, each scored 0–3", "weighted"),
+    ("The weighted symptom score is the sum of 10 items, each scored 0–3.", "10 items, each scored 0–3", "weighted"),
+    (SUM + " Scores were averaged over two raters.", "10 items, each scored 0–3", "raters"),
+    ("The pain index has 10 items, each scored 0–3.", "10 items, each scored 0–3", "not-named"),
+    ("The symptom score has 5 subscales; the pain index has 10 items, each scored 0–3.", "10 items, each scored 0–3", "not-named"),
+    ("The pain part of the symptom score has 10 items, each scored 0–3.", "10 items, each scored 0–3", "not-named"),
+])
+def test_words_that_do_not_give_whole_numbers(text, quote, blocker):
+    assert items(text, quote) == blocker
+
+
+def test_places_that_state_different_items():
+    text = "The symptom score has 10 items, each scored 0–3. The symptom score has 9 items, each scored 0–3."
+    r = run([("Symptom score, mean", ["28", "3.51"])], text, columns=OWN_N,
+            scoring=("10 items, each scored 0–3", "9 items, each scored 0–3"))
+    assert [u.not_declared.blocker for u in r.mapped.unmapped if u.check == "grim"] == ["items-differ"]
+
+
+@pytest.mark.parametrize("kw", [
+    {"label": "Adjusted symptom score, mean"}, {"label": "Symptom score, T-score, mean"},
+    {"footnotes": ("Mean scores were adjusted for age.",)}, {"caption": "Scores are standardised."},
+    {"footnotes": ("Missing scores were imputed.",)},
+])
+def test_a_row_that_is_adjusted_or_transformed(kw):
+    assert score(**kw) == "weighted"
+
+
+def test_nothing_stated_about_the_scoring():
+    assert score(scoring=()) == "not-stated"
+
+
+def test_the_means_grim_could_fail_are_counted_whatever_is_stated():
+    # ADR 0012: at two decimals a mean can fail below n = 100, at one below
+    # 10. The header's n serves; nothing needs to be stated.
+    def count(cell, header):
+        r = run([("Age, mean", [cell])], columns=(header,))
+        return summarise([r], [])["checks"]["grim"]["mean_could_fail"]
+    for cell, header, n in [("3.51", "Cases (n = 28)", 1), ("3.51", "Cases (n = 99)", 1), ("3.51", "Cases (n = 100)", 0),
+                            ("3.5", "Cases (n = 28)", 0), ("3.5", "Cases (n = 9)", 1), ("3.51", "Cases", 0),
+                            ("51.25%", "Cases (n = 28)", 0)]:
+        assert count(cell, header) == {"papers": n, "summaries": n}
+
+
+def test_property_honest_scores_never_flag():
+    rng = random.Random(4)
+    ran = 0
+    for _ in range(400):
+        k, top, n, d = rng.randint(2, 12), rng.randint(1, 5), rng.randint(2, 60), rng.choice([1, 2, 3])
+        people = [sum(rng.randint(0, top) for _ in range(k)) for _ in range(n)]
+        said, averaged = rng.random() < .5, rng.random() < .5
+        if averaged:
+            said = False  # an average is reported, and the words do not say a sum
+        draw = [Fraction(x, k if averaged else 1) for x in people]
+        mean = sum(draw) / n
+        sd = float(sum((x - mean) ** 2 for x in draw) / (n - 1)) ** .5
+        text = f"The symptom score {'is the sum of' if said else 'has'} {k} items, each scored 0–{top}."
+        cell = f"{round_fraction(mean, d, ROUND_HALF_UP)} ({sd:.{d}f})"
+        r = run([("Symptom score, mean (SD)", [str(n), cell])], text, columns=OWN_N,
+                scoring=(f"{k} items, each scored 0–{top}",))
+        tiers = {c.check: o.result.tier.value for c, o in r.outcomes}
+        assert set(tiers) == {"grim", "grimmer"} and not {"infeasible", "unusual_rounding"} & set(tiers.values()), (text, cell, n)
+        ran += list(tiers.values()).count("feasible")
+    assert ran > 300

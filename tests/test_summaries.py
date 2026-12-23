@@ -132,21 +132,21 @@ def test_an_sd_printed_differently_is_a_variant_group():
 def test_units_in_record_order():
     assert [(u.item, u.check) for u in mapped().units] == [
         ("s1", "summary-order"), ("s2", "summary-order"),
-        ("s3", "summary-order"), ("s3", "sd-range"), ("s3", "sd-or-se"),
-        ("s4", "summary-order"), ("s4", "sd-range"), ("s4", "sd-or-se"),
+        ("s3", "summary-order"), ("s3", "sd-range"), ("s3", "sd-or-se"), ("s3", "grim"), ("s3", "grimmer"),
+        ("s4", "summary-order"), ("s4", "sd-range"), ("s4", "sd-or-se"), ("s4", "grim"), ("s4", "grimmer"),
         ("s5", "summary-order"), ("s6", "summary-order"),
     ]
 
 
 def test_a_summary_with_only_a_mean_and_sd_is_no_order_or_range_unit():
     # Neither check has anything to test: a mean (SD) row without a median,
-    # quartile, minimum or maximum. sd-or-se needs a stated range, by a rule
-    # (tests/test_summary_rules.py): not declared here.
+    # quartile, minimum or maximum. sd-or-se, grim and grimmer need a stated
+    # range or scoring, by a rule (tests/test_summary_rules.py): not declared.
     d = raw()
     for f in ("minimum", "maximum"):
         d["summaries"][3][f] = []
     assert [(u.check, u.reason, u.not_declared.blocker) for u in mapped(d).units if u.item == "s4"] == [
-        ("sd-or-se", "not-declared", "not-stated")]
+        (check, "not-declared", "not-stated") for check in ("sd-or-se", "grim", "grimmer")]
 
 
 def test_a_lone_median_is_called_and_left_to_the_check():
@@ -285,6 +285,6 @@ def test_present_from_the_inventory(corpus, tmp_path):
     stored.mkdir()
     (stored / "PMC0000067.json").write_text(inv.model_dump_json())
     checks = run_corpus(*corpus, inventory=stored)["checks"]
-    assert checks["sd-or-se"]["present"] == {"papers": 0}
+    assert checks["sd-or-se"]["present"] == checks["grim"]["present"] == {"papers": 0}
     assert checks["summary-order"]["present"] == {"papers": 1}
     assert checks["sd-range"]["present"] == {"papers": 0}

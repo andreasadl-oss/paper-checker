@@ -9,7 +9,7 @@ bump):
 - per result: `item` (the id of its item, GLOSSARY.md: a comparison,
   summary, test, regression row or frequency row),
   `declaration_source` (ADR 0015; `none`, or `rule`: grim-percentage,
-  sd-or-se, and summary-order where a stated limit was derived),
+  sd-or-se, grim, grimmer, and summary-order where a stated limit was derived),
   `declaration` for a check a rule declares: the `rule` and the `places` of
   each fact it rests on (rules.py), `sources` (each record field
   used -> the places its occurrences came from, a stated scale as
@@ -40,7 +40,7 @@ every variant kept, and is never a flag nor counted in a tier.
 Then a **corpus summary**, per check and stage, each counted as papers,
 comparisons and calls (a unit is one potential call: a comparison for
 two-by-two, a comparison's CI for one metric for sens-spec-ci); for
-summary-order, sd-range and sd-or-se, papers, summaries (Table 1 rows, #67) and
+summary-order, sd-range, sd-or-se, grim and grimmer, papers, summaries (Table 1 rows, #67) and
 calls; for the test-statistic checks (#68), papers, tests and calls (a
 test's Z and Q are two z-or-q calls, its t and chi2 two statistic-to-p
 calls); for regression (#69), papers, regressions (regression rows) and
@@ -54,8 +54,8 @@ calls:
     extracted      units with a value that passed the provenance check
     not_mapped     per reason the check can have: input-error, occurrences-differ,
                    missing-group-size (two-by-two, sens-spec-ci), missing-input
-                   (sd-range, sd-or-se, the test checks), not-declared
-                   (grim-percentage, sd-or-se: the rule did not hold); and
+                   (sd-range, sd-or-se, grim, grimmer, the test checks),
+                   not-declared (grim-percentage, sd-or-se, grim, grimmer: the rule did not hold); and
                    depends-on-occurrence
     variant_groups groups whose variants agree (counted in mapped too) and
                    groups that depend on the occurrence
@@ -71,6 +71,11 @@ calls:
                    only for a check a rule declares (ADR 0015): the results
                    per rule, and the units not declared per blocker. For
                    summary-order `rules` only: it runs undeclared too
+    mean_could_fail
+                   only for grim: the summaries whose mean GRIM could fail at
+                   its printed decimals and n (ADR 0012), whether or not whole
+                   numbers are stated; the group's stated n serves, items = 1.
+                   A count for the pilot, no result
     scale          values: the proportion values of every call made (every
                    variant included) by where their scale came from (#66):
                    sign, stated, guess; input_errors: units (or variants)
@@ -115,6 +120,7 @@ from dtacheck.pipeline.mapper import (
     map_record,
     where,
 )
+from dtacheck.pipeline.summary_rules import mean_could_fail
 from dtacheck.result import Tier
 from dtacheck.schema.provenance import REASONS, VerifiedRecord, verify
 from dtacheck.schema.record import CI_FIELDS, PaperRecord
@@ -139,6 +145,8 @@ _FIELDS = {
     "summary-order": {"minimum", "q1", "median", "q3", "maximum", "limits"},
     "sd-range": {"sd", "minimum", "maximum", "n", "mean"},
     "sd-or-se": {"mean", "sd", "n", "limits"},
+    "grim": {"mean", "n", "scoring"},
+    "grimmer": {"mean", "sd", "n", "scoring"},
     "independent-t": {"t", "p", "sidedness"},
     "paired-t": {"t", "p", "sidedness", "paired"},
     "one-way-anova": {"f", "p"},
@@ -155,7 +163,8 @@ _TEST_CHECKS = ("independent-t", "paired-t", "one-way-anova", "chi-squared", "f-
 # frequency row (#49).
 # Its counts name it; it is the record's list of that name.
 _LEVEL = {"two-by-two": "comparisons", "sens-spec-ci": "comparisons",
-          "summary-order": "summaries", "sd-range": "summaries", "sd-or-se": "summaries", **dict.fromkeys(_TEST_CHECKS, "tests"),
+          "summary-order": "summaries", "sd-range": "summaries", **dict.fromkeys(("sd-or-se", "grim", "grimmer"), "summaries"),
+          **dict.fromkeys(_TEST_CHECKS, "tests"),
           "regression": "regressions", "grim-percentage": "frequencies"}
 _SCALED = ("comparisons", "frequencies")  # the lists whose items have a proportion field, whose scale is decided
 # The reasons a unit of the check can be not mapped (mapper.py).
@@ -164,7 +173,7 @@ _NOT_MAPPED = {
     "sens-spec-ci": ("input-error", "occurrences-differ", "missing-group-size"),
     "summary-order": ("input-error", "occurrences-differ"),
     "sd-range": ("input-error", "occurrences-differ", "missing-input"),
-    "sd-or-se": ("input-error", "occurrences-differ", "missing-input", "not-declared"),
+    **dict.fromkeys(("sd-or-se", "grim", "grimmer"), ("input-error", "occurrences-differ", "missing-input", "not-declared")),
     **dict.fromkeys(_TEST_CHECKS, ("input-error", "occurrences-differ", "missing-input")),
     "regression": ("input-error", "occurrences-differ"),
     "grim-percentage": ("input-error", "occurrences-differ", "not-declared"),
@@ -366,6 +375,8 @@ _PRESENT = {
     "summary-order": ("summary_order",),
     "sd-range": ("sd_range",),
     "sd-or-se": ("mean_sd",),
+    "grim": ("mean_sd",),
+    "grimmer": ("mean_sd",),
     "independent-t": ("independent_t",),
     "paired-t": ("paired_t",),
     "one-way-anova": ("one_way_anova",),
@@ -377,7 +388,7 @@ _PRESENT = {
     "grim-percentage": ("grim_percentage",),
 }
 # The statement a check's rule needs too, for its inputs to be present.
-_PRESENT_STATED = {"sd-or-se": "scale_range"}
+_PRESENT_STATED = {"sd-or-se": "scale_range", "grim": "integer_scoring", "grimmer": "integer_scoring"}
 
 
 def _present(check: str, inventories: list[Inventory] | None) -> dict[str, int] | None:
@@ -443,6 +454,9 @@ def _check_summary(check: str, runs: list[PaperRun], inventories: list[Inventory
         by_blocker = [(r, u, u.not_declared.blocker) for r, u in unmapped if u.not_declared]
         summary["not_declared_by"] = {blocker: _count(unit(r, u) for r, u, k in by_blocker if k == blocker)
                                       for blocker in sorted({k for *_, k in by_blocker})}
+    if check == "grim":
+        could = {(run.name, s.id) for run in runs for s in run.record.summaries if mean_could_fail(s)}
+        summary["mean_could_fail"] = {"papers": len({name for name, _ in could}), "summaries": len(could)}
     if _LEVEL[check] in _SCALED:
         summary["scale"] = {
             "values": {s: sum(list(c.scales.values()).count(s) for c in made) for s in SCALE_SOURCES},

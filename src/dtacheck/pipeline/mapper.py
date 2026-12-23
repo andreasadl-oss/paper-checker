@@ -10,7 +10,9 @@ then says nothing could be tested), and one `sd-range` call if its SD is
 extracted with a minimum or a maximum, and one `sd-or-se` call if its mean
 and SD are extracted and a rule finds the variable's stated range
 (summary_rules.py). The same rule gives `summary-order` its limits; where it
-does not hold, that call is made without them. Each hypothesis test (#68) gets
+does not hold, that call is made without them. A mean gets one `grim` call,
+and with an SD one `grimmer` call, if a rule finds its items scored in whole
+numbers, on the n printed in its own table row. Each hypothesis test (#68) gets
 the units its printed statistic allows (`_test_units`: independent-t or
 paired-t, one-way-anova, chi-squared, f-to-p, z-or-q, statistic-to-p).
 Each regression row (#69) gets one `regression` call if any of its
@@ -122,7 +124,7 @@ from dtacheck.errors import InputError
 from dtacheck.pipeline.occurrences import field_kind, scale_covers, scale_places, stated_percent, where
 from dtacheck.pipeline.read import agree, decided, most_precise, read, scale_contradicted
 from dtacheck.pipeline.rules import Declaration, Declared, Facts, NotDeclared, n_percent
-from dtacheck.pipeline.summary_rules import order_limits, spread_limits
+from dtacheck.pipeline.summary_rules import mean_items, order_limits, own_n, spread_items, spread_limits
 from dtacheck.reported import Reported
 from dtacheck.schema.provenance import Verified, VerifiedRecord, place
 from dtacheck.schema.record import (
@@ -141,14 +143,15 @@ __all__ = [
     "VariantGroup", "field_kind", "map_record", "not_covering", "stated_percent", "where",
 ]
 
-CHECKS = ("two-by-two", "sens-spec-ci", "summary-order", "sd-range", "sd-or-se", "independent-t", "paired-t", "one-way-anova",
+CHECKS = ("two-by-two", "sens-spec-ci", "summary-order", "sd-range", "sd-or-se", "grim", "grimmer", "independent-t", "paired-t", "one-way-anova",
           "chi-squared", "f-to-p", "z-or-q", "statistic-to-p", "regression", "grim-percentage")
 # ADR 0015: a rule (rules.py, summary_rules.py) declares what these take; the
 # others take no declaration (a test's or regression row's sidedness is an
 # extracted fact, #68, #69). summary-order runs with or without stated limits,
 # so its source is each call's own (`Call.declaration_source`).
 DECLARATION_SOURCE: Mapping[str, str] = {
-    **{check: "none" for check in CHECKS}, "grim-percentage": "rule", "sd-or-se": "rule", "summary-order": "none or rule"}
+    **{check: "none" for check in CHECKS}, "grim-percentage": "rule", "sd-or-se": "rule", "grim": "rule", "grimmer": "rule",
+    "summary-order": "none or rule"}
 
 _SIZES = ("n_pos", "n_neg", "n_total")
 _CELLS = ("tp", "fp", "fn", "tn")
@@ -343,7 +346,7 @@ def _units(c: Item, facts: Facts, summaries: Mapping[str, Summary[Verified]]) ->
         # summary-order: any of the five numbers (one alone is called, and
         # the check says nothing could be tested); sd-range: an SD printed
         # with a minimum or a maximum (an SD alone is no range check);
-        # sd-or-se: a mean with its SD.
+        # sd-or-se: a mean with its SD; grim: a mean; grimmer: both.
         s = c
         if any(f in present for f in _ORDER):
             units.append(unit("summary-order", None, {f: f for f in _ORDER}, undeclared_too=True,
@@ -353,6 +356,15 @@ def _units(c: Item, facts: Facts, summaries: Mapping[str, Summary[Verified]]) ->
         if "mean" in present and "sd" in present:
             units.append(unit("sd-or-se", None, _SD_OR_SE, required=tuple(_SD_OR_SE),
                               rule=lambda values: spread_limits(s, facts, values)))
+        if "mean" in present:
+            # The n of its own table row alone, where there is one: the
+            # header's may count participants without a score.
+            present = {**present, **({"n": own} if (own := own_n(s)) else {})}
+            units.append(unit("grim", None, {"mean": "mean", "n": "n"}, required=("mean", "n"),
+                              rule=lambda values: mean_items(s, facts, values)))
+            if "sd" in present:
+                units.append(unit("grimmer", None, {"mean": "mean", "sd": "sd", "n": "n"}, required=("mean", "sd", "n"),
+                                  rule=lambda values: spread_items(s, facts, values)))
         return units
     if any(f in present for f in _TWO_BY_TWO):
         units.append(unit("two-by-two", None, {f: f for f in _TWO_BY_TWO}))

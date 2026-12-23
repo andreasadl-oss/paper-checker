@@ -60,6 +60,7 @@ Summary
   n: [Printed]                     # a count
   mean, sd, median, q1, q3, minimum, maximum: [Printed]   # measures
   limits: [Printed]                # places stating its possible range or an eligibility limit (#49)
+  scoring: [Printed]               # places stating its items and how each is scored (#49)
 
 HypothesisTest
   id: str                          # unique in the record, e.g. "h1"
@@ -319,9 +320,21 @@ Example: `tests/fixtures/records/table1.json`, pointing into
   labelled as one where it is printed, else it is `not-declared`.
   `summary-order` takes either end; without a limit it runs as before, so
   its declaration source goes per call (*rule* with a limit, else *none*).
+- **Stated scoring** (#49, rule 4 `integer-items`, same file). `scoring`
+  holds the places that say how many items a score has and how each is
+  scored: "10 items, each scored 0-3". On the same tests of words and
+  variable, a mean gets a `grim` call, and with an SD labelled as one a
+  `grimmer` call; otherwise they are `not-declared`. n must be printed in
+  the value's cell or its own table row: a header's n may count
+  participants without a score. The score is a sum (`items` = 1) only if
+  the words say so; otherwise `items` is the number stated, the finer grid.
 - **Counted** per summary in the corpus summary (`papers`, `summaries`,
   `calls`), and in the inventory as `summary_order`, `sd_range` and
-  `mean_sd` (with the statement `scale_range`: the inputs of `sd-or-se`).
+  `mean_sd` (with the statement `scale_range`: the inputs of `sd-or-se`;
+  with `integer_scoring`: those of `grim` and `grimmer`). For the pilot the
+  corpus summary also counts the rows whose mean GRIM could fail at the
+  printed decimals and n (`checks.grim.mean_could_fail`, ADR 0012),
+  whatever is stated: 3.51 with n = 28 counts, 3.5 with n = 28 does not.
 
 ### Hypothesis tests (#68)
 
@@ -606,7 +619,8 @@ correctly).
     percentage's stated scale; a denominator printed with the count its own
     field; and verified occurrences keep what the table says around them,
     for the rules. See "Frequency rows (#49)".
-18. **A summary's stated limits as places, not values (#49; awaiting
-    sign-off)**: `limits` lists where the paper states the variable's
-    possible range or eligibility limit, in its own words; code reads the
-    numbers. See "Summaries (#67)", Stated limits.
+18. **A summary's stated limits and scoring as places, not values (#49;
+    awaiting sign-off)**: `limits` lists where the paper states the
+    variable's possible range or eligibility limit, `scoring` where it
+    states its items and how each is scored, in its own words; code reads
+    the numbers. See "Summaries (#67)", Stated limits and Stated scoring.
