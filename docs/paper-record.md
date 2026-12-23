@@ -255,7 +255,8 @@ extracted as a fact of its own.
 
 ### Summaries (#67)
 
-A **summary** is one row of descriptive statistics, as a participant
+A **summary row** (`Summary` in code; "summary" for short below) is one
+row of descriptive statistics, as a participant
 characteristics table (Table 1) prints them: one variable in one group.
 The group is a qualifier (usually `subgroup`, the column header "Cases
 (n = 20)"); several qualifiers for nested headers; none for the whole
@@ -520,19 +521,17 @@ correctly).
     label only along its row), then the guess; a stated percent
     that only a proportion reading fits is an input error. See "The stated
     scale".
-14. **Table 1 summaries as their own list (#67; the implementer's
-    reading of the ticket, not yet signed off)**: one summary per
+14. **Table 1 summary rows as their own list (#67; signed off
+    2026-12-23)**: one summary per
     variable and group, statistics named as the checks' inputs, measures
     read on the scale printed with an ambiguous `1,234` refused; limits
     for summary-order not extracted in v1. See "Summaries (#67)".
 15. **Hypothesis tests as their own list, naming the summaries they
-    compare (#68; the implementer's reading of the ticket, not yet signed
-    off)**: the statistic in the field of what it is printed as, `p` read
+    compare (#68; signed off 2026-12-23)**: the statistic in the field of what it is printed as, `p` read
     as a printed p, sidedness and pairing extracted as places that state
     them (no direction in v1), a table of counts as rows of cells. See
     "Hypothesis tests (#68)".
-16. **Regression rows as their own list (#69; the implementer's reading
-    of the ticket, not yet signed off)**: fields named as `regression`'s
+16. **Regression rows as their own list (#69; signed off 2026-12-23)**: fields named as `regression`'s
     inputs, the statistic one field whatever it is called, B taken where
     an odds ratio is printed too, the CI extracted but not mapped in v1.
     See "Regression rows (#69)".

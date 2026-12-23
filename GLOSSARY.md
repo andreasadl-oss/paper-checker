@@ -133,7 +133,7 @@ decisions, see `README.md` and `docs/adr/`.
   subgroup, reader, other). A paper split by cutoff × subgroup has one
   comparison per cell of the split. The unit one set of check calls runs
   on. See docs/paper-record.md.
-- **Summary**: one row of descriptive statistics in a paper record (a
+- **Summary row**: one row of descriptive statistics in a paper record (a
   Table 1 row): one variable in one group (a subgroup qualifier), with
   every place its n, mean, SD, median, quartiles, minimum and maximum are
   printed. The unit `summary-order` and `sd-range` calls run on, as a
@@ -151,7 +151,7 @@ decisions, see `README.md` and `docs/adr/`.
   places stating it two- or one-sided. The unit `regression` runs on. See
   docs/paper-record.md.
 - **Item**: any one entry of a paper record's lists: a comparison, a
-  summary, a hypothesis test or a regression row. Its id is unique across
+  summary row, a hypothesis test or a regression row. Its id is unique across
   the record; results, extraction failures, units not mapped and
   disagreements name the item they belong to (`item`). Not an inventory
   item (a quantity the inventory looks for).
