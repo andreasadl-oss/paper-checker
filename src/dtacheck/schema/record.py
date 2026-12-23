@@ -259,8 +259,13 @@ class Summary(_Model, Generic[V]):
     printed. The unit `summary-order` and `sd-range` calls run on. Like a
     comparison's, each field lists occurrences; an empty list is absent.
     A range "23.0–45.0" gives a minimum and a maximum, an IQR "28.0–40.0" a
-    q1 and a q3; an IQR printed as one width has no field."""
-    OCCURRENCE_FIELDS: ClassVar[tuple[str, ...]] = SUMMARY_FIELDS
+    q1 and a q3; an IQR printed as one width has no field.
+
+    `limits` lists the places stating which values the variable can have: a
+    scale's possible range ("ranges from 0 to 20") or an eligibility limit
+    ("aged 18 or older"), in the words printed (issue #49). No value: a rule
+    tests the words (pipeline/summary_rules.py)."""
+    OCCURRENCE_FIELDS: ClassVar[tuple[str, ...]] = SUMMARY_FIELDS + ("limits",)
     KINDS: ClassVar[Mapping[str, Kind]] = {
         **dict.fromkeys(SUMMARY_COUNT_FIELDS, "count"), **dict.fromkeys(SUMMARY_MEASURE_FIELDS, "measure")}
 
@@ -276,6 +281,7 @@ class Summary(_Model, Generic[V]):
     q3: list[V] = []
     minimum: list[V] = []
     maximum: list[V] = []
+    limits: list[V] = []
 
     def scales(self) -> dict[str, list[V]]:
         """No scale is stated for a summary's statistics: always empty (the
@@ -283,8 +289,8 @@ class Summary(_Model, Generic[V]):
         return {}
 
     def values(self) -> dict[str, list[V]]:
-        """The occurrences of each field present (qualifiers aside), in
-        field order."""
+        """The occurrences of each field present (qualifiers and `limits`
+        aside), in field order."""
         return {name: occ for name in SUMMARY_FIELDS if (occ := getattr(self, name))}
 
 

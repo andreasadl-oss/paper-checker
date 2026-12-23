@@ -737,17 +737,19 @@ docs/paper-record.md) into check calls: the **mappers** decide in code
 which printed values go into which check input (ADR 0002), one set of
 calls per comparison, for `two-by-two` and `sens-spec-ci`, and per
 summary (a Table 1 row of descriptive statistics, #67), for
-`summary-order` and `sd-range`, and per hypothesis test (a reported t, F,
+`summary-order`, `sd-range` and `sd-or-se`, and per hypothesis test (a reported t, F,
 χ², Z, Q or r with its df, p and stated sidedness, #68), for
 `independent-t`, `paired-t`, `one-way-anova`, `chi-squared`, `f-to-p`,
 `z-or-q` and `statistic-to-p`, and per regression row (a coefficient with
 its SE, statistic, df and p, #69), for `regression`, and per frequency
 row (a count with its percentage, "45 (30.0)", #49), for
-`grim-percentage`. That check needs a declaration, which a **rule**
-derives (`pipeline/rules.py`, ADR 0015): code tests the words quoted from
-the paper ("n (%)") and what the table says around the cell; if the rule
+`grim-percentage`. `grim-percentage` and `sd-or-se` need a declaration,
+which a **rule** derives (`pipeline/rules.py`, `pipeline/summary_rules.py`,
+ADR 0015): code tests the words quoted from the paper ("n (%)", "ranges
+from 0 to 20") and what is printed around the value; if the rule
 does not hold, the check is not run and the row is counted as not
-declared, with what stopped it. Decimal commas
+declared, with what stopped it. `summary-order` takes a stated age limit or
+scale range the same way, and runs without one too. Decimal commas
 and middle dots are read by field kind (a comma in a count separates
 thousands or is an input error). A field's occurrences agree if their
 rounding intervals overlap ("86.0" in a "%" column and "86%" in the

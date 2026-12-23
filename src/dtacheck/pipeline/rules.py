@@ -21,8 +21,8 @@ The frame every rule keeps:
 A rule is a function (item, facts, values) -> Declaration: `facts` is the
 paper's verified record, read once for all its units (`Facts`), and `values`
 the value the call uses for each of the item's fields, as read (one variant
-of a variant group at a time). A new rule is a function here, named on its
-unit in mapper.py.
+of a variant group at a time). A new rule is a function, named on its unit in
+mapper.py: here for frequency rows, in summary_rules.py for summaries.
 
 **`n-percent`** (rule 1: `binary_data` for `grim-percentage`). A frequency
 row's percentage is a count over a number of participants when:
@@ -63,14 +63,19 @@ from dtacheck.reported import Reported
 from dtacheck.schema.provenance import TableContext, Verified, VerifiedRecord, normalise
 from dtacheck.schema.record import CellPointer, FrequencyRow, Pointer, Summary
 
-__all__ = ["BLOCKERS", "RULES", "Blocker", "Declaration", "Declared", "Facts", "NotDeclared", "n_percent"]
+__all__ = ["BLOCKERS", "Blocker", "Declaration", "Declared", "Facts", "NotDeclared", "n_percent",
+           "stopped"]
 
 Blocker = Literal[
     "no-count", "not-in-one-cell", "cell-format", "footnote", "no-n-percent", "other-statistic", "weighted",
     "other-denominator", "no-group-n", "n-of-other-column", "count-above-n", "other-unit", "n-not-confirmed",
     "total-unknown", "too-many-groups",
+    # The rules on summaries (summary_rules.py):
+    "not-stated", "no-pattern", "several-limits", "observed-range", "one-group", "not-eligibility", "per-item",
+    "other-scale", "not-named", "limits-differ", "one-limit", "no-sd-label",
 ]
-# What can stop a rule, in the order tested.
+# What can stop a rule: rules 1 and 2 in the order tested, then the rules on
+# summaries.
 _BLOCKERS: Mapping[Blocker, str] = {
     "no-count": "the percentage is printed without its count",
     "not-in-one-cell": "no table cell prints both the count and the percentage",
@@ -78,7 +83,7 @@ _BLOCKERS: Mapping[Blocker, str] = {
     "footnote": "the cell or its row label cites a footnote that does not state n (%)",
     "no-n-percent": "no header, row label, caption or footnote over the cell states n (%)",
     "other-statistic": "the row's label (or header) names another statistic (a mean, a median, an SD)",
-    "weighted": "the table says its values are weighted, imputed or adjusted, or a change",
+    "weighted": "the table says its values are weighted, imputed, adjusted or transformed, or a change",
     "other-denominator": "the table states what its percentages are of, or the variable's own percentages show it",
     "no-group-n": "the size of the group is not printed",
     "n-of-other-column": "the n is another column's, or the table prints another n over the cell",
@@ -87,12 +92,23 @@ _BLOCKERS: Mapping[Blocker, str] = {
     "n-not-confirmed": "no other row of the column shows that its percentages are of n",
     "total-unknown": "another column's count or n is not known, so neither is the total",
     "too-many-groups": "more columns than are searched for totals",
+    "not-stated": "no place is given that states it",
+    "no-pattern": "the words quoted do not match the rule's pattern",
+    "several-limits": "the sentence states several limits, so which is whose is not sure",
+    "observed-range": "the range is of the values seen, not of those possible",
+    "one-group": "the limit is stated for one group only",
+    "not-eligibility": "the sentence does not state the limit as a condition for taking part",
+    "per-item": "the range is of an item, a subscale or one category",
+    "other-scale": "the limit and the row are, or may be, in different units",
+    "not-named": "the row's variable is not what the words are about",
+    "limits-differ": "the places state different limits",
+    "one-limit": "only one end is stated, and the check needs both",
+    "no-sd-label": "nothing around the value says that the spread is an SD, or something says SE",
 }
 BLOCKERS: tuple[Blocker, ...] = tuple(_BLOCKERS)
 
 N_PERCENT = "n-percent"
 N_PERCENT_COMPLETE = "n-percent-complete"
-RULES = (N_PERCENT, N_PERCENT_COMPLETE)
 
 
 @dataclass(frozen=True)
@@ -241,8 +257,13 @@ def n_percent(row: FrequencyRow[Verified], facts: Facts, values: Mapping[str, st
     return next((d for d in found if isinstance(d, Declared)), found[0])
 
 
+def stopped(rule: str, blocker: Blocker, detail: str = "") -> NotDeclared:
+    """What a rule returns when a blocker stops it."""
+    return NotDeclared(rule, blocker, _BLOCKERS[blocker] + (f": {detail}" if detail else ""))
+
+
 def _blocked(blocker: Blocker, detail: str = "") -> NotDeclared:
-    return NotDeclared(N_PERCENT, blocker, _BLOCKERS[blocker] + (f": {detail}" if detail else ""))
+    return stopped(N_PERCENT, blocker, detail)
 
 
 def _n_percent_at(row: FrequencyRow[Verified], facts: Facts, values: Mapping[str, str],

@@ -89,7 +89,10 @@ sd (standard deviation); median; q1 and q3 (the first and third quartiles: from 
 28.0-40.0" q1 is "28.0" and q3 "40.0"); minimum and maximum (from "range 23-45" the
 minimum is "23" and the maximum "45"). Occurrences as above, each statistic on its own;
 an interquartile range printed as one number (its width) is not a quartile, so leave it
-out. A standard error is not an sd.
+out. A standard error is not an sd. limits: every place that states which values the
+variable can have, the text exactly those words: the possible range of a scale or score
+("ranges from 0 to 20", "possible range 0-20"), or an eligibility limit on the variable
+("aged 18 or older", "aged 18 to 75 years"). Not the range of the values observed.
 
 Tests: also return a list of tests, one per statistical test whose result the paper prints
 (not the index test, and not a regression coefficient: those are regression rows, below).

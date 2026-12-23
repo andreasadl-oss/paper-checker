@@ -47,7 +47,7 @@ ModelArg = Any
 QuantityName = Literal[
     "two_by_two", "sens_spec", "sens_spec_ci", "group_sizes", "auc", "summary_order", "sd_range",
     "independent_t", "paired_t", "one_way_anova", "chi_squared", "f_to_p", "z_or_q", "statistic_to_p",
-    "regression", "grim_percentage",
+    "regression", "grim_percentage", "mean_sd",
 ]
 QUANTITIES: tuple[str, ...] = get_args(QuantityName)
 # Statements the rule-declared checks (#49) would need.
@@ -86,6 +86,7 @@ class InventoryOutput(_Model):
     statistic_to_p: list[Printed] = Field(default_factory=list)
     regression: list[Printed] = Field(default_factory=list)
     grim_percentage: list[Printed] = Field(default_factory=list)
+    mean_sd: list[Printed] = Field(default_factory=list)
     scale_range: list[Printed] = Field(default_factory=list)
     integer_scoring: list[Printed] = Field(default_factory=list)
     binary_counts: list[Printed] = Field(default_factory=list)
@@ -133,9 +134,12 @@ Quantities (one entry per table or paragraph that prints it is enough):
   with its standard error, its test statistic (t, z, Wald) or its p value.
 - grim_percentage: a count of participants printed with its percentage, the size of the
   group printed too ("45 (30.0)" under "Cases (n = 150), n (%)").
+- mean_sd: a mean of a variable printed with its standard deviation and the number of
+  participants it describes.
 
 Statements (one entry per place):
-- scale_range: the possible range of a scale or score ("ranges from 0 to 20").
+- scale_range: the possible range of a scale or score ("ranges from 0 to 20"), or an age
+  limit for taking part ("aged 18 to 75 years").
 - integer_scoring: a score that sums items each scored in whole numbers.
 - binary_counts: a yes/no characteristic reported as a count with its percentage ("women,
   n (%)").

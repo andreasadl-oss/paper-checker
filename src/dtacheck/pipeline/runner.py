@@ -8,7 +8,8 @@ bump):
 
 - per result: `item` (the id of its item, GLOSSARY.md: a comparison,
   summary, test, regression row or frequency row),
-  `declaration_source` (ADR 0015; `none`, or `rule` for grim-percentage),
+  `declaration_source` (ADR 0015; `none`, or `rule`: grim-percentage,
+  sd-or-se, and summary-order where a stated limit was derived),
   `declaration` for a check a rule declares: the `rule` and the `places` of
   each fact it rests on (rules.py), `sources` (each record field
   used -> the places its occurrences came from, a stated scale as
@@ -39,7 +40,7 @@ every variant kept, and is never a flag nor counted in a tier.
 Then a **corpus summary**, per check and stage, each counted as papers,
 comparisons and calls (a unit is one potential call: a comparison for
 two-by-two, a comparison's CI for one metric for sens-spec-ci); for
-summary-order and sd-range, papers, summaries (Table 1 rows, #67) and
+summary-order, sd-range and sd-or-se, papers, summaries (Table 1 rows, #67) and
 calls; for the test-statistic checks (#68), papers, tests and calls (a
 test's Z and Q are two z-or-q calls, its t and chi2 two statistic-to-p
 calls); for regression (#69), papers, regressions (regression rows) and
@@ -53,8 +54,9 @@ calls:
     extracted      units with a value that passed the provenance check
     not_mapped     per reason the check can have: input-error, occurrences-differ,
                    missing-group-size (two-by-two, sens-spec-ci), missing-input
-                   (sd-range, the test checks), not-declared (grim-percentage:
-                   its rule did not hold); and depends-on-occurrence
+                   (sd-range, sd-or-se, the test checks), not-declared
+                   (grim-percentage, sd-or-se: the rule did not hold); and
+                   depends-on-occurrence
     variant_groups groups whose variants agree (counted in mapped too) and
                    groups that depend on the occurrence
     mapped         units that became a call (a variant group whose variants agree
@@ -67,7 +69,8 @@ calls:
     flags          tier-1 results only (GLOSSARY: result vs flag)
     rules, not_declared_by
                    only for a check a rule declares (ADR 0015): the results
-                   per rule, and the units not declared per blocker
+                   per rule, and the units not declared per blocker. For
+                   summary-order `rules` only: it runs undeclared too
     scale          values: the proportion values of every call made (every
                    variant included) by where their scale came from (#66):
                    sign, stated, guess; input_errors: units (or variants)
@@ -133,8 +136,9 @@ _TWO_BY_TWO_FIELDS = (
 _FIELDS = {
     "two-by-two": set(_TWO_BY_TWO_FIELDS),
     "sens-spec-ci": set(_TWO_BY_TWO_FIELDS) | {f for f in CI_FIELDS if f.split("_ci_")[0] in ("sensitivity", "specificity")},
-    "summary-order": {"minimum", "q1", "median", "q3", "maximum"},
+    "summary-order": {"minimum", "q1", "median", "q3", "maximum", "limits"},
     "sd-range": {"sd", "minimum", "maximum", "n", "mean"},
+    "sd-or-se": {"mean", "sd", "n", "limits"},
     "independent-t": {"t", "p", "sidedness"},
     "paired-t": {"t", "p", "sidedness", "paired"},
     "one-way-anova": {"f", "p"},
@@ -151,7 +155,7 @@ _TEST_CHECKS = ("independent-t", "paired-t", "one-way-anova", "chi-squared", "f-
 # frequency row (#49).
 # Its counts name it; it is the record's list of that name.
 _LEVEL = {"two-by-two": "comparisons", "sens-spec-ci": "comparisons",
-          "summary-order": "summaries", "sd-range": "summaries", **dict.fromkeys(_TEST_CHECKS, "tests"),
+          "summary-order": "summaries", "sd-range": "summaries", "sd-or-se": "summaries", **dict.fromkeys(_TEST_CHECKS, "tests"),
           "regression": "regressions", "grim-percentage": "frequencies"}
 _SCALED = ("comparisons", "frequencies")  # the lists whose items have a proportion field, whose scale is decided
 # The reasons a unit of the check can be not mapped (mapper.py).
@@ -160,6 +164,7 @@ _NOT_MAPPED = {
     "sens-spec-ci": ("input-error", "occurrences-differ", "missing-group-size"),
     "summary-order": ("input-error", "occurrences-differ"),
     "sd-range": ("input-error", "occurrences-differ", "missing-input"),
+    "sd-or-se": ("input-error", "occurrences-differ", "missing-input", "not-declared"),
     **dict.fromkeys(_TEST_CHECKS, ("input-error", "occurrences-differ", "missing-input")),
     "regression": ("input-error", "occurrences-differ"),
     "grim-percentage": ("input-error", "occurrences-differ", "not-declared"),
@@ -360,6 +365,7 @@ _PRESENT = {
     "sens-spec-ci": ("sens_spec_ci",),
     "summary-order": ("summary_order",),
     "sd-range": ("sd_range",),
+    "sd-or-se": ("mean_sd",),
     "independent-t": ("independent_t",),
     "paired-t": ("paired_t",),
     "one-way-anova": ("one_way_anova",),
@@ -370,12 +376,16 @@ _PRESENT = {
     "regression": ("regression",),
     "grim-percentage": ("grim_percentage",),
 }
+# The statement a check's rule needs too, for its inputs to be present.
+_PRESENT_STATED = {"sd-or-se": "scale_range"}
 
 
 def _present(check: str, inventories: list[Inventory] | None) -> dict[str, int] | None:
     if inventories is None:
         return None
-    return {"papers": sum(1 for i in inventories if any(i.printed(q) for q in _PRESENT[check]))}
+    stated = _PRESENT_STATED.get(check)
+    return {"papers": sum(1 for i in inventories if any(i.printed(q) for q in _PRESENT[check])
+                          and (stated is None or i.statements is not None and bool(i.statements[stated])))}
 
 
 def _check_summary(check: str, runs: list[PaperRun], inventories: list[Inventory] | None = None) -> dict[str, object]:
@@ -425,11 +435,12 @@ def _check_summary(check: str, runs: list[PaperRun], inventories: list[Inventory
         "notes": {code: _count(units) for code, units in sorted(notes.items())},
         "flags": _count(unit(r, c) for r, c, o in results if o.result.tier is Tier.INFEASIBLE),
     }
-    if DECLARATION_SOURCE[check] == "rule":
-        by_rule, by_blocker = [(r, c, c.declared.rule) for r, c, _ in results if c.declared], [
-            (r, u, u.not_declared.blocker) for r, u in unmapped if u.not_declared]
+    if "rule" in DECLARATION_SOURCE[check]:
+        by_rule = [(r, c, c.declared.rule) for r, c, _ in results if c.declared]
         summary["rules"] = {rule: _count(unit(r, c) for r, c, k in by_rule if k == rule)
                             for rule in sorted({k for *_, k in by_rule})}
+    if DECLARATION_SOURCE[check] == "rule":
+        by_blocker = [(r, u, u.not_declared.blocker) for r, u in unmapped if u.not_declared]
         summary["not_declared_by"] = {blocker: _count(unit(r, u) for r, u, k in by_blocker if k == blocker)
                                       for blocker in sorted({k for *_, k in by_blocker})}
     if _LEVEL[check] in _SCALED:

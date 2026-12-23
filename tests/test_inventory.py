@@ -97,7 +97,7 @@ def test_the_form_of_each_quantity_is_decided_in_code_from_the_places_that_pass(
     assert forms == {"two_by_two": "supplement", "sens_spec": "text", "sens_spec_ci": "image",
                      "group_sizes": "text", "auc": "absent", "summary_order": "absent", "sd_range": "absent",
                      **dict.fromkeys(TEST_QUANTITIES, "absent"), "regression": "absent",
-                     "grim_percentage": "absent"}
+                     "grim_percentage": "absent", "mean_sd": "absent"}
     assert [p.found for p in inv.quantities["sens_spec"].places] == ["86%", "90%"]
     assert inv.quantities["sens_spec"].image_tables == ["t2"]
     assert inv.quantities["two_by_two"].supplements == ["sup1"]
@@ -290,7 +290,7 @@ def test_a_corpus_inventory_writes_one_file_per_paper_and_counts_them(papers, tm
             "summary_order": {"table": 0, "text": 0, "image": 0, "supplement": 0, "absent": 2},
             "sd_range": {"table": 0, "text": 0, "image": 0, "supplement": 0, "absent": 2},
             **{q: {"table": 0, "text": 0, "image": 0, "supplement": 0, "absent": 2}
-               for q in TEST_QUANTITIES + ("regression", "grim_percentage")},
+               for q in TEST_QUANTITIES + ("regression", "grim_percentage", "mean_sd")},
         },
         "statements": {"scale_range": 1, "integer_scoring": 1, "binary_counts": 0, "categories": 0},
         "figures": {"roc": 2, "scatter": 1, "flow-diagram": 1, "other": 1},

@@ -59,6 +59,7 @@ Summary
   qualifiers: [{kind, value: [Printed]}]   # the group, e.g. subgroup "Cases"; none: the whole sample
   n: [Printed]                     # a count
   mean, sd, median, q1, q3, minimum, maximum: [Printed]   # measures
+  limits: [Printed]                # places stating its possible range or an eligibility limit (#49)
 
 HypothesisTest
   id: str                          # unique in the record, e.g. "h1"
@@ -304,12 +305,23 @@ Example: `tests/fixtures/records/table1.json`, pointing into
   NOT_CHECKABLE: nothing was tested); `sd-range` when the SD is extracted
   with a minimum or a maximum, not mapped (`missing-input`) unless sd,
   minimum, maximum and n are all there; the mean is passed when printed.
-  A mean and SD alone give no unit. summary-order's stated limits
-  (`lower_bound`, `upper_bound`, e.g. "BMI > 30") are not extracted in
-  v1: an eligibility limit is a fact a rule would turn into a bound
-  (#49), so both checks have declaration source *none*.
+  `sd-or-se` when a mean and an SD are extracted, on a stated range only
+  (next point).
+- **Stated limits** (#49, rule 3 `stated-limits`;
+  `src/dtacheck/pipeline/summary_rules.py` lists every condition).
+  `limits` holds the places that state which values the variable can have,
+  in the words printed: "ranges from 0 to 20", "aged 18 or older". No value
+  is extracted: code tests the words, checks that the same variable is
+  named there and in the row, and reads the numbers. Scales by a possible
+  range; age, in years, by an eligibility limit; limits on other variables
+  ("BMI > 30") are not read. An upper age limit of 75 becomes the bound 76,
+  since it includes someone aged 75.8. `sd-or-se` needs both ends and an SD
+  labelled as one where it is printed, else it is `not-declared`.
+  `summary-order` takes either end; without a limit it runs as before, so
+  its declaration source goes per call (*rule* with a limit, else *none*).
 - **Counted** per summary in the corpus summary (`papers`, `summaries`,
-  `calls`), and in the inventory as `summary_order` and `sd_range`.
+  `calls`), and in the inventory as `summary_order`, `sd_range` and
+  `mean_sd` (with the statement `scale_range`: the inputs of `sd-or-se`).
 
 ### Hypothesis tests (#68)
 
@@ -594,3 +606,7 @@ correctly).
     percentage's stated scale; a denominator printed with the count its own
     field; and verified occurrences keep what the table says around them,
     for the rules. See "Frequency rows (#49)".
+18. **A summary's stated limits as places, not values (#49; awaiting
+    sign-off)**: `limits` lists where the paper states the variable's
+    possible range or eligibility limit, in its own words; code reads the
+    numbers. See "Summaries (#67)", Stated limits.

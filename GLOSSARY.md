@@ -116,7 +116,8 @@ decisions, see `README.md` and `docs/adr/`.
   fixed pattern and has *blockers* (words or conditions that stop it). A
   result names the rule and the places it rests on. When the rule does not
   hold, the unit is `not-declared`: the check does not run, and the unit is
-  counted by what stopped it. See `src/dtacheck/pipeline/rules.py`.
+  counted by what stopped it. See `src/dtacheck/pipeline/rules.py` and
+  `summary_rules.py`.
 - **Applicability**: share of papers where a check's inputs are present.
   Measured from the inventory (a check's `present` count in the corpus
   summary: its inputs printed in the body, as table or text).
@@ -142,8 +143,13 @@ decisions, see `README.md` and `docs/adr/`.
 - **Summary row**: one row of descriptive statistics in a paper record (a
   Table 1 row): one variable in one group (a subgroup qualifier), with
   every place its n, mean, SD, median, quartiles, minimum and maximum are
-  printed. The unit `summary-order` and `sd-range` calls run on, as a
+  printed, and the places stating its limits. The unit `summary-order`,
+  `sd-range` and `sd-or-se` calls run on, as a
   comparison is for the DTA checks. See docs/paper-record.md.
+- **Stated limits**: the lowest and highest value a variable can have,
+  as the paper states them: a scale's possible range ("ranges from 0 to
+  20") or an age limit for taking part ("aged 18 or older"). Not the range
+  observed. A rule turns the words into bounds of kind `stated`.
 - **Hypothesis test**: one reported statistical test in a paper record
   (not the index test): its statistic (t, F, χ², Z, Q or r) as printed,
   its df and p, the places stating it two- or one-sided or paired, and the

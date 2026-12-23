@@ -7,7 +7,10 @@ metric (sensitivity, specificity) with a CI limit extracted. Each summary
 (a Table 1 row, #67) gets one `summary-order` call if any of its minimum,
 q1, median, q3 or maximum is extracted (one alone is called: the check
 then says nothing could be tested), and one `sd-range` call if its SD is
-extracted with a minimum or a maximum. Each hypothesis test (#68) gets
+extracted with a minimum or a maximum, and one `sd-or-se` call if its mean
+and SD are extracted and a rule finds the variable's stated range
+(summary_rules.py). The same rule gives `summary-order` its limits; where it
+does not hold, that call is made without them. Each hypothesis test (#68) gets
 the units its printed statistic allows (`_test_units`: independent-t or
 paired-t, one-way-anova, chi-squared, f-to-p, z-or-q, statistic-to-p).
 Each regression row (#69) gets one `regression` call if any of its
@@ -119,6 +122,7 @@ from dtacheck.errors import InputError
 from dtacheck.pipeline.occurrences import field_kind, scale_covers, scale_places, stated_percent, where
 from dtacheck.pipeline.read import agree, decided, most_precise, read, scale_contradicted
 from dtacheck.pipeline.rules import Declaration, Declared, Facts, NotDeclared, n_percent
+from dtacheck.pipeline.summary_rules import order_limits, spread_limits
 from dtacheck.reported import Reported
 from dtacheck.schema.provenance import Verified, VerifiedRecord, place
 from dtacheck.schema.record import (
@@ -137,12 +141,14 @@ __all__ = [
     "VariantGroup", "field_kind", "map_record", "not_covering", "stated_percent", "where",
 ]
 
-CHECKS = ("two-by-two", "sens-spec-ci", "summary-order", "sd-range", "independent-t", "paired-t", "one-way-anova",
+CHECKS = ("two-by-two", "sens-spec-ci", "summary-order", "sd-range", "sd-or-se", "independent-t", "paired-t", "one-way-anova",
           "chi-squared", "f-to-p", "z-or-q", "statistic-to-p", "regression", "grim-percentage")
-# ADR 0015: a rule (rules.py) declares grim-percentage's data; the others
-# take no declaration (summary-order's stated limits are not mapped yet; a
-# test's or regression row's sidedness is an extracted fact, #68, #69).
-DECLARATION_SOURCE: Mapping[str, str] = {**{check: "none" for check in CHECKS}, "grim-percentage": "rule"}
+# ADR 0015: a rule (rules.py, summary_rules.py) declares what these take; the
+# others take no declaration (a test's or regression row's sidedness is an
+# extracted fact, #68, #69). summary-order runs with or without stated limits,
+# so its source is each call's own (`Call.declaration_source`).
+DECLARATION_SOURCE: Mapping[str, str] = {
+    **{check: "none" for check in CHECKS}, "grim-percentage": "rule", "sd-or-se": "rule", "summary-order": "none or rule"}
 
 _SIZES = ("n_pos", "n_neg", "n_total")
 _CELLS = ("tp", "fp", "fn", "tn")
@@ -159,6 +165,7 @@ REASONS: tuple[Reason, ...] = ("input-error", "occurrences-differ", "missing-gro
 _ORDER = ("minimum", "q1", "median", "q3", "maximum")
 _SD_RANGE = ("sd", "minimum", "maximum", "n", "mean")
 _SD_RANGE_REQUIRED = ("sd", "minimum", "maximum", "n")
+_SD_OR_SE = {"mean": "mean", "sd": "spread", "n": "n"}
 # regression (#69): the inputs, in the check's order, and those it tests (a
 # df or a sidedness only qualifies them).
 _REGRESSION = ("coefficient", "se", "statistic", "df", "p", "sidedness")
@@ -211,7 +218,7 @@ class Call:
 
     @property
     def declaration_source(self) -> str:
-        return DECLARATION_SOURCE[self.check]
+        return "rule" if self.declared else "none"
 
 
 @dataclass(frozen=True)
@@ -288,7 +295,9 @@ class _Unit:
     check cannot do without, places used that are no value (where a test
     is stated paired), an input error found before any value is read, and
     for a check that needs a declaration the rule that derives it, with the
-    fields only the rule reads: it turns them into inputs (`by_rule`)."""
+    fields only the rule reads: it turns them into inputs (`by_rule`). A
+    check that runs without its declaration too is called without it when
+    the rule does not hold (`undeclared_too`)."""
 
     check: str
     metric: str | None
@@ -299,6 +308,7 @@ class _Unit:
     error: tuple[tuple[str, ...], str] | None = None
     rule: Callable[[Mapping[str, str]], Declaration] | None = None
     by_rule: tuple[str, ...] = ()
+    undeclared_too: bool = False
 
 
 def _units(c: Item, facts: Facts, summaries: Mapping[str, Summary[Verified]]) -> list[_Unit]:
@@ -332,11 +342,17 @@ def _units(c: Item, facts: Facts, summaries: Mapping[str, Summary[Verified]]) ->
     if isinstance(c, Summary):
         # summary-order: any of the five numbers (one alone is called, and
         # the check says nothing could be tested); sd-range: an SD printed
-        # with a minimum or a maximum (an SD alone is no range check).
+        # with a minimum or a maximum (an SD alone is no range check);
+        # sd-or-se: a mean with its SD.
+        s = c
         if any(f in present for f in _ORDER):
-            units.append(unit("summary-order", None, {f: f for f in _ORDER}))
+            units.append(unit("summary-order", None, {f: f for f in _ORDER}, undeclared_too=True,
+                              rule=lambda values: order_limits(s, facts, values)))
         if "sd" in present and ("minimum" in present or "maximum" in present):
             units.append(unit("sd-range", None, {f: f for f in _SD_RANGE}, required=_SD_RANGE_REQUIRED))
+        if "mean" in present and "sd" in present:
+            units.append(unit("sd-or-se", None, _SD_OR_SE, required=tuple(_SD_OR_SE),
+                              rule=lambda values: spread_limits(s, facts, values)))
         return units
     if any(f in present for f in _TWO_BY_TWO):
         units.append(unit("two-by-two", None, {f: f for f in _TWO_BY_TWO}))
@@ -517,6 +533,8 @@ def _map_unit(c: Item, unit: _Unit
         found = unit.rule({f: v for f, (v, _) in chosen.items()})
         if isinstance(found, Declared):
             return found
+        if unit.undeclared_too:
+            return None
         return Unmapped(c.id, check, metric, "not-declared", (), found.detail, not_declared=found)
 
     if not differ:
