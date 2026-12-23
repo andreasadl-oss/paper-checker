@@ -111,6 +111,12 @@ decisions, see `README.md` and `docs/adr/`.
   pipeline: *none* (no declaration needed), *rule* (derived by fixed
   code from extracted facts) or *judgement* (made by the LLM, quoting its
   evidence; outside the thesis core). ADR 0015.
+- **Rule**: fixed code that derives a declaration from extracted facts
+  with provenance: it tests the words quoted from the paper against a
+  fixed pattern and has *blockers* (words or conditions that stop it). A
+  result names the rule and the places it rests on. When the rule does not
+  hold, the unit is `not-declared`: the check does not run, and the unit is
+  counted by what stopped it. See `src/dtacheck/pipeline/rules.py`.
 - **Applicability**: share of papers where a check's inputs are present.
   Measured from the inventory (a check's `present` count in the corpus
   summary: its inputs printed in the body, as table or text).
@@ -150,8 +156,15 @@ decisions, see `README.md` and `docs/adr/`.
   statistic (t, z, Wald or F, as printed), residual df and p, and the
   places stating it two- or one-sided. The unit `regression` runs on. See
   docs/paper-record.md.
+- **Frequency row**: one category of one variable in one group in a paper
+  record, printed as a count with its percentage ("Women, n (%)": 45
+  (30.0)): the count, the percentage, the group's n, a denominator printed
+  with the count ("45/144"), and the places stating "n (%)". Rows are
+  linked by where they are printed: one table column is one group, one
+  table row one category; a variable's categories share its name. The unit
+  `grim-percentage` runs on. See docs/paper-record.md.
 - **Item**: any one entry of a paper record's lists: a comparison, a
-  summary row, a hypothesis test or a regression row. Its id is unique across
+  summary row, a hypothesis test, a regression row or a frequency row. Its id is unique across
   the record; results, extraction failures, units not mapped and
   disagreements name the item they belong to (`item`). Not an inventory
   item (a quantity the inventory looks for).
