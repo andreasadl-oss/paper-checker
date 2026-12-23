@@ -1,0 +1,60 @@
+{
+  "schema_version": 1,
+  "document": "PMC0000048",
+  "comparisons": [
+    {
+      "id": "agree-rounding",
+      "index_test": [{"text": "test U", "source": {"kind": "text", "paragraph": "m1"}}],
+      "reference_standard": [{"text": "culture", "source": {"kind": "text", "paragraph": "m1"}}],
+      "n_pos": [{"text": "50", "source": {"kind": "text", "paragraph": "m1"}}],
+      "n_neg": [{"text": "40", "source": {"kind": "text", "paragraph": "m1"}}],
+      "sensitivity": [{"text": "86%", "source": {"kind": "text", "paragraph": "r1"}}, {"text": "86.0", "source": {"kind": "cell", "table": "t1", "row": 1, "col": 1}}],
+      "specificity": [{"text": "90.0", "source": {"kind": "cell", "table": "t1", "row": 1, "col": 2}}]
+    },
+    {
+      "id": "tiers-differ",
+      "index_test": [{"text": "test U", "source": {"kind": "text", "paragraph": "m1"}}],
+      "reference_standard": [{"text": "culture", "source": {"kind": "text", "paragraph": "m1"}}],
+      "n_pos": [{"text": "50", "source": {"kind": "text", "paragraph": "m1"}}],
+      "n_neg": [{"text": "40", "source": {"kind": "text", "paragraph": "m1"}}],
+      "sensitivity": [{"text": "86", "source": {"kind": "cell", "table": "t1", "row": 2, "col": 1}}, {"text": "87%", "source": {"kind": "text", "paragraph": "r2"}}],
+      "specificity": [{"text": "90.0", "source": {"kind": "cell", "table": "t1", "row": 2, "col": 2}}]
+    },
+    {
+      "id": "variant-error",
+      "index_test": [{"text": "test U", "source": {"kind": "text", "paragraph": "m1"}}],
+      "reference_standard": [{"text": "culture", "source": {"kind": "text", "paragraph": "m1"}}],
+      "n_pos": [{"text": "50", "source": {"kind": "text", "paragraph": "m1"}}],
+      "n_neg": [{"text": "40", "source": {"kind": "text", "paragraph": "m1"}}],
+      "sensitivity": [{"text": "86.0", "source": {"kind": "cell", "table": "t1", "row": 3, "col": 1}}, {"text": "0.86", "source": {"kind": "text", "paragraph": "r3"}}],
+      "specificity": [{"text": "90.0", "source": {"kind": "cell", "table": "t1", "row": 3, "col": 2}}]
+    },
+    {
+      "id": "agree-two-fields",
+      "index_test": [{"text": "test U", "source": {"kind": "text", "paragraph": "m1"}}],
+      "reference_standard": [{"text": "culture", "source": {"kind": "text", "paragraph": "m1"}}],
+      "n_pos": [{"text": "50", "source": {"kind": "text", "paragraph": "m1"}}],
+      "n_neg": [{"text": "40", "source": {"kind": "text", "paragraph": "m1"}}],
+      "sensitivity": [{"text": "86.0", "source": {"kind": "cell", "table": "t1", "row": 4, "col": 1}}, {"text": "86%", "source": {"kind": "text", "paragraph": "r4"}}],
+      "specificity": [{"text": "90.0", "source": {"kind": "cell", "table": "t1", "row": 4, "col": 2}}, {"text": "90%", "source": {"kind": "text", "paragraph": "r4"}}]
+    },
+    {
+      "id": "same-tier",
+      "index_test": [{"text": "test U", "source": {"kind": "text", "paragraph": "m1"}}],
+      "reference_standard": [{"text": "culture", "source": {"kind": "text", "paragraph": "m1"}}],
+      "n_pos": [{"text": "50", "source": {"kind": "text", "paragraph": "m1"}}],
+      "n_neg": [{"text": "40", "source": {"kind": "text", "paragraph": "m1"}}],
+      "sensitivity": [{"text": "86%", "source": {"kind": "text", "paragraph": "r5"}}, {"text": "88.0", "source": {"kind": "cell", "table": "t1", "row": 5, "col": 1}}],
+      "specificity": [{"text": "90.0", "source": {"kind": "cell", "table": "t1", "row": 5, "col": 2}}]
+    },
+    {
+      "id": "two-fields",
+      "index_test": [{"text": "test U", "source": {"kind": "text", "paragraph": "m1"}}],
+      "reference_standard": [{"text": "culture", "source": {"kind": "text", "paragraph": "m1"}}],
+      "n_pos": [{"text": "50", "source": {"kind": "text", "paragraph": "m1"}}],
+      "n_neg": [{"text": "40", "source": {"kind": "text", "paragraph": "m1"}}],
+      "sensitivity": [{"text": "86.0", "source": {"kind": "cell", "table": "t1", "row": 6, "col": 1}}, {"text": "88%", "source": {"kind": "text", "paragraph": "r6"}}],
+      "specificity": [{"text": "90.0", "source": {"kind": "cell", "table": "t1", "row": 6, "col": 2}}, {"text": "92%", "source": {"kind": "text", "paragraph": "r6"}}]
+    }
+  ]
+}

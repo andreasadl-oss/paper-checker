@@ -1,0 +1,407 @@
+{
+  "schema_version": 1,
+  "document": "PMC0000069",
+  "comparisons": [],
+  "regressions": [
+    {
+      "id": "b1",
+      "variable": [
+        {
+          "text": "Age",
+          "source": {
+            "kind": "cell",
+            "table": "t1",
+            "row": 1,
+            "col": 0
+          }
+        }
+      ],
+      "coefficient": [
+        {
+          "text": "0.52",
+          "source": {
+            "kind": "cell",
+            "table": "t1",
+            "row": 1,
+            "col": 1
+          }
+        },
+        {
+          "text": "0.52",
+          "source": {
+            "kind": "text",
+            "paragraph": "r1"
+          }
+        }
+      ],
+      "se": [
+        {
+          "text": "0.21",
+          "source": {
+            "kind": "cell",
+            "table": "t1",
+            "row": 1,
+            "col": 2
+          }
+        },
+        {
+          "text": "0.21",
+          "source": {
+            "kind": "text",
+            "paragraph": "r1"
+          }
+        }
+      ],
+      "statistic": [
+        {
+          "text": "2.48",
+          "source": {
+            "kind": "cell",
+            "table": "t1",
+            "row": 1,
+            "col": 3
+          }
+        }
+      ],
+      "df": [
+        {
+          "text": "96",
+          "source": {
+            "kind": "caption",
+            "table": "t1"
+          }
+        }
+      ],
+      "p": [
+        {
+          "text": ".015",
+          "source": {
+            "kind": "cell",
+            "table": "t1",
+            "row": 1,
+            "col": 4
+          }
+        },
+        {
+          "text": "p = .015",
+          "source": {
+            "kind": "text",
+            "paragraph": "r1"
+          }
+        }
+      ],
+      "sidedness": [
+        {
+          "text": "two-sided",
+          "source": {
+            "kind": "text",
+            "paragraph": "m1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "b2",
+      "variable": [
+        {
+          "text": "Body mass index",
+          "source": {
+            "kind": "cell",
+            "table": "t1",
+            "row": 2,
+            "col": 0
+          }
+        }
+      ],
+      "coefficient": [
+        {
+          "text": "0.74",
+          "source": {
+            "kind": "cell",
+            "table": "t1",
+            "row": 2,
+            "col": 1
+          }
+        }
+      ],
+      "se": [
+        {
+          "text": "0.31",
+          "source": {
+            "kind": "cell",
+            "table": "t1",
+            "row": 2,
+            "col": 2
+          }
+        }
+      ],
+      "statistic": [
+        {
+          "text": "2.39",
+          "source": {
+            "kind": "cell",
+            "table": "t1",
+            "row": 2,
+            "col": 3
+          }
+        }
+      ],
+      "df": [
+        {
+          "text": "96",
+          "source": {
+            "kind": "caption",
+            "table": "t1"
+          }
+        }
+      ],
+      "p": [
+        {
+          "text": ".15",
+          "source": {
+            "kind": "cell",
+            "table": "t1",
+            "row": 2,
+            "col": 4
+          }
+        }
+      ],
+      "sidedness": [
+        {
+          "text": "two-sided",
+          "source": {
+            "kind": "text",
+            "paragraph": "m1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "b3",
+      "variable": [
+        {
+          "text": "Smoking",
+          "source": {
+            "kind": "cell",
+            "table": "t2",
+            "row": 1,
+            "col": 0
+          }
+        }
+      ],
+      "coefficient": [
+        {
+          "text": "2.10",
+          "source": {
+            "kind": "cell",
+            "table": "t2",
+            "row": 1,
+            "col": 1
+          }
+        }
+      ],
+      "se": [
+        {
+          "text": "0.31",
+          "source": {
+            "kind": "cell",
+            "table": "t2",
+            "row": 1,
+            "col": 2
+          }
+        }
+      ],
+      "ci_lower": [
+        {
+          "text": "1.14",
+          "source": {
+            "kind": "cell",
+            "table": "t2",
+            "row": 1,
+            "col": 5
+          }
+        }
+      ],
+      "ci_upper": [
+        {
+          "text": "3.86",
+          "source": {
+            "kind": "cell",
+            "table": "t2",
+            "row": 1,
+            "col": 5
+          }
+        }
+      ],
+      "statistic": [
+        {
+          "text": "2.39",
+          "source": {
+            "kind": "cell",
+            "table": "t2",
+            "row": 1,
+            "col": 3
+          }
+        }
+      ],
+      "p": [
+        {
+          "text": ".017",
+          "source": {
+            "kind": "cell",
+            "table": "t2",
+            "row": 1,
+            "col": 4
+          }
+        }
+      ],
+      "sidedness": [
+        {
+          "text": "two-sided",
+          "source": {
+            "kind": "text",
+            "paragraph": "m1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "b4",
+      "variable": [
+        {
+          "text": "Diabetes",
+          "source": {
+            "kind": "cell",
+            "table": "t2",
+            "row": 2,
+            "col": 0
+          }
+        }
+      ],
+      "coefficient": [
+        {
+          "text": "1.45",
+          "source": {
+            "kind": "cell",
+            "table": "t2",
+            "row": 2,
+            "col": 1
+          }
+        }
+      ],
+      "ci_lower": [
+        {
+          "text": "1.10",
+          "source": {
+            "kind": "cell",
+            "table": "t2",
+            "row": 2,
+            "col": 5
+          }
+        }
+      ],
+      "ci_upper": [
+        {
+          "text": "1.91",
+          "source": {
+            "kind": "cell",
+            "table": "t2",
+            "row": 2,
+            "col": 5
+          }
+        }
+      ],
+      "p": [
+        {
+          "text": ".008",
+          "source": {
+            "kind": "cell",
+            "table": "t2",
+            "row": 2,
+            "col": 4
+          }
+        }
+      ],
+      "sidedness": [
+        {
+          "text": "two-sided",
+          "source": {
+            "kind": "text",
+            "paragraph": "m1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "b5",
+      "variable": [
+        {
+          "text": "smoking",
+          "source": {
+            "kind": "text",
+            "paragraph": "r2"
+          }
+        }
+      ],
+      "qualifiers": [
+        {
+          "kind": "other",
+          "value": [
+            {
+              "text": "model of diabetes",
+              "source": {
+                "kind": "text",
+                "paragraph": "r2"
+              }
+            }
+          ]
+        }
+      ],
+      "coefficient": [
+        {
+          "text": "0.693",
+          "source": {
+            "kind": "text",
+            "paragraph": "r2"
+          }
+        }
+      ],
+      "se": [
+        {
+          "text": "0.250",
+          "source": {
+            "kind": "text",
+            "paragraph": "r2"
+          }
+        }
+      ],
+      "statistic": [
+        {
+          "text": "7.684",
+          "source": {
+            "kind": "text",
+            "paragraph": "r2"
+          }
+        }
+      ],
+      "p": [
+        {
+          "text": "p = .006",
+          "source": {
+            "kind": "text",
+            "paragraph": "r2"
+          }
+        }
+      ],
+      "sidedness": [
+        {
+          "text": "two-sided",
+          "source": {
+            "kind": "text",
+            "paragraph": "m1"
+          }
+        }
+      ]
+    }
+  ]
+}

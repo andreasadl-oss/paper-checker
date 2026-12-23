@@ -25,7 +25,7 @@ from dtacheck.registry import REGISTRY, SETTINGS, CheckSpec
 from dtacheck.reported import CUTOFF_METRICS, CutoffRow, Group, Reported, ReportedP
 from dtacheck.result import CheckResult, Tier
 
-__all__ = ["main"]
+__all__ = ["Entry", "Outcome", "evaluate", "main", "read_paper", "results_document"]
 
 EXIT_OK, EXIT_FLAGGED, EXIT_INPUT_ERROR = 0, 1, 2
 
@@ -200,7 +200,8 @@ def _pairs(name: str, items: Sequence[str]) -> dict[str, str]:
     return pairs
 
 
-def _evaluate(entry: Entry) -> Outcome:
+def evaluate(entry: Entry) -> Outcome:
+    """Run one entry; an input error if its inputs are wrong."""
     known = {i.name: i for i in entry.spec.inputs}
     unknown = sorted(set(entry.values) - set(known))
     if unknown:
@@ -284,7 +285,7 @@ def _shown(value: object) -> str:
     return str(value)
 
 
-def _read_paper(
+def read_paper(
     path: str, registry: Mapping[str, CheckSpec], overrides: Mapping[str, object]
 ) -> tuple[str | None, list[Entry]]:
     """Read a TOML file of labelled check entries for one paper."""
@@ -333,7 +334,7 @@ def _evaluate_all(entries: Sequence[Entry]) -> list[Outcome]:
     outcomes, errors = [], []
     for entry in entries:
         try:
-            outcomes.append(_evaluate(entry))
+            outcomes.append(evaluate(entry))
         except InputError as e:
             errors.append(f"{entry.label}: {e}")
     if errors:
@@ -422,7 +423,8 @@ def _jsonable(value: object) -> object:
     return value
 
 
-def _json(outcomes: Sequence[Outcome], paper: str | None, summary: bool) -> str:
+def results_document(outcomes: Sequence[Outcome], paper: str | None, summary: bool) -> dict[str, object]:
+    """The `--json` output of `run` (or of one check), as a dict."""
     results = [
         {
             "label": o.entry.label,
@@ -446,7 +448,11 @@ def _json(outcomes: Sequence[Outcome], paper: str | None, summary: bool) -> str:
         doc["summary"] = _summary_json(outcomes)
     if any(o.result.tier is Tier.INFEASIBLE for o in outcomes):
         doc["framing"] = FRAMING
-    return json.dumps(doc, indent=2)
+    return doc
+
+
+def _json(outcomes: Sequence[Outcome], paper: str | None, summary: bool) -> str:
+    return json.dumps(results_document(outcomes, paper, summary), indent=2)
 
 
 def _report(outcomes: Sequence[Outcome], as_json: bool, paper: str | None = None, summary: bool = False) -> int:
@@ -608,7 +614,7 @@ def main(
         if args.command == "list":
             return _list(registry)
         if args.command == "run":
-            paper, entries = _read_paper(args.file, registry, _settings_given(args, tuple(SETTINGS)))
+            paper, entries = read_paper(args.file, registry, _settings_given(args, tuple(SETTINGS)))
             return _report(_evaluate_all(entries), as_json=args.json, paper=paper, summary=True)
         spec: CheckSpec = args.spec
         values = {i.name: getattr(args, i.name) for i in spec.inputs if getattr(args, i.name) is not None}

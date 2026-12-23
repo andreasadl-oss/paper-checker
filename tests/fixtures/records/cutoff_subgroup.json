@@ -1,0 +1,126 @@
+{
+  "schema_version": 1,
+  "document": "PMC0000044",
+  "comparisons": [
+    {
+      "id": "cutoff-3-adults",
+      "index_test": [
+        {"text": "test Z", "source": {"kind": "text", "paragraph": "m1"}},
+        {"text": "Test Z", "source": {"kind": "caption", "table": "t2"}},
+        {"text": "Test Z", "source": {"kind": "caption", "table": "t3"}}
+      ],
+      "reference_standard": [
+        {"text": "histology", "source": {"kind": "text", "paragraph": "m1"}},
+        {"text": "histology", "source": {"kind": "caption", "table": "t2"}}
+      ],
+      "qualifiers": [
+        {"kind": "cutoff", "value": [
+          {"text": "≥3", "source": {"kind": "cell", "table": "t2", "row": 2, "col": 0}},
+          {"text": "≥3", "source": {"kind": "cell", "table": "t3", "row": 2, "col": 0}}
+        ]},
+        {"kind": "subgroup", "value": [
+          {"text": "Adults", "source": {"kind": "cell", "table": "t3", "row": 0, "col": 1}}
+        ]}
+      ],
+      "n_total": [
+        {"text": "60", "source": {"kind": "cell", "table": "t3", "row": 0, "col": 1}}
+      ],
+      "sensitivity": [
+        {"text": "85.0%", "source": {"kind": "cell", "table": "t3", "row": 2, "col": 1}}
+      ],
+      "specificity": [
+        {"text": "90.0%", "source": {"kind": "cell", "table": "t3", "row": 2, "col": 2}}
+      ]
+    },
+    {
+      "id": "cutoff-3-children",
+      "index_test": [
+        {"text": "test Z", "source": {"kind": "text", "paragraph": "m1"}},
+        {"text": "Test Z", "source": {"kind": "caption", "table": "t2"}},
+        {"text": "Test Z", "source": {"kind": "caption", "table": "t3"}}
+      ],
+      "reference_standard": [
+        {"text": "histology", "source": {"kind": "text", "paragraph": "m1"}},
+        {"text": "histology", "source": {"kind": "caption", "table": "t2"}}
+      ],
+      "qualifiers": [
+        {"kind": "cutoff", "value": [
+          {"text": "≥3", "source": {"kind": "cell", "table": "t2", "row": 2, "col": 0}},
+          {"text": "≥3", "source": {"kind": "cell", "table": "t3", "row": 2, "col": 0}}
+        ]},
+        {"kind": "subgroup", "value": [
+          {"text": "Children", "source": {"kind": "cell", "table": "t3", "row": 0, "col": 3}}
+        ]}
+      ],
+      "n_total": [
+        {"text": "30", "source": {"kind": "cell", "table": "t3", "row": 0, "col": 3}}
+      ],
+      "sensitivity": [
+        {"text": "80.0%", "source": {"kind": "cell", "table": "t3", "row": 2, "col": 3}}
+      ],
+      "specificity": [
+        {"text": "95.0%", "source": {"kind": "cell", "table": "t3", "row": 2, "col": 4}}
+      ]
+    },
+    {
+      "id": "cutoff-4-adults",
+      "index_test": [
+        {"text": "test Z", "source": {"kind": "text", "paragraph": "m1"}},
+        {"text": "Test Z", "source": {"kind": "caption", "table": "t2"}},
+        {"text": "Test Z", "source": {"kind": "caption", "table": "t3"}}
+      ],
+      "reference_standard": [
+        {"text": "histology", "source": {"kind": "text", "paragraph": "m1"}},
+        {"text": "histology", "source": {"kind": "caption", "table": "t2"}}
+      ],
+      "qualifiers": [
+        {"kind": "cutoff", "value": [
+          {"text": "≥4", "source": {"kind": "cell", "table": "t2", "row": 3, "col": 0}},
+          {"text": "≥4", "source": {"kind": "cell", "table": "t3", "row": 3, "col": 0}}
+        ]},
+        {"kind": "subgroup", "value": [
+          {"text": "Adults", "source": {"kind": "cell", "table": "t3", "row": 0, "col": 1}}
+        ]}
+      ],
+      "n_total": [
+        {"text": "60", "source": {"kind": "cell", "table": "t3", "row": 0, "col": 1}}
+      ],
+      "sensitivity": [
+        {"text": "65.0%", "source": {"kind": "cell", "table": "t3", "row": 3, "col": 1}}
+      ],
+      "specificity": [
+        {"text": "100%", "source": {"kind": "cell", "table": "t3", "row": 3, "col": 2}}
+      ]
+    },
+    {
+      "id": "cutoff-4-children",
+      "index_test": [
+        {"text": "test Z", "source": {"kind": "text", "paragraph": "m1"}},
+        {"text": "Test Z", "source": {"kind": "caption", "table": "t2"}},
+        {"text": "Test Z", "source": {"kind": "caption", "table": "t3"}}
+      ],
+      "reference_standard": [
+        {"text": "histology", "source": {"kind": "text", "paragraph": "m1"}},
+        {"text": "histology", "source": {"kind": "caption", "table": "t2"}}
+      ],
+      "qualifiers": [
+        {"kind": "cutoff", "value": [
+          {"text": "≥4", "source": {"kind": "cell", "table": "t2", "row": 3, "col": 0}},
+          {"text": "≥4", "source": {"kind": "cell", "table": "t3", "row": 3, "col": 0}}
+        ]},
+        {"kind": "subgroup", "value": [
+          {"text": "Children", "source": {"kind": "cell", "table": "t3", "row": 0, "col": 3}}
+        ]}
+      ],
+      "n_total": [
+        {"text": "30", "source": {"kind": "cell", "table": "t3", "row": 0, "col": 3}}
+      ],
+      "sensitivity": [
+        {"text": "60.0%", "source": {"kind": "cell", "table": "t3", "row": 3, "col": 3}}
+      ],
+      "specificity": [
+        {"text": "95.0%", "source": {"kind": "cell", "table": "t3", "row": 3, "col": 4}}
+      ]
+    }
+  ]
+}

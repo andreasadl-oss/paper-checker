@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "document": "PMC0000047",
+  "comparisons": [
+    {
+      "id": "c1",
+      "index_test": [{"text": "test V", "source": {"kind": "text", "paragraph": "m1"}}],
+      "reference_standard": [{"text": "reference standard", "source": {"kind": "text", "paragraph": "m1"}}],
+      "n_pos": [{"text": "50", "source": {"kind": "text", "paragraph": "m1"}}],
+      "n_neg": [{"text": "40", "source": {"kind": "text", "paragraph": "m1"}}],
+      "sensitivity": [{"text": "87%", "source": {"kind": "text", "paragraph": "r1"}}],
+      "sensitivity_ci_lower": [{"text": "77.0%", "source": {"kind": "text", "paragraph": "r1"}}],
+      "sensitivity_ci_upper": [{"text": "94.0%", "source": {"kind": "text", "paragraph": "r1"}}],
+      "specificity": [
+        {"text": "91.0%", "source": {"kind": "text", "paragraph": "r1"}},
+        {"text": "91.0%", "source": {"kind": "text", "paragraph": "r2"}}
+      ]
+    }
+  ]
+}

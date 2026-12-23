@@ -12,7 +12,8 @@ points into, so every piece of it has a stable address:
   whole table, header rows included, after `rowspan` / `colspan` are laid
   out on a grid. A spanning cell is listed once, at its top-left slot, and
   `Table.cell` finds it from any slot it covers. Column headers (several
-  header rows, spans) and the row label (column 0) are looked up per slot;
+  header rows, spans) and the row label (column 0) are looked up per slot,
+  and `Table.label_columns` says how many leading columns hold labels;
   table footnotes are kept and linked from the cells that cite them.
 
 A table printed only as an image (`<graphic>` in `<table-wrap>`, no
@@ -128,6 +129,18 @@ class Table:
                 found.append(c.text)
             last = c
         return tuple(found)
+
+    def label_columns(self) -> int:
+        """How many leading columns hold row labels (stubs): column 0, and
+        each next column none of whose body cells prints a digit ("Site |
+        Measure | Test V" has two). At least 1 in a table with columns."""
+        k = 0
+        for col in range(self.n_cols):
+            body = {self._grid[r][col] for r in range(self.header_rows, self.n_rows) if self._grid[r][col] >= 0}
+            if col and any(ch.isdigit() for i in body for ch in self.cells[i].text):
+                break
+            k = col + 1
+        return k
 
     def row_label(self, row: int) -> str:
         """The text in column 0 covering this row, the usual row label."""

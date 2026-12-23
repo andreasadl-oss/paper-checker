@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<article xmlns:xlink="http://www.w3.org/1999/xlink" article-type="research-article">
+  <front>
+    <article-meta>
+      <article-id pub-id-type="pmcid">PMC0000067</article-id>
+      <title-group><article-title>An invented accuracy study of test Z, with a table of participant characteristics</article-title></title-group>
+      <abstract><p>Cases had a median age of 34 years.</p></abstract>
+    </article-meta>
+  </front>
+  <body>
+    <sec id="s1">
+      <title>Results</title>
+      <p id="r1">Cases had a median age of 34 years (range 23 to 45); see Table 1.</p>
+      <p id="r2">Symptom scores ranged from 10 to 20 in both groups; the SD among cases was 6.6.</p>
+      <table-wrap id="t1">
+        <label>Table 1</label>
+        <caption><p>Characteristics of the participants.</p></caption>
+        <table>
+          <thead>
+            <tr><th>Characteristic</th><th>Cases (n = 20)</th><th>Controls (n = 40)</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>Age, years, median (IQR)</td><td>34.0 (28.0–40.0)</td><td>41.0 (35.5–47.0)</td></tr>
+            <tr><td>Age, years, range</td><td>23.0–45.0</td><td>30.0–52.0</td></tr>
+            <tr><td>Symptom score, mean (SD)</td><td>15.0 (6.5)</td><td>14.0 (5.13)</td></tr>
+            <tr><td>Symptom score, range</td><td>10–20</td><td>10–20</td></tr>
+            <tr><td>Duration, months, median (range)</td><td>6 (8–24)</td><td>12 (3–30)</td></tr>
+          </tbody>
+        </table>
+      </table-wrap>
+    </sec>
+  </body>
+</article>

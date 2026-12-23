@@ -1,0 +1,55 @@
+{
+  "schema_version": 1,
+  "document": "PMC0000045",
+  "comparisons": [
+    {
+      "id": "c1",
+      "index_test": [
+        {"text": "test Y", "source": {"kind": "text", "paragraph": "m1"}},
+        {"text": "Test Y", "source": {"kind": "text", "paragraph": "r1"}},
+        {"text": "test Y", "source": {"kind": "caption", "table": "t1"}}
+      ],
+      "reference_standard": [
+        {"text": "biopsy", "source": {"kind": "text", "paragraph": "m1"}},
+        {"text": "biopsy", "source": {"kind": "caption", "table": "t1"}}
+      ],
+      "n_pos": [
+        {"text": "40", "source": {"kind": "text", "paragraph": "m1"}}
+      ],
+      "n_total": [
+        {"text": "120", "source": {"kind": "text", "paragraph": "m1"}},
+        {"text": "120", "source": {"kind": "caption", "table": "t1"}}
+      ],
+      "tp": [
+        {"text": "34", "source": {"kind": "cell", "table": "t1", "row": 3, "col": 1}}
+      ],
+      "tn": [
+        {"text": "73", "source": {"kind": "cell", "table": "t1", "row": 4, "col": 1}}
+      ],
+      "sensitivity": [
+        {"text": "0.85", "source": {"kind": "cell", "table": "t1", "row": 1, "col": 1}},
+        {"text": "0·85", "source": {"kind": "text", "paragraph": "r1"}}
+      ],
+      "sensitivity_ci_lower": [
+        {"text": "0.70", "source": {"kind": "cell", "table": "t1", "row": 1, "col": 2}},
+        {"text": "0·70", "source": {"kind": "text", "paragraph": "r1"}}
+      ],
+      "sensitivity_ci_upper": [
+        {"text": "0.94", "source": {"kind": "cell", "table": "t1", "row": 1, "col": 2}},
+        {"text": "0·94", "source": {"kind": "text", "paragraph": "r1"}}
+      ],
+      "specificity": [
+        {"text": "0.91", "source": {"kind": "cell", "table": "t1", "row": 2, "col": 1}},
+        {"text": "0·91", "source": {"kind": "text", "paragraph": "r1"}}
+      ],
+      "specificity_ci_lower": [
+        {"text": "0.84", "source": {"kind": "cell", "table": "t1", "row": 2, "col": 2}},
+        {"text": "0·84", "source": {"kind": "text", "paragraph": "r1"}}
+      ],
+      "specificity_ci_upper": [
+        {"text": "0.96", "source": {"kind": "cell", "table": "t1", "row": 2, "col": 2}},
+        {"text": "0·96", "source": {"kind": "text", "paragraph": "r1"}}
+      ]
+    }
+  ]
+}

@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Invented (ADR 0010): the example paper records' document (issue #43). -->
+<article xmlns:xlink="http://www.w3.org/1999/xlink" article-type="research-article">
+  <front>
+    <article-meta>
+      <article-id pub-id-type="pmcid">PMC0000044</article-id>
+      <title-group><article-title>An invented accuracy study of test Z at several cutoffs</article-title></title-group>
+      <abstract><p>Test Z had a sensitivity of 86.0% at a cutoff of 3.</p></abstract>
+    </article-meta>
+  </front>
+  <body>
+    <sec id="s1">
+      <title>Methods</title>
+      <p id="m1">We evaluated test Z against histology as the reference standard in 90 patients, 50 with the condition.</p>
+    </sec>
+    <sec id="s2">
+      <title>Results</title>
+      <p id="r1">Table 2 gives the results at each cutoff; Table 3 by age group.</p>
+      <table-wrap id="t2">
+        <label>Table 2</label>
+        <caption><p>Test Z at three cutoffs against histology.</p></caption>
+        <table>
+          <thead>
+            <tr><th>Cutoff</th><th>TP</th><th>FP</th><th>FN</th><th>TN</th><th>Sensitivity, %</th><th>Specificity, %</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>&#x2265;2</td><td>47</td><td>12</td><td>3</td><td>28</td><td>94.0</td><td>70.0</td></tr>
+            <tr><td>&#x2265;3</td><td>43</td><td>4</td><td>7</td><td>36</td><td>86.0</td><td>90.0</td></tr>
+            <tr><td>&#x2265;4</td><td>35</td><td>1</td><td>15</td><td>39</td><td>70.0</td><td>97.5</td></tr>
+          </tbody>
+        </table>
+      </table-wrap>
+      <table-wrap id="t3">
+        <label>Table 3</label>
+        <caption><p>Test Z by cutoff and age group.</p></caption>
+        <table>
+          <thead>
+            <tr><th rowspan="2">Cutoff</th><th colspan="2">Adults (n = 60)</th><th colspan="2">Children (n = 30)</th></tr>
+            <tr><th>Sensitivity</th><th>Specificity</th><th>Sensitivity</th><th>Specificity</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>&#x2265;3</td><td>85.0%</td><td>90.0%</td><td>80.0%</td><td>95.0%</td></tr>
+            <tr><td>&#x2265;4</td><td>65.0%</td><td>100%</td><td>60.0%</td><td>95.0%</td></tr>
+          </tbody>
+        </table>
+      </table-wrap>
+      <p id="r2">Reader B, reading the images blind, had a sensitivity of 78.6% (95% CI 63.2&#x2013;89.7) against clinical follow-up in the 42 patients with the condition.</p>
+    </sec>
+  </body>
+</article>

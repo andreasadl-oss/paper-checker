@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<article xmlns:xlink="http://www.w3.org/1999/xlink">
+  <front>
+    <article-meta>
+      <article-id pub-id-type="pmcid">PMC0000470</article-id>
+      <title-group><article-title>An invented study of test Q</article-title></title-group>
+    </article-meta>
+  </front>
+  <body>
+    <sec id="s1">
+      <title>Methods</title>
+      <p id="m1">The Q score sums ten items each scored 0, 1 or 2, so it ranges from 0 to 20.</p>
+      <fig id="f2">
+        <label>Figure 1</label>
+        <caption><p>STARD flow diagram of the participants (invented).</p></caption>
+        <graphic xlink:href="inv-f2"/>
+      </fig>
+    </sec>
+    <sec id="s2">
+      <title>Results</title>
+      <p id="r1">Of 90 participants, 50 had the target condition. Test Q had a sensitivity of 86% and a specificity of 90%.</p>
+      <table-wrap id="t1">
+        <label>Table 1</label>
+        <caption><p>Baseline characteristics (invented).</p></caption>
+        <table>
+          <thead><tr><th>Characteristic</th><th>Value</th></tr></thead>
+          <tbody><tr><td>Age, years</td><td>54</td></tr></tbody>
+        </table>
+      </table-wrap>
+      <table-wrap id="t2">
+        <label>Table 2</label>
+        <caption><p>Diagnostic accuracy of test Q by cutoff (invented), printed as an image.</p></caption>
+        <graphic xlink:href="inv-t2"/>
+      </table-wrap>
+      <fig id="f1">
+        <label>Figure 2</label>
+        <caption><title>Receiver operating characteristic curve of test Q.</title><p>The area under the curve was 0.91.</p></caption>
+        <graphic xlink:href="inv-f1"/>
+      </fig>
+      <fig id="f3">
+        <label>Figure 3</label>
+        <caption><p>Scatter plot of Q score against age (invented).</p></caption>
+        <graphic xlink:href="inv-f3"/>
+      </fig>
+      <fig id="f4">
+        <label>Figure 4</label>
+        <caption><p>Bland–Altman plot of two readers (invented).</p></caption>
+        <graphic xlink:href="inv-f4"/>
+      </fig>
+    </sec>
+  </body>
+  <back>
+    <sec sec-type="supplementary-material">
+      <supplementary-material id="sup1">
+        <label>Additional file 1</label>
+        <caption><p>2×2 tables for every cutoff (invented).</p></caption>
+        <media xlink:href="inv-s1.xlsx"/>
+      </supplementary-material>
+    </sec>
+  </back>
+</article>

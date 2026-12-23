@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Invented (ADR 0010): values printed both in a table and in the text (issue #43). -->
+<article xmlns:xlink="http://www.w3.org/1999/xlink" article-type="research-article">
+  <front>
+    <article-meta>
+      <article-id pub-id-type="pmcid">PMC0000045</article-id>
+      <title-group><article-title>An invented accuracy study of test Y</article-title></title-group>
+      <abstract><p>Test Y had a sensitivity of 0&#x00B7;85 and a specificity of 0&#x00B7;91.</p></abstract>
+    </article-meta>
+  </front>
+  <body>
+    <sec id="s1">
+      <title>Methods</title>
+      <p id="m1">We compared test Y against biopsy in 120 patients, 40 with the condition.</p>
+    </sec>
+    <sec id="s2">
+      <title>Results</title>
+      <p id="r1">Test Y had a sensitivity of 0&#x00B7;85 (95% CI 0&#x00B7;70&#x2013;0&#x00B7;94) and a specificity of 0&#x00B7;91 (0&#x00B7;84&#x2013;0&#x00B7;96); see Table 1.</p>
+      <table-wrap id="t1">
+        <label>Table 1</label>
+        <caption><p>Accuracy of test Y against biopsy (n = 120).</p></caption>
+        <table>
+          <thead>
+            <tr><th>Measure</th><th>Estimate</th><th>95% CI</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>Sensitivity</td><td>0.85</td><td>0.70 to 0.94</td></tr>
+            <tr><td>Specificity</td><td>0.91</td><td>0.84 to 0.96</td></tr>
+            <tr><td>True positives</td><td>34</td><td></td></tr>
+            <tr><td>True negatives</td><td>73</td><td></td></tr>
+          </tbody>
+        </table>
+      </table-wrap>
+    </sec>
+  </body>
+</article>

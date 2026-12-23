@@ -1,0 +1,44 @@
+# Spike #40: run the Claude half of the LLM-layer spike, which needs the
+# ANTHROPIC_API_KEY repository secret. Runs on the invented fixture only
+# (spikes/llm-layer/fixture.xml), so the aggregate scores may be committed (ADR 0010).
+# Raw outputs stay in the runner and are not uploaded.
+name: spike-40-claude
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/admiring-einstein-8t0hut]
+    paths: [.github/workflows/spike-40-claude.yml]
+permissions:
+  contents: write
+concurrency: spike-40-claude
+jobs:
+  claude:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      LITELLM_LOCAL_MODEL_COST_MAP: "True"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Key present
+        run: test -n "$ANTHROPIC_API_KEY" || { echo "ANTHROPIC_API_KEY secret is not set"; exit 1; }
+      - name: Run 20 x 3 libraries on Claude
+        working-directory: spikes/llm-layer
+        run: |
+          uv run run_pydantic_ai.py claude -n 20
+          uv run run_instructor_litellm.py claude -n 20
+          uv run run_ai_sdk.py claude -n 20
+      - name: Score
+        working-directory: spikes/llm-layer
+        run: |
+          { echo "# Spike 40, Claude half (GitHub Actions run ${GITHUB_RUN_ID}, $(date -u +%F))"; echo '```'; uv run score.py; echo '```'; } > results-claude.md
+          cat results-claude.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Commit the aggregate scores
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add spikes/llm-layer/results-claude.md
+          git commit -m "Spike #40: Claude half, aggregate scores from CI"
+          git pull --rebase origin "${GITHUB_REF_NAME}"
+          git push origin "HEAD:${GITHUB_REF_NAME}"

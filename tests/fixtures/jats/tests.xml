@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<article xmlns:xlink="http://www.w3.org/1999/xlink" article-type="research-article">
+  <front>
+    <article-meta>
+      <article-id pub-id-type="pmcid">PMC0000068</article-id>
+      <title-group><article-title>An invented accuracy study of test W, with the tests that compare its groups</article-title></title-group>
+      <abstract><p>Energy did not differ between the groups (p = 0.311).</p></abstract>
+    </article-meta>
+  </front>
+  <body>
+    <sec id="s1">
+      <title>Methods</title>
+      <p id="m1">Group means were compared with Student's t test, the symptom score before and after treatment with a paired t test, and the three severity grades with a one-way ANOVA; counts with the χ² test. All of these tests were two-sided.</p>
+    </sec>
+    <sec id="s2">
+      <title>Results</title>
+      <p id="r1">Energy intake did not differ between cases and controls (t(58) = 0.49, p = 0.311; Table 1).</p>
+      <p id="r2">The symptom score did not change with treatment (paired t(9) = 0.92, p = .382; Table 2).</p>
+      <p id="r3">The marker did not differ between severity grades (F(2, 57) = 0.3716, p = 0.6913).</p>
+      <p id="r4">Illness was more common after drinking from source A (p = 0.02; Table 3).</p>
+      <p id="r5">The AUC of test W was larger than that of test V (one-sided DeLong test, Z = 1.80, p = .036). The three readers' AUCs differed (Cochran's Q(2) = 7.81, p = .020).</p>
+      <table-wrap id="t1">
+        <label>Table 1</label>
+        <caption><p>Characteristics of the participants.</p></caption>
+        <table>
+          <thead>
+            <tr><th>Characteristic</th><th>Cases (n = 30)</th><th>Controls (n = 30)</th><th>p</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>Energy, kcal, mean (SD)</td><td>2060.10 (411.40)</td><td>2115.03 (457.96)</td><td>0.311</td></tr>
+          </tbody>
+        </table>
+      </table-wrap>
+      <table-wrap id="t2">
+        <label>Table 2</label>
+        <caption><p>Symptom score before and after treatment (n = 10).</p></caption>
+        <table>
+          <thead>
+            <tr><th></th><th>Mean (SD)</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>Before</td><td>14.5 (3.03)</td></tr>
+            <tr><td>After</td><td>13.3 (5.46)</td></tr>
+          </tbody>
+        </table>
+      </table-wrap>
+      <table-wrap id="t3">
+        <label>Table 3</label>
+        <caption><p>Marker by severity grade, and illness by water source.</p></caption>
+        <table>
+          <thead>
+            <tr><th></th><th>Grade 1 (n = 20)</th><th>Grade 2 (n = 21)</th><th>Grade 3 (n = 19)</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>Marker, mean (SD)</td><td>1.52 (2.5)</td><td>1.86 (2.1)</td><td>1.33 (0.94)</td></tr>
+            <tr><td></td><td>Bottled water</td><td>Source A</td><td></td></tr>
+            <tr><td>Ill</td><td>9</td><td>57</td><td></td></tr>
+            <tr><td>Well</td><td>117</td><td>325</td><td></td></tr>
+          </tbody>
+        </table>
+      </table-wrap>
+    </sec>
+  </body>
+</article>

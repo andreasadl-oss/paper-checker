@@ -1,0 +1,488 @@
+{
+  "schema_version": 1,
+  "document": "PMC0000066",
+  "comparisons": [
+    {
+      "id": "site-a",
+      "index_test": [
+        {
+          "text": "test V",
+          "source": {
+            "kind": "text",
+            "paragraph": "m1"
+          }
+        }
+      ],
+      "reference_standard": [
+        {
+          "text": "culture",
+          "source": {
+            "kind": "text",
+            "paragraph": "m1"
+          }
+        }
+      ],
+      "qualifiers": [
+        {
+          "kind": "subgroup",
+          "value": [
+            {
+              "text": "A",
+              "source": {
+                "kind": "cell",
+                "table": "t1",
+                "row": 1,
+                "col": 0
+              }
+            }
+          ]
+        }
+      ],
+      "tp": [
+        {
+          "text": "43",
+          "source": {
+            "kind": "cell",
+            "table": "t1",
+            "row": 1,
+            "col": 1
+          }
+        }
+      ],
+      "fp": [
+        {
+          "text": "248",
+          "source": {
+            "kind": "cell",
+            "table": "t1",
+            "row": 1,
+            "col": 2
+          }
+        }
+      ],
+      "fn": [
+        {
+          "text": "7",
+          "source": {
+            "kind": "cell",
+            "table": "t1",
+            "row": 1,
+            "col": 3
+          }
+        }
+      ],
+      "tn": [
+        {
+          "text": "5952",
+          "source": {
+            "kind": "cell",
+            "table": "t1",
+            "row": 1,
+            "col": 4
+          }
+        }
+      ],
+      "sensitivity": [
+        {
+          "text": "86.0",
+          "source": {
+            "kind": "cell",
+            "table": "t1",
+            "row": 1,
+            "col": 5
+          }
+        },
+        {
+          "text": "0.86",
+          "source": {
+            "kind": "text",
+            "paragraph": "r1"
+          }
+        }
+      ],
+      "prevalence": [
+        {
+          "text": "0.8",
+          "source": {
+            "kind": "cell",
+            "table": "t1",
+            "row": 1,
+            "col": 6
+          }
+        }
+      ],
+      "sensitivity_scale": [
+        {
+          "text": "%",
+          "source": {
+            "kind": "cell",
+            "table": "t1",
+            "row": 0,
+            "col": 5
+          }
+        }
+      ],
+      "prevalence_scale": [
+        {
+          "text": "%",
+          "source": {
+            "kind": "cell",
+            "table": "t1",
+            "row": 0,
+            "col": 6
+          }
+        }
+      ],
+      "specificity": [
+        {
+          "text": "96.0%",
+          "source": {
+            "kind": "text",
+            "paragraph": "r1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "site-b",
+      "index_test": [
+        {
+          "text": "test V",
+          "source": {
+            "kind": "text",
+            "paragraph": "m1"
+          }
+        }
+      ],
+      "reference_standard": [
+        {
+          "text": "culture",
+          "source": {
+            "kind": "text",
+            "paragraph": "m1"
+          }
+        }
+      ],
+      "qualifiers": [
+        {
+          "kind": "subgroup",
+          "value": [
+            {
+              "text": "B",
+              "source": {
+                "kind": "cell",
+                "table": "t2",
+                "row": 1,
+                "col": 0
+              }
+            }
+          ]
+        }
+      ],
+      "tp": [
+        {
+          "text": "43",
+          "source": {
+            "kind": "cell",
+            "table": "t2",
+            "row": 1,
+            "col": 1
+          }
+        }
+      ],
+      "fp": [
+        {
+          "text": "248",
+          "source": {
+            "kind": "cell",
+            "table": "t2",
+            "row": 1,
+            "col": 2
+          }
+        }
+      ],
+      "fn": [
+        {
+          "text": "7",
+          "source": {
+            "kind": "cell",
+            "table": "t2",
+            "row": 1,
+            "col": 3
+          }
+        }
+      ],
+      "tn": [
+        {
+          "text": "5952",
+          "source": {
+            "kind": "cell",
+            "table": "t2",
+            "row": 1,
+            "col": 4
+          }
+        }
+      ],
+      "sensitivity": [
+        {
+          "text": "86.0",
+          "source": {
+            "kind": "cell",
+            "table": "t2",
+            "row": 1,
+            "col": 5
+          }
+        }
+      ],
+      "sensitivity_scale": [
+        {
+          "text": "percentages",
+          "source": {
+            "kind": "caption",
+            "table": "t2"
+          }
+        }
+      ]
+    },
+    {
+      "id": "site-c",
+      "index_test": [
+        {
+          "text": "test V",
+          "source": {
+            "kind": "text",
+            "paragraph": "m1"
+          }
+        }
+      ],
+      "reference_standard": [
+        {
+          "text": "culture",
+          "source": {
+            "kind": "text",
+            "paragraph": "m1"
+          }
+        }
+      ],
+      "qualifiers": [
+        {
+          "kind": "subgroup",
+          "value": [
+            {
+              "text": "C",
+              "source": {
+                "kind": "cell",
+                "table": "t3",
+                "row": 1,
+                "col": 0
+              }
+            }
+          ]
+        }
+      ],
+      "tp": [
+        {
+          "text": "43",
+          "source": {
+            "kind": "cell",
+            "table": "t3",
+            "row": 1,
+            "col": 1
+          }
+        }
+      ],
+      "fp": [
+        {
+          "text": "248",
+          "source": {
+            "kind": "cell",
+            "table": "t3",
+            "row": 1,
+            "col": 2
+          }
+        }
+      ],
+      "fn": [
+        {
+          "text": "7",
+          "source": {
+            "kind": "cell",
+            "table": "t3",
+            "row": 1,
+            "col": 3
+          }
+        }
+      ],
+      "tn": [
+        {
+          "text": "5952",
+          "source": {
+            "kind": "cell",
+            "table": "t3",
+            "row": 1,
+            "col": 4
+          }
+        }
+      ],
+      "sensitivity": [
+        {
+          "text": "86.0",
+          "source": {
+            "kind": "cell",
+            "table": "t3",
+            "row": 1,
+            "col": 5
+          }
+        }
+      ],
+      "prevalence": [
+        {
+          "text": "0.8",
+          "source": {
+            "kind": "cell",
+            "table": "t3",
+            "row": 1,
+            "col": 6
+          }
+        }
+      ]
+    },
+    {
+      "id": "site-d",
+      "index_test": [
+        {
+          "text": "test V",
+          "source": {
+            "kind": "text",
+            "paragraph": "m1"
+          }
+        }
+      ],
+      "reference_standard": [
+        {
+          "text": "culture",
+          "source": {
+            "kind": "text",
+            "paragraph": "m1"
+          }
+        }
+      ],
+      "qualifiers": [
+        {
+          "kind": "subgroup",
+          "value": [
+            {
+              "text": "D",
+              "source": {
+                "kind": "cell",
+                "table": "t4",
+                "row": 1,
+                "col": 0
+              }
+            }
+          ]
+        }
+      ],
+      "sensitivity": [
+        {
+          "text": "0.86",
+          "source": {
+            "kind": "cell",
+            "table": "t4",
+            "row": 1,
+            "col": 1
+          }
+        },
+        {
+          "text": "86%",
+          "source": {
+            "kind": "text",
+            "paragraph": "r2"
+          }
+        }
+      ],
+      "sensitivity_scale": [
+        {
+          "text": "%",
+          "source": {
+            "kind": "cell",
+            "table": "t4",
+            "row": 0,
+            "col": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "site-e",
+      "index_test": [
+        {
+          "text": "test V",
+          "source": {
+            "kind": "text",
+            "paragraph": "r3"
+          }
+        }
+      ],
+      "qualifiers": [
+        {
+          "kind": "subgroup",
+          "value": [
+            {
+              "text": "site E",
+              "source": {
+                "kind": "text",
+                "paragraph": "r3"
+              }
+            }
+          ]
+        }
+      ],
+      "tp": [
+        {
+          "text": "43",
+          "source": {
+            "kind": "text",
+            "paragraph": "r3"
+          }
+        }
+      ],
+      "n_pos": [
+        {
+          "text": "50",
+          "source": {
+            "kind": "text",
+            "paragraph": "r3"
+          }
+        }
+      ],
+      "tn": [
+        {
+          "text": "5952",
+          "source": {
+            "kind": "text",
+            "paragraph": "r3"
+          }
+        }
+      ],
+      "n_neg": [
+        {
+          "text": "6200",
+          "source": {
+            "kind": "text",
+            "paragraph": "r3"
+          }
+        }
+      ],
+      "sensitivity": [
+        {
+          "text": "86.0",
+          "source": {
+            "kind": "text",
+            "paragraph": "r3"
+          }
+        }
+      ]
+    }
+  ]
+}

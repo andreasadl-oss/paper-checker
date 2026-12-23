@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Invented (ADR 0010): the README's infeasible example as a paper, for the runner (issue #46). -->
+<article xmlns:xlink="http://www.w3.org/1999/xlink" article-type="research-article">
+  <front>
+    <article-meta>
+      <article-id pub-id-type="pmcid">PMC0000047</article-id>
+      <title-group><article-title>An invented accuracy study of test V</article-title></title-group>
+    </article-meta>
+  </front>
+  <body>
+    <sec id="s1">
+      <title>Methods</title>
+      <p id="m1">We evaluated test V against the reference standard in 50 patients with the condition and 40 without.</p>
+    </sec>
+    <sec id="s2">
+      <title>Results</title>
+      <p id="r1">Sensitivity was 87% (95% CI 77.0% to 94.0%) and specificity 91.0%.</p>
+      <p id="r2">The counts are given in the supplement.</p>
+    </sec>
+  </body>
+</article>

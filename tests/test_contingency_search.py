@@ -1,0 +1,170 @@
+"""The 2x2 search against a slow reference, and how long it takes.
+
+The reference below is the plain search the check used to run: every split
+of n_total, then every TP x TN pair. It is too slow for large studies (with
+only n_total and no sensitivity or specificity, about n^3 / 6 tables), but
+it is obviously right, so the fast search must agree with it exactly: the
+same tier, the same number of tables, and the same first witnesses in the
+same order (by n_pos, then TP, then TN).
+"""
+
+import random
+import signal
+import time
+from contextlib import contextmanager
+from fractions import Fraction
+
+import pytest
+
+from dtacheck.checks.contingency import CELLS, METRICS, Table, check_two_by_two, fitting_tables
+from dtacheck.reported import Reported
+from dtacheck.result import Tier
+
+NAMES = ("sensitivity", "specificity", "ppv", "npv", "accuracy", "prevalence")
+
+
+def reference_tables(n_pos, n_neg, reported, lenient, cells):
+    for tp in range(n_pos + 1):
+        for tn in range(n_neg + 1):
+            t = Table(tp=tp, fp=n_neg - tn, fn=n_pos - tp, tn=tn)
+            if any(getattr(t, c) != v for c, v in cells.items()):
+                continue
+            ok = True
+            for name, rep in reported.items():
+                x = METRICS[name](t)
+                interval = rep.rounded_or_truncated() if lenient else rep.conventional()
+                if x is None or x not in interval:
+                    ok = False
+                    break
+            if ok:
+                yield t
+
+
+def reference_search(splits, reported, lenient, cells):
+    found = [t for p, q in splits for t in reference_tables(p, q, reported, lenient, cells)]
+    return found[:20], len(found)
+
+
+def splits_for(kwargs):
+    pos, neg, total = kwargs.get("n_pos"), kwargs.get("n_neg"), kwargs.get("n_total")
+    if pos is not None and neg is not None:
+        return [(pos, neg)] if total is None or pos + neg == total else []
+    if pos is not None:
+        return [(pos, total - pos)] if pos <= total else []
+    if neg is not None:
+        return [(total - neg, neg)] if neg <= total else []
+    return [(p, total - p) for p in range(total + 1)]
+
+
+def random_value(rng, truth):
+    """A printed value: often what some table gives, sometimes anything."""
+    decimals = rng.choice([0, 0, 1, 2])
+    percent = rng.random() < 0.6
+    if truth is not None and rng.random() < 0.7:
+        x = truth
+    else:
+        x = Fraction(rng.randint(0, 100), 100)
+    scale = 100 if percent else 1
+    shown = round(x * scale * 10**decimals + Fraction(rng.choice([0, 0, 0, -1, 1]), 3))
+    text = f"{Fraction(shown, 10**decimals):.{decimals}f}" if decimals else str(shown)
+    return Reported(text + ("%" if percent else ""))
+
+
+def random_case(rng):
+    n_pos, n_neg = rng.randint(0, 14), rng.randint(0, 14)
+    tp, tn = rng.randint(0, n_pos), rng.randint(0, n_neg)
+    truth = Table(tp=tp, fp=n_neg - tn, fn=n_pos - tp, tn=tn)
+    kwargs = {}
+    for name in rng.sample(NAMES, rng.randint(1, 4)):
+        kwargs[name] = random_value(rng, METRICS[name](truth))
+    sizes = rng.choice(["both", "total", "total", "pos", "neg"])
+    if sizes == "both":
+        kwargs |= dict(n_pos=n_pos, n_neg=n_neg)
+    elif sizes == "total":
+        kwargs["n_total"] = n_pos + n_neg
+    elif sizes == "pos":
+        kwargs |= dict(n_pos=n_pos, n_total=n_pos + n_neg)
+    else:
+        kwargs |= dict(n_neg=n_neg, n_total=n_pos + n_neg)
+    if rng.random() < 0.2:
+        kwargs |= {c: getattr(truth, c) for c in CELLS if rng.random() < 0.4}
+    return kwargs
+
+
+def expected(kwargs):
+    reported = {name: kwargs[name] for name in NAMES if name in kwargs}
+    cells = {c: kwargs[c] for c in CELLS if c in kwargs}
+    splits = splits_for(kwargs)
+    for lenient, tier in ((False, Tier.FEASIBLE), (True, Tier.UNUSUAL_ROUNDING)):
+        witnesses, count = reference_search(splits, reported, lenient, cells)
+        if count:
+            return tier, witnesses, count
+    return Tier.INFEASIBLE, [], 0
+
+
+def test_search_agrees_with_the_slow_reference():
+    rng = random.Random(20261223)
+    for _ in range(3000):
+        kwargs = random_case(rng)
+        r = check_two_by_two(**kwargs)
+        tier, witnesses, count = expected(kwargs)
+        if r.tier is Tier.INFEASIBLE and tier is Tier.INFEASIBLE:
+            continue  # cell conflicts give INFEASIBLE before any search
+        assert (r.tier, r.n_witnesses, r.witnesses) == (tier, count, witnesses), kwargs
+
+
+def test_fitting_tables_agree_with_the_slow_reference():
+    rng = random.Random(20261224)
+    for _ in range(1500):
+        n_pos, n_neg = rng.randint(0, 14), rng.randint(0, 14)
+        kwargs = random_case(rng)
+        reported = {name: kwargs[name] for name in NAMES if name in kwargs}
+        cells = {c: kwargs[c] for c in CELLS if c in kwargs}
+        for lenient in (False, True):
+            got = list(fitting_tables(n_pos, n_neg, reported, lenient, cells))
+            assert got == list(reference_tables(n_pos, n_neg, reported, lenient, cells)), (n_pos, n_neg, kwargs)
+
+
+@contextmanager
+def time_limit(seconds):
+    """Fail, rather than hang the suite, if the block runs past `seconds`."""
+    def stop(signum, frame):
+        raise TimeoutError(f"took more than {seconds} s")
+    old = signal.signal(signal.SIGALRM, stop)
+    signal.alarm(seconds)
+    try:
+        yield
+    finally:
+        signal.alarm(0)
+        signal.signal(signal.SIGALRM, old)
+
+
+# Only n_total and metrics that leave TP and TN free: the plain search
+# would try about 4 x 10^10 tables here.
+@pytest.mark.parametrize("metrics", [
+    dict(accuracy=Reported("86%")),
+    dict(prevalence=Reported("30%")),
+    dict(ppv=Reported("80%"), npv=Reported("95%")),
+    dict(ppv=Reported("80%"), npv=Reported("95%"), prevalence=Reported("30%")),
+    dict(accuracy=Reported("86%"), ppv=Reported("0.8")),
+    dict(sensitivity=Reported("86%"), specificity=Reported("90%"), ppv=Reported("80%"), npv=Reported("95%")),
+    dict(accuracy=Reported("0.861")),  # strict misses, lenient fits
+])
+def test_large_study_with_only_n_total_is_quick(metrics):
+    with time_limit(5):
+        start = time.perf_counter()
+        r = check_two_by_two(n_total=6250, **metrics)
+        elapsed = time.perf_counter() - start
+    assert r.tier in (Tier.FEASIBLE, Tier.UNUSUAL_ROUNDING)
+    assert len(r.witnesses) == 20
+    assert elapsed < 1, elapsed
+
+
+# Accuracy alone, worked by hand: with n_total = 10, "50%" (conventional:
+# 0.495 to 0.505) needs TP + TN = 5 exactly. For each n_pos = p, TP can be
+# max(0, 5 - (10 - p)) .. min(p, 5) and TN follows, so the count is
+# p = 0..10: 1, 2, 3, 4, 5, 6, 5, 4, 3, 2, 1 = 36.
+def test_accuracy_alone_counts_every_table():
+    r = check_two_by_two(n_total=10, accuracy=Reported("50%"))
+    assert r.tier is Tier.FEASIBLE
+    assert r.n_witnesses == 36

@@ -1,0 +1,502 @@
+"""The pipeline runner and the corpus summary (issue #46).
+
+For each paper record (JSON) in a directory, with its JATS document named
+`<document>.xml` (the corpus download's naming) in another: verify (#43),
+map, run each call, and write the paper's results as JSON in the schema of
+`dtacheck run --json`, with these fields added (new fields need no schema
+bump):
+
+- per result: `item` (the id of its item, GLOSSARY.md: a comparison,
+  summary, test or regression row),
+  `declaration_source` (ADR 0015; `none` for every check mapped), `sources` (each record field
+  used -> the places its occurrences came from, a stated scale as
+  `<field>_scale`) and `scales` (each proportion field -> where its
+  scale came from: sign, stated or guess; #66);
+- per paper: `extraction_failures` (each occurrence dropped by the
+  provenance check), `not_mapped` (each extracted unit no result was made
+  for, and why), `scale_not_covering` (each verified stated scale that
+  covers none of its field's values, so was not applied; #66), `input_errors` (calls the check refused) and
+  `occurrence_agreement` (experimental, #63; `agreement.py`): the fields
+  printed two or more times, how many agree, disagree or are
+  undecidable, and each disagreement with its occurrences. Never a tier,
+  flag or note (ADR 0003, 0013); the first assumption on a disagreement
+  is an extraction error.
+
+**Variant groups** (mapper.py; decided 2026-12-20). Every variant of a
+group is run. If every variant gives a result and all give the same tier,
+the group gives one result with that tier: the variant from a table cell
+if there is one, else the first. The result then carries
+`occurrences_differ`: the field, which variant is reported and why, and
+every variant's result (value, places, tier, notes, ...). This marker is
+pipeline metadata, not a check note (ADR 0013). Otherwise (tiers differ,
+or a variant is an input error, the mapper's or the check's) the group
+gives no result: it is listed in `not_mapped` as `depends-on-occurrence`,
+every variant kept, and is never a flag nor counted in a tier.
+
+Then a **corpus summary**, per check and stage, each counted as papers,
+comparisons and calls (a unit is one potential call: a comparison for
+two-by-two, a comparison's CI for one metric for sens-spec-ci); for
+summary-order and sd-range, papers, summaries (Table 1 rows, #67) and
+calls; for the test-statistic checks (#68), papers, tests and calls (a
+test's Z and Q are two z-or-q calls, its t and chi2 two statistic-to-p
+calls); for regression (#69), papers, regressions (regression rows) and
+calls:
+
+    present        from the inventory (#47), if one is given: papers whose
+                   inventory finds the check's inputs printed in the body
+                   (table or text); papers only, the inventory has no
+                   comparisons; null without an inventory
+    extracted      units with a value that passed the provenance check
+    not_mapped     per reason the check can have: input-error, occurrences-differ,
+                   missing-group-size (two-by-two, sens-spec-ci), missing-input
+                   (sd-range, the test checks); and depends-on-occurrence
+    variant_groups groups whose variants agree (counted in mapped too) and
+                   groups that depend on the occurrence
+    mapped         units that became a call (a variant group whose variants agree
+                   counts once)
+    input_errors   calls the check refused as an input error
+    results        calls that gave a result (any tier)
+    checked        results other than NOT_CHECKABLE (something was tested)
+    tiers          results per tier, every tier listed
+    notes          results per note code
+    flags          tier-1 results only (GLOSSARY: result vs flag)
+    scale          values: the proportion values of every call made (every
+                   variant included) by where their scale came from (#66):
+                   sign, stated, guess; input_errors: units (or variants)
+                   not mapped for an input error about the scale;
+                   scale-not-covering: stated scales of a field the check
+                   takes that cover none of its values, so were not applied
+                   (papers, comparisons, occurrences); never an extraction
+                   failure. Only for the checks on comparisons: a summary has
+                   no proportion field
+
+and the inventory's own counts (`inventory`, see inventory.py; null
+without one), the extraction failures, overall and per check (occurrences in the
+fields the check takes), and `occurrence_agreement` (experimental): the
+agreement counts over the corpus and per paper.
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Iterable
+
+from pydantic import ValidationError
+
+from dtacheck.adapters.jats import Document, parse_jats
+from dtacheck.cli import Outcome, evaluate, results_document
+from dtacheck.errors import InputError
+from dtacheck.pipeline.agreement import Diagnostic, diagnose
+from dtacheck.pipeline.export import entries
+from dtacheck.pipeline.inventory import Inventory
+from dtacheck.pipeline.inventory import load as load_inventories
+from dtacheck.pipeline.inventory import summarise as summarise_inventories
+from dtacheck.pipeline.mapper import (
+    CHECKS,
+    DECLARATION_SOURCE,
+    SCALE_SOURCES,
+    Call,
+    Mapped,
+    Unmapped,
+    VariantGroup,
+    map_record,
+    where,
+)
+from dtacheck.result import Tier
+from dtacheck.schema.provenance import REASONS, VerifiedRecord, verify
+from dtacheck.schema.record import CI_FIELDS, PaperRecord
+
+__all__ = ["DEFAULT_OUT", "PaperRun", "run_corpus", "run_paper", "summarise"]
+
+DEFAULT_OUT = Path("data/private/pipeline/results")  # git-ignored (ADR 0010, 0011)
+SUMMARY_VERSION = 1
+
+_TWO_BY_TWO_FIELDS = (
+    "n_pos", "n_neg", "n_total", "sensitivity", "specificity", "ppv", "npv", "accuracy", "prevalence",
+    "tp", "fp", "fn", "tn",
+)
+# The record fields each check takes, for its extraction-failure count
+# (a test's cells of counts by their prefix, `counts[`), among the fields
+# of the list its unit lives in (`_LEVEL`): the summaries a test compares
+# count for summary-order and sd-range, not for the test, and a regression
+# row's p for regression, not for the test checks.
+_FIELDS = {
+    "two-by-two": set(_TWO_BY_TWO_FIELDS),
+    "sens-spec-ci": set(_TWO_BY_TWO_FIELDS) | {f for f in CI_FIELDS if f.split("_ci_")[0] in ("sensitivity", "specificity")},
+    "summary-order": {"minimum", "q1", "median", "q3", "maximum"},
+    "sd-range": {"sd", "minimum", "maximum", "n", "mean"},
+    "independent-t": {"t", "p", "sidedness"},
+    "paired-t": {"t", "p", "sidedness", "paired"},
+    "one-way-anova": {"f", "p"},
+    "chi-squared": {"counts[", "chi2", "p", "sidedness"},
+    "f-to-p": {"f", "df1", "df2", "p"},
+    "z-or-q": {"z", "q", "df", "p", "sidedness"},
+    "statistic-to-p": {"t", "chi2", "r", "df", "p", "sidedness"},
+    "regression": {"coefficient", "se", "statistic", "df", "p", "sidedness"},  # not the CI: not mapped in v1
+}
+_TEST_CHECKS = ("independent-t", "paired-t", "one-way-anova", "chi-squared", "f-to-p", "z-or-q", "statistic-to-p")
+# What a check's unit lives in: a comparison (DTA results), a summary (a
+# Table 1 row, #67), a hypothesis test (#68) or a regression row (#69).
+# Its counts name it; it is the record's list of that name.
+_LEVEL = {"two-by-two": "comparisons", "sens-spec-ci": "comparisons",
+          "summary-order": "summaries", "sd-range": "summaries", **dict.fromkeys(_TEST_CHECKS, "tests"),
+          "regression": "regressions"}
+# The reasons a unit of the check can be not mapped (mapper.py).
+_NOT_MAPPED = {
+    "two-by-two": ("input-error", "occurrences-differ", "missing-group-size"),
+    "sens-spec-ci": ("input-error", "occurrences-differ", "missing-group-size"),
+    "summary-order": ("input-error", "occurrences-differ"),
+    "sd-range": ("input-error", "occurrences-differ", "missing-input"),
+    **dict.fromkeys(_TEST_CHECKS, ("input-error", "occurrences-differ", "missing-input")),
+    "regression": ("input-error", "occurrences-differ"),
+}
+
+
+def _takes(check: str, field: str) -> bool:
+    """Whether the check takes this record field (a failure's `field`)."""
+    name = field.removesuffix("_scale")
+    return name in _FIELDS[check] or (name.startswith("counts[") and "counts[" in _FIELDS[check])
+
+
+def _of_level(record: VerifiedRecord, level: str) -> set[str]:
+    """The ids of the record's comparisons, summaries, tests or regression
+    rows (`level`, the list's name)."""
+    return {c.id for c in getattr(record, level)}
+
+
+@dataclass(frozen=True)
+class VariantRun:
+    """One variant of a group, run: a result, or an input error (the
+    mapper's, if it could not make the call, or the check's)."""
+
+    variant: Call | Unmapped
+    outcome: Outcome | None
+    error: str | None
+
+    def to_json(self) -> dict[str, object]:
+        v = self.variant.variant
+        assert v is not None
+        doc: dict[str, object] = {"variant": v.index, "value": v.value, "places": [where(p) for p in v.places]}
+        if self.outcome is not None:
+            results: list[dict[str, object]] = results_document([self.outcome], None, summary=False)["results"]  # type: ignore[assignment]
+            doc.update(results[0])
+        else:
+            if isinstance(self.variant, Call):
+                doc["label"] = self.variant.label
+            doc["input_error"] = self.error
+        return doc
+
+
+@dataclass(frozen=True)
+class GroupRun:
+    """A variant group, every variant run."""
+
+    group: VariantGroup
+    variants: tuple[VariantRun, ...]
+
+    @property
+    def agree(self) -> bool:
+        """Every variant gave a result, all with the same tier."""
+        return all(v.outcome for v in self.variants) and len(
+            {v.outcome.result.tier for v in self.variants if v.outcome}) == 1
+
+    @property
+    def reported(self) -> tuple[int, str]:
+        """The variant reported for a group that agrees (its index into
+        `variants`) and why: the first printed in a table cell, else the first."""
+        for i, v in enumerate(self.variants):
+            assert v.variant.variant is not None
+            if any(p.kind == "cell" for p in v.variant.variant.places):
+                return i, "table cell"
+        return 0, "first"
+
+    def detail(self) -> str:
+        """Why a group that does not agree gives no result."""
+        parts = []
+        for v in self.variants:
+            assert v.variant.variant is not None
+            what = v.outcome.result.tier.value if v.outcome else f"input error: {v.error}"
+            parts.append(f"{v.variant.variant.label} ({v.variant.variant.value}): {what}")
+        return "; ".join(parts)
+
+
+@dataclass(frozen=True)
+class PaperRun:
+    """One paper through the pipeline. `outcomes` holds one result per unit
+    that gave one, a variant group whose variants agree included (its
+    reported variant), in unit order."""
+
+    name: str  # the record file's stem
+    record: VerifiedRecord
+    mapped: Mapped
+    outcomes: tuple[tuple[Call, Outcome], ...]
+    input_errors: tuple[tuple[Call, str], ...]
+    groups: tuple[GroupRun, ...] = ()
+    agreement: Diagnostic | None = None  # experimental (#63), apart from results
+
+    def _group(self, unit: Call | VariantGroup) -> GroupRun | None:
+        key = (unit.item, unit.check, unit.metric)
+        return next((g for g in self.groups if (g.group.item, g.group.check, g.group.metric) == key), None)
+
+    def to_json(self) -> dict[str, object]:
+        doc = results_document([o for _, o in self.outcomes], self.record.document, summary=True)
+        for result, (call, _) in zip(doc["results"], self.outcomes):  # type: ignore[call-overload]
+            result["item"] = call.item
+            result["declaration_source"] = call.declaration_source
+            result["sources"] = {f: [where(p) for p in places] for f, places in call.sources.items()}
+            result["scales"] = dict(call.scales)
+            group = self._group(call) if call.variant else None
+            if group is not None:
+                index, because = group.reported
+                result["occurrences_differ"] = {
+                    "field": group.group.field,
+                    "reported": index + 1,
+                    "reported_because": because,
+                    "variants": [v.to_json() for v in group.variants],
+                }
+        doc["extraction_failures"] = [f.model_dump(mode="json") for f in self.record.failures]
+        not_mapped: list[dict[str, object]] = []
+        for u in self.mapped.units:
+            if isinstance(u, Unmapped):
+                not_mapped.append({"item": u.item, "check": u.check, "metric": u.metric,
+                                   "reason": u.reason, "fields": list(u.fields), "detail": u.detail})
+            elif isinstance(u, VariantGroup):
+                g = self._group(u)
+                assert g is not None
+                if not g.agree:
+                    not_mapped.append({"item": u.item, "check": u.check, "metric": u.metric,
+                                       "reason": "depends-on-occurrence", "fields": [u.field],
+                                       "detail": g.detail(), "variants": [v.to_json() for v in g.variants]})
+        doc["not_mapped"] = not_mapped
+        doc["scale_not_covering"] = [
+            {"item": c, "field": f, "place": where(p)} for c, f, p in self.mapped.scale_not_covering
+        ]
+        doc["input_errors"] = [
+            {"item": c.item, "check": c.check, "label": c.label, "message": message}
+            for c, message in self.input_errors
+        ]
+        if self.agreement is not None:
+            doc["occurrence_agreement"] = self.agreement.to_json()
+        return doc
+
+
+def _run(call: Call) -> Outcome | str:
+    """The call's outcome, or the check's input error."""
+    try:
+        return evaluate(entries([call])[0])
+    except InputError as e:
+        return str(e)
+
+
+def run_paper(name: str, record: PaperRecord, document: Document) -> PaperRun:
+    """Verify, map and run one paper. A call the check refuses (an input
+    error) is kept apart; the others still run. Every variant of a group
+    is run (see the module docstring)."""
+    verified = verify(record, document)
+    mapped = map_record(verified)
+    outcomes: list[tuple[Call, Outcome]] = []
+    errors: list[tuple[Call, str]] = []
+    groups: list[GroupRun] = []
+    for unit in mapped.units:
+        if isinstance(unit, Call):
+            ran = _run(unit)
+            if isinstance(ran, str):
+                errors.append((unit, ran))
+            else:
+                outcomes.append((unit, ran))
+        elif isinstance(unit, VariantGroup):
+            variants = []
+            for v in unit.variants:
+                if isinstance(v, Unmapped):
+                    variants.append(VariantRun(v, None, v.detail))
+                else:
+                    ran = _run(v)
+                    variants.append(VariantRun(v, None, ran) if isinstance(ran, str) else VariantRun(v, ran, None))
+            group = GroupRun(unit, tuple(variants))
+            groups.append(group)
+            if group.agree:
+                chosen = group.variants[group.reported[0]]
+                assert isinstance(chosen.variant, Call) and chosen.outcome is not None
+                outcomes.append((chosen.variant, chosen.outcome))
+    return PaperRun(name, verified, mapped, tuple(outcomes), tuple(errors), tuple(groups), diagnose(verified))
+
+
+# --- Summary ---------------------------------------------------------------------------------
+
+Unit = tuple[str, str, str | None]  # (paper, item, metric)
+
+
+def _count_units(units: Iterable[Unit], level: str = "comparisons") -> dict[str, int]:
+    units = set(units)
+    return {
+        "papers": len({u[0] for u in units}),
+        level: len({u[:2] for u in units}),
+        "calls": len(units),
+    }
+
+
+# The inventory's quantities (#47) that count as a check's inputs present.
+_PRESENT = {
+    "two-by-two": ("two_by_two", "sens_spec"),
+    "sens-spec-ci": ("sens_spec_ci",),
+    "summary-order": ("summary_order",),
+    "sd-range": ("sd_range",),
+    "independent-t": ("independent_t",),
+    "paired-t": ("paired_t",),
+    "one-way-anova": ("one_way_anova",),
+    "chi-squared": ("chi_squared",),
+    "f-to-p": ("f_to_p",),
+    "z-or-q": ("z_or_q",),
+    "statistic-to-p": ("statistic_to_p",),
+    "regression": ("regression",),
+}
+
+
+def _present(check: str, inventories: list[Inventory] | None) -> dict[str, int] | None:
+    if inventories is None:
+        return None
+    return {"papers": sum(1 for i in inventories if any(i.printed(q) for q in _PRESENT[check]))}
+
+
+def _check_summary(check: str, runs: list[PaperRun], inventories: list[Inventory] | None = None) -> dict[str, object]:
+    def unit(run: PaperRun, obj: Call | Unmapped | VariantGroup) -> Unit:
+        return (run.name, obj.item, obj.metric)
+
+    def _count(units: Iterable[Unit]) -> dict[str, int]:
+        return _count_units(units, _LEVEL[check])
+
+    groups = [(run, g) for run in runs for g in run.groups if g.group.check == check]
+    agree = [(run, g.group) for run, g in groups if g.agree]
+    depends = [(run, g.group) for run, g in groups if not g.agree]
+    calls = [(run, c) for run in runs for c in run.mapped.calls if c.check == check] + agree
+    unmapped = [(run, u) for run in runs for u in run.mapped.unmapped if u.check == check]
+    errors = [(run, c) for run in runs for c, _ in run.input_errors if c.check == check]
+    results = [(run, c, o) for run in runs for c, o in run.outcomes if c.check == check]
+    failures = [f for run in runs for f in run.record.failures
+                if _takes(check, f.field) and f.item in _of_level(run.record, _LEVEL[check])]
+    made = [c for run in runs for c in run.mapped.all_calls if c.check == check]
+    scale_errors = [(run, u) for run in runs for u in _scale_errors(run.mapped) if u.check == check]
+    not_covering = [(run.name, c) for run in runs for c, f, _ in run.mapped.scale_not_covering if _takes(check, f)]
+    notes: dict[str, set[Unit]] = {}
+    for run, c, o in results:
+        for code in {n.code for n in o.result.notes}:
+            notes.setdefault(code, set()).add(unit(run, c))
+    summary: dict[str, object] = {
+        "declaration_source": DECLARATION_SOURCE[check],
+        "present": _present(check, inventories),
+        "extraction_failures": {r: sum(f.reason == r for f in failures) for r in REASONS},
+        "extracted": _count([unit(r, c) for r, c in calls] + [unit(r, u) for r, u in unmapped + depends]),
+        "not_mapped": {
+            **{reason: _count(unit(r, u) for r, u in unmapped if u.reason == reason)
+               for reason in _NOT_MAPPED[check]},
+            "depends-on-occurrence": _count(unit(r, g) for r, g in depends),
+        },
+        "variant_groups": {
+            "agree": _count(unit(r, g) for r, g in agree),
+            "depends-on-occurrence": _count(unit(r, g) for r, g in depends),
+        },
+        "mapped": _count(unit(r, c) for r, c in calls),
+        "input_errors": _count(unit(r, c) for r, c in errors),
+        "results": _count(unit(r, c) for r, c, _ in results),
+        "checked": _count(unit(r, c) for r, c, o in results if o.result.tier is not Tier.NOT_CHECKABLE),
+        "tiers": {
+            tier.value: _count(unit(r, c) for r, c, o in results if o.result.tier is tier) for tier in Tier
+        },
+        "notes": {code: _count(units) for code, units in sorted(notes.items())},
+        "flags": _count(unit(r, c) for r, c, o in results if o.result.tier is Tier.INFEASIBLE),
+    }
+    if _LEVEL[check] == "comparisons":  # only a comparison has proportion fields, whose scale is decided
+        summary["scale"] = {
+            "values": {s: sum(list(c.scales.values()).count(s) for c in made) for s in SCALE_SOURCES},
+            "input_errors": _count(unit(r, u) for r, u in scale_errors),
+            "scale-not-covering": {
+                "papers": len({name for name, _ in not_covering}),
+                "comparisons": len(set(not_covering)),
+                "occurrences": len(not_covering),
+            },
+        }
+    return summary
+
+
+def _scale_errors(mapped: Mapped) -> list[Unmapped]:
+    """The units, and variants of a group, not mapped for an input error
+    about the scale (#66)."""
+    out = [u for u in mapped.unmapped if u.scale]
+    for g in mapped.groups:
+        out += [v for v in g.variants if isinstance(v, Unmapped) and v.scale]
+    return out
+
+
+def _agreement_summary(runs: list[PaperRun]) -> dict[str, object]:
+    """The experimental agreement diagnostic (#63), counted over the
+    corpus: papers with a field printed two or more times, those with a
+    disagreement, the fields per verdict, and each paper's counts. Apart
+    from the checks' counts: never a tier or a flag."""
+    diagnostics = [(run.name, run.agreement) for run in runs if run.agreement is not None]
+    totals = {k: sum(d.counts()[k] for _, d in diagnostics) for k in ("several", "agree", "disagree", "undecidable")}
+    return {
+        "experimental": True,
+        "papers": sum(1 for _, d in diagnostics if d.several),
+        "papers_with_disagreement": sum(1 for _, d in diagnostics if d.disagree),
+        **totals,
+        "by_paper": [{"paper": name, **d.counts()} for name, d in diagnostics],
+    }
+
+
+def summarise(runs: list[PaperRun], not_read: list[dict[str, str]],
+              inventories: list[Inventory] | None = None) -> dict[str, object]:
+    """The corpus summary of the papers run, and of the records not read;
+    with the inventories (#47) if given."""
+    failures = [f for run in runs for f in run.record.failures]
+    return {
+        "summary_version": SUMMARY_VERSION,
+        "papers": {"records": len(runs) + len(not_read), "read": len(runs), "not_read": len(not_read)},
+        "present_from": ("the inventory (#47): papers whose inputs are printed in the body"
+                         if inventories is not None else "no inventory given: every 'present' is null"),
+        "extraction_failures": {
+            "papers": sum(1 for run in runs if run.record.failures),
+            "occurrences": len(failures),
+            "by_reason": {r: sum(f.reason == r for f in failures) for r in REASONS},
+        },
+        "checks": {check: _check_summary(check, runs, inventories) for check in CHECKS},
+        "inventory": None if inventories is None else summarise_inventories(inventories),
+        "occurrence_agreement": _agreement_summary(runs),
+        "not_read": not_read,
+    }
+
+
+# --- Corpus ----------------------------------------------------------------------------------
+
+def run_corpus(records: Path, papers: Path, out: Path = DEFAULT_OUT, inventory: Path | None = None) -> dict[str, object]:
+    """Run every `*.json` record in `records` against `papers/<document>.xml`;
+    write `<record>.json` per paper and `summary.json` under `out`; return
+    the summary. `inventory` is a directory of stored inventories
+    (`python -m dtacheck.pipeline.inventory`), counted over every paper
+    it holds, with or without a record. A record that cannot be read, or whose document is
+    missing or does not match, is listed as not read."""
+    runs: list[PaperRun] = []
+    not_read: list[dict[str, str]] = []
+    out.mkdir(parents=True, exist_ok=True)
+    for path in sorted(records.glob("*.json")):
+        try:
+            record = PaperRecord.model_validate_json(path.read_text(encoding="utf-8"))
+        except (OSError, ValidationError) as e:
+            not_read.append({"record": path.name, "reason": f"not a paper record: {e}"})
+            continue
+        xml = papers / f"{record.document}.xml"
+        if not xml.exists():
+            not_read.append({"record": path.name, "reason": f"no document {xml.name}"})
+            continue
+        try:
+            run = run_paper(path.stem, record, parse_jats(xml.read_bytes(), source=xml.name))
+        except ValueError as e:  # not well-formed XML; a record for another document
+            not_read.append({"record": path.name, "reason": str(e)})
+            continue
+        runs.append(run)
+        (out / f"{path.stem}.json").write_text(json.dumps(run.to_json(), indent=2, ensure_ascii=False) + "\n",
+                                               encoding="utf-8")
+    summary = summarise(runs, not_read, None if inventory is None else load_inventories(inventory))
+    (out / "summary.json").write_text(json.dumps(summary, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return summary

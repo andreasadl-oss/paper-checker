@@ -693,6 +693,7 @@ The checks are deterministic, following forensic metascience (Heathers
 adapters/  -> raw paper (JATS XML now, PDF later) to a normalised document
 extract/   -> LLM maps document to schema, with provenance for every value
 schema/    -> the shared structured paper format (the only thing checks see)
+pipeline/  -> mappers (paper record to check calls, in code), paper.toml export, runner, inventory
 checks/    -> one module per catalogue check, pure functions, no I/O
 corpus/    -> Europe PMC / PMC OA queries, download, caching
 validation/-> hand labels, planted errors, inter-rater agreement (κ)
@@ -722,6 +723,51 @@ paragraphs with ids and character offsets, table cells addressed by
 (table, row, column) with their headers, spans and footnotes, and tables
 printed only as images, figures and supplements listed but not read. Its tests use hand-written
 JATS only (`tests/fixtures/jats/`).
+
+`pipeline/` (issue #46) turns a verified paper record (`schema/`,
+docs/paper-record.md) into check calls: the **mappers** decide in code
+which printed values go into which check input (ADR 0002), one set of
+calls per comparison, for `two-by-two` and `sens-spec-ci`, and per
+summary (a Table 1 row of descriptive statistics, #67), for
+`summary-order` and `sd-range`, and per hypothesis test (a reported t, F,
+χ², Z, Q or r with its df, p and stated sidedness, #68), for
+`independent-t`, `paired-t`, `one-way-anova`, `chi-squared`, `f-to-p`,
+`z-or-q` and `statistic-to-p`, and per regression row (a coefficient with
+its SE, statistic, df and p, #69), for `regression`. Decimal commas
+and middle dots are read by field kind (a comma in a count separates
+thousands or is an input error). A field's occurrences agree if their
+rounding intervals overlap ("86.0" in a "%" column and "86%" in the
+text); then the most precise is used. When one field's occurrences
+differ, every variant (one call per printed value) is run: the
+result is kept only if all give the same tier, otherwise the comparison
+"depends on occurrence" and gives no result, never a flag; when two or
+more fields differ, no call is made ("occurrences differ"). A record can
+be written as a `paper.toml` that `dtacheck run` accepts, labels pointing
+back to the comparison, the variant, and the places each value was
+printed.
+`python -m dtacheck.pipeline RECORDS PAPERS` runs a directory of records
+against their JATS documents and writes per-paper JSON results (the
+`--json` schema, each result with its declaration source, ADR 0015) and
+a corpus summary (counts per check: extracted, not mapped by reason,
+variant groups, mapped, checked, per tier, per note, flags) under `data/private/pipeline/results/`,
+with an experimental count of fields whose occurrences agree, disagree
+or cannot be compared (#63; a pipeline diagnostic, never a flag).
+`python -m dtacheck.pipeline.inventory PAPERS --model M` takes each
+paper's **inventory** (#47; GLOSSARY): what it contains, apart from
+extraction, for the denominators. Tables printed only as images,
+supplements and figures (ROC curve, scatter plot, flow diagram, other,
+from their labels and captions; no image is read) come from the JATS
+structure; where the check inputs (2×2 cells, sensitivity and
+specificity, their CIs, group sizes, AUC, Table 1 summaries, test
+statistics, regression rows) and the statements the
+rule-declared checks need are printed comes from a separate LLM call
+with its own prompt, each place checked like provenance, the form
+(table, text, only an image, only a supplement, absent) decided in code.
+Inventories go under `data/private/pipeline/inventory/`; given to the
+runner with `--inventory`, they fill each check's `present` count and add
+the inventory's counts to the corpus summary, among them the papers with
+a ROC curve that print neither 2×2 cells nor a sensitivity or
+specificity.
 
 ## Credits
 

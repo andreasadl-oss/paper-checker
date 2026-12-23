@@ -44,7 +44,9 @@ decisions, see `README.md` and `docs/adr/`.
 - **Sidedness**: what a paper states about a test whose p can be one- or
   two-sided: nothing (the default), two-sided, one-sided (no direction),
   or one-sided in a direction (`greater` / `less`, of the statistic as
-  each check defines it). Entered by the researcher; never guessed.
+  each check defines it). Entered by the researcher, or in the pipeline
+  extracted as a fact with provenance (two- or one-sided; no direction in
+  v1); never guessed.
 - **Note**: a caveat on a result (a code and a text), e.g.
   `one-sided-not-stated`: the numbers fit only as a one-sided test the
   paper does not state; `fits-opposite-direction`: a stated direction
@@ -102,7 +104,86 @@ decisions, see `README.md` and `docs/adr/`.
   Proof of feasibility.
 - **Provenance**: for every extracted value, the source cell or text span
   it came from, verified mechanically against the source.
+- **Extraction failure**: an extracted value whose printed string is not
+  found in the cell or span its provenance points to. It is dropped and
+  counted, never repaired.
+- **Declaration source**: where a check's declaration comes from in the
+  pipeline: *none* (no declaration needed), *rule* (derived by fixed
+  code from extracted facts) or *judgement* (made by the LLM, quoting its
+  evidence; outside the thesis core). ADR 0015.
 - **Applicability**: share of papers where a check's inputs are present.
+  Measured from the inventory (a check's `present` count in the corpus
+  summary: its inputs printed in the body, as table or text).
+- **Inventory**: for every sampled paper, what it contains, recorded
+  apart from extraction and whether or not anything is checked: which
+  reported quantities and figure kinds are present (e.g. an empirical or
+  smoothed ROC curve, a flow diagram) and in what form (a table as
+  markup, a table only as an image, a supplement). Gives the
+  denominators: present → extracted → checked → tier. Figures and image
+  tables from the JATS structure (a ROC curve from its label or caption,
+  its type, empirical or smoothed, labelled by hand on the pilot only);
+  the rest from an LLM call of its own, not extraction's, each place
+  checked like provenance. See `src/dtacheck/pipeline/inventory.py`.
+- **Paper record**: what extraction produces for one paper: the values
+  it reports, grouped as the paper groups them (e.g. one index test
+  against one reference standard), each with its provenance. What
+  checks are run on is derived from it by code, never chosen by the LLM.
+- **Comparison**: one group in a paper record: one index test against
+  one reference standard, singled out by optional qualifiers (cutoff,
+  subgroup, reader, other). A paper split by cutoff × subgroup has one
+  comparison per cell of the split. The unit one set of check calls runs
+  on. See docs/paper-record.md.
+- **Summary**: one row of descriptive statistics in a paper record (a
+  Table 1 row): one variable in one group (a subgroup qualifier), with
+  every place its n, mean, SD, median, quartiles, minimum and maximum are
+  printed. The unit `summary-order` and `sd-range` calls run on, as a
+  comparison is for the DTA checks. See docs/paper-record.md.
+- **Hypothesis test**: one reported statistical test in a paper record
+  (not the index test): its statistic (t, F, χ², Z, Q or r) as printed,
+  its df and p, the places stating it two- or one-sided or paired, and the
+  summaries it compares (by id) or its table of counts. The unit the
+  test-statistic checks (`independent-t`, `paired-t`, `one-way-anova`,
+  `f-to-p`, `chi-squared`, `z-or-q`, `statistic-to-p`) run on. See
+  docs/paper-record.md.
+- **Regression row**: one coefficient of a fitted model in a paper record:
+  its coefficient (B, or an odds ratio where B would be), SE, CI,
+  statistic (t, z, Wald or F, as printed), residual df and p, and the
+  places stating it two- or one-sided. The unit `regression` runs on. See
+  docs/paper-record.md.
+- **Item**: any one entry of a paper record's lists: a comparison, a
+  summary, a hypothesis test or a regression row. Its id is unique across
+  the record; results, extraction failures, units not mapped and
+  disagreements name the item they belong to (`item`). Not an inventory
+  item (a quantity the inventory looks for).
+- **Occurrence**: one place where a paper prints a value (a table cell,
+  body text, a table footnote, a caption): the text as printed there and
+  a pointer to the place. A paper record lists every occurrence of each
+  field, and the provenance check checks each on its own. A field's
+  occurrences *agree* if their rounding intervals, on one scale, share
+  more than one point (`86%` and `86.0`; not `86%` and `87%`); the scale
+  is *undecidable* if values printed with neither `%` nor a stated scale
+  lie on both sides of 1 (`86` and `0.86`). See docs/paper-record.md.
+- **Stated scale**: a place where the paper states that a field's values
+  are percentages (a header `Sensitivity (%)`, a caption "values are
+  percentages"), extracted with its pointer and checked like a value. It
+  decides the scale of the values it *covers* (a header cell: the cells
+  below it in its columns, or along its row if it is the row label; a
+  caption or table footnote: the whole table) when they carry no `%` sign;
+  only when neither says, the scale is guessed from the values. A covered
+  value below 1 without its own `%` ("0.86" under `Sensitivity (%)`) is
+  an input error: a proportion or a small percentage, never guessed. A
+  proportion is never "stated" by absence. See docs/paper-record.md.
+- **Variant group**: a check call one of whose fields has occurrences
+  that do not agree: one call (a *variant*) per distinct printed value,
+  everything else the same. Every variant is run; if all give the same
+  tier, the group gives one result with that tier, marked that the
+  occurrences differed. A mapping outcome, not a tier or a note.
+- **Depends on occurrence**: the outcome of a variant group whose variants
+  give different tiers, or one of which is an input error: no result,
+  every variant kept for review. Never a flag, never counted in a tier.
+- **Result vs flag**: a *result* is any outcome of a check on a paper
+  (tier and notes); a *flag* is only a tier-1 result. Statistics are
+  computed on results; only flags count towards prevalence.
 - **Gate**: the conditions a check must pass before its results count
   (see docs/check-catalogue.md).
 - **Pipeline validation**: measuring the sensitivity and specificity of the
