@@ -7,10 +7,10 @@ from __future__ import annotations
 
 from dtacheck.errors import InputError
 from dtacheck.pipeline.read import Kind, agree, decided, most_precise, read, scale_contradicted
-from dtacheck.schema.provenance import Verified
+from dtacheck.schema.provenance import Verified, normalise
 from dtacheck.schema.record import FIELD_KINDS, FrequencyRow, Item, Pointer
 
-__all__ = ["field_kind", "printed_values", "scale_covers", "scale_places", "stated_percent", "where"]
+__all__ = ["field_kind", "printed_values", "scale_beside", "scale_covers", "scale_places", "stated_percent", "where"]
 
 
 def where(p: Pointer) -> str:
@@ -84,6 +84,25 @@ def stated_percent(c: Item, field: str) -> list[bool]:
     return [any(scale_covers(c, s, o) for s in scales) for o in getattr(c, field)]
 
 
+def scale_beside(c: Item, field: str) -> list[tuple[Verified, Verified]]:
+    """Each value of a proportion field printed without its own "%" that no
+    stated scale covers, though one stands in its table row, with that scale
+    (#66, decided 2026-12-23). Whether the "%" is about the value is not
+    sure, so its scale is an input error, not left to the guess."""
+    def beside(s: Verified, o: Verified) -> bool:
+        if s.source.kind != "cell" or o.source.kind != "cell" or s.source.table != o.source.table:
+            return False
+        if s.slots is None or o.slots is None:
+            return False
+        (a, _, high, _), (b, _, tall, _) = s.slots, o.slots
+        return a < b + tall and b < a + high
+
+    scales = c.scales().get(field, [])
+    return [(o, s) for o in getattr(c, field)
+            if not normalise(o.text).endswith("%") and not any(scale_covers(c, s, o) for s in scales)
+            for s in [s for s in scales if beside(s, o)][:1]]
+
+
 def scale_places(c: Item, field: str, places: tuple[Pointer, ...]) -> tuple[Pointer, ...]:
     """The stated scales covering any of these places of the field."""
     covered = [o for o in getattr(c, field) if o.source in places]
@@ -105,7 +124,7 @@ def printed_values(c: Item, field: str) -> list[str]:
         return []
     if kind == "proportion":
         stated = stated_percent(c, field)
-        if scale_contradicted(values, stated):
+        if scale_contradicted(values, stated) or scale_beside(c, field):
             return []
         values = decided(values, stated)
     if agree(values, kind) == "agree":

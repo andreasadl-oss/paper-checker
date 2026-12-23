@@ -458,3 +458,70 @@ def test_the_prompt_asks_for_a_stated_scale_with_its_place():
     comparison = ExtractionOutput.model_json_schema()["$defs"]["Comparison_Printed_"]["properties"]
     assert "sensitivity_scale" in comparison and "prevalence_ci_upper_scale" in comparison
     assert "sensitivity_scale" in INSTRUCTIONS
+
+
+# --- A stated "%" beside the value (#66, decided 2026-12-23) --------------------------------
+# A verified "%" for the field in the same row as its value that does not
+# cover it: whether it is about the value is not sure, so a value without
+# its own "%" is an input error on the scale, not left to the guess. Here
+# the "%" stands in column 1, which prints a digit ("CA 19-9") and so is no
+# label column:
+#
+#   row 0: Marker | Measure             | Value  | Again
+#   row 1: A      | Sensitivity, %      | 0.86   | 86%
+#   row 2: A      | Specificity         | 0.90   |
+#   row 3: B      | CA 19-9, %          | 86.0   |
+
+def beside(value, row=1, col=2, scale=(1, 1), **more):
+    from dtacheck.pipeline.mapper import map_record
+
+    rows = [("Marker", "Measure", "Value", "Again"), ("A", "Sensitivity, %", "0.86", "86%"),
+            ("A", "Specificity", "0.90", ""), ("B", "CA 19-9, %", "86.0", "")]
+    body = "".join("<tr>" + "".join(f"<td>{c}</td>" for c in r) + "</tr>" for r in rows[1:])
+    xml = (f"<article><body><sec id='s1'><p id='p1'>100 patients.</p><table-wrap id='t1'><caption><p>Values in percent.</p></caption><table><thead><tr>"
+           f"{''.join(f'<th>{c}</th>' for c in rows[0])}</tr></thead><tbody>{body}</tbody></table></table-wrap></sec></body></article>")
+    document = parse_jats(xml.encode(), source="b.xml")
+    assert document.table("t1").label_columns() == 1
+    record = PaperRecord.model_validate({"document": document.id, "comparisons": [{
+        "id": "c1", "n_total": [at("100", text("p1"))[0]], "sensitivity": at(value, cell("t1", row, col)),
+        "sensitivity_scale": at("%", cell("t1", *scale)), **more}]})  # the caption only where a test names it
+    verified = verify(record, document)
+    assert verified.failures == []
+    (unit,) = map_record(verified).units
+    return unit
+
+
+def test_a_percent_beside_the_value_that_does_not_cover_it_is_an_input_error():
+    unit = beside("0.86")
+    assert (unit.reason, unit.fields, unit.scale) == ("input-error", ("sensitivity",), True)
+    assert "'0.86' at t1[1,2]" in unit.detail and "t1[1,1]" in unit.detail
+
+
+def test_a_value_with_its_own_percent_is_read_by_it():
+    assert beside("86%", col=3).values["sensitivity"] == "86%"
+
+
+def test_a_percent_in_another_row_still_falls_back_to_the_guess():
+    call = beside("0.90", row=2)
+    assert (call.values["sensitivity"], call.scales) == ("0.90", {"sensitivity": "guess"})
+
+
+def test_another_stated_scale_that_covers_the_value_settles_it():
+    # The caption states a percent for the whole table: "86.0" is 86.0%.
+    call = beside("86.0", row=3, scale=(3, 1), sensitivity_scale=at("%", cell("t1", 3, 1)) + at("percent", caption("t1")))
+    assert (call.values["sensitivity"], call.scales) == ("86.0%", {"sensitivity": "stated"})
+
+
+def test_a_percent_beside_a_frequency_rows_percentage_is_an_input_error_too():
+    # The same rule for the other field with a stated scale: "30.0" with "n (%)"
+    # in the next column of its row, which no label or header states.
+    from dtacheck.pipeline.mapper import map_record
+
+    xml = ("<article><body><sec id='s1'><table-wrap id='t1'><table><thead><tr><th>Sex</th><th>Cases</th><th>Unit</th></tr>"
+           "</thead><tbody><tr><td>Women</td><td>45 (30.0)</td><td>n (%)</td></tr></tbody></table></table-wrap></sec></body></article>")
+    document = parse_jats(xml.encode(), source="b.xml")
+    record = PaperRecord.model_validate({"document": document.id, "comparisons": [], "frequencies": [{
+        "id": "f1", "count": at("45", cell("t1", 1, 1)), "percentage": at("30.0", cell("t1", 1, 1)),
+        "percentage_scale": at("n (%)", cell("t1", 1, 2))}]})
+    (unit,) = map_record(verify(record, document)).units
+    assert (unit.reason, unit.fields, unit.scale) == ("input-error", ("percentage",), True)

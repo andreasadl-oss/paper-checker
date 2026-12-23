@@ -260,6 +260,12 @@ extracted as a fact of its own.
   the guess). It is listed per paper (`scale_not_covering`) and counted in
   the summary as `scale-not-covering`, never as an extraction failure: it
   is where it points, only not over the value.
+- **Beside the value** (decided 2026-12-23): if a verified stated percent
+  for the field stands in the same table row as a value it does not cover
+  (its column prints a digit, "CA 19-9", so it is no label column), and the
+  value has no `%` of its own and no other scale covers it, the unit is an
+  input error about the scale: "0.86" beside "Sensitivity, %" may be 86% or
+  0.86%. A "%" elsewhere in the table still leaves the value to the guess.
 - **Order per value** (the mapper): (1) a `%` sign on the value; (2) a
   verified stated scale that covers it, written onto the value as the
   sign a check reads ("86" -> "86%"); (3) the old guess, the call's one
@@ -284,7 +290,7 @@ extracted as a fact of its own.
   among its sources (`sensitivity_scale: t1[0,5]`). The corpus summary
   counts, per check, the values of every call made by source, the units
   not mapped for an input error about the scale (`scale.input_errors`: a
-  contradiction, as above, or a guess that cannot read the values), and
+  contradiction, or a percent beside the value, as above, or a guess that cannot read the values), and
   the stated scales not covering.
 
 ### Summaries (#67)

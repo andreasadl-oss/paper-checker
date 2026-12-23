@@ -109,7 +109,10 @@ A value printed without its own `%` and below 1 under a stated percent
 (`read.py`, `scale_contradicted`: "0.86" under "Sensitivity (%)", "0.8"
 under "Prevalence (%)") is an input error, never resolved, alone or beside
 other places: it could be a proportion or a small percentage (decided
-2026-12-23). Since only a percent is stated, a `%` sign never contradicts
+2026-12-23). So is one without its own `%`
+that no stated scale covers though one stands in its table row, in a cell
+that is no label (`scale_beside`): it may or may not be about the value.
+Since only a percent is stated, a `%` sign never contradicts
 a stated scale. Every input error about the
 scale (a contradiction, or a guess that cannot read the values) is marked
 `scale`, and each call names where each value's scale came from (`scales`).
@@ -127,7 +130,7 @@ from dtacheck.errors import InputError
 from dtacheck.pipeline.abstract import body_first
 from dtacheck.pipeline.cutoff_sets import METRICS as CUTOFF_SET_METRICS
 from dtacheck.pipeline.cutoff_sets import CutoffSet, cutoff_places, cutoff_sets
-from dtacheck.pipeline.occurrences import field_kind, scale_covers, scale_places, stated_percent, where
+from dtacheck.pipeline.occurrences import field_kind, scale_beside, scale_covers, scale_places, stated_percent, where
 from dtacheck.pipeline.read import agree, decided, most_precise, read, scale_contradicted
 from dtacheck.pipeline.rules import Declaration, Declared, Facts, NotDeclared, n_percent
 from dtacheck.pipeline.summary_rules import mean_items, order_limits, own_n, spread_items, spread_limits
@@ -553,6 +556,12 @@ def _map_unit(c: Item | CutoffSet, unit: _Unit
             for f in contradicted
         )
         return Unmapped(c.id, check, metric, "input-error", contradicted, detail, scale=True)
+    beside = {f: found for f in present if field_kind(f) == "proportion" and (found := scale_beside(*unit.owner(c, f)))}
+    if beside:
+        detail = "; ".join(f"{f}: {o.text!r} at {where(o.source)} has no % of its own, and the percent stated at "
+                           f"{where(s.source)} in its row does not cover it"
+                           for f, found in beside.items() for o, s in found)
+        return Unmapped(c.id, check, metric, "input-error", tuple(beside), detail, scale=True)
     # Each occurrence on its decided scale: a stated percent written on as "%".
     values_on_scale = {f: decided(values, stated[f]) for f, values in read_values.items()}
     sources = {f: [_source(v, s) for v, s in zip(read_values[f], stated[f])] for f in read_values}

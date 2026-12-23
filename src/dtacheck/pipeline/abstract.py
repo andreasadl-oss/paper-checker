@@ -26,7 +26,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from dtacheck.errors import InputError
-from dtacheck.pipeline.occurrences import field_kind, stated_percent, where
+from dtacheck.pipeline.occurrences import field_kind, scale_beside, stated_percent, where
 from dtacheck.pipeline.read import Verdict, agree, read, scale_contradicted
 from dtacheck.schema.provenance import Verified, VerifiedRecord
 from dtacheck.schema.record import HypothesisTest, Item
@@ -114,15 +114,15 @@ class AbstractAgreement:
 
 def _verdict(c: Item, field: str, occurrences: list[Verified]) -> Verdict:
     """Whether each of the abstract's prints agrees with one of the body's
-    (which may differ among themselves). One that cannot be read is
-    undecidable."""
+    (which may differ among themselves). One that cannot be read, or
+    whose scale is an input error, is undecidable."""
     kind = field_kind(field)
     try:
         values = [read(o.text, kind) for o in occurrences]
     except InputError:
         return "undecidable"
     stated = stated_percent(c, field) if kind == "proportion" else [False] * len(values)
-    if kind == "proportion" and scale_contradicted(values, stated):
+    if kind == "proportion" and (scale_contradicted(values, stated) or scale_beside(c, field)):
         return "undecidable"
     body = [k for k, o in enumerate(occurrences) if not o.abstract]
     verdicts = [{agree([values[k], values[b]], kind, [stated[k], stated[b]]) for b in body}

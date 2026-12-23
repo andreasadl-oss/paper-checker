@@ -199,7 +199,9 @@ decisions, see `README.md` and `docs/adr/`.
   caption or table footnote: the whole table) when they carry no `%` sign;
   only when neither says, the scale is guessed from the values. A covered
   value below 1 without its own `%` ("0.86" under `Sensitivity (%)`) is
-  an input error: a proportion or a small percentage, never guessed. A
+  an input error: a proportion or a small percentage, never guessed. So is a
+  value without its own `%` when the stated scale stands in its table row
+  but does not cover it. A
   proportion is never "stated" by absence. See docs/paper-record.md.
 - **Variant group**: a check call one of whose fields has occurrences
   that do not agree: one call (a *variant*) per distinct printed value,
