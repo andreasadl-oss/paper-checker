@@ -1471,6 +1471,98 @@ def test_scatter_count_help_and_bad_input(capsys):
     assert code == 2 and "markers must be a whole number" in err
 
 
+# --- ROC curve from a figure ---------------------------------------------------------
+# Inputs from test_roc_curve.py: corners read from the invented curve on n_pos = 4,
+# n_neg = 5 (AUC exactly .8); sensitivity 50%, specificity 60% is (FP, TP) = (2, 2),
+# off the curve.
+ROC_CORNERS = [
+    "--corner", "0.004", "0.493", "--corner", "0.207", "0.508", "--corner", "0.196", "0.744",
+    "--corner", "0.603", "0.757", "--corner", "0.592", "0.991",
+]
+
+
+def test_roc_curve_from_flags(capsys):
+    code, out, _ = run(
+        capsys, "roc-curve", *ROC_CORNERS, "--tolerance", "0.02", "--n-pos", "4", "--n-neg", "5",
+        "--sensitivity", "50%", "--specificity", "60%", "--auc", ".80", "--empirical-curve",
+    )
+    assert code == 1
+    assert "roc-curve [EXPERIMENTAL check]: INFEASIBLE" in out
+    assert "tolerance: 0.02 (declared)" in out
+    assert "TP=2 FP=2 (sensitivity 50%, specificity 60%): none on the curve" in out
+
+
+def test_roc_curve_from_toml_json(capsys, tmp_path):
+    toml = (
+        '[[check]]\nlabel = "Figure 3"\nkind = "roc-curve"\nn_pos = 4\nn_neg = 5\ntolerance = "0.02"\n'
+        'corners = [["0.004", "0.493"], ["0.207", "0.508"], [0.196, 0.744], ["0.603", "0.757"], ["0.592", "0.991"]]\n'
+        'sensitivity = "75%"\nspecificity = "80%"\nauc = ".80"\nempirical_curve = true\n'
+    )
+    code, out, _ = run(capsys, "run", "--json", write(tmp_path, toml))
+    assert code == 0
+    [result] = json.loads(out)["results"]
+    assert result["tier"] == "feasible"
+    assert result["evidence"]["auc_from_curve"] == "4/5 = 0.8 (trapezoid rule, exact: every corner snaps)"
+
+
+def test_roc_curve_help_and_bad_input(capsys, tmp_path):
+    code, out, _ = run(capsys, "roc-curve", "--help")
+    assert code == 0
+    flat = " ".join(out.split())
+    assert "EXPERIMENTAL" in flat and "--corner X Y" in flat and "--tolerance NUMBER" in flat
+    code, _, err = run(capsys, "roc-curve", "--corner", "0.2", "x", "--tolerance", "0.02",
+                       "--n-pos", "4", "--n-neg", "5", "--empirical-curve")
+    assert code == 2 and "corner 1 y must be a number" in err
+    toml = '[[check]]\nkind = "roc-curve"\nn_pos = 4\nn_neg = 5\ntolerance = "0.02"\ncorners = [0.2, 0.5]\n'
+    code, _, err = run(capsys, "run", write(tmp_path, toml))
+    assert code == 2 and "corners must be a list of points" in err
+
+
+# --- Scatter-plot statistics --------------------------------------------------------
+# Inputs from test_scatter_stats.py: markers (1, 10), (2, 20), (3, 30) and an
+# overlap blob at (4, 40) of no extent (it reaches only the tolerance),
+# tolerance x 0.1, y 0.4, n = 5 (1 hidden). The X median lies in [0.9, 3.1]
+# under any quantile type, so 3.5 is flagged.
+SCATTER = ["--marker", "1", "10", "--marker", "2", "20", "--marker", "3", "30", "--overlap", "4", "40", "0", "0",
+           "--tolerance-x", "0.1", "--tolerance-y", "0.4", "--n", "5", "--one-sample"]
+
+
+def test_scatter_stats_from_flags(capsys):
+    code, out, _ = run(capsys, "scatter-stats", *SCATTER, "--x-median", "3.5", "--r", ".9")
+    assert code == 1
+    assert "scatter-stats [EXPERIMENTAL check]: INFEASIBLE" in out
+    assert "tolerance: x 0.1, y 0.4 (declared)" in out
+    assert "median of X 3.5: 0.9 to 3.1 (any quantile type, R types 1-9), fits no type" in out
+    # The marks lie on y = 10x, so every placement gives r = 1: .9 misses it.
+    assert "meets neither range" in out and "[r-outside-placements]" in out
+
+
+def test_scatter_stats_from_toml_json(capsys, tmp_path):
+    toml = (
+        '[[check]]\nlabel = "Figure 2"\nkind = "scatter-stats"\nn = 5\ntolerance_x = "0.1"\n'
+        'tolerance_y = 0.4\nmarkers = [["1", "10"], ["2", "20"], [3, 30]]\noverlaps = [["4", "40", "0", 0]]\n'
+        'x_median = "2.5"\none_sample = true\n'
+    )
+    code, out, _ = run(capsys, "run", "--json", write(tmp_path, toml))
+    assert code == 0
+    [result] = json.loads(out)["results"]
+    assert result["tier"] == "feasible"
+    assert result["evidence"]["marks"] == "3 distinct markers, 1 overlap blob; n = 5, so 1 point hidden"
+
+
+# An overlap blob without its extent is refused: no extent is conservative
+# for every blob, so none is assumed.
+def test_scatter_stats_overlap_needs_its_extent(capsys, tmp_path):
+    code, out, _ = run(capsys, "scatter-stats", "--help")
+    assert code == 0 and "--overlap X Y HX HY" in " ".join(out.split())
+    toml = (
+        '[[check]]\nkind = "scatter-stats"\nn = 5\ntolerance_x = "0.1"\ntolerance_y = 0.4\n'
+        'markers = [["1", "10"]]\noverlaps = [["4", "40"]]\nx_median = "2.5"\none_sample = true\n'
+    )
+    code, _, err = run(capsys, "run", write(tmp_path, toml))
+    assert code == 2 and "blob 1 of overlaps must be [x, y, half-width, half-height]" in err
+
+
 # --- Multiple testing ------------------------------------------------------------
 # Inputs from test_multiple_testing.py: raw .010, .020, .030, .040 give BH .040
 # each; the raw values printed again as "adjusted" are not BH for tests 1 to 3.

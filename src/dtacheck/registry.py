@@ -38,7 +38,15 @@ class Input:
     true whole-number n; "table" is a table of true whole-number counts, a
     list of rows; "choice" is one of the fixed texts in `choices` (a str,
     default None: not given); "cutoff_rows" is a list of rows of a table at
-    several cutoffs, each a cutoff label and printed metrics (`CutoffRow`).
+    several cutoffs, each a cutoff label and printed metrics (`CutoffRow`);
+    "points" is a list of points read from a figure, each two numbers (x, y)
+    in data units, read exactly; "number" is one number the user declares
+    (not a printed value), read exactly; "blobs" is a list of overlap blobs
+    read from a figure, each four numbers (x, y, half-width, half-height)
+    in data units, read exactly.
+    `flag` names the command-line flag of a "points" or "blobs" input,
+    given once per item (--corner X Y for "corners"); it is required for
+    those kinds.
     `percent_allowed` is false for a printed value that is never a
     percentage (a test statistic); the CLI then offers no --percent for it.
     """
@@ -46,12 +54,13 @@ class Input:
     name: str
     kind: Literal[
         "count", "reported", "reported_list", "p", "p_list", "declaration", "named-counts", "relations", "groups", "table",
-        "choice", "cutoff_rows",
+        "choice", "cutoff_rows", "points", "number", "blobs",
     ]
     help: str
     required: bool = False
     percent_allowed: bool = True
     choices: tuple[str, ...] = ()  # the values a "choice" input takes
+    flag: str = ""  # the per-item flag of a "points" or "blobs" input, without "--"
 
 
 @dataclass(frozen=True)
@@ -744,6 +753,103 @@ _SPECS = (
             ),
         ),
         requires="the marker count, n and the declaration that the plot shows one sample",
+    ),
+    CheckSpec(
+        name="scatter-stats",
+        description=(
+            "Can n points under the marks read from a scatter plot have the reported medians, quartiles "
+            "and means (and, as a note, r)?"
+        ),
+        source="catalogue no. 26; Heathers (2025) §7.1, Scatter plots (XY data)",
+        thesis_core=False,
+        function="dtacheck.checks.scatter_stats:check_scatter_stats",
+        inputs=(
+            Input(
+                "markers", "points",
+                "each distinct marker read from the plot, X Y in data units (legend symbols are not data)",
+                required=True, flag="marker",
+            ),
+            Input(
+                "overlaps", "blobs",
+                "each overlap blob read from the plot, X Y HX HY in data units: its centre, and how far "
+                "its ink reaches from the centre on each axis (half its width and height); a blob holds "
+                "at least one point, possibly more, each within HX and HY plus the tolerance of the centre",
+                flag="overlap",
+            ),
+            Input(
+                "tolerance_x", "number",
+                "how far a read X may lie from the true one, in data units (declared; a figure reader "
+                "states it: half a marker plus half a pixel)",
+                required=True,
+            ),
+            Input("tolerance_y", "number", "the same for Y, in data units (declared)", required=True),
+            Input("n", "count", "the reported number of participants the plot shows", required=True),
+            Input("x_median", "reported", "reported median of X (the horizontal axis), as printed", percent_allowed=False),
+            Input("x_q1", "reported", "reported first quartile (lower end of the IQR) of X (the horizontal axis), as printed", percent_allowed=False),
+            Input("x_q3", "reported", "reported third quartile (upper end of the IQR) of X (the horizontal axis), as printed", percent_allowed=False),
+            Input("x_mean", "reported", "reported mean of X (the horizontal axis), as printed", percent_allowed=False),
+            Input("y_median", "reported", "reported median of Y (the vertical axis), as printed", percent_allowed=False),
+            Input("y_q1", "reported", "reported first quartile (lower end of the IQR) of Y (the vertical axis), as printed", percent_allowed=False),
+            Input("y_q3", "reported", "reported third quartile (upper end of the IQR) of Y (the vertical axis), as printed", percent_allowed=False),
+            Input("y_mean", "reported", "reported mean of Y (the vertical axis), as printed", percent_allowed=False),
+            Input(
+                "r", "reported",
+                "reported correlation of X and Y (Pearson or Spearman), as printed; only ever a note",
+                percent_allowed=False,
+            ),
+            Input(
+                "one_sample", "declaration",
+                "declare that the plot shows one sample, one point per participant, and that it is the "
+                "sample the reported statistics describe (which value belongs to which axis is yours to "
+                "say); without it nothing is tested",
+            ),
+        ),
+        requires=(
+            "the markers (and any overlap blobs, with their extents), both tolerances, n, the declaration that the plot shows "
+            "the one sample analysed, and at least one reported median, quartile, mean or r"
+        ),
+    ),
+    CheckSpec(
+        name="roc-curve",
+        description=(
+            "Can corners read from an ROC figure be the empirical ROC curve on n_pos and n_neg, with the "
+            "reported operating point and AUC?"
+        ),
+        source=(
+            "catalogue A5; builds on Heathers (2025) §4.4.3, Reconstructing contingency tables, and "
+            "§7.1, data from figures (a DTA addition: the book has no ROC curves)"
+        ),
+        thesis_core=False,
+        function="dtacheck.checks.roc_curve:check_roc_curve",
+        inputs=(
+            Input(
+                "corners", "points",
+                "every corner of the curve, in order from (0, 0) to (1, 1), each X Y in data units as "
+                "read from the figure: x = 1 - specificity, y = sensitivity, as proportions",
+                required=True, flag="corner",
+            ),
+            Input(
+                "tolerance", "number",
+                "how far a read corner may lie from the true one on either axis, in data units "
+                "(declared; a figure reader states it: half the line width plus half a pixel)",
+                required=True,
+            ),
+            Input("n_pos", "count", "participants with the target condition (at least 1)", required=True),
+            Input("n_neg", "count", "participants without the target condition (at least 1)", required=True),
+            _metric("sensitivity", "sensitivity at the reported operating point"),
+            _metric("specificity", "specificity at the reported operating point"),
+            Input("auc", "reported", "the AUC as printed, as a proportion (e.g. .873)"),
+            Input(
+                "empirical_curve", "declaration",
+                "declare that the figure shows one empirical (step) ROC curve of one test on exactly "
+                "these n_pos and n_neg, and that the corners are every corner of it; not a smoothed or "
+                "binormal curve, and not one of several curves in one figure; without it nothing is tested",
+            ),
+        ),
+        requires=(
+            "the corners, the tolerance, n_pos and n_neg, and the declaration that the curve is "
+            "empirical; a reported operating point (sensitivity and specificity) and AUC are optional"
+        ),
     ),
     CheckSpec(
         name="multiple-testing",

@@ -1,7 +1,11 @@
 """Errors that mean "the input is wrong", as opposed to "the numbers are",
-and `whole_number`, the input check every count and df goes through."""
+and the input readers built on them: `whole_number`, the check every count
+and df goes through, and `exact`, for a number the user declares or reads
+off a figure."""
 
-__all__ = ["InputError", "whole_number"]
+from fractions import Fraction
+
+__all__ = ["InputError", "exact", "whole_number"]
 
 
 class InputError(ValueError):
@@ -29,3 +33,20 @@ def whole_number(value: object, name: str, *, minimum: int, what: str = "", why:
         reason = f" {why}" if why else ""
         raise InputError(f"{name}{role} {rule}{reason}, got {value}")
     return value
+
+
+def exact(value: object, name: str) -> Fraction:
+    """A number read exactly: text ("0.203", "1/5"), an int, a Fraction, or
+    a float (read as its shortest decimal text, as TOML writes it)."""
+    if isinstance(value, bool):
+        raise InputError(f"{name} must be a number, got {value!r}")
+    try:
+        if isinstance(value, float):
+            return Fraction(repr(value))
+        if isinstance(value, (int, Fraction)):
+            return Fraction(value)
+        if isinstance(value, str):
+            return Fraction(value.strip().replace("−", "-"))
+    except (ValueError, ZeroDivisionError):
+        pass
+    raise InputError(f"{name} must be a number such as 0.25, got {value!r}")
