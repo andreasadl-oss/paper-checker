@@ -181,7 +181,7 @@ def test_call_names_its_comparison_and_sources():
         {"kind": "cell", "table": "t1", "row": 1, "col": 1},
         {"kind": "text", "paragraph": "s2.1.p1"},
     ]
-    assert call.declaration_source == "none"  # ADR 0014
+    assert call.declaration_source == "none"  # ADR 0015
 
 
 # --- Records built in place (each occurrence in its own invented paragraph) -------------

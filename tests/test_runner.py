@@ -3,7 +3,7 @@
 A directory of paper records and one of their JATS documents -> verify
 (#43) -> map -> run the checks -> one JSON result file per paper (the
 `dtacheck run --json` schema, each result with its declaration source,
-ADR 0014) and a corpus summary of counts per check and stage.
+ADR 0015) and a corpus summary of counts per check and stage.
 
 The papers (all invented, ADR 0010), and their outcomes worked by hand:
 

@@ -110,7 +110,7 @@ decisions, see `README.md` and `docs/adr/`.
 - **Declaration source**: where a check's declaration comes from in the
   pipeline: *none* (no declaration needed), *rule* (derived by fixed
   code from extracted facts) or *judgement* (made by the LLM, quoting its
-  evidence; outside the thesis core). ADR 0014.
+  evidence; outside the thesis core). ADR 0015.
 - **Applicability**: share of papers where a check's inputs are present.
   Measured from the inventory (a check's `present` count in the corpus
   summary: its inputs printed in the body, as table or text).

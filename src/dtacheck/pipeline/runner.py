@@ -8,7 +8,7 @@ bump):
 
 - per result: `item` (the id of its item, GLOSSARY.md: a comparison,
   summary, test or regression row),
-  `declaration_source` (ADR 0014; `none` for every check mapped), `sources` (each record field
+  `declaration_source` (ADR 0015; `none` for every check mapped), `sources` (each record field
   used -> the places its occurrences came from, a stated scale as
   `<field>_scale`) and `scales` (each proportion field -> where its
   scale came from: sign, stated or guess; #66);

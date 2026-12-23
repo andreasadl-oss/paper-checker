@@ -747,7 +747,7 @@ back to the comparison, the variant, and the places each value was
 printed.
 `python -m dtacheck.pipeline RECORDS PAPERS` runs a directory of records
 against their JATS documents and writes per-paper JSON results (the
-`--json` schema, each result with its declaration source, ADR 0014) and
+`--json` schema, each result with its declaration source, ADR 0015) and
 a corpus summary (counts per check: extracted, not mapped by reason,
 variant groups, mapped, checked, per tier, per note, flags) under `data/private/pipeline/results/`,
 with an experimental count of fields whose occurrences agree, disagree

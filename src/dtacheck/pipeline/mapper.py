@@ -131,7 +131,7 @@ __all__ = [
 
 CHECKS = ("two-by-two", "sens-spec-ci", "summary-order", "sd-range", "independent-t", "paired-t", "one-way-anova",
           "chi-squared", "f-to-p", "z-or-q", "statistic-to-p", "regression")
-# ADR 0014: none of these checks takes a declaration (summary-order's stated
+# ADR 0015: none of these checks takes a declaration (summary-order's stated
 # limits are not mapped in v1: they would be facts for a rule, #49; a
 # test's or regression row's sidedness is an extracted fact, #68, #69).
 DECLARATION_SOURCE: Mapping[str, str] = {check: "none" for check in CHECKS}
