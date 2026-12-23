@@ -212,9 +212,9 @@ def test_one_call_per_declared_row():
         "f13": "other-denominator", "f14": "other-denominator"}
 
 
-def test_a_small_percentage_without_its_sign_is_an_input_error_as_everywhere():
-    # 1 (0.7) under "n (%)": 0.7% or a proportion, never guessed (#66).
-    xml = (FIXTURES / "jats" / "frequencies.xml").read_text().replace("45 (29.0)", "1 (0.7)")
+def test_a_small_percentage_without_its_sign_that_may_be_a_proportion_is_an_input_error():
+    # 2 (0.1) under "n (%)": 2/20 = 0.1, so a proportion is possible (#66).
+    xml = (FIXTURES / "jats" / "frequencies.xml").read_text().replace("45 (29.0)", "2 (0.1)")
     (u,) = [u for u in map_record(verify(record(), parse_jats(xml.encode()))).units if u.item == F["f7"]]
     assert (u.reason, u.scale) == ("input-error", True)
 

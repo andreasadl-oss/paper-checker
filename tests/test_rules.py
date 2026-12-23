@@ -257,6 +257,45 @@ def test_a_denominator_printed_with_the_count_is_accepted():
         "Asthma/1": "feasible", "Fever/1": "infeasible"}
 
 
+# --- Small percentages printed without a sign -------------------------------------------------
+#
+# Under "n (%)" a bare value below 1 could be a proportion (#66). The count
+# beside it can settle that: it is read as a percentage if count/d prints it
+# for a denominator rule 1 accepts, and as a proportion count/d never does.
+
+@pytest.mark.parametrize("cell, outcome", [
+    ("1 (0.7)", "feasible"),  # 1/150 = 0.67%; as a proportion 1/1 = 1.0 and 1/2 = 0.5, never 0.7
+    ("2 (0.1)", "input-error"),  # 2/20 = 0.1; as a percentage it needs 1,334 or more
+    ("1 (0.5)", "input-error"),  # 1/2 = 0.5; as a percentage it needs 182 or more
+    ("3 (0.7)", "input-error"),  # 3/4 = 0.75, an exact half, or truncated; 3/d = 0.7% needs 400 or more
+    ("1 (0.9)", "feasible"),  # 1/111 = 0.90%, 39 missing; 1/1 is 1.0
+    ("5 (0.9)", "input-error"),  # neither: 5/5 = 1.0, 5/6 = 0.83; 5/527 = 0.95%
+    ("0 (0.0)", "input-error"),  # both
+    ("1 (0.7%)", "feasible"),  # its own sign, as ever
+])
+def test_a_small_percentage_is_read_as_one_if_only_that_is_possible(cell, outcome):
+    assert outcomes(CASES, [*OTHERS, ("Rare", [cell])])["Rare/1"] == outcome
+
+
+def test_a_small_percentage_may_be_of_the_row_total_or_the_whole_sample():
+    # 1/200 = 0.50% (0.45 to 0.55: 182 to 222); in 150 + 50 = 200. But 1/2 =
+    # 0.5 too. 1 (0.4): 223 to 285, 1/250 = 0.4%, and no 1/d is 0.4 (1/2, 1/3).
+    two = ["Cases (n = 150), n (%)", "Controls (n = 100), n (%)"]
+    rows = [("Fever", ["60 (40.0)", "25 (25.0)"]), ("Cough", ["75 (50.0)", "50 (50.0)"]), ("Rare", ["1 (0.4)", "3 (3.0)"])]
+    assert outcomes(two, rows)["Rare/1"] == "feasible"
+    assert outcomes(CASES, [*OTHERS, ("Rare", ["1 (0.4)"])])["Rare/1"] == "input-error"
+    # The other group's count is not known, so neither is the row total.
+    assert outcomes(two, [*rows[:2], ("Rare", ["1 (0.7)", "–"])])["Rare/1"] == "input-error"
+
+
+def test_a_small_percentage_counts_among_its_variables_categories():
+    # 1 + 44 + 105 = 150: rule 2 holds for all three, and 1/150 is not 0.9%.
+    rows = [*OTHERS, ("Stage",), ("- I", ["1 (0.7)"]), ("- II", ["44 (29.3)"]), ("- III", ["105 (70.0)"])]
+    assert {d.rule for k, d in declared(CASES, rows).items() if k[0] == "I"} == {"n-percent-complete"}
+    rows[-3] = ("- I", ["1 (0.9)"])
+    assert outcomes(CASES, rows)["I/1"] == "infeasible"
+
+
 # --- Count and percentage in separate columns --------------------------------------------------
 
 def apart(rows, heads=("n", "%"), label=True, n="150", caption="Characteristics."):

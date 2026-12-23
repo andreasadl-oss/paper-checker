@@ -47,21 +47,27 @@ variable's categories add up to n, nobody is missing or counted twice, so
 of the numbers up to n only n is left. Not when a category stands for the
 missing ("Unknown"), or the percentages show that some categories were left
 out of them: then somebody *is* missing, and rule 1 stands.
+
+**A small percentage** (decided 2026-12-23). "1 (0.7)" under "n (%)" could be
+0.7% or a proportion (#66). It is read as 0.7% when only that is possible
+with the printed count: some denominator rule 1 accepts gives it (1/150 =
+0.67%), and none gives the proportion (no 1/d is 0.7). Otherwise it stays an
+input error: "2 (0.1)" may be 2/20.
 """
 
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from fractions import Fraction
 from itertools import combinations
 from math import ceil, floor
 from typing import Iterable, Literal, Mapping, Union
 
 from dtacheck.errors import InputError
-from dtacheck.pipeline.occurrences import printed_values, scale_covers
-from dtacheck.pipeline.read import read
-from dtacheck.reported import Reported
+from dtacheck.pipeline.occurrences import printed_values, scale_covers, stated_percent
+from dtacheck.pipeline.read import read, scale_contradicted
+from dtacheck.reported import Interval, Reported
 from dtacheck.schema.provenance import PERCENT_FIRST, TableContext, Verified, VerifiedRecord, normalise
 from dtacheck.schema.record import CellPointer, FrequencyGroup, FrequencyRow, Pointer, Summary
 
@@ -205,6 +211,14 @@ def _span(count: int, share: Reported) -> tuple[int, int | None]:
     return max(first, count), floor(count / i.lo) if i.lo > 0 else None
 
 
+def _possible(count: int, share: Interval, up_to: int, others: Iterable[int]) -> bool:
+    """Whether the count over some whole number from itself up to `up_to`,
+    or over one of the others, lies in the share's interval."""
+    first = max(count, 1, ceil(count / share.hi))
+    return any(d >= max(count, 1) and Fraction(count, d) in share
+               for d in (*(d for d in (first, first + 1) if d <= up_to), *others))  # first + 1: an open end
+
+
 @dataclass(frozen=True)
 class _Printed:
     """A frequency row in a table: its count's cell, and its count,
@@ -237,6 +251,8 @@ class Facts:
         """Every frequency row with its count in a cell of the table."""
         if table not in self._tables:
             self._tables[table] = [p for row in self.record.frequencies for p in self._read(row, table)]
+            # The totals need every count and n of the table first.
+            self._tables[table] = [replace(p, share=self._small(p)) if p.share is None else p for p in self._tables[table]]
         return self._tables[table]
 
     def _read(self, row: FrequencyRow[Verified], table: str) -> list[_Printed]:
@@ -247,6 +263,32 @@ class Facts:
         counts, ns = (tuple(int(v) for v in printed_values(row, f)) for f in ("count", "n"))
         share = _share(shares[0]) if len(shares) == 1 else None
         return [_Printed(row, cell, counts, ns, share) for cell in cells]
+
+    def reads_as_percent(self, row: FrequencyRow[Verified]) -> bool:
+        """Whether a row's bare percentage below 1 can only be a percentage."""
+        return any(p.row.id == row.id and p.share is not None
+                   for o in row.count if isinstance(o.source, CellPointer) for p in self.frequencies_in(o.source.table))
+
+    def _small(self, p: _Printed) -> Reported | None:
+        """The share of a row that prints a bare value below 1 under "n (%)",
+        if only a percentage is possible (the module docstring)."""
+        own = [int(v) for v in printed_values(p.row, "denominator")]
+        sizes = p.ns or own
+        try:
+            (text,) = [read(o.text, "proportion") for o in p.row.percentage]
+        except InputError:
+            return None
+        if p.count is None or len(sizes) != 1 or not scale_contradicted([text], stated_percent(p.row, "percentage")):
+            return None
+        totals = _totals(p.count, sizes[0], p.cell, self._tables[p.cell.table])
+        if isinstance(totals, NotDeclared):
+            return None
+        others = {*totals, *own, *_whole_sample(self.record)}
+        percent = Reported(text + "%")
+        if (_possible(p.count, percent.conventional(), sizes[0], others)
+                and not _possible(p.count, Reported(text).rounded_or_truncated(), sizes[0], others)):
+            return percent
+        return None
 
 
 # --- n (%) -----------------------------------------------------------------------------------

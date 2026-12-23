@@ -279,7 +279,8 @@ extracted as a fact of its own.
   both input errors; "86" under it is 86%, and "1" is 1%; "0.86%" with
   its own sign is 0.86%. The trade-off: a true small percentage printed
   bare under a "%" header ("0.8" meaning 0.8%) is not checked, rather
-  than a proportion printed there by mistake giving a false flag.
+  than a proportion printed there by mistake giving a false flag. A
+  frequency row's printed count can settle it (#49, below).
 - **Agreement and precision** use each occurrence's decided scale, so a
   scale stated in a header makes bare values decidable: "86" under "%"
   and "0.86" in the text agree.
@@ -499,8 +500,13 @@ examples agreed on #49).
   which the rule tests. A heading above the row that prints its variable
   ("Sex, n (%)" above "Women" and "Men") covers it too. For separate columns
   a header "%" over the one and "n" (or "No.", "Number", ...) over the other
-  says the same. A bare percentage below 1 ("1 (0.7)") stays an input error,
-  as for every stated percent.
+  says the same.
+- **A bare percentage below 1** (signed off 2026-12-23) is read as a
+  percentage when only that is possible with the printed count: "1 (0.7)"
+  with n = 150 is 0.7%, since 1/150 = 0.67% and no 1/d is 0.7. The
+  denominators are rule 1's: any number from the count up to n, a row total,
+  the whole sample. "2 (0.1)" (2/20 = 0.1) and "0 (0.0)" stay input errors,
+  as for every other stated percent.
 - **What the table says around a cell**: a verified occurrence keeps the
   whole text it was found in (`context`), and one in a body cell its column
   headers, row labels, the headings above, the table's caption and

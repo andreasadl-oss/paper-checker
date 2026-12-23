@@ -205,7 +205,8 @@ decisions, see `README.md` and `docs/adr/`.
   caption or table footnote: the whole table) when they carry no `%` sign;
   only when neither says, the scale is guessed from the values. A covered
   value below 1 without its own `%` ("0.86" under `Sensitivity (%)`) is
-  an input error: a proportion or a small percentage, never guessed. So is a
+  an input error: a proportion or a small percentage, never guessed (only a
+  frequency row's count and n can settle it: "1 (0.7)" of 150 is 0.7%). So is a
   value without its own `%` when the stated scale stands in its table row
   but does not cover it. A
   proportion is never "stated" by absence. See docs/paper-record.md.

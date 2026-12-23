@@ -109,7 +109,8 @@ A value printed without its own `%` and below 1 under a stated percent
 (`read.py`, `scale_contradicted`: "0.86" under "Sensitivity (%)", "0.8"
 under "Prevalence (%)") is an input error, never resolved, alone or beside
 other places: it could be a proportion or a small percentage (decided
-2026-12-23). So is one without its own `%`
+2026-12-23). Only a frequency row's is read as a percentage where its printed
+count and n leave no other reading ("1 (0.7)" of 150; rules.py). So is one without its own `%`
 that no stated scale covers though one stands in its table row, in a cell
 that is no label (`scale_beside`): it may or may not be about the value.
 Since only a percent is stated, a `%` sign never contradicts
@@ -320,6 +321,7 @@ class _Unit:
     extra: dict[str, tuple[Pointer, ...]] = _field(default_factory=dict)
     error: tuple[tuple[str, ...], str] | None = None
     rule: Callable[[Mapping[str, str]], Declaration] | None = None
+    reads_as_percent: Callable[[], bool] | None = None  # settles a bare value below 1 under a stated "%"
     by_rule: tuple[str, ...] = ()
     undeclared_too: bool = False
     # cutoff-table: inputs that are no value (each row's cutoff), and the
@@ -344,7 +346,8 @@ def _units(c: Item, facts: Facts, summaries: Mapping[str, Summary[Verified]]) ->
         row = c
         fields = ("percentage", "count", "n", "denominator")
         return [_Unit("grim-percentage", None, {f: f for f in fields}, {f: present[f] for f in fields if f in present},
-                      rule=lambda values: n_percent(row, facts, values), by_rule=("n", "denominator"))]
+                      rule=lambda values: n_percent(row, facts, values), by_rule=("n", "denominator"),
+                      reads_as_percent=lambda: facts.reads_as_percent(row))]
     if isinstance(c, RegressionRow):
         # One regression call if the row prints any value the check tests
         # (one alone is called, and the check says nothing could be tested);
@@ -551,7 +554,7 @@ def _map_unit(c: Item | CutoffSet, unit: _Unit
               for f, occ in present.items()}
     contradicted = tuple(f for f, values in read_values.items()
                          if field_kind(f) == "proportion" and scale_contradicted(values, stated[f]))
-    if contradicted:
+    if contradicted and not (unit.reads_as_percent and unit.reads_as_percent()):
         detail = "; ".join(
             f"{f}: a value below 1 without its own % under a stated percent could be a proportion "
             "or a small percentage, not guessed: "
