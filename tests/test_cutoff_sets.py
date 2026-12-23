@@ -260,3 +260,59 @@ def test_corpus_summary_counts_sets():
     s = checks["cutoff-table"]
     assert (s["declaration_source"], s["flags"], s["not_mapped"]["same-cutoff"]) == ("none", one, one)
     assert s["extracted"] == {"papers": 2, "cutoff_sets": 2, "calls": 2}
+
+
+# --- Counting flags (#49 round 4, #68) --------------------------------------------------------
+#
+# With 50 cases and 100 controls a sensitivity steps by 2 points: no TP
+# gives 87% (43/50 = 86%, 44/50 = 88%), rounded or truncated.
+FIFTY = {"n_pos": "50", "n_neg": "100"}
+
+
+def flags(*runs):
+    s = summarise(list(runs), [])
+    return {c: v["flags"]["calls"] for c, v in s["checks"].items() if v["flags"]["calls"]}, s["flags"]
+
+
+def test_a_set_that_cannot_be_ordered_is_one_flagged_item():
+    # Each row fits a table by itself: only the set is flagged.
+    run = paper(FLAGGED)
+    assert flags(run) == ({"cutoff-table": 1}, {"papers": 1, "items": 1})
+    assert run.to_json()["flagged_items"] == ["c1 + c2 + c3"]
+
+
+def test_a_row_that_fits_no_table_is_one_flagged_item_not_two():
+    # c2's 87% fits no table: two-by-two flags c2, and cutoff-table names
+    # that row; 90%, 80% of 50 (TP 45, 40) are in order. Two flags, one item.
+    run = paper([("≥1", "90%", "60%"), ("≥2", "87%", "70%"), ("≥3", "80%", "80%")], sizes=FIFTY)
+    assert flags(run) == ({"two-by-two": 1, "cutoff-table": 1}, {"papers": 1, "items": 1})
+    assert run.to_json()["flagged_items"] == ["c2"]
+
+
+def test_such_a_row_and_other_rows_out_of_order_are_two_flagged_items():
+    # Besides c2, the others' TP 45, 40, 42 (90, 80, 84%) fit neither direction.
+    run = paper([("≥1", "90%", "60%"), ("≥2", "87%", "65%"), ("≥3", "80%", "70%"), ("≥4", "84%", "80%")], sizes=FIFTY)
+    assert flags(run) == ({"two-by-two": 1, "cutoff-table": 1}, {"papers": 1, "items": 2})
+
+
+def test_such_a_row_in_a_low_is_abnormal_table_adds_no_item():
+    # 80, 87, 90% rises, but is in order reversed: only c2 is wrong.
+    run = paper([("1", "80%", "80%"), ("2", "87%", "70%"), ("3", "90%", "60%")], sizes=FIFTY)
+    assert flags(run) == ({"two-by-two": 1, "cutoff-table": 1}, {"papers": 1, "items": 1})
+
+
+def test_such_a_row_not_flagged_by_itself_counts_as_the_set():
+    # c2 also prints two PPVs and two NPVs, so two-by-two is not run on it
+    # (occurrences-differ): the set's flag is then the only one.
+    differ = {1: {"ppv": [("70%", "p0"), ("50%", "p0")], "npv": [("91%", "p0"), ("95%", "p0")]}}
+    run = paper([("≥1", "90%", "60%"), ("≥2", "87%", "70%"), ("≥3", "80%", "80%")], sizes=FIFTY, more=differ,
+                text=["70% or 50%, 91% or 95%."])
+    assert flags(run) == ({"cutoff-table": 1}, {"papers": 1, "items": 1})
+
+
+def test_a_paper_counts_once_however_many_flags_it_has():
+    # Paper 1: c1 (87%) and c2 (89%) fit no table; paper 2: nothing; paper 3: one set.
+    two = paper([("≥1", "87%", "60%"), ("≥2", "89%", "70%")], sizes=FIFTY)
+    per_check, headline = flags(two, paper(FITS, name="PMC2"), paper(FLAGGED, name="PMC3"))
+    assert per_check == {"two-by-two": 2, "cutoff-table": 2}
+    assert headline == {"papers": 2, "items": 3}

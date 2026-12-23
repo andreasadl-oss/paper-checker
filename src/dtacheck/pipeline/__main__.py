@@ -35,6 +35,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     summary = run_corpus(args.records, args.papers, args.out, inventory=args.inventory)
     papers = summary["papers"]
     print(f"{papers['read']} of {papers['records']} records read; results and summary.json in {args.out}")  # type: ignore[index]
+    print(f"  papers with at least one flag: {summary['flags']['papers']}; "  # type: ignore[index]
+          f"flagged items: {summary['flags']['items']}")  # type: ignore[index]
     for check, s in summary["checks"].items():  # type: ignore[attr-defined]
         tiers = ", ".join(f"{t} {c['calls']}" for t, c in s["tiers"].items())
         print(f"  {check}: extracted {s['extracted']['calls']}, mapped {s['mapped']['calls']}, "

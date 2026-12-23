@@ -207,7 +207,14 @@ decisions, see `README.md` and `docs/adr/`.
   every variant kept for review. Never a flag, never counted in a tier.
 - **Result vs flag**: a *result* is any outcome of a check on a paper
   (tier and notes); a *flag* is only a tier-1 result. Statistics are
-  computed on results; only flags count towards prevalence.
+  computed on results; only flags count towards prevalence. Each check
+  counts its own flags; over all checks a paper with at least one flag
+  counts once.
+- **Flagged item**: an item with at least one flag, from any check,
+  counted once. Reported instead of a sum of flags over checks, which is
+  no number of errors: one wrong p can be flagged by two checks. A cutoff
+  set is a flagged item of its own only if its rows cannot be ordered, not
+  for a row that `two-by-two` already flags.
 - **Gate**: the conditions a check must pass before its results count
   (see docs/check-catalogue.md).
 - **Pipeline validation**: measuring the sensitivity and specificity of the

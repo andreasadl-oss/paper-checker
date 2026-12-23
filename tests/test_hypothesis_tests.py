@@ -394,3 +394,27 @@ def test_present_from_the_inventory(corpus, tmp_path):
         "chi-squared": {"papers": 0}, "f-to-p": {"papers": 1}, "z-or-q": {"papers": 0},
         "statistic-to-p": {"papers": 0},
     }
+
+
+def test_one_wrong_p_beside_a_t_is_two_flags_and_one_flagged_item():
+    """Decided on #68 (2026-12-23). Means 12.0 and 10.0, SD 2.0, n = 20 each:
+    t = 2 / (2 × sqrt(2/20)) = 3.16 with df 38, p = .003. Printed p = .50:
+    independent-t (from the summaries) and statistic-to-p (from the t) both
+    flag it; the paper has one flagged item, the test."""
+    from dtacheck.pipeline.runner import run_paper, summarise
+
+    text = "Means 12.0 and 10.0 (SD 2.0, n = 20 each), t = 3.16, df = 38, p = .50."
+    xml = (f'<article><front><article-meta><article-id pub-id-type="pmcid">P</article-id></article-meta></front>'
+           f'<body><sec id="s"><title>R</title><p id="p">{text}</p></sec></body></article>')
+
+    def at(value):
+        return [{"text": value, "source": {"kind": "text", "paragraph": "p"}}]
+
+    record = PaperRecord.model_validate({
+        "document": "P", "comparisons": [],
+        "summaries": [{"id": i, "mean": at(m), "sd": at("2.0"), "n": at("20")} for i, m in (("s1", "12.0"), ("s2", "10.0"))],
+        "tests": [{"id": "h1", "groups": ["s1", "s2"], "t": at("3.16"), "df": at("38"), "p": at("p = .50")}]})
+    summary = summarise([run_paper("P", record, parse_jats(xml.encode()))], [])
+    assert {c: s["flags"]["calls"] for c, s in summary["checks"].items() if s["flags"]["calls"]} == {
+        "independent-t": 1, "statistic-to-p": 1}
+    assert summary["flags"] == {"papers": 1, "items": 1}

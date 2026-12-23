@@ -16,7 +16,8 @@ bump):
   used -> the places its occurrences came from, a stated scale as
   `<field>_scale`) and `scales` (each proportion field -> where its
   scale came from: sign, stated or guess; #66);
-- per paper: `extraction_failures` (each occurrence dropped by the
+- per paper: `flagged_items` (the ids of the items with at least one flag,
+  once each; Counting flags, below), `extraction_failures` (each occurrence dropped by the
   provenance check), `not_mapped` (each extracted unit no result was made
   for, and why; a `not-declared` one with the `rule` that did not hold and
   the `blocker`), `scale_not_covering` (each verified stated scale that
@@ -90,7 +91,16 @@ only in their cutoff) and calls (each set one):
                    failure. Only for the checks on comparisons and
                    frequency rows: the others have no proportion field
 
-and the inventory's own counts (`inventory`, see inventory.py; null
+**Counting flags** (#49, #68; decided 2026-12-23). Each check counts its own
+flags (above). The headline, `flags`, counts over all checks the `papers`
+with at least one flag, once each, and the `items` with at least one flag,
+once each. Flags are not added up over checks: one wrong p beside a t is
+flagged by independent-t and by statistic-to-p, but is one mistake in one
+test. A cutoff set counts as one item more only if its rows cannot be
+ordered; a set flagged only for a row that fits no 2x2 table by itself adds
+none where `two-by-two` has flagged one of its comparisons.
+
+Also the inventory's own counts (`inventory`, see inventory.py; null
 without one), the extraction failures, overall and per check (occurrences in the
 fields the check takes), and `occurrence_agreement` (experimental): the
 agreement counts over the corpus and per paper.
@@ -276,6 +286,18 @@ class PaperRun:
         key = (unit.item, unit.check, unit.metric)
         return next((g for g in self.groups if (g.group.item, g.group.check, g.group.metric) == key), None)
 
+    def flagged_items(self) -> list[str]:
+        """The items with at least one flag, once each, in unit order. A
+        cutoff set flagged only for rows that fit no 2x2 table is left out if
+        one of its comparisons is flagged itself (the module docstring)."""
+        flagged = [(c, o) for c, o in self.outcomes if o.result.tier is Tier.INFEASIBLE]
+        items = list(dict.fromkeys(c.item for c, o in flagged if not _only_rows(o)))
+        for c, o in flagged:
+            rows = {f.removesuffix(".cutoff") for f in c.sources if f.endswith(".cutoff")}
+            if _only_rows(o) and not rows & set(items):
+                items.append(c.item)
+        return items
+
     def to_json(self) -> dict[str, object]:
         doc = results_document([o for _, o in self.outcomes], self.record.document, summary=True)
         for result, (call, _) in zip(doc["results"], self.outcomes):  # type: ignore[call-overload]
@@ -295,6 +317,7 @@ class PaperRun:
                     "reported_because": because,
                     "variants": [v.to_json() for v in group.variants],
                 }
+        doc["flagged_items"] = self.flagged_items()
         doc["extraction_failures"] = [f.model_dump(mode="json") for f in self.record.failures]
         not_mapped: list[dict[str, object]] = []
         for u in self.mapped.units:
@@ -528,6 +551,7 @@ def summarise(runs: list[PaperRun], not_read: list[dict[str, str]],
     """The corpus summary of the papers run, and of the records not read;
     with the inventories (#47) if given."""
     failures = [f for run in runs for f in run.record.failures]
+    flagged = [run.flagged_items() for run in runs]
     return {
         "summary_version": SUMMARY_VERSION,
         "papers": {"records": len(runs) + len(not_read), "read": len(runs), "not_read": len(not_read)},
@@ -538,6 +562,7 @@ def summarise(runs: list[PaperRun], not_read: list[dict[str, str]],
             "occurrences": len(failures),
             "by_reason": {r: sum(f.reason == r for f in failures) for r in REASONS},
         },
+        "flags": {"papers": sum(1 for items in flagged if items), "items": sum(map(len, flagged))},
         "checks": {check: _check_summary(check, runs, inventories) for check in CHECKS},
         "inventory": None if inventories is None else summarise_inventories(inventories),
         "occurrence_agreement": _agreement_summary(runs),

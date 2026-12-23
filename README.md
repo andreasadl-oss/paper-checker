@@ -766,7 +766,8 @@ printed.
 `python -m dtacheck.pipeline RECORDS PAPERS` runs a directory of records
 against their JATS documents and writes per-paper JSON results (the
 `--json` schema, each result with its declaration source, ADR 0015) and
-a corpus summary (counts per check: extracted, not mapped by reason,
+a corpus summary (papers with at least one flag, flagged items, and
+counts per check: extracted, not mapped by reason,
 variant groups, mapped, checked, per tier, per note, flags) under `data/private/pipeline/results/`,
 with an experimental count of fields whose occurrences agree, disagree
 or cannot be compared (#63; a pipeline diagnostic, never a flag).

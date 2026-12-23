@@ -92,6 +92,7 @@ def corpus(tmp_path):
 def test_summary(corpus):
     summary = run_corpus(*corpus)
     assert summary["papers"] == {"records": 4, "read": 3, "not_read": 1}
+    assert summary["flags"] == {"papers": 1, "items": 1}  # infeasible's c1
     assert summary["not_read"] == [{"record": "no_document.json", "reason": "no document PMC0000099.xml"}]
     assert summary["extraction_failures"] == {
         "papers": 1, "occurrences": 1,
@@ -177,7 +178,9 @@ def test_entry_point(corpus, capsys):
     records, papers, out = corpus
     assert main([str(records), str(papers), "--out", str(out)]) == 0
     assert (out / "summary.json").exists()
-    assert "3 of 4 records read" in capsys.readouterr().out
+    printed = capsys.readouterr().out
+    assert "3 of 4 records read" in printed
+    assert "papers with at least one flag: 1; flagged items: 1" in printed
 
 
 # --- The variant rule ----------------------------------------------------------------------
