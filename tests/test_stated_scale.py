@@ -5,17 +5,19 @@ A header "Sensitivity (%)", or a caption "Values are percentages", states
 that a field's values are percentages. The paper record lists each such
 place under `<field>_scale`, checked by the provenance check like any
 value. The mapper then decides each value's scale by (1) its own `%` sign,
-(2) a verified stated scale, (3) the old guess from the values.
+(2) a verified stated scale, (3) the old guess from the values. A value
+below 1 without its own "%" under a stated percent is an input error: a
+proportion or a small percentage, not guessed (decided 2026-12-23).
 
 The fixture is invented (ADR 0010): tests/fixtures/jats/stated_scale.xml.
 
     t1 (site A)  row 0: Site | TP | FP | FN | TN | Sensitivity (%) | Prevalence (%)
-                 row 1: A    | 43 | 248| 7  | 5952| 86.0           | 0.8
+                 row 1: A    | 43 | 248| 7  | 5952| 86.0           | 0.8 (input error)
     t2 (site B)  caption "... Values are percentages."; headers without "%",
                  row 1 the same numbers
     t3 (site C)  no scale stated anywhere; row 1 the same numbers
     t4 (site D)  row 0: Site | Sensitivity (%) | 95% CI
-                 row 1: D    | 0.86            | 73.3–94.2
+                 row 1: D    | 0.86 (input error) | 73.3–94.2
     r1  "At site A the sensitivity was 0.86 and the specificity 96.0%."
     r2  "At site D the sensitivity was 86%."
     r3  "At site E, test V found 43 of 50 patients with the condition
@@ -32,7 +34,7 @@ import pytest
 
 from dtacheck.adapters.jats import parse_jats
 from dtacheck.pipeline.mapper import where
-from dtacheck.pipeline.read import agree, most_precise, scale_contradicted
+from dtacheck.pipeline.read import agree, decided, most_precise, scale_contradicted
 from dtacheck.schema.provenance import verify
 from dtacheck.schema.record import PaperRecord
 
@@ -120,24 +122,30 @@ def test_most_precise_on_the_stated_scale():
     assert most_precise(["86", "0.861"], "proportion", [True, False], stated=[True, False]) == 1
 
 
-# A stated percent **contradicts** the other places when reading it as a
-# percentage makes the field's occurrences disagree, while reading its value
-# (at most 1) as a proportion would make them agree: the "%" fits the value
-# only as a proportion. A lone value under "%" never contradicts: "0.8" under
-# "Prevalence (%)" is 0.8%.
+# A value printed without its own "%" and below 1, under a stated percent,
+# is an **input error** (#66, decided 2026-12-23), alone or not: it could be
+# a proportion or a small percentage, and is never resolved. A value of 1 or
+# more under "%" is a percentage; a value with its own sign is read by it.
 @pytest.mark.parametrize("values, stated, contradicts", [
-    (["0.8"], [True], False),                         # a lone small percentage
-    (["0.8", "0.8%"], [True, False], False),          # agrees as stated
-    (["0.86", "86.0"], [True, True], True),           # 0.86% vs 86.0%; as a proportion 0.86 fits 86.0%
-    (["0.86", "86%"], [True, False], True),           # the same against a sign
-    # As a proportion "0.86" is [85.5, 86.5]%, "87%" [86.5, 87.5]%: they only
-    # touch, so they disagree either way: a plain disagreement (variants), not
-    # a contradiction.
-    (["0.86", "87%"], [True, False], False),
-    (["86.0", "86%"], [True, False], False),          # above 1: no proportion reading
+    (["0.86"], [True], True),                         # "0.86" alone under "Sensitivity (%)"
+    (["0.8"], [True], True),                          # "0.8" alone under "Prevalence (%)"
+    (["86"], [True], False),                          # 86%
+    (["0.86%"], [True], False),                       # its own sign: 0.86%
+    (["0.8", "0.8%"], [True, False], True),           # even where another place agrees as stated
+    (["0.86", "86%"], [True, False], True),           # or fits it only as a proportion
+    (["0.86", "87%"], [True, False], True),
+    (["0.86"], [False], False),                       # nothing stated: the guess reads it
+    (["86.0", "86%"], [True, False], False),          # above 1: a percentage
+    (["1"], [True], False),                           # 1 is not below 1: 1%
 ])
 def test_scale_contradiction(values, stated, contradicts):
     assert scale_contradicted(values, stated) is contradicts
+
+
+@pytest.mark.parametrize("value, on_scale", [("86", "86%"), ("0.86%", "0.86%")])
+def test_a_value_under_a_stated_percent_is_read_as_a_percentage(value, on_scale):
+    # "86" under "Sensitivity (%)" -> 86%; "0.86%" keeps its own sign: 0.86%.
+    assert decided([value], [True]) == [on_scale]
 
 
 # --- The mapper -----------------------------------------------------------------------------
@@ -159,31 +167,40 @@ def mapped():
 COUNTS = {"tp": 43, "fp": 248, "fn": 7, "tn": 5952}
 
 
-def test_a_small_value_under_a_percent_header_is_a_percentage():
-    # Site A. Sensitivity: "86.0" under "Sensitivity (%)" is 86.0%, [85.95,
-    # 86.05]; "0.86" in r1 has no stated scale and is alone, so a proportion,
-    # [85.5, 86.5]%: they agree, and 86.0 is the more precise. Specificity
-    # "96.0%" has its sign. Prevalence "0.8" under "Prevalence (%)": 0.8%,
-    # not 80%. Every proportion is a percentage by its sign or the header, so
-    # none is left for the guess: percent = false.
-    call = mapped()["site-a"]
-    assert call.check == "two-by-two"
-    assert call.values == {"sensitivity": "86.0%", "specificity": "96.0%", "prevalence": "0.8%", **COUNTS}
-    assert call.percent is False
-    assert call.scales == {"sensitivity": "stated", "specificity": "sign", "prevalence": "stated"}
-    assert call.label == (
-        "site-a | sensitivity: t1[1,5], r1 | sensitivity_scale: t1[0,5] | specificity: r1 | "
-        "prevalence: t1[1,6] | prevalence_scale: t1[0,6] | tp: t1[1,1] | fp: t1[1,2] | fn: t1[1,3] | tn: t1[1,4]"
-    )
+def test_a_small_value_under_a_percent_header_is_an_input_error():
+    # Site A. Prevalence "0.8" under "Prevalence (%)", alone: 0.8% or a
+    # proportion 0.8 (80%)? Not guessed (#66, decided 2026-12-23): an input
+    # error on the scale, though the sensitivity ("86.0" under "Sensitivity
+    # (%)": 86.0%) and specificity ("96.0%") are read.
+    unit = mapped()["site-a"]
+    assert (unit.check, unit.reason, unit.fields, unit.scale) == ("two-by-two", "input-error", ("prevalence",), True)
+    assert "'0.8' at t1[1,6] (stated %)" in unit.detail
+
+
+def test_a_lone_small_value_under_a_percent_header_is_an_input_error():
+    # Site D's table only: "0.86" under "Sensitivity (%)", printed nowhere
+    # else. 0.86% or 86%? Not guessed: an input error on the scale.
+    unit, _ = map_one({
+        "id": "site-d",
+        "sensitivity": at("0.86", cell("t4", 1, 1)),
+        "sensitivity_scale": at("%", cell("t4", 0, 1)),
+        "n_total": at("6250", text("m1")),
+    })
+    assert (unit.reason, unit.fields, unit.scale) == ("input-error", ("sensitivity",), True)
+    assert "could be a proportion or a small percentage" in unit.detail
 
 
 def test_a_scale_stated_in_the_caption_covers_the_table():
-    # Site B: the same cells, headers without "%", caption "Values are percentages."
+    # Site B: the same cells, headers without "%", caption "Values are
+    # percentages." The record names only the sensitivity: "86.0" -> 86.0%.
     call = mapped()["site-b"]
-    assert call.values == {"sensitivity": "86.0%", "prevalence": "0.8%", **COUNTS}
+    assert call.values == {"sensitivity": "86.0%", **COUNTS}
     assert call.percent is False
-    assert call.scales == {"sensitivity": "stated", "prevalence": "stated"}
-    assert "sensitivity_scale: t2 caption" in call.label
+    assert call.scales == {"sensitivity": "stated"}
+    assert call.label == (
+        "site-b | sensitivity: t2[1,5] | sensitivity_scale: t2 caption | "
+        "tp: t2[1,1] | fp: t2[1,2] | fn: t2[1,3] | tn: t2[1,4]"
+    )
 
 
 def test_with_no_stated_scale_the_guess_still_applies():
@@ -199,11 +216,11 @@ def test_with_no_stated_scale_the_guess_still_applies():
 
 
 def test_a_stated_percent_that_contradicts_is_an_input_error():
-    # Site D: "0.86" under "Sensitivity (%)" (0.86%) and "86%" in r2 disagree,
-    # but 0.86 as a proportion is 86%: the "%" contradicts. Never resolved.
+    # Site D: "0.86" under "Sensitivity (%)" is below 1, so an input error,
+    # whatever the text's "86%" says (it fits 0.86 only as a proportion).
     unit = mapped()["site-d"]
     assert (unit.reason, unit.fields, unit.scale) == ("input-error", ("sensitivity",), True)
-    assert "contradicts" in unit.detail
+    assert "'0.86' at t4[1,1] (stated %), '86%' at r2" in unit.detail
 
 
 # --- Which values a header's scale covers (#66, 2026-12-20) --------------------------------
@@ -260,39 +277,52 @@ def test_a_percent_header_over_another_column_does_not_apply():
     assert [(c, f, where(p)) for c, f, p in mapped.scale_not_covering] == [("site-f", "sensitivity", "t5[0,5]")]
 
 
-@pytest.mark.parametrize("comparison, value, at_value, at_scale", [
-    ("test-v", "95.2", cell("t6", 2, 1), cell("t6", 0, 1)),
-    # The pointer names the header's second slot: the same spanning cell.
-    ("test-w", "0.9", cell("t6", 2, 2), cell("t6", 0, 2)),
-])
-def test_a_spanning_percent_header_applies_to_both_sub_columns(comparison, value, at_value, at_scale):
+def test_a_spanning_percent_header_applies_to_both_sub_columns():
     # Site G: "Accuracy (%)" spans columns 1 and 2 of row 0, above the
-    # sub-headers "Test V" and "Test W". Both values are percentages by the
-    # header: 95.2% and 0.9% (not 90% by the guess).
+    # sub-headers "Test V" and "Test W". Under column 1, "95.2" is 95.2% by
+    # the header. Under column 2 (the pointer names the header's second slot:
+    # the same spanning cell), "0.9" is covered too, so below 1 under "%": an
+    # input error on the scale (not 90% by the guess, as if uncovered).
     unit, mapped = map_one({
-        "id": comparison,
-        "accuracy": at(value, at_value),
-        "accuracy_scale": at("%", at_scale),
+        "id": "test-v",
+        "accuracy": at("95.2", cell("t6", 2, 1)),
+        "accuracy_scale": at("%", cell("t6", 0, 1)),
         "n_total": at("6250", text("m1")),
     })
-    assert unit.values == {"n_total": 6250, "accuracy": f"{value}%"}
+    assert unit.values == {"n_total": 6250, "accuracy": "95.2%"}
     assert unit.scales == {"accuracy": "stated"}
-    assert f"accuracy_scale: t6[0,{at_scale['col']}]" in unit.label
+    assert "accuracy_scale: t6[0,1]" in unit.label
+    assert mapped.scale_not_covering == ()
+    unit, mapped = map_one({
+        "id": "test-w",
+        "accuracy": at("0.9", cell("t6", 2, 2)),
+        "accuracy_scale": at("%", cell("t6", 0, 2)),
+        "n_total": at("6250", text("m1")),
+    })
+    assert (unit.reason, unit.fields, unit.scale) == ("input-error", ("accuracy",), True)
     assert mapped.scale_not_covering == ()
 
 
-@pytest.mark.parametrize("comparison, value, col", [("site-h", "0.8", 1), ("site-i", "1.2", 2)])
-def test_a_row_label_percent_applies_across_its_row(comparison, value, col):
-    # Row label "Prevalence, %" (the "%" is character 12): 0.8% at site H
-    # and 1.2% at site I, not 80% and a guess.
+def test_a_row_label_percent_applies_across_its_row():
+    # Row label "Prevalence, %" (the "%" is character 12): "1.2" at site I
+    # (column 2) is 1.2%, not a guess; "0.8" at site H (column 1) is covered
+    # too, so below 1 under "%": an input error (not 80% by the guess).
     unit, mapped = map_one({
-        "id": comparison,
-        "prevalence": at(value, cell("t7", 1, col)),
+        "id": "site-i",
+        "prevalence": at("1.2", cell("t7", 1, 2)),
         "prevalence_scale": at("%", cell("t7", 1, 0)),
         "n_total": at("6250", text("m1")),
     })
-    assert unit.values == {"n_total": 6250, "prevalence": f"{value}%"}
+    assert unit.values == {"n_total": 6250, "prevalence": "1.2%"}
     assert unit.scales == {"prevalence": "stated"}
+    assert mapped.scale_not_covering == ()
+    unit, mapped = map_one({
+        "id": "site-h",
+        "prevalence": at("0.8", cell("t7", 1, 1)),
+        "prevalence_scale": at("%", cell("t7", 1, 0)),
+        "n_total": at("6250", text("m1")),
+    })
+    assert (unit.reason, unit.fields, unit.scale) == ("input-error", ("prevalence",), True)
     assert mapped.scale_not_covering == ()
 
 
@@ -327,28 +357,27 @@ def test_a_percent_in_a_body_cell_above_is_no_header_and_does_not_apply():
 
 def test_a_row_label_percent_in_a_second_label_column_applies_across_its_row():
     # Site K: columns 0 (Site) and 1 (Measure) both hold labels, no numbers;
-    # "Prevalence, %" in column 1 is the row label of the "0.8" beside it:
-    # 0.8%, not 80% by the guess.
+    # "Prevalence, %" in column 1 is the row label of the "0.8" beside it,
+    # so covers it: below 1 under "%", an input error (not 80% by the guess).
     unit, mapped = map_one({
         "id": "site-k",
         "prevalence": at("0.8", cell("t9", 1, 2)),
         "prevalence_scale": at("%", cell("t9", 1, 1)),
         "n_total": at("6250", text("m1")),
     })
-    assert unit.values == {"n_total": 6250, "prevalence": "0.8%"}
-    assert unit.scales == {"prevalence": "stated"}
+    assert (unit.reason, unit.fields, unit.scale) == ("input-error", ("prevalence",), True)
     assert mapped.scale_not_covering == ()
 
 
 # --- The corpus summary ---------------------------------------------------------------------
 # The record above as a one-paper corpus. two-by-two, every call made:
-#   site-a: sensitivity stated, specificity sign, prevalence stated
-#   site-b: sensitivity stated, prevalence stated
+#   site-b: sensitivity stated
 #   site-e: sensitivity guess
-# -> sign 1, stated 4, guess 1. Input errors on the scale: site-c (the guess
-# cannot read 86.0 and 0.8) and site-d (a contradiction): 2 units.
-# sens-spec-ci: no CI in the record, nothing. The three calls fit:
-# 43/50 = 86.0%, 5952/6200 = 96.0%, 50/6250 = 0.8%: FEASIBLE each.
+# -> sign 0, stated 1, guess 1. Input errors on the scale: site-a ("0.8"
+# under "Prevalence (%)"), site-c (the guess cannot read 86.0 and 0.8) and
+# site-d ("0.86" under "Sensitivity (%)"): 3 units.
+# sens-spec-ci: no CI in the record, nothing. The two calls fit:
+# 43/50 = 86.0%: FEASIBLE each.
 # Agreement (experimental): sensitivity printed twice at site-a (86.0% and
 # 0.86: agree) and at site-d (0.86% and 86%: disagree).
 
@@ -365,12 +394,12 @@ def test_summary_counts_how_the_scale_was_decided(tmp_path):
     summary = run_corpus(records, papers, tmp_path / "out")
     two_by_two = summary["checks"]["two-by-two"]
     assert two_by_two["scale"] == {
-        "values": {"sign": 1, "stated": 4, "guess": 1},
-        "input_errors": {"papers": 1, "comparisons": 2, "calls": 2},
+        "values": {"sign": 0, "stated": 1, "guess": 1},
+        "input_errors": {"papers": 1, "comparisons": 3, "calls": 3},
         "scale-not-covering": {"papers": 0, "comparisons": 0, "occurrences": 0},
     }
-    assert two_by_two["not_mapped"]["input-error"] == {"papers": 1, "comparisons": 2, "calls": 2}
-    assert two_by_two["tiers"]["feasible"] == {"papers": 1, "comparisons": 3, "calls": 3}
+    assert two_by_two["not_mapped"]["input-error"] == {"papers": 1, "comparisons": 3, "calls": 3}
+    assert two_by_two["tiers"]["feasible"] == {"papers": 1, "comparisons": 2, "calls": 2}
     assert summary["checks"]["sens-spec-ci"]["scale"] == {
         "values": {"sign": 0, "stated": 0, "guess": 0},
         "input_errors": {"papers": 0, "comparisons": 0, "calls": 0},

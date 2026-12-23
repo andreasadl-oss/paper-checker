@@ -85,17 +85,18 @@ result only if all give the same tier (`runner.py`).
    caption covers occurrences at that same place. A scale that covers none
    of its field's values is not applied, and is listed in
    `Mapped.scale_not_covering` (not an extraction failure).
-   The value is then passed with a `%` written on ("0.8" under
-   "Prevalence (%)" -> "0.8%"), as a check reads a sign;
+   The value is then passed with a `%` written on ("86" under
+   "Sensitivity (%)" -> "86%"), as a check reads a sign;
 3. **guess**: the call's one `percent` switch, for the values left: true
    if they are all above 1 (a proportion is at most 1), false if all are
    at most 1 (or none is left). A mix is an input error.
 
-A stated percent that contradicts the field's other places (`read.py`,
-`scale_contradicted`: "0.86" under "Sensitivity (%)" beside "86%") is an
-input error, never resolved. A lone value under "%" is taken as stated:
-"0.8" under "Prevalence (%)" is 0.8%. Since only a percent is stated, a
-`%` sign never contradicts a stated scale. Every input error about the
+A value printed without its own `%` and below 1 under a stated percent
+(`read.py`, `scale_contradicted`: "0.86" under "Sensitivity (%)", "0.8"
+under "Prevalence (%)") is an input error, never resolved, alone or beside
+other places: it could be a proportion or a small percentage (decided
+2026-12-23). Since only a percent is stated, a `%` sign never contradicts
+a stated scale. Every input error about the
 scale (a contradiction, or a guess that cannot read the values) is marked
 `scale`, and each call names where each value's scale came from (`scales`).
 """
@@ -524,7 +525,8 @@ def _map_unit(c: Item, unit: _Unit
                          if field_kind(f) == "proportion" and scale_contradicted(values, stated[f]))
     if contradicted:
         detail = "; ".join(
-            f"{f}: a stated percent contradicts the other places, which fit it only as a proportion: "
+            f"{f}: a value below 1 without its own % under a stated percent could be a proportion "
+            "or a small percentage, not guessed: "
             + ", ".join(f"{o.text!r} at {where(o.source)}" + (" (stated %)" if s else "")
                         for o, s in zip(present[f], stated[f]))
             for f in contradicted

@@ -234,27 +234,7 @@
           }
         }
       ],
-      "prevalence": [
-        {
-          "text": "0.8",
-          "source": {
-            "kind": "cell",
-            "table": "t2",
-            "row": 1,
-            "col": 6
-          }
-        }
-      ],
       "sensitivity_scale": [
-        {
-          "text": "percentages",
-          "source": {
-            "kind": "caption",
-            "table": "t2"
-          }
-        }
-      ],
-      "prevalence_scale": [
         {
           "text": "percentages",
           "source": {
