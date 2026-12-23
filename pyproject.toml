@@ -25,6 +25,10 @@ llm = ["pydantic-ai-slim[mistral,anthropic]==2.83.0"]
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+"dtacheck.validation" = ["page.html"]
+"dtacheck.validation.practice" = ["*.xml", "*.json"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]

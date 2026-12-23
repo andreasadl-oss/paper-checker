@@ -797,6 +797,17 @@ the inventory's counts to the corpus summary, among them the papers with
 a ROC curve that print neither 2×2 cells nor a sensitivity or
 specificity.
 
+`validation/` measures the extraction against **hand labels** (#51).
+`python -m dtacheck.validation draw pilot` draws the 25 papers to label, once,
+and which 4 of them in full; `pages pilot` writes one self-contained web page
+per paper, made from the normalised document only, never from an extraction.
+On it a person counts the items of each kind, the page names 4 of each at
+random (all in a full paper), and the labels are exported as a paper record.
+`compare pilot NAME=RECORDS ...` scores one or more models against them, per field, kind
+and check: accuracy = correct / (correct + wrong), found = (correct + wrong) / all.
+All of it stays under `data/private/labelling/`. How to label, with a practice
+paper: [`docs/labelling-codebook.md`](docs/labelling-codebook.md).
+
 ## Credits
 
 The checks implement the data techniques described by James Heathers in

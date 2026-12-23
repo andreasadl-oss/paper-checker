@@ -233,6 +233,12 @@ def _takes(check: str, field: str) -> bool:
     return name in _FIELDS[check] or (name.startswith("counts[") and "counts[" in _FIELDS[check])
 
 
+def takes(check: str, items: str, field: str) -> bool:
+    """Whether the check takes this field of the items in this list of a
+    paper record ("comparisons", "summaries", ...)."""
+    return _LIST[check] == items and _takes(check, field)
+
+
 def _of_level(record: VerifiedRecord, level: str) -> set[str]:
     """The ids of the record's comparisons, summaries, tests, regression
     rows or frequency tables (`level`, the list's name)."""

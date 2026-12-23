@@ -103,8 +103,9 @@ Pointer = {kind: "cell", table, row, col}          # the adapter's slot grid, fr
 
 The value names are the check inputs' (`dtacheck two-by-two --help`,
 `dtacheck sens-spec-ci --help`). A paper record serialises to and from
-JSON. The labelling codebook (#51) asks labellers for every occurrence as
-well, so that hand-made and extracted records compare place by place.
+JSON. Hand labels (#51, `docs/labelling-codebook.md`) are paper records too,
+so that they and an extraction compare place by place. A labeller gives one
+place per value, and every place only in the full papers.
 
 An invented example (`tests/fixtures/records/table_and_text.json`,
 shortened): a sensitivity printed both in Table 1 of
@@ -687,3 +688,10 @@ correctly).
     2026-12-23)**: replaces the rule that a pointer into the abstract fails.
     See "The abstract beside the body (#56)". A count in the abstract is used only if the body
     prints no count for that item.
+21. **How hand labels are compared (#51; awaiting sign-off)**: items are matched by the
+    places they share. A value is correct with the same print at the
+    labelled place, or with an agreeing one elsewhere (counted apart). A
+    name or quoted words are the same if one contains the other, and are reported apart from the
+    numbers. Not labelled, so not measured: the stated percent scales
+    (`<field>_scale`) and which summaries a test compares (`groups`). See
+    `src/dtacheck/validation/compare.py`.

@@ -234,5 +234,16 @@ decisions, see `README.md` and `docs/adr/`.
 - **Pipeline validation**: measuring the sensitivity and specificity of the
   *whole* pipeline (extraction + checks) against hand-verified papers. This
   is what makes the prevalence estimate correctable.
+- **Hand labels**: what a person, blind to the pipeline, says a paper
+  prints: a paper record of the items drawn for labelling, with the counts
+  of all items and what the person was not sure of. See
+  docs/labelling-codebook.md.
+- **Full paper** (of the labelled papers): one of the about 15%, drawn before labelling, in
+  which every item and every place is labelled. Only these show what an
+  extraction has that the paper does not say.
+- **Extraction accuracy**: of the labelled values the pipeline has, the
+  share that is *correct*: the string as printed, in the right field of the
+  right item. *Found* is the share of all labelled values that it has, right
+  or wrong; the rest is *missed*. Unweighted.
 - **Detectability**: probability that an error of a given size is
   detectable, as a function of n and reported decimals.
