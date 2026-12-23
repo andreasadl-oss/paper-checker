@@ -96,7 +96,8 @@ def test_the_form_of_each_quantity_is_decided_in_code_from_the_places_that_pass(
     # "0.91" is not asked of the inventory unless the model points to it): absent.
     assert forms == {"two_by_two": "supplement", "sens_spec": "text", "sens_spec_ci": "image",
                      "group_sizes": "text", "auc": "absent", "summary_order": "absent", "sd_range": "absent",
-                     **dict.fromkeys(TEST_QUANTITIES, "absent"), "regression": "absent"}
+                     **dict.fromkeys(TEST_QUANTITIES, "absent"), "regression": "absent",
+                     "grim_percentage": "absent"}
     assert [p.found for p in inv.quantities["sens_spec"].places] == ["86%", "90%"]
     assert inv.quantities["sens_spec"].image_tables == ["t2"]
     assert inv.quantities["two_by_two"].supplements == ["sup1"]
@@ -159,6 +160,16 @@ def test_regression_rows_are_a_quantity_of_their_own(tmp_path):
     assert inv.quantities["regression"].form == "table"
     assert [p.found for p in inv.quantities["regression"].places] == ["B = 0.693", "0.52"]
     assert inv.printed("regression") is True
+
+
+def test_counts_with_percentages_are_a_quantity_of_their_own(tmp_path):
+    # Issue #49: frequencies.xml prints "45 (30.0)" under "Cases (n = 150), n (%)".
+    answer = {"grim_percentage": [{"text": "45 (30.0)", "source": {"kind": "cell", "table": "t1", "row": 2, "col": 1}}]}
+    inv = take_inventory(document("frequencies.xml"), model=Canned(answer).model, cache_dir=tmp_path)
+    assert inv.quantities["grim_percentage"].form == "table"
+    # What only the rules read is not stored with an inventory's places.
+    (place,) = inv.quantities["grim_percentage"].places
+    assert place.context is None and place.around is None
 
 
 def test_a_roc_curve_without_printed_values_is_counted_only_without_2x2_cells_and_sens_spec(tmp_path):
@@ -279,7 +290,7 @@ def test_a_corpus_inventory_writes_one_file_per_paper_and_counts_them(papers, tm
             "summary_order": {"table": 0, "text": 0, "image": 0, "supplement": 0, "absent": 2},
             "sd_range": {"table": 0, "text": 0, "image": 0, "supplement": 0, "absent": 2},
             **{q: {"table": 0, "text": 0, "image": 0, "supplement": 0, "absent": 2}
-               for q in TEST_QUANTITIES + ("regression",)},
+               for q in TEST_QUANTITIES + ("regression", "grim_percentage")},
         },
         "statements": {"scale_range": 1, "integer_scoring": 1, "binary_counts": 0, "categories": 0},
         "figures": {"roc": 2, "scatter": 1, "flow-diagram": 1, "other": 1},

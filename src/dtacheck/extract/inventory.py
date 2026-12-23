@@ -47,7 +47,7 @@ ModelArg = Any
 QuantityName = Literal[
     "two_by_two", "sens_spec", "sens_spec_ci", "group_sizes", "auc", "summary_order", "sd_range",
     "independent_t", "paired_t", "one_way_anova", "chi_squared", "f_to_p", "z_or_q", "statistic_to_p",
-    "regression",
+    "regression", "grim_percentage",
 ]
 QUANTITIES: tuple[str, ...] = get_args(QuantityName)
 # Statements the rule-declared checks (#49) would need.
@@ -85,6 +85,7 @@ class InventoryOutput(_Model):
     z_or_q: list[Printed] = Field(default_factory=list)
     statistic_to_p: list[Printed] = Field(default_factory=list)
     regression: list[Printed] = Field(default_factory=list)
+    grim_percentage: list[Printed] = Field(default_factory=list)
     scale_range: list[Printed] = Field(default_factory=list)
     integer_scoring: list[Printed] = Field(default_factory=list)
     binary_counts: list[Printed] = Field(default_factory=list)
@@ -130,6 +131,8 @@ Quantities (one entry per table or paragraph that prints it is enough):
   p value ("t(28) = 2.20, p = .036").
 - regression: a regression coefficient (B, or an odds ratio from a logistic model) printed
   with its standard error, its test statistic (t, z, Wald) or its p value.
+- grim_percentage: a count of participants printed with its percentage, the size of the
+  group printed too ("45 (30.0)" under "Cases (n = 150), n (%)").
 
 Statements (one entry per place):
 - scale_range: the possible range of a scale or score ("ranges from 0 to 20").

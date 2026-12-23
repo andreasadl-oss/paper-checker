@@ -92,3 +92,114 @@ def test_a_verified_cell_keeps_what_the_table_says_around_it():
     assert women.around.notes == ("Characteristics of the participants.",)
     text = v.frequencies[6].percentage[1]
     assert text.context.startswith("Diabetes was") and text.around is None
+
+
+# --- The mapper (the rules' own tests: tests/test_rules.py) ------------------------------------
+
+from dtacheck.pipeline.mapper import Call, map_record  # noqa: E402
+
+
+def test_one_call_per_declared_row():
+    units = {u.item: u for u in map_record(verify(record(), document())).units}
+    assert list(units) == [f"f{k}" for k in range(1, 16)]
+    # 85 = 45 + 40, the row total; 250 = 150 + 100, the whole sample.
+    assert units["f1"].values == {"percentage": "30.0%", "count": 45, "n": 150, "denominators": [85, 250],
+                                  "binary_data": True}
+    assert units["f7"].values == {"percentage": "29.0%", "count": 45, "max_n": 150, "denominators": [250],
+                                  "binary_data": True}
+    assert units["f7"].declaration_source == "rule" and units["f7"].scales == {"percentage": "stated"}
+    assert units["f7"].label == ("f7 | percentage: t1[5,1], r1 | percentage_scale: t1[0,1] | count: t1[5,1]"
+                                 " | n: t1[0,1]")
+    assert {k: units[k].not_declared.blocker for k in units if not isinstance(units[k], Call)} == {
+        "f13": "other-denominator", "f14": "other-denominator", "f15": "no-count"}
+
+
+def test_a_small_percentage_without_its_sign_is_an_input_error_as_everywhere():
+    # 1 (0.7) under "n (%)": 0.7% or a proportion, never guessed (#66).
+    xml = (FIXTURES / "jats" / "frequencies.xml").read_text().replace("45 (29.0)", "1 (0.7)")
+    d = raw()
+    d["frequencies"][6].update(count=[{**d["frequencies"][6]["count"][0], "text": "1"}],
+                               percentage=[{**d["frequencies"][6]["percentage"][0], "text": "0.7"}])
+    (u,) = [u for u in map_record(verify(record(d), parse_jats(xml.encode()))).units if u.item == "f7"]
+    assert (u.reason, u.scale) == ("input-error", True)
+
+
+# --- The runner and the corpus summary ------------------------------------------------------
+
+import shutil  # noqa: E402
+
+from dtacheck.pipeline.runner import run_corpus  # noqa: E402
+
+
+def units(rows: int):
+    return {"papers": 1 if rows else 0, "frequencies": rows, "calls": rows}
+
+
+@pytest.fixture
+def corpus(tmp_path):
+    records, papers = tmp_path / "records", tmp_path / "papers"
+    records.mkdir()
+    papers.mkdir()
+    shutil.copy(FIXTURES / "records" / "frequencies.json", records)
+    shutil.copy(FIXTURES / "jats" / "frequencies.xml", papers / "PMC0000049.xml")
+    return records, papers, tmp_path / "out"
+
+
+def test_corpus_summary_counts_grim_percentage(corpus):
+    s = run_corpus(*corpus)["checks"]["grim-percentage"]
+    assert s == {
+        "declaration_source": "rule",
+        "present": None,
+        "extraction_failures": {"absent": 0, "no-such-target": 0, "not-body": 0, "image-table": 0, "duplicate": 0,
+                                "not-a-scale": 0},
+        "extracted": units(15),
+        "not_mapped": {"input-error": units(0), "occurrences-differ": units(0), "not-declared": units(3),
+                       "depends-on-occurrence": units(0)},
+        "variant_groups": {"agree": units(0), "depends-on-occurrence": units(0)},
+        "mapped": units(12),
+        "input_errors": units(0),
+        "results": units(12),
+        "checked": units(12),
+        "tiers": {"infeasible": units(2), "unusual_rounding": units(0), "feasible": units(10),
+                  "not_checkable": units(0)},
+        "notes": {},
+        "flags": units(2),
+        "rules": {"n-percent": units(8), "n-percent-complete": units(4)},
+        "not_declared_by": {"other-denominator": units(2), "no-count": units(1)},
+        "scale": {"values": {"sign": 0, "stated": 12, "guess": 0}, "input_errors": units(0),
+                  "scale-not-covering": {"papers": 0, "frequencies": 0, "occurrences": 0}},
+    }
+
+
+def test_per_paper_results(corpus):
+    _, _, out = corpus
+    run_corpus(*corpus)
+    doc = json.loads((out / "frequencies.json").read_text())
+    assert [r["item"] for r in doc["results"] if r["tier"] == "infeasible"] == ["f3", "f7"]
+    f3 = next(r for r in doc["results"] if r["item"] == "f3")
+    assert f3["declaration_source"] == "rule"
+    assert f3["declaration"] == {
+        "rule": "n-percent-complete",
+        "places": {"n (%)": ["t1[0,1]"], "cell": ["t1[3,1]"], "n": ["t1[0,1]"],
+                   "n confirmed by": ["t1[2,1]", "t1[6,1]"], "categories adding up to n": ["t1[2,1]", "t1[3,1]"]}}
+    assert doc["not_mapped"][2] == {
+        "item": "f15", "check": "grim-percentage", "metric": None, "reason": "not-declared", "fields": [],
+        "detail": "the percentage is printed without its count", "rule": "n-percent", "blocker": "no-count"}
+    # f7's and f8's percentages are each printed twice, and agree.
+    agreement = doc["occurrence_agreement"]
+    assert (agreement["several"], agreement["agree"]) == (2, 2)
+
+
+def test_present_from_the_inventory(corpus, tmp_path):
+    from dtacheck.extract.inventory import QUANTITIES, STATEMENTS
+    from dtacheck.pipeline.inventory import Inventory
+    inv = Inventory.model_validate({
+        "document": "PMC0000049", "tables": {"markup": ["t1", "t2"], "image": []}, "supplements": [], "figures": [],
+        "quantities": {q: {"form": "table" if q == "grim_percentage" else "absent"} for q in QUANTITIES},
+        "statements": {s: [] for s in STATEMENTS},
+        "llm": {"key": {"model": "test:fake", "prompt_sha": "p", "document_sha": "d"}, "request": {},
+                "model_reported": None, "cached": True}})
+    (tmp_path / "inventory").mkdir()
+    (tmp_path / "inventory" / "PMC0000049.json").write_text(inv.model_dump_json())
+    s = run_corpus(*corpus, inventory=tmp_path / "inventory")
+    assert s["checks"]["grim-percentage"]["present"] == {"papers": 1}
