@@ -780,12 +780,14 @@ supplements and figures (ROC curve, scatter plot, flow diagram, other,
 from their labels and captions; no image is read) come from the JATS
 structure; where the check inputs (2×2 cells, sensitivity and
 specificity, their CIs, group sizes, AUC, Table 1 summaries, test
-statistics, regression rows, counts with percentages) and the statements the
-rule-declared checks need are printed comes from a separate LLM call
+statistics, regression rows, counts with percentages, results at several
+cutoffs) and the statements the rule-declared checks need are printed comes from a separate LLM call
 with its own prompt, each place checked like provenance, the form
 (table, text, only an image, only a supplement, absent) decided in code.
 Inventories go under `data/private/pipeline/inventory/`; given to the
-runner with `--inventory`, they fill each check's `present` count and add
+runner with `--inventory`, they fill each check's `present` count (over the
+papers with both an inventory and a record; the others are listed with the
+reason), count what was extracted though the inventory missed it, and add
 the inventory's counts to the corpus summary, among them the papers with
 a ROC curve that print neither 2×2 cells nor a sensitivity or
 specificity.

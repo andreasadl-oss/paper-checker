@@ -55,10 +55,14 @@ calls; for cutoff-table (#49), papers, cutoff_sets (comparisons that differ
 only in their cutoff) and calls (each set one):
 
     present        from the inventory (#47), if one is given: papers whose
-                   inventory finds the check's inputs printed in the body
-                   (table or text); papers only, the inventory has no
-                   comparisons; null without an inventory, and for
-                   cutoff-table (it does not record several cutoffs)
+                   inventory finds the check's inputs printed (table or
+                   text), with the statement its rule needs, if any; papers
+                   only, the inventory has no comparisons; null without one
+    extracted_not_present
+                   units extracted in a paper where they are not `present`:
+                   the inventory's own misses. Units that lack an input or
+                   a declaration are left out, since the inventory asks for
+                   all a check needs. Null without an inventory
     extracted      units with a value that passed the provenance check
     not_mapped     per reason the check can have: input-error, occurrences-differ,
                    missing-group-size (two-by-two, sens-spec-ci), missing-input
@@ -94,6 +98,15 @@ only in their cutoff) and calls (each set one):
                    (papers, comparisons, occurrences); never an extraction
                    failure. Only for the checks on comparisons and
                    frequency rows: the others have no proportion field
+
+**Which papers** (#47, decided 2026-12-23). With inventories, every count
+from the records is over the same papers, so present, extracted, checked and
+the tiers share one denominator: those with both a paper record that was read
+and a usable inventory (`papers.counted`). A paper that misses either is in
+`left_out`, with the reason: `no-usable-record` (none, or in `not_read`),
+`no-inventory`, or `unusable-inventory` (the LLM's answer failed the schema).
+Its own result file is still written. The `inventory` section counts every
+inventory given.
 
 **Counting flags** (#49, #68; decided 2026-12-23). Each check counts its own
 flags (above). The headline, `flags`, counts over all checks the `papers`
@@ -430,10 +443,10 @@ def _count_units(units: Iterable[Unit], level: str = "comparisons") -> dict[str,
 
 
 # The inventory's quantities (#47) that count as a check's inputs present.
-# None for cutoff-table: it does not record whether there are several cutoffs.
 _PRESENT = {
     "two-by-two": ("two_by_two", "sens_spec"),
     "sens-spec-ci": ("sens_spec_ci",),
+    "cutoff-table": ("cutoff_tables",),
     "summary-order": ("summary_order",),
     "sd-range": ("sd_range",),
     "sd-or-se": ("mean_sd",),
@@ -447,21 +460,22 @@ _PRESENT = {
     "z-or-q": ("z_or_q",),
     "statistic-to-p": ("statistic_to_p",),
     "regression": ("regression",),
-    "grim-percentage": ("grim_percentage",),
+    "grim-percentage": ("counts_with_percentages",),
 }
-# The statement a check's rule needs too, for its inputs to be present.
-_PRESENT_STATED = {"sd-or-se": "scale_range", "grim": "integer_scoring", "grimmer": "integer_scoring"}
+# The statements one of which a check's rule needs too, for its inputs to be present.
+_PRESENT_STATED = {"sd-or-se": ("scale_range", "eligibility_limits"),
+                   "grim": ("integer_scoring",), "grimmer": ("integer_scoring",)}
+# Why a unit does not have all the check needs, so the inventory need not have it.
+_LACKING = ("missing-group-size", "missing-input", "not-declared")
 
 
-def _present(check: str, inventories: list[Inventory] | None) -> dict[str, int] | None:
-    if inventories is None or check not in _PRESENT:
-        return None
+def _is_present(check: str, inventory: Inventory) -> bool:
     stated = _PRESENT_STATED.get(check)
-    return {"papers": sum(1 for i in inventories if any(i.printed(q) for q in _PRESENT[check])
-                          and (stated is None or i.statements is not None and bool(i.statements[stated])))}
+    return any(inventory.printed(q) for q in _PRESENT[check]) and (
+        stated is None or any((inventory.statements or {}).get(s) for s in stated))
 
 
-def _check_summary(check: str, runs: list[PaperRun], inventories: list[Inventory] | None = None) -> dict[str, object]:
+def _check_summary(check: str, runs: list[PaperRun], inventories: dict[str, Inventory] | None = None) -> dict[str, object]:
     def unit(run: PaperRun, obj: Call | Unmapped | VariantGroup) -> Unit:
         return (run.name, obj.item, obj.metric)
 
@@ -480,15 +494,21 @@ def _check_summary(check: str, runs: list[PaperRun], inventories: list[Inventory
     made = [c for run in runs for c in run.mapped.all_calls if c.check == check]
     scale_errors = [(run, u) for run in runs for u in _scale_errors(run.mapped) if u.check == check]
     not_covering = [(run.name, c) for run in runs for c, f, _ in run.mapped.scale_not_covering if _takes(check, f)]
+    extracted = calls + depends + unmapped
+    present = None if inventories is None else {
+        run.name for run in runs if _is_present(check, inventories[run.record.document])}
     notes: dict[str, set[Unit]] = {}
     for run, c, o in results:
         for code in {n.code for n in o.result.notes}:
             notes.setdefault(code, set()).add(unit(run, c))
     summary: dict[str, object] = {
         "declaration_source": DECLARATION_SOURCE[check],
-        "present": _present(check, inventories),
+        "present": None if present is None else {"papers": len(present)},
+        "extracted_not_present": None if present is None else _count(
+            unit(r, u) for r, u in extracted
+            if r.name not in present and not (isinstance(u, Unmapped) and u.reason in _LACKING)),
         "extraction_failures": {r: sum(f.reason == r for f in failures) for r in REASONS},
-        "extracted": _count([unit(r, c) for r, c in calls] + [unit(r, u) for r, u in unmapped + depends]),
+        "extracted": _count(unit(r, u) for r, u in extracted),
         "not_mapped": {
             **{reason: _count(unit(r, u) for r, u in unmapped if u.reason == reason)
                for reason in _NOT_MAPPED[check]},
@@ -572,13 +592,29 @@ def _abstract_summary(runs: list[PaperRun]) -> dict[str, object]:
 def summarise(runs: list[PaperRun], not_read: list[dict[str, str]],
               inventories: list[Inventory] | None = None) -> dict[str, object]:
     """The corpus summary of the papers run, and of the records not read;
-    with the inventories (#47) if given."""
+    with the inventories (#47) if given, over the papers that have both."""
+    papers = {"records": len(runs) + len(not_read), "read": len(runs), "not_read": len(not_read)}
+    by_document = None if inventories is None else {i.document: i for i in inventories}
+    left_out: list[dict[str, str]] = []
+    if by_document is not None:
+        read = {run.record.document for run in runs}
+        for document in sorted(read | set(by_document)):
+            if document not in read:
+                left_out.append({"paper": document, "reason": "no-usable-record"})
+            elif document not in by_document:
+                left_out.append({"paper": document, "reason": "no-inventory"})
+            elif by_document[document].quantities is None:
+                left_out.append({"paper": document, "reason": "unusable-inventory"})
+        out = {paper["paper"] for paper in left_out}
+        runs = [run for run in runs if run.record.document not in out]
+        papers["counted"] = len(runs)
     failures = [f for run in runs for f in run.record.failures]
     flagged = [run.flagged_items() for run in runs]
     return {
         "summary_version": SUMMARY_VERSION,
-        "papers": {"records": len(runs) + len(not_read), "read": len(runs), "not_read": len(not_read)},
-        "present_from": ("the inventory (#47): papers whose inputs are printed in the body"
+        "papers": papers,
+        "left_out": left_out,
+        "present_from": ("the inventory (#47): papers whose inputs are printed in the abstract or the body"
                          if inventories is not None else "no inventory given: every 'present' is null"),
         "extraction_failures": {
             "papers": sum(1 for run in runs if run.record.failures),
@@ -586,7 +622,7 @@ def summarise(runs: list[PaperRun], not_read: list[dict[str, str]],
             "by_reason": {r: sum(f.reason == r for f in failures) for r in REASONS},
         },
         "flags": {"papers": sum(1 for items in flagged if items), "items": sum(map(len, flagged))},
-        "checks": {check: _check_summary(check, runs, inventories) for check in CHECKS},
+        "checks": {check: _check_summary(check, runs, by_document) for check in CHECKS},
         "inventory": None if inventories is None else summarise_inventories(inventories),
         "occurrence_agreement": _agreement_summary(runs),
         "abstract_and_body": _abstract_summary(runs),
@@ -600,8 +636,8 @@ def run_corpus(records: Path, papers: Path, out: Path = DEFAULT_OUT, inventory: 
     """Run every `*.json` record in `records` against `papers/<document>.xml`;
     write `<record>.json` per paper and `summary.json` under `out`; return
     the summary. `inventory` is a directory of stored inventories
-    (`python -m dtacheck.pipeline.inventory`), counted over every paper
-    it holds, with or without a record. A record that cannot be read, or whose document is
+    (`python -m dtacheck.pipeline.inventory`): the summary then counts the
+    papers with both a record and an inventory. A record that cannot be read, or whose document is
     missing or does not match, is listed as not read."""
     runs: list[PaperRun] = []
     not_read: list[dict[str, str]] = []

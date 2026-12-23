@@ -149,7 +149,7 @@ def test_corpus_summary_counts_grim_percentage(corpus):
     s = run_corpus(*corpus)["checks"]["grim-percentage"]
     assert s == {
         "declaration_source": "rule",
-        "present": None,
+        "present": None, "extracted_not_present": None,
         "extraction_failures": {"absent": 0, "no-such-target": 0, "image-table": 0, "duplicate": 0,
                                 "not-a-scale": 0},
         "extracted": units(15),
@@ -195,7 +195,7 @@ def test_present_from_the_inventory(corpus, tmp_path):
     from dtacheck.pipeline.inventory import Inventory
     inv = Inventory.model_validate({
         "document": "PMC0000049", "tables": {"markup": ["t1", "t2"], "image": []}, "supplements": [], "figures": [],
-        "quantities": {q: {"form": "table" if q == "grim_percentage" else "absent"} for q in QUANTITIES},
+        "quantities": {q: {"form": "table" if q == "counts_with_percentages" else "absent"} for q in QUANTITIES},
         "statements": {s: [] for s in STATEMENTS},
         "llm": {"key": {"model": "test:fake", "prompt_sha": "p", "document_sha": "d"}, "request": {},
                 "model_reported": None, "cached": True}})

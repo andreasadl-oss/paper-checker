@@ -97,7 +97,8 @@ def test_the_form_of_each_quantity_is_decided_in_code_from_the_places_that_pass(
     assert forms == {"two_by_two": "supplement", "sens_spec": "text", "sens_spec_ci": "image",
                      "group_sizes": "text", "auc": "absent", "summary_order": "absent", "sd_range": "absent",
                      **dict.fromkeys(TEST_QUANTITIES, "absent"), "regression": "absent",
-                     "grim_percentage": "absent", "mean_sd": "absent"}
+                     "counts_with_percentages": "absent", "mean_sd": "absent",
+                     "cutoff_tables": "absent"}
     assert [p.found for p in inv.quantities["sens_spec"].places] == ["86%", "90%"]
     assert inv.quantities["sens_spec"].image_tables == ["t2"]
     assert inv.quantities["two_by_two"].supplements == ["sup1"]
@@ -106,7 +107,7 @@ def test_the_form_of_each_quantity_is_decided_in_code_from_the_places_that_pass(
     ]
     assert {s: [p.found for p in ps] for s, ps in inv.statements.items()} == {
         "scale_range": ["ranges from 0 to 20"], "integer_scoring": ["each scored 0, 1 or 2"],
-        "binary_counts": [], "categories": [],
+        "eligibility_limits": [],
     }
 
 
@@ -164,12 +165,32 @@ def test_regression_rows_are_a_quantity_of_their_own(tmp_path):
 
 def test_counts_with_percentages_are_a_quantity_of_their_own(tmp_path):
     # Issue #49: frequencies.xml prints "45 (30.0)" under "Cases (n = 150), n (%)".
-    answer = {"grim_percentage": [{"text": "45 (30.0)", "source": {"kind": "cell", "table": "t1", "row": 2, "col": 1}}]}
+    answer = {"counts_with_percentages": [{"text": "45 (30.0)", "source": {"kind": "cell", "table": "t1", "row": 2, "col": 1}}]}
     inv = take_inventory(document("frequencies.xml"), model=Canned(answer).model, cache_dir=tmp_path)
-    assert inv.quantities["grim_percentage"].form == "table"
+    assert inv.quantities["counts_with_percentages"].form == "table"
     # What only the rules read is not stored with an inventory's places.
-    (place,) = inv.quantities["grim_percentage"].places
+    (place,) = inv.quantities["counts_with_percentages"].places
     assert place.context is None and place.around is None
+
+
+def test_cutoff_tables_and_eligibility_limits(tmp_path):
+    # Issue #47: cutoff_subgroup.xml's Table 2 prints a sensitivity per
+    # cutoff; "each scored 0, 1 or 2" stands in for any statement's place.
+    doc = document("cutoff_subgroup.xml")
+    cell = doc.table("t2").cell(1, 1)
+    answer = {"cutoff_tables": [{"text": cell.text, "source": {"kind": "cell", "table": "t2", "row": 1, "col": 1}}]}
+    inv = take_inventory(doc, model=Canned(answer).model, cache_dir=tmp_path)
+    assert inv.quantities["cutoff_tables"].form == "table"
+    stated = {"eligibility_limits": [text("m1", "each scored 0, 1 or 2")]}
+    inv = take_inventory(document("inventory.xml"), model=Canned(stated).model, cache_dir=tmp_path)
+    assert [p.found for p in inv.statements["eligibility_limits"]] == ["each scored 0, 1 or 2"]
+
+
+def test_a_quantity_printed_only_in_the_abstract_is_present(tmp_path):
+    # Issue #56: render.xml's abstract (a1) prints "90%", the body does not.
+    inv = take_inventory(document("render.xml"), model=Canned({"sens_spec": [text("a1", "90%")]}).model, cache_dir=tmp_path)
+    assert inv.quantities["sens_spec"].form == "text" and inv.printed("sens_spec")
+    assert inv.quantities["sens_spec"].places[0].abstract
 
 
 def test_a_roc_curve_without_printed_values_is_counted_only_without_2x2_cells_and_sens_spec(tmp_path):
@@ -290,9 +311,9 @@ def test_a_corpus_inventory_writes_one_file_per_paper_and_counts_them(papers, tm
             "summary_order": {"table": 0, "text": 0, "image": 0, "supplement": 0, "absent": 2},
             "sd_range": {"table": 0, "text": 0, "image": 0, "supplement": 0, "absent": 2},
             **{q: {"table": 0, "text": 0, "image": 0, "supplement": 0, "absent": 2}
-               for q in TEST_QUANTITIES + ("regression", "grim_percentage", "mean_sd")},
+               for q in TEST_QUANTITIES + ("regression", "counts_with_percentages", "mean_sd", "cutoff_tables")},
         },
-        "statements": {"scale_range": 1, "integer_scoring": 1, "binary_counts": 0, "categories": 0},
+        "statements": {"scale_range": 1, "integer_scoring": 1, "eligibility_limits": 0},
         "figures": {"roc": 2, "scatter": 1, "flow-diagram": 1, "other": 1},
         "tables_as_images": 2,  # PMC0000470's t2, PMC0000472's t4
         "supplements": 1,

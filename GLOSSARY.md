@@ -120,7 +120,10 @@ decisions, see `README.md` and `docs/adr/`.
   `summary_rules.py`.
 - **Applicability**: share of papers where a check's inputs are present.
   Measured from the inventory (a check's `present` count in the corpus
-  summary: its inputs printed in the body, as table or text).
+  summary: its inputs printed in the abstract or the body, as table or
+  text). Present, extracted and checked count the same papers: those with
+  both a usable inventory and a paper record; the others are listed as left
+  out, with the reason.
 - **Inventory**: for every sampled paper, what it contains, recorded
   apart from extraction and whether or not anything is checked: which
   reported quantities and figure kinds are present (e.g. an empirical or

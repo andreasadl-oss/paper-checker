@@ -7,7 +7,7 @@ JSON result file per paper and `summary.json` go under --out (default
 data/private/pipeline/results, git-ignored: results on real papers stay
 private, ADR 0010, 0011). With --inventory DIR (the per-paper inventories
 of `python -m dtacheck.pipeline.inventory`, #47) the summary also counts
-what is present.
+what is present, over the papers with both a record and an inventory.
 
 A module entry point, not a `dtacheck` subcommand: `dtacheck` is manual
 mode, the public tool; this runs the thesis pipeline over corpus files
@@ -35,6 +35,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     summary = run_corpus(args.records, args.papers, args.out, inventory=args.inventory)
     papers = summary["papers"]
     print(f"{papers['read']} of {papers['records']} records read; results and summary.json in {args.out}")  # type: ignore[index]
+    if "counted" in papers:  # type: ignore[operator]
+        print(f"  {papers['counted']} papers counted, {len(summary['left_out'])} left out "  # type: ignore[index,arg-type]
+              "(no usable inventory or no usable record)")
     print(f"  papers with at least one flag: {summary['flags']['papers']}; "  # type: ignore[index]
           f"flagged items: {summary['flags']['items']}")  # type: ignore[index]
     for check, s in summary["checks"].items():  # type: ignore[attr-defined]

@@ -356,7 +356,7 @@ Example: `tests/fixtures/records/table1.json`, pointing into
   the words say so; otherwise `items` is the number stated, the finer grid.
 - **Counted** per summary in the corpus summary (`papers`, `summaries`,
   `calls`), and in the inventory as `summary_order`, `sd_range` and
-  `mean_sd` (with the statement `scale_range`: the inputs of `sd-or-se`;
+  `mean_sd` (with the statement `scale_range` or `eligibility_limits`: the inputs of `sd-or-se`;
   with `integer_scoring`: those of `grim` and `grimmer`). For the pilot the
   corpus summary also counts the rows whose mean GRIM could fail at the
   printed decimals and n (`checks.grim.mean_could_fail`, ADR 0012),
@@ -503,7 +503,7 @@ agreed on #49).
 - **Counted** per row in the corpus summary (`papers`, `frequencies`,
   `calls`), with the results per rule (`rules`) and the units not declared
   per blocker (`not_declared_by`), and in the inventory as
-  `grim_percentage`.
+  `counts_with_percentages`.
 
 ### Decimal marks and thousands in the checks
 
