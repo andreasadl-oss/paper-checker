@@ -110,7 +110,7 @@ A value printed without its own `%` and below 1 under a stated percent
 under "Prevalence (%)") is an input error, never resolved, alone or beside
 other places: it could be a proportion or a small percentage (decided
 2026-12-23). Only a frequency row's is read as a percentage where its printed
-count and n leave no other reading ("1 (0.7)" of 150; rules.py). So is one without its own `%`
+count and n leave no other reading ("1 (0.7)" of 150), or as 0 in "0 (0.0)" (rules.py). So is one without its own `%`
 that no stated scale covers though one stands in its table row, in a cell
 that is no label (`scale_beside`): it may or may not be about the value.
 Since only a percent is stated, a `%` sign never contradicts

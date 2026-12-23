@@ -52,7 +52,8 @@ out of them: then somebody *is* missing, and rule 1 stands.
 0.7% or a proportion (#66). It is read as 0.7% when only that is possible
 with the printed count: some denominator rule 1 accepts gives it (1/150 =
 0.67%), and none gives the proportion (no 1/d is 0.7). Otherwise it stays an
-input error: "2 (0.1)" may be 2/20.
+input error: "2 (0.1)" may be 2/20. "0 (0.0)" is 0 on either scale, whatever
+the denominator, so it is read too.
 """
 
 from __future__ import annotations
@@ -265,20 +266,25 @@ class Facts:
         return [_Printed(row, cell, counts, ns, share) for cell in cells]
 
     def reads_as_percent(self, row: FrequencyRow[Verified]) -> bool:
-        """Whether a row's bare percentage below 1 can only be a percentage."""
+        """Whether a row's bare percentage below 1 can only be a percentage,
+        or is 0 of a count of 0."""
         return any(p.row.id == row.id and p.share is not None
                    for o in row.count if isinstance(o.source, CellPointer) for p in self.frequencies_in(o.source.table))
 
     def _small(self, p: _Printed) -> Reported | None:
         """The share of a row that prints a bare value below 1 under "n (%)",
-        if only a percentage is possible (the module docstring)."""
+        if only a percentage is possible, or both are 0 (the module docstring)."""
         own = [int(v) for v in printed_values(p.row, "denominator")]
         sizes = p.ns or own
         try:
             (text,) = [read(o.text, "proportion") for o in p.row.percentage]
         except InputError:
             return None
-        if p.count is None or len(sizes) != 1 or not scale_contradicted([text], stated_percent(p.row, "percentage")):
+        if p.count is None or not scale_contradicted([text], stated_percent(p.row, "percentage")):
+            return None
+        if p.count == 0 and Fraction(text) == 0:
+            return Reported(text + "%")
+        if len(sizes) != 1:
             return None
         totals = _totals(p.count, sizes[0], p.cell, self._tables[p.cell.table])
         if isinstance(totals, NotDeclared):

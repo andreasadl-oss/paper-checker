@@ -270,7 +270,9 @@ def test_a_denominator_printed_with_the_count_is_accepted():
     ("3 (0.7)", "input-error"),  # 3/4 = 0.75, an exact half, or truncated; 3/d = 0.7% needs 400 or more
     ("1 (0.9)", "feasible"),  # 1/111 = 0.90%, 39 missing; 1/1 is 1.0
     ("5 (0.9)", "input-error"),  # neither: 5/5 = 1.0, 5/6 = 0.83; 5/527 = 0.95%
-    ("0 (0.0)", "input-error"),  # both
+    ("0 (0.0)", "feasible"),  # 0 on either scale: 0/150 = 0 = 0.0%
+    ("0 (0.4)", "input-error"),  # no share of 0 is 0.4 on either
+    ("5 (0.0)", "input-error"),  # 5/d is 0.0 on neither
     ("1 (0.7%)", "feasible"),  # its own sign, as ever
 ])
 def test_a_small_percentage_is_read_as_one_if_only_that_is_possible(cell, outcome):
@@ -294,6 +296,15 @@ def test_a_small_percentage_counts_among_its_variables_categories():
     assert {d.rule for k, d in declared(CASES, rows).items() if k[0] == "I"} == {"n-percent-complete"}
     rows[-3] = ("- I", ["1 (0.9)"])
     assert outcomes(CASES, rows)["I/1"] == "infeasible"
+
+
+def test_an_empty_category_counts_among_its_variables_categories():
+    # 0 + 45 + 105 = 150: nobody is missing, so 45/150 = 30.0% is the only
+    # share, and 45 (31.2), which is 45/144, no longer fits.
+    rows = [*OTHERS, ("Stage",), ("- I", ["0 (0.0)"]), ("- II", ["45 (30.0)"]), ("- III", ["105 (70.0)"])]
+    assert {d.rule for k, d in declared(CASES, rows).items() if k[0] == "I"} == {"n-percent-complete"}
+    rows[-2] = ("- II", ["45 (31.2)"])
+    assert outcomes(CASES, rows)["II/1"] == "infeasible"
 
 
 # --- Count and percentage in separate columns --------------------------------------------------

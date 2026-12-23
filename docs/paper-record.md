@@ -505,8 +505,9 @@ examples agreed on #49).
   percentage when only that is possible with the printed count: "1 (0.7)"
   with n = 150 is 0.7%, since 1/150 = 0.67% and no 1/d is 0.7. The
   denominators are rule 1's: any number from the count up to n, a row total,
-  the whole sample. "2 (0.1)" (2/20 = 0.1) and "0 (0.0)" stay input errors,
-  as for every other stated percent.
+  the whole sample. "2 (0.1)" (2/20 = 0.1) stays an input error, as for every
+  other stated percent. "0 (0.0)" is 0 on either scale, so it is read, and
+  such a category counts when a variable's categories are added up (rule 2).
 - **What the table says around a cell**: a verified occurrence keeps the
   whole text it was found in (`context`), and one in a body cell its column
   headers, row labels, the headings above, the table's caption and
