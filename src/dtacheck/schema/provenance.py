@@ -15,6 +15,13 @@ otherwise it is dropped as `not-a-scale`. An occurrence in a cell keeps
 the slots the cell covers (`slots`, spans included) and whether it is a
 header or a row label (`header`, `row_label`), so the mapper can tell
 which values a header's scale covers.
+
+Every occurrence also keeps the whole text it was found in (`context`),
+and one in a cell what the table says around that cell (`around`): the
+headers above it, its row's labels, the headings above its row, the table's
+caption and footnotes. The rules that derive a declaration (issue #49,
+pipeline/rules.py) read these words themselves, so a word that stops a rule
+is seen whether or not the extractor copied it.
 """
 
 from __future__ import annotations
@@ -24,13 +31,14 @@ from typing import Literal
 
 from pydantic import Field, model_validator
 
-from dtacheck.adapters.jats import Document
+from dtacheck.adapters.jats import Document, Table
 from dtacheck.schema.record import (
     SCALE_FIELDS,
     CaptionPointer,
     CellPointer,
     Comparison,
     FigureCaptionPointer,
+    FrequencyRow,
     HypothesisTest,
     Item,
     PaperRecord,
@@ -45,7 +53,7 @@ from dtacheck.schema.record import (
 )
 
 __all__ = [
-    "REASONS", "Failure", "Reason", "Verified", "VerifiedRecord", "check_occurrence", "normalise", "place",
+    "REASONS", "Failure", "Reason", "TableContext", "Verified", "VerifiedRecord", "check_occurrence", "normalise", "place",
     "states_percent", "verify",
 ]
 
@@ -143,6 +151,20 @@ def states_percent(printed: str) -> bool:
     return bool(_STATES_PERCENT.search(normalise(printed)))
 
 
+class TableContext(_Model):
+    """What a table says around one of its body cells, read from the
+    document, not from the extractor."""
+    # The headers above the cell's columns, top to bottom; a cell above it in
+    # the body that is a header or prints "n =" is one too.
+    column_headers: tuple[str, ...] = ()
+    row_labels: tuple[str, ...] = ()  # the leading label cells of its row
+    # Each heading above its row: a body row with nothing outside its label
+    # columns ("Sex" above "Women" and "Men"), as (row, text), top to bottom.
+    headings: tuple[tuple[int, str], ...] = ()
+    notes: tuple[str, ...] = ()  # the caption and the footnotes, empty ones left out
+    footnotes: tuple[str, ...] = ()  # ids of the footnotes the cell or its row's labels cite
+
+
 class Verified(Printed):
     """An occurrence found where its pointer says: `found` is exactly what
     the target has at [start, end), offsets into the text of the cell,
@@ -159,14 +181,18 @@ class Verified(Printed):
     # stub; `Table.label_columns`). Only these carry a scale to other cells.
     header: bool = False
     row_label: bool = False
+    # The whole text of the cell, paragraph, footnote or caption, and for a
+    # body cell what the table says around it: for the rules (issue #49).
+    context: str | None = None
+    around: TableContext | None = None
 
 
 class Failure(_Model):
     """An extraction failure: an occurrence dropped because it is not where
     its pointer says. `field` names it in its item ("sensitivity",
     "qualifiers[0]"); `source` tells it from the field's other occurrences.
-    `item` is the id of its item (GLOSSARY.md): a comparison, summary (#67), test (#68) or
-    regression row (#69; ids are unique across all four). A cell of a test's table of
+    `item` is the id of its item (GLOSSARY.md): a comparison, summary (#67), test (#68),
+    regression row (#69) or frequency row (#49; ids are unique across all five). A cell of a test's table of
     counts is named `counts[i][j]`."""
     item: str
     field: str
@@ -184,12 +210,14 @@ class VerifiedRecord(_Model):
     summaries: list[Summary[Verified]] = []  # Table 1 rows (issue #67)
     tests: list[HypothesisTest[Verified]] = []  # hypothesis tests (issue #68)
     regressions: list[RegressionRow[Verified]] = []  # regression rows (issue #69)
+    frequencies: list[FrequencyRow[Verified]] = []  # frequency rows (issue #49)
     failures: list[Failure] = []
 
     @property
     def groups(self) -> list[Item]:
-        """The comparisons, summaries, tests and regression rows, in that order."""
-        return [*self.comparisons, *self.summaries, *self.tests, *self.regressions]
+        """The comparisons, summaries, tests, regression rows and frequency
+        rows, in that order."""
+        return [*self.comparisons, *self.summaries, *self.tests, *self.regressions, *self.frequencies]
 
     @model_validator(mode="after")
     def _distinct(self) -> VerifiedRecord:
@@ -218,7 +246,7 @@ class VerifiedRecord(_Model):
 
     def values(self) -> dict[str, dict[str, list[Verified]]]:
         """The verified occurrences per item id (a comparison's, summary's,
-        test's or regression row's) and field
+        test's, regression row's or frequency row's) and field
         (fields with none left out; qualifiers aside). For the mappers (#46)
         and for comparing a value's occurrences with each other."""
         return {c.id: c.values() for c in self.groups}
@@ -251,6 +279,36 @@ def _target(source: Pointer, doc: Document) -> str | Reason:
         return "no-such-target"
 
 
+_N_EQUALS = re.compile(r"\b[nN]\s*=\s*\d")
+
+
+def _around(table: Table, row: int, col: int) -> TableContext | None:
+    """What the table says around a body cell (None for a header)."""
+    if row < table.header_rows:
+        return None
+    labels = table.label_columns()
+
+    def heading(r: int) -> str:
+        # Empty unless the row prints only labels, or one cell across it.
+        cells = [c for c in table.row(r) if c.text]
+        if cells and (len(cells) == 1 or all(c.col < labels for c in cells)) and cells[0].col == 0:
+            return " ".join(c.text for c in cells)
+        return ""
+
+    cell = table.cell(row, col)
+    columns = range(cell.col, cell.col + cell.colspan)
+    headers = [h for c in columns for h in table.column_headers(c)]
+    headings = [(r, text) for r in range(table.header_rows, cell.row) if (text := heading(r))]
+    for r in range(table.header_rows, cell.row):
+        headers += [c.text for c in table.row(r) if c.col + c.colspan > cell.col >= max(c.col, labels)
+                    and (c.header or _N_EQUALS.search(c.text)) and not heading(r)]
+    own = [c for c in table.row(row) if c.col + c.colspan <= labels and c.col < cell.col]
+    return TableContext(
+        column_headers=tuple(dict.fromkeys(headers)), row_labels=tuple(c.text for c in own if c.text),
+        headings=tuple(headings), notes=tuple(t for t in (table.caption, *(f.text for f in table.footnotes)) if t),
+        footnotes=tuple(dict.fromkeys(f for c in (*own, cell) for f in c.footnotes)))
+
+
 def _check(occurrence: Printed, doc: Document, scale: bool = False) -> Verified | Reason:
     target = _target(occurrence.source, doc)
     if target in REASONS:
@@ -261,22 +319,26 @@ def _check(occurrence: Printed, doc: Document, scale: bool = False) -> Verified 
     if scale and not states_percent(occurrence.text):
         return "not-a-scale"
     start, end = span
-    slots, header, row_label = None, False, False
+    slots, header, row_label, around = None, False, False, None
     if isinstance(src := occurrence.source, CellPointer):
         table = doc.table(src.table)
         c = table.cell(src.row, src.col)
         slots = (c.row, c.col, c.rowspan, c.colspan)
         header = c.header or c.row < table.header_rows
         row_label = c.row >= table.header_rows and c.col + c.colspan <= table.label_columns()
+        around = _around(table, c.row, c.col)
     return Verified(text=occurrence.text, source=occurrence.source, start=start, end=end,
-                    found=target[start:end], slots=slots, header=header, row_label=row_label)
+                    found=target[start:end], slots=slots, header=header, row_label=row_label,
+                    context=target, around=around)
 
 
 def check_occurrence(occurrence: Printed, document: Document) -> Verified | Reason:
     """One occurrence checked on its own, as `verify` checks each: the
     verified occurrence, or why it fails. For anything else that points
-    into a document the same way (the inventory, #47)."""
-    return _check(occurrence, document)
+    into a document the same way (the inventory, #47). Its surroundings
+    (`context`, `around`), which only the rules read, are left out."""
+    result = _check(occurrence, document)
+    return result.model_copy(update={"context": None, "around": None}) if isinstance(result, Verified) else result
 
 
 def verify(record: PaperRecord, document: Document) -> VerifiedRecord:
@@ -332,5 +394,6 @@ def verify(record: PaperRecord, document: Document) -> VerifiedRecord:
     summaries = [Summary[Verified].model_validate(checked(s)) for s in record.summaries]
     tests = [HypothesisTest[Verified].model_validate(checked(h)) for h in record.tests]
     regressions = [RegressionRow[Verified].model_validate(checked(b)) for b in record.regressions]
+    frequencies = [FrequencyRow[Verified].model_validate(checked(f)) for f in record.frequencies]
     return VerifiedRecord(document=record.document, comparisons=comparisons, summaries=summaries, tests=tests,
-                          regressions=regressions, failures=failures)
+                          regressions=regressions, frequencies=frequencies, failures=failures)
