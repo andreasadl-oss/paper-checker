@@ -13,6 +13,9 @@ the same way for a fresh call and for a cache hit. One retry is allowed
 for a transport error (HTTP 429 or 5xx) only, and it is recorded; the
 providers' own SDK retries are turned off (`max_retries=0`) so that none
 happens unrecorded.
+
+"claude-code:<model id>" goes to the user's own Claude Code instead
+(`_claude_code`, issue #71); its answer comes back in the same form.
 """
 
 from __future__ import annotations
@@ -98,11 +101,16 @@ class Call:
     settings_sent: dict[str, Any]  # after pydantic-ai's preparation for this model
     output_mode: str | None
     failed_attempts: list[str] = field(default_factory=list)  # transport errors retried
+    library: str = LIBRARY
+    library_version: str = LIBRARY_VERSION
 
 
 def call(model: str | Model, instructions: str, prompt: str, output_type: type,
          settings: Mapping[str, Any] | None) -> Call:
     """One request for structured output, without output retries."""
+    from dtacheck.extract import _claude_code  # it imports Call from here
+    if isinstance(model, str) and model.startswith(_claude_code.PREFIX):
+        return _claude_code.call(model.removeprefix(_claude_code.PREFIX), instructions, prompt, output_type, settings)
     recording = _Recording(infer_model(model) if isinstance(model, str) else model)
     run_settings = {**(settings or {}), "max_retries": 0}
     agent = Agent(recording, output_type=output_type, instructions=instructions, retries=0,

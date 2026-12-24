@@ -29,6 +29,26 @@ request as actually sent (output mode, settings, library version) is
 recorded next to every cached output. Claude Opus 5.5 accepts no
 `temperature`, so reproducibility there rests on the cache.
 
+**Update 2026-12-23 (user decision, #71).** A user brings either an API key
+or their own Claude subscription; nobody runs on somebody else's account.
+`claude-code:<model id>` starts the user's own unmodified `claude` command.
+dtacheck has no login of its own and never reads, stores or passes on Claude
+credentials. Anthropic's terms do not let a third-party tool offer claude.ai
+login or route requests through users' plan credentials; that starting the
+user's own `claude` is allowed is our reading, not something they state.
+
+- Its output is always outside what the thesis validated. The pilot and the
+  thesis run stay on the API, unless the API turns out infeasible (affordable
+  models extract too poorly, or the run costs too much). That is decided
+  before the pilot starts (#52).
+- The instructions are the same text as on the API, but the request is not
+  identical: Claude Code adds the date, the working directory, the account's
+  email and a note on git commits (seen with 2.1.358).
+- Only the model's first answer counts, as on the API. Claude Code would ask
+  again after an answer that fails the schema; `--max-turns 1` prevents it.
+- Effort is pinned to "high", the API's default. Claude Code's own default is
+  "medium", and it is inherited from the session that starts it.
+
 ## Considered Options
 
 - **Vercel AI SDK (TypeScript)**: rejected; a second language adds a

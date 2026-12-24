@@ -768,6 +768,24 @@ more fields differ, no call is made ("occurrences differ"). A record can
 be written as a `paper.toml` that `dtacheck run` accepts, labels pointing
 back to the comparison, the variant, and the places each value was
 printed.
+`extract/` fills those records: `python -m dtacheck.extract PAPERS --model M`
+writes one per paper under `data/private/pipeline/records/`. There are two
+ways to connect an account, always your own:
+
+- **An API key.** `--model anthropic:<model id>` with `ANTHROPIC_API_KEY`
+  set, or `--model mistral:<model id>` with `MISTRAL_API_KEY` set. Each
+  paper is billed.
+- **Your Claude subscription.** Install
+  [Claude Code](https://code.claude.com/docs/en/overview), start `claude`
+  once and log in, then use `--model claude-code:<model id>` (e.g.
+  `claude-code:claude-sonnet-5-6`). dtacheck starts your own `claude`
+  command and never sees your login. If the usage limit stops a run, start
+  the same command again later: papers already read come from the cache.
+
+The subscription route is **outside what the thesis validates** (ADR 0008):
+our instructions replace Claude Code's, but it adds a few lines of its own
+and changes between versions.
+
 `python -m dtacheck.pipeline RECORDS PAPERS` runs a directory of records
 against their JATS documents and writes per-paper JSON results (the
 `--json` schema, each result with its declaration source, ADR 0015) and

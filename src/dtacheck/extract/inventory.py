@@ -210,7 +210,7 @@ def ask(document: Document, *, model: str | Model, settings: Mapping[str, Any] |
     if entry is None:
         c = _llm.call(model, INSTRUCTIONS, user_prompt(document), InventoryOutput, settings)
         request = {"model": key.model, "settings": dict(settings or {}), "settings_sent": c.settings_sent,
-                   "output_mode": c.output_mode, "library": _llm.LIBRARY, "library_version": _llm.LIBRARY_VERSION,
+                   "output_mode": c.output_mode, "library": c.library, "library_version": c.library_version,
                    "failed_attempts": c.failed_attempts}
         entry = {"request": request, "model_reported": c.model_reported, "responses": c.responses}
         cache.store(Path(cache_dir), key, entry)
