@@ -13,7 +13,7 @@ import pytest
 from pydantic_ai.messages import ModelResponse, ToolCallPart
 from pydantic_ai.models.function import FunctionModel
 
-from dtacheck.extract import ModelCallError, _llm, extract
+from dtacheck.extract import ModelCallError, _llm, cache_key, extract
 from test_extract import canned_comparisons, document
 
 OUTPUT = {"comparisons": canned_comparisons("table_and_text.json")}
@@ -110,3 +110,23 @@ def test_the_prompt_says_groups_are_ids_and_not_names():
     from dtacheck.extract.prompt import INSTRUCTIONS
     text = " ".join(INSTRUCTIONS.split())
     assert "never the names of the groups" in text
+
+
+def test_gemini_is_told_to_write_compactly_and_to_link_groups_by_id(google, tmp_path):
+    # Its answers are cut off at 65,536 tokens, and indentation took up to a
+    # third of one; it also wrote groups' names where ids belong.
+    extract(document("table_and_text.xml"), model="gemini:gemini-4-hydrogen", cache_dir=tmp_path)
+    body = json.loads(google.got[0].content)
+    told = " ".join(" ".join(m["content"] for m in body["messages"]).split())
+    assert "no line breaks and no indentation" in told
+    assert "exactly equal to the `id` of an entry in `summaries`" in told
+
+
+def test_what_a_provider_is_told_besides_is_part_of_the_cache_key(monkeypatch):
+    d = document("table_and_text.xml")
+    before = {m: cache_key(d, m).prompt_sha for m in ("gemini:g", "mistral:m", "anthropic:a", "claude-code:a")}
+    assert before["anthropic:a"] == before["claude-code:a"]
+    assert len(set(before.values())) == 3
+    monkeypatch.setattr(_llm, "GEMINI_TEMPLATE", _llm.GEMINI_TEMPLATE + " More.")
+    assert cache_key(d, "gemini:g").prompt_sha != before["gemini:g"]
+    assert cache_key(d, "anthropic:a").prompt_sha == before["anthropic:a"]

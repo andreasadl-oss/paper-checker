@@ -99,7 +99,8 @@ def cache_key(document: Document, model: str | Model, settings: Mapping[str, Any
     """What a cached output is found by: model id, prompt hash (instructions
     + output schema), document hash (the rendered document), and the
     sampling settings as passed (canonical JSON; None is {})."""
-    return CacheKey(model=_llm.model_id(model), prompt_sha=prompt_sha(), document_sha=document_sha(document),
+    return CacheKey(model=_llm.model_id(model), prompt_sha=_llm.prompt_sha(model, prompt_sha()),
+                    document_sha=document_sha(document),
                     settings=cache.canonical_settings(settings))
 
 

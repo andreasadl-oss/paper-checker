@@ -185,7 +185,8 @@ def user_prompt(document: Document) -> str:
 
 
 def cache_key(document: Document, model: str | Model, settings: Mapping[str, Any] | None = None) -> CacheKey:
-    return CacheKey(model=_llm.model_id(model), prompt_sha=prompt_sha(), document_sha=_sha(_render(document)),
+    return CacheKey(model=_llm.model_id(model), prompt_sha=_llm.prompt_sha(model, prompt_sha()),
+                    document_sha=_sha(_render(document)),
                     settings=cache.canonical_settings(settings))
 
 

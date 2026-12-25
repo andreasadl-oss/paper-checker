@@ -33,6 +33,7 @@ os.environ.setdefault("PYDANTIC_AI_NO_BANNER", "1")
 os.environ.setdefault("PYDANTIC_AI_NO_VERSION_CHECK", "1")
 
 import asyncio  # noqa: E402
+import hashlib  # noqa: E402
 import json  # noqa: E402
 import re  # noqa: E402
 from dataclasses import dataclass, field  # noqa: E402
@@ -55,7 +56,7 @@ from pydantic_ai.models.openai import OpenAIChatModel  # noqa: E402
 from pydantic_ai.models.wrapper import WrapperModel  # noqa: E402
 from pydantic_ai.providers.openai import OpenAIProvider  # noqa: E402
 
-__all__ = ["LIBRARY", "LIBRARY_VERSION", "Call", "ModelCallError", "call", "model_id", "output_payload"]
+__all__ = ["LIBRARY", "LIBRARY_VERSION", "Call", "ModelCallError", "call", "model_id", "output_payload", "prompt_sha"]
 
 LIBRARY = "pydantic-ai-slim"
 LIBRARY_VERSION = version(LIBRARY)
@@ -66,6 +67,19 @@ TRANSPORT_RETRY_WAIT = 10.0
 GEMINI = "gemini:"
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/openai/"
 GEMINI_TIMEOUT = 1800.0  # seconds for one paper; the trial's took up to 10 minutes
+# Compact, because an answer is cut off at 65,536 tokens and indentation took
+# up to a third of one. The ids are repeated here, next to the schema: in the
+# trial the instructions alone did not keep names out of `groups`.
+GEMINI_TEMPLATE = """
+Always respond with a JSON object that's compatible with this schema:
+
+{schema}
+
+Write it compactly, on one line: no line breaks and no indentation, and leave out empty
+lists the schema does not require. If you are asked for items with ids, number them as told above
+("c1", "s1", "h1", "b1", "f1"), and every entry of a test's `groups` is exactly equal to the `id` of an entry in `summaries`, such as "s1"; never a group's name.
+Don't include any text or Markdown fencing before or after.
+"""
 
 
 class ModelCallError(RuntimeError):
@@ -99,10 +113,18 @@ def _gemini(name: str) -> Model:
 def _asked_for(model: str | Model, output_type: type) -> Any:
     """The output type as this provider has to be asked for it."""
     if isinstance(model, str) and model.startswith(GEMINI):
-        return PromptedOutput(output_type)
+        return PromptedOutput(output_type, template=GEMINI_TEMPLATE)
     if isinstance(model, str) and model.startswith("mistral:"):
         return ToolOutput(output_type, strict=True)
     return output_type
+
+
+def prompt_sha(model: str | Model, sha: str) -> str:
+    """The prompt hash for the cache key: `sha`, of the instructions and the
+    schema, with what this provider's request has besides them."""
+    name = model_id(model)
+    besides = GEMINI_TEMPLATE if name.startswith(GEMINI) else "strict tool" if name.startswith("mistral:") else ""
+    return hashlib.sha256((sha + besides).encode()).hexdigest() if besides else sha
 
 
 def _retryable(e: ModelHTTPError) -> bool:
