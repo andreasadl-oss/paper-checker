@@ -2,9 +2,9 @@
 
 PAPERS holds JATS documents as `<document>.xml`. Each paper's record is
 written as `<document>.json` under --out, where `python -m dtacheck.pipeline`
-reads it. M is "anthropic:<model id>" or "mistral:<model id>" (an API key),
-or "claude-code:<model id>" (your own Claude subscription, through the Claude
-Code you have installed). A run that stops can be started again: papers
+reads it. M is "anthropic:<model id>", "gemini:<model id>" or
+"mistral:<model id>" (an API key), or "claude-code:<model id>" (your own
+Claude subscription, through the Claude Code you have installed). A run that stops can be started again: papers
 already answered come from the cache.
 """
 

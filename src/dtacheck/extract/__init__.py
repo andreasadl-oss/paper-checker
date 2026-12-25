@@ -10,8 +10,8 @@ only copies values with their pointers; it decides no tier and no check
 
 The LLM library (pydantic-ai, ADR 0008) stays behind this interface: no
 module outside `dtacheck.extract` imports it. Callers name the model by a
-string, "provider:model id" (e.g. "mistral:mistral-large-2512" or
-"anthropic:claude-opus-5-5"), or "claude-code:model id" for the user's own
+string, "provider:model id" (e.g. "anthropic:claude-opus-5-5",
+"gemini:gemini-4-hydrogen" or "mistral:mistral-large-4"), or "claude-code:model id" for the user's own
 Claude subscription through their installed Claude Code (issue #71).
 
 Every result names the model and the request as sent, and says whether

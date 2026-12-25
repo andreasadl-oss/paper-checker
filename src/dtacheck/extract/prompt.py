@@ -112,8 +112,9 @@ test is two-sided or one-sided ("two-sided", "one-tailed", also a statement for 
 such as "All tests were two-sided"), the text exactly those words; leave it empty if nothing
 says. paired: every place that states the test is paired or within-subjects ("paired t
 test"). groups: the ids of the summaries whose means and SDs the test compares, in the
-order printed, e.g. ["s1", "s2"] (a list of ids, not occurrences); add those summaries if
-they are not there yet. counts: for a test of a table of counts (chi-squared, Fisher's
+order printed, e.g. ["s1", "s2"] (a list of ids, not occurrences, and never the names of
+the groups: "s1", not "controls"); add those summaries if they are not there yet; leave it
+empty if the paper prints none. counts: for a test of a table of counts (chi-squared, Fisher's
 exact test), the table as printed, a list of rows, each a list of cells, each cell a list
 of occurrences of that count (empty if a count is not printed).
 

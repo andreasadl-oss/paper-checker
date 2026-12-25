@@ -49,6 +49,21 @@ user's own `claude` is allowed is our reading, not something they state.
 - Effort is pinned to "high", the API's default. Claude Code's own default is
   "medium", and it is inherited from the session that starts it.
 
+**Update 2026-12-25 (user decision, after the model trial).** The second
+company's model, which cross-checks Claude's extraction, is **Gemini 4
+Hydrogen**; Mistral Large 4 is the fallback. In the trial Hydrogen agreed with
+Claude Opus 5.6 on far more numbers than Mistral did. That is agreement, not
+accuracy, and a model from another company is less likely to share Claude's
+mistakes.
+
+- `gemini:<model id>` uses Google's OpenAI-style endpoint and the user's own
+  `GEMINI_API_KEY`. Google refuses our schema as a strict one ("too many
+  states"), so the schema goes into the prompt; our own validation is the same.
+- `mistral:<model id>` now asks for a strict output tool: without one no
+  trial paper's answer fitted the schema.
+- The prompt says that a test's `groups` are ids, never the groups' names,
+  which Hydrogen wrote in some papers.
+
 ## Considered Options
 
 - **Vercel AI SDK (TypeScript)**: rejected; a second language adds a

@@ -20,7 +20,7 @@ dtacheck = "dtacheck.cli:console_main"
 dev = ["pytest>=8", "numpy", "scipy>=1.15", "dtacheck[llm]"]
 # The extraction step of the pipeline (extract/; ADR 0008): pydantic-ai, pinned to an
 # exact version because it changes what it sends between releases (spike #40).
-llm = ["pydantic-ai-slim[mistral,anthropic]==2.83.0"]
+llm = ["pydantic-ai-slim[mistral,anthropic,openai]==2.83.0"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

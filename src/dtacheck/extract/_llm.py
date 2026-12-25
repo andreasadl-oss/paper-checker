@@ -16,6 +16,12 @@ happens unrecorded.
 
 "claude-code:<model id>" goes to the user's own Claude Code instead
 (`_claude_code`, issue #71); its answer comes back in the same form.
+"gemini:<model id>" goes to Google's OpenAI-style endpoint (`_gemini`).
+
+How a model is asked for the record depends on the provider (`_asked_for`;
+trial of 2026-12-25): Mistral needs a strict output tool, or its answers do
+not fit the schema; Google refuses our schema as a strict one, so there it
+goes into the prompt.
 """
 
 from __future__ import annotations
@@ -33,7 +39,9 @@ from dataclasses import dataclass, field  # noqa: E402
 from importlib.metadata import version  # noqa: E402
 from typing import Any, Mapping  # noqa: E402
 
-from pydantic_ai import Agent, capture_run_messages  # noqa: E402
+import httpx2  # noqa: E402
+from openai import AsyncOpenAI  # noqa: E402
+from pydantic_ai import Agent, PromptedOutput, ToolOutput, capture_run_messages  # noqa: E402
 from pydantic_ai.exceptions import ModelHTTPError  # noqa: E402
 from pydantic_ai.messages import (  # noqa: E402
     ModelMessage,
@@ -43,7 +51,9 @@ from pydantic_ai.messages import (  # noqa: E402
     ToolCallPart,
 )
 from pydantic_ai.models import Model, ModelRequestParameters, infer_model  # noqa: E402
+from pydantic_ai.models.openai import OpenAIChatModel  # noqa: E402
 from pydantic_ai.models.wrapper import WrapperModel  # noqa: E402
+from pydantic_ai.providers.openai import OpenAIProvider  # noqa: E402
 
 __all__ = ["LIBRARY", "LIBRARY_VERSION", "Call", "ModelCallError", "call", "model_id", "output_payload"]
 
@@ -52,6 +62,10 @@ LIBRARY_VERSION = version(LIBRARY)
 
 # Seconds before the one retry of a transport error.
 TRANSPORT_RETRY_WAIT = 10.0
+
+GEMINI = "gemini:"
+GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/openai/"
+GEMINI_TIMEOUT = 1800.0  # seconds for one paper; the trial's took up to 10 minutes
 
 
 class ModelCallError(RuntimeError):
@@ -64,6 +78,31 @@ def model_id(model: str | Model) -> str:
     if isinstance(model, str):
         return model
     return f"{model.system}:{model.model_name}"
+
+
+def _http_client() -> httpx2.AsyncClient | None:
+    """The transport of `_gemini`: None is the library's own. Tests replace it."""
+    return None
+
+
+def _gemini(name: str) -> Model:
+    """A Gemini model, through the endpoint that takes the key as a bearer
+    token, with the user's own key."""
+    key = os.environ.get("GEMINI_API_KEY")
+    if not key:
+        raise ModelCallError(f"{GEMINI}{name}: no API key; set GEMINI_API_KEY")
+    client = AsyncOpenAI(base_url=GEMINI_URL, api_key=key, max_retries=0, timeout=GEMINI_TIMEOUT,
+                         http_client=_http_client())
+    return OpenAIChatModel(name, provider=OpenAIProvider(openai_client=client))
+
+
+def _asked_for(model: str | Model, output_type: type) -> Any:
+    """The output type as this provider has to be asked for it."""
+    if isinstance(model, str) and model.startswith(GEMINI):
+        return PromptedOutput(output_type)
+    if isinstance(model, str) and model.startswith("mistral:"):
+        return ToolOutput(output_type, strict=True)
+    return output_type
 
 
 def _retryable(e: ModelHTTPError) -> bool:
@@ -111,9 +150,15 @@ def call(model: str | Model, instructions: str, prompt: str, output_type: type,
     from dtacheck.extract import _claude_code  # it imports Call from here
     if isinstance(model, str) and model.startswith(_claude_code.PREFIX):
         return _claude_code.call(model.removeprefix(_claude_code.PREFIX), instructions, prompt, output_type, settings)
-    recording = _Recording(infer_model(model) if isinstance(model, str) else model)
+    if not isinstance(model, str):
+        chosen = model
+    elif model.startswith(GEMINI):
+        chosen = _gemini(model.removeprefix(GEMINI))
+    else:
+        chosen = infer_model(model)
+    recording = _Recording(chosen)
     run_settings = {**(settings or {}), "max_retries": 0}
-    agent = Agent(recording, output_type=output_type, instructions=instructions, retries=0,
+    agent = Agent(recording, output_type=_asked_for(model, output_type), instructions=instructions, retries=0,
                   model_settings=run_settings)  # type: ignore[arg-type]
     with capture_run_messages() as messages:
         try:

@@ -780,8 +780,9 @@ writes one per paper under `data/private/pipeline/records/`. There are two
 ways to connect an account, always your own:
 
 - **An API key.** `--model anthropic:<model id>` with `ANTHROPIC_API_KEY`
-  set, or `--model mistral:<model id>` with `MISTRAL_API_KEY` set. Each
-  paper is billed.
+  set, `--model gemini:<model id>` with `GEMINI_API_KEY` set, or
+  `--model mistral:<model id>` with `MISTRAL_API_KEY` set. Each paper is
+  billed, unless your account has a free tier.
 - **Your Claude subscription.** Install
   [Claude Code](https://code.claude.com/docs/en/overview), start `claude`
   once and log in, then use `--model claude-code:<model id>` (e.g.
