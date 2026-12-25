@@ -43,6 +43,13 @@ way.**
   rounds the reported values conventionally, and fails if the check ever
   flags them.
 
+**Known gap: false flags are possible.** The guarantee holds only for the
+methods a check tries, and its property test covers only those. The known
+case is `sens-spec-ci`: a correct Jeffreys, mid-p, likelihood-ratio,
+Agresti-Coull or logit interval is often flagged, because those methods are
+not tried yet. Do not count its flags as errors until that is fixed (issue #73). A value
+rounded twice (93.846 to 93.85 to 93.9) is flagged too.
+
 | Tier | Meaning |
 |---|---|
 | `INFEASIBLE` (1) | No reading fits. The only flag. |
