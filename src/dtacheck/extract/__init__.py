@@ -10,8 +10,9 @@ only copies values with their pointers; it decides no tier and no check
 
 The LLM library (pydantic-ai, ADR 0008) stays behind this interface: no
 module outside `dtacheck.extract` imports it. Callers name the model by a
-string, "provider:model id" (e.g. "mistral:mistral-large-2512" or
-"anthropic:claude-opus-5-5").
+string, "provider:model id" (e.g. "anthropic:claude-opus-5-5",
+"gemini:gemini-4-hydrogen" or "mistral:mistral-large-4"), or "claude-code:model id" for the user's own
+Claude subscription through their installed Claude Code (issue #71).
 
 Every result names the model and the request as sent, and says whether
 the model is the one the thesis validated. No model is validated yet:
@@ -54,7 +55,8 @@ class _Model(BaseModel):
 class Request(_Model):
     """The request as sent. pydantic-ai picks the output mode per model and
     drops settings a model rejects, so both are recorded as it prepared
-    them, beside the settings asked for."""
+    them, beside the settings asked for. For "claude-code:" models the
+    library is Claude Code, and `settings_sent` its flags and turn count."""
     model: str
     settings: dict[str, Any]  # as passed to extract()
     settings_sent: dict[str, Any]  # after the library's preparation for this model
@@ -78,6 +80,7 @@ class Extraction(_Model):
     validated: bool  # False: outside what the thesis validated (ADR 0008)
     cached: bool  # True: the stored output was used, no call was made
     record: VerifiedRecord | None
+    output: PaperRecord | None = None  # as the model gave it, before the provenance check
     schema_error: str | None = None
 
     @property
@@ -96,18 +99,19 @@ def cache_key(document: Document, model: str | Model, settings: Mapping[str, Any
     """What a cached output is found by: model id, prompt hash (instructions
     + output schema), document hash (the rendered document), and the
     sampling settings as passed (canonical JSON; None is {})."""
-    return CacheKey(model=_llm.model_id(model), prompt_sha=prompt_sha(), document_sha=document_sha(document),
+    return CacheKey(model=_llm.model_id(model), prompt_sha=_llm.prompt_sha(model, prompt_sha()),
+                    document_sha=document_sha(document),
                     settings=cache.canonical_settings(settings))
 
 
-def _parse(responses: list[dict[str, Any]], document: Document) -> tuple[VerifiedRecord | None, str | None]:
+def _parse(responses: list[dict[str, Any]], document: Document) -> tuple[PaperRecord | None, str | None]:
     try:
         output = ExtractionOutput.model_validate(_llm.output_payload(responses))
         record = PaperRecord(document=document.id, comparisons=output.comparisons, summaries=output.summaries,
-                             tests=output.tests, regressions=output.regressions)
+                             tests=output.tests, regressions=output.regressions, frequency_tables=output.frequency_tables)
     except ValueError as e:  # includes pydantic's ValidationError and JSON errors
         return None, f"{type(e).__name__}: {e}"
-    return verify(record, document), None
+    return record, None
 
 
 def extract(document: Document, *, model: str | Model, settings: Mapping[str, Any] | None = None,
@@ -125,14 +129,14 @@ def extract(document: Document, *, model: str | Model, settings: Mapping[str, An
     if entry is None:
         c = _llm.call(model, prompt.INSTRUCTIONS, user_prompt(document), ExtractionOutput, settings)
         request = Request(model=key.model, settings=dict(settings or {}), settings_sent=c.settings_sent,
-                          output_mode=c.output_mode, library=_llm.LIBRARY, library_version=_llm.LIBRARY_VERSION,
+                          output_mode=c.output_mode, library=c.library, library_version=c.library_version,
                           failed_attempts=c.failed_attempts)
         entry = {"request": request.model_dump(), "model_reported": c.model_reported, "responses": c.responses}
         cache.store(Path(cache_dir), key, entry)
-    record, error = _parse(entry["responses"], document)
+    output, error = _parse(entry["responses"], document)
     return Extraction(
         document=document.id, key=key, request=Request.model_validate(entry["request"]),
         model_reported=entry["model_reported"], validated_model=VALIDATED_MODEL,
         validated=VALIDATED_MODEL is not None and key.model == VALIDATED_MODEL,
-        cached=cached, record=record, schema_error=error,
+        cached=cached, record=None if output is None else verify(output, document), output=output, schema_error=error,
     )

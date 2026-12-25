@@ -3,9 +3,7 @@
 The model points into the document by paragraph id, table cell (table,
 row, column; from 0, header rows included), table footnote id, table
 caption and figure caption (docs/paper-record.md), so the rendering must
-show exactly those addresses. Only the JATS body is shown: a pointer into
-the abstract fails the provenance check (`not-body`), so the model is not
-offered one. The fixture is invented (ADR 0010):
+show exactly those addresses, in the abstract and the body (#56). The fixture is invented (ADR 0010):
 tests/fixtures/jats/render.xml. The expected text is written by hand from
 that file.
 """
@@ -19,6 +17,9 @@ FIXTURE = Path(__file__).parent / "fixtures" / "jats" / "render.xml"
 
 EXPECTED = """\
 TITLE: An invented study of test Z
+
+PARAGRAPH a1 (abstract, section: Abstract):
+Test Z had a sensitivity of 90%.
 
 PARAGRAPH m1 (section: Methods):
 Test Z was read by two readers against culture.
@@ -42,12 +43,6 @@ CAPTION: ROC curve of test Z.
 """
 
 
-def test_render_shows_every_pointer_target_of_the_body():
+def test_render_shows_every_pointer_target():
     doc = parse_jats(FIXTURE.read_bytes(), source=FIXTURE.name)
     assert render(doc) == EXPECTED
-
-
-def test_render_leaves_the_abstract_out():
-    doc = parse_jats(FIXTURE.read_bytes(), source=FIXTURE.name)
-    assert "a1" not in render(doc)
-    assert "90%" not in render(doc)

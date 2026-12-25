@@ -36,7 +36,7 @@ DEFAULT_CACHE_DIR = Path("data/private/cache/extract")
 class CacheKey(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
     model: str  # the model id as requested, e.g. "mistral:mistral-large-2512"
-    prompt_sha: str  # instructions + output schema
+    prompt_sha: str  # instructions + output schema + what the provider is told besides (_llm.prompt_sha)
     document_sha: str  # the rendered document
     settings: str = "{}"  # the sampling settings as passed, canonical JSON (canonical_settings)
 

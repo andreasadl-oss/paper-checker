@@ -164,9 +164,20 @@ def test_text_pointer_resolves_the_span(printed, span):
     assert DOC.span("r1", start, end) == found
 
 
-@pytest.mark.parametrize("source", [text("a1"), cell(0, 1, table="ta")])
-def test_abstract_is_not_body(source):
-    assert failure_reason("87%", source) == "not-body"
+# The abstract is read too (issue #56), and an occurrence there is marked.
+# a1: "Sensitivity was 87% at the lower cutoff."; ta's caption: "An invented
+# table in the abstract."; ta row 0: "Sensitivity | 87%".
+@pytest.mark.parametrize("printed, source, abstract", [
+    ("87%", text("a1"), True),
+    ("87%", cell(0, 1, table="ta"), True),
+    ("invented", caption("ta"), True),
+    ("0.87", text("r1"), False),
+    ("0.87", cell(1, 1), False),
+    ("0.91", figure_caption("f1"), False),
+])
+def test_an_occurrence_in_the_abstract_is_kept_and_marked(printed, source, abstract):
+    kept, _ = check_one(printed, source)
+    assert kept.abstract is abstract
 
 
 @pytest.mark.parametrize("printed, source, span", [
@@ -205,8 +216,7 @@ def test_en_dash_minus_and_range(printed, source, span):
         assert kept_span(printed, source) == span
 
 
-# Captions are pointer targets: a table's caption, and a figure's. The
-# caption of a body table is body; of a table in the abstract, not.
+# Captions are pointer targets: a table's caption, and a figure's.
 @pytest.mark.parametrize("printed, source, span", [
     ("3", caption("t1"), (34, 35, "3")),
     ("87%", caption("ti"), (51, 55, "87 %")),         # an image-only table's caption is text
@@ -221,7 +231,7 @@ def test_caption_pointer_matches(printed, source, span):
     ("0.87", figure_caption("f1"), "absent"),
     ("3", caption("t9"), "no-such-target"),
     ("0.91", figure_caption("f9"), "no-such-target"),
-    ("87%", caption("ta"), "not-body"),
+    ("87%", caption("ta"), "absent"),
 ])
 def test_caption_pointer_fails(printed, source, reason):
     assert failure_reason(printed, source) == reason
@@ -266,7 +276,7 @@ def test_a_field_whose_occurrences_all_fail_is_absent():
 def test_values_gives_the_occurrences_per_comparison_and_field():
     verified = verify(PaperRecord.model_validate({"document": "PMC0000043", "comparisons": [
         {"id": "c1", "sensitivity": [at("0.87", cell(1, 1)), at("0.87", text("r1"))],
-         "specificity": [at("87%", text("a1"))]},                      # fails: not-body
+         "specificity": [at("88%", text("a1"))]},                      # fails: absent
         {"id": "c2", "n_total": [at("187", cell(4, 1))]},
     ]}), DOC)
     values = verified.values()
@@ -275,8 +285,8 @@ def test_values_gives_the_occurrences_per_comparison_and_field():
     assert {f: [o.found for o in occ] for f, occ in values["c2"].items()} == {"n_total": ["187"]}
 
 
-# Two comparisons, eleven occurrences: four kept, seven dropped (three
-# absent, two no-such-target, one not-body, one image-table), counted per
+# Two comparisons, eleven occurrences: four kept, seven dropped (four
+# absent, two no-such-target, one image-table), counted per
 # paper and listed per
 # comparison and field. A qualifier keeps the occurrences that pass, and is
 # dropped when none does.
@@ -298,7 +308,7 @@ def test_failures_are_recorded_and_counted_per_paper():
             {
                 "id": "c2",
                 "qualifiers": [{"kind": "subgroup", "value": [at("adults", text("r1"))]}],  # absent
-                "specificity": [at("87%", text("a1"))],                 # not-body
+                "specificity": [at("88%", text("a1"))],                 # absent
                 "n_total": [at("187", cell(9, 1)),                      # no-such-target
                             at("187", cell(0, 0, table="t2"))],         # no-such-target
                 "tp": [at("43", cell(0, 0, table="ti"))],               # image-table
@@ -307,7 +317,7 @@ def test_failures_are_recorded_and_counted_per_paper():
     })
     verified = verify(record, DOC)
     assert verified.failure_counts() == {
-        "absent": 3, "no-such-target": 2, "not-body": 1, "image-table": 1, "duplicate": 0, "not-a-scale": 0,
+        "absent": 4, "no-such-target": 2, "image-table": 1, "duplicate": 0, "not-a-scale": 0,
     }
     assert verified.n_failures == 7
     assert [(f.item, f.field, f.reason) for f in verified.failures] == [
@@ -316,7 +326,7 @@ def test_failures_are_recorded_and_counted_per_paper():
         ("c2", "n_total", "no-such-target"),
         ("c2", "n_total", "no-such-target"),
         ("c2", "tp", "image-table"),
-        ("c2", "specificity", "not-body"),
+        ("c2", "specificity", "absent"),
         ("c2", "qualifiers[0]", "absent"),
     ]
     c1, c2 = verified.comparisons
@@ -343,7 +353,7 @@ def test_a_pointer_repeated_in_one_field_keeps_the_first_and_counts_a_duplicate(
         ("c1", "sensitivity", "0.87", "cell", "duplicate"),
     ]
     assert verified.failure_counts() == {
-        "absent": 0, "no-such-target": 0, "not-body": 0, "image-table": 0, "duplicate": 1, "not-a-scale": 0,
+        "absent": 0, "no-such-target": 0, "image-table": 0, "duplicate": 1, "not-a-scale": 0,
     }
 
 

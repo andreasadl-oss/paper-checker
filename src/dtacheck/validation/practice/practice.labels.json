@@ -1,0 +1,1180 @@
+{
+ "format": 1,
+ "seed": 1,
+ "full": false,
+ "saved_at": "2026-12-23T12:00:00.000Z",
+ "counts": {
+  "comparisons": 3,
+  "summaries": 6,
+  "frequency_tables": 1,
+  "tests": 5,
+  "regressions": 2
+ },
+ "count_changes": [],
+ "drawn": {
+  "comparisons": [
+   1,
+   2,
+   3
+  ],
+  "summaries": [
+   1,
+   2,
+   4,
+   6
+  ],
+  "frequency_tables": [
+   1
+  ],
+  "tests": [
+   1,
+   2,
+   3,
+   4
+  ],
+  "regressions": [
+   1,
+   2
+  ]
+ },
+ "record": {
+  "schema_version": 1,
+  "document": "PRACTICE",
+  "comparisons": [
+   {
+    "id": "c1",
+    "qualifiers": [
+     {
+      "kind": "cutoff",
+      "value": [
+       {
+        "text": "≥ 5",
+        "source": {
+         "kind": "cell",
+         "table": "t2",
+         "row": 2,
+         "col": 0
+        }
+       }
+      ]
+     }
+    ],
+    "index_test": [
+     {
+      "text": "Test K",
+      "source": {
+       "kind": "caption",
+       "table": "t2"
+      }
+     }
+    ],
+    "reference_standard": [
+     {
+      "text": "biopsy",
+      "source": {
+       "kind": "caption",
+       "table": "t2"
+      }
+     }
+    ],
+    "n_pos": [
+     {
+      "text": "40",
+      "source": {
+       "kind": "caption",
+       "table": "t2"
+      }
+     }
+    ],
+    "n_neg": [
+     {
+      "text": "60",
+      "source": {
+       "kind": "caption",
+       "table": "t2"
+      }
+     }
+    ],
+    "tp": [
+     {
+      "text": "35",
+      "source": {
+       "kind": "cell",
+       "table": "t2",
+       "row": 2,
+       "col": 1
+      }
+     }
+    ],
+    "fn": [
+     {
+      "text": "5",
+      "source": {
+       "kind": "cell",
+       "table": "t2",
+       "row": 2,
+       "col": 2
+      }
+     }
+    ],
+    "tn": [
+     {
+      "text": "48",
+      "source": {
+       "kind": "cell",
+       "table": "t2",
+       "row": 2,
+       "col": 3
+      }
+     }
+    ],
+    "fp": [
+     {
+      "text": "12",
+      "source": {
+       "kind": "cell",
+       "table": "t2",
+       "row": 2,
+       "col": 4
+      }
+     }
+    ],
+    "sensitivity": [
+     {
+      "text": "87.5",
+      "source": {
+       "kind": "cell",
+       "table": "t2",
+       "row": 2,
+       "col": 5
+      }
+     }
+    ],
+    "sensitivity_ci_lower": [
+     {
+      "text": "73.9",
+      "source": {
+       "kind": "cell",
+       "table": "t2",
+       "row": 2,
+       "col": 5
+      }
+     }
+    ],
+    "sensitivity_ci_upper": [
+     {
+      "text": "94.5",
+      "source": {
+       "kind": "cell",
+       "table": "t2",
+       "row": 2,
+       "col": 5
+      }
+     }
+    ],
+    "specificity": [
+     {
+      "text": "80.0",
+      "source": {
+       "kind": "cell",
+       "table": "t2",
+       "row": 2,
+       "col": 6
+      }
+     }
+    ],
+    "specificity_ci_lower": [
+     {
+      "text": "68.2",
+      "source": {
+       "kind": "cell",
+       "table": "t2",
+       "row": 2,
+       "col": 6
+      }
+     }
+    ],
+    "specificity_ci_upper": [
+     {
+      "text": "88.2",
+      "source": {
+       "kind": "cell",
+       "table": "t2",
+       "row": 2,
+       "col": 6
+      }
+     }
+    ]
+   },
+   {
+    "id": "c2",
+    "qualifiers": [
+     {
+      "kind": "cutoff",
+      "value": [
+       {
+        "text": "≥ 10",
+        "source": {
+         "kind": "cell",
+         "table": "t2",
+         "row": 3,
+         "col": 0
+        }
+       }
+      ]
+     }
+    ],
+    "index_test": [
+     {
+      "text": "Test K",
+      "source": {
+       "kind": "caption",
+       "table": "t2"
+      }
+     }
+    ],
+    "reference_standard": [
+     {
+      "text": "biopsy",
+      "source": {
+       "kind": "caption",
+       "table": "t2"
+      }
+     }
+    ],
+    "n_pos": [
+     {
+      "text": "40",
+      "source": {
+       "kind": "caption",
+       "table": "t2"
+      }
+     }
+    ],
+    "n_neg": [
+     {
+      "text": "60",
+      "source": {
+       "kind": "caption",
+       "table": "t2"
+      }
+     }
+    ],
+    "tp": [
+     {
+      "text": "28",
+      "source": {
+       "kind": "cell",
+       "table": "t2",
+       "row": 3,
+       "col": 1
+      }
+     }
+    ],
+    "fn": [
+     {
+      "text": "12",
+      "source": {
+       "kind": "cell",
+       "table": "t2",
+       "row": 3,
+       "col": 2
+      }
+     }
+    ],
+    "tn": [
+     {
+      "text": "57",
+      "source": {
+       "kind": "cell",
+       "table": "t2",
+       "row": 3,
+       "col": 3
+      }
+     }
+    ],
+    "fp": [
+     {
+      "text": "3",
+      "source": {
+       "kind": "cell",
+       "table": "t2",
+       "row": 3,
+       "col": 4
+      }
+     }
+    ],
+    "sensitivity": [
+     {
+      "text": "70.0",
+      "source": {
+       "kind": "cell",
+       "table": "t2",
+       "row": 3,
+       "col": 5
+      }
+     }
+    ],
+    "sensitivity_ci_lower": [
+     {
+      "text": "54.6",
+      "source": {
+       "kind": "cell",
+       "table": "t2",
+       "row": 3,
+       "col": 5
+      }
+     }
+    ],
+    "sensitivity_ci_upper": [
+     {
+      "text": "81.9",
+      "source": {
+       "kind": "cell",
+       "table": "t2",
+       "row": 3,
+       "col": 5
+      }
+     }
+    ],
+    "specificity": [
+     {
+      "text": "95.0",
+      "source": {
+       "kind": "cell",
+       "table": "t2",
+       "row": 3,
+       "col": 6
+      }
+     }
+    ],
+    "specificity_ci_lower": [
+     {
+      "text": "86.3",
+      "source": {
+       "kind": "cell",
+       "table": "t2",
+       "row": 3,
+       "col": 6
+      }
+     }
+    ],
+    "specificity_ci_upper": [
+     {
+      "text": "98.3",
+      "source": {
+       "kind": "cell",
+       "table": "t2",
+       "row": 3,
+       "col": 6
+      }
+     }
+    ]
+   },
+   {
+    "id": "c3",
+    "qualifiers": [
+     {
+      "kind": "cutoff",
+      "value": [
+       {
+        "text": "5",
+        "source": {
+         "kind": "text",
+         "paragraph": "r2"
+        }
+       }
+      ]
+     },
+     {
+      "kind": "subgroup",
+      "value": [
+       {
+        "text": "younger than 50 years",
+        "source": {
+         "kind": "text",
+         "paragraph": "r2"
+        }
+       }
+      ]
+     }
+    ],
+    "index_test": [
+     {
+      "text": "Test K",
+      "source": {
+       "kind": "caption",
+       "table": "t2"
+      }
+     }
+    ],
+    "reference_standard": [
+     {
+      "text": "biopsy",
+      "source": {
+       "kind": "caption",
+       "table": "t2"
+      }
+     }
+    ],
+    "n_pos": [
+     {
+      "text": "18",
+      "source": {
+       "kind": "text",
+       "paragraph": "r2"
+      }
+     }
+    ],
+    "sensitivity": [
+     {
+      "text": "83%",
+      "source": {
+       "kind": "text",
+       "paragraph": "r2"
+      }
+     }
+    ],
+    "sensitivity_ci_lower": [
+     {
+      "text": "61%",
+      "source": {
+       "kind": "text",
+       "paragraph": "r2"
+      }
+     }
+    ],
+    "sensitivity_ci_upper": [
+     {
+      "text": "94%",
+      "source": {
+       "kind": "text",
+       "paragraph": "r2"
+      }
+     }
+    ]
+   }
+  ],
+  "summaries": [
+   {
+    "id": "s1",
+    "qualifiers": [
+     {
+      "kind": "subgroup",
+      "value": [
+       {
+        "text": "Cases",
+        "source": {
+         "kind": "cell",
+         "table": "t1",
+         "row": 0,
+         "col": 1
+        }
+       }
+      ]
+     }
+    ],
+    "variable": [
+     {
+      "text": "Age",
+      "source": {
+       "kind": "cell",
+       "table": "t1",
+       "row": 1,
+       "col": 0
+      }
+     }
+    ],
+    "n": [
+     {
+      "text": "40",
+      "source": {
+       "kind": "cell",
+       "table": "t1",
+       "row": 0,
+       "col": 1
+      }
+     }
+    ],
+    "mean": [
+     {
+      "text": "54.2",
+      "source": {
+       "kind": "cell",
+       "table": "t1",
+       "row": 1,
+       "col": 1
+      }
+     }
+    ],
+    "sd": [
+     {
+      "text": "9.8",
+      "source": {
+       "kind": "cell",
+       "table": "t1",
+       "row": 1,
+       "col": 1
+      }
+     }
+    ]
+   },
+   {
+    "id": "s2",
+    "qualifiers": [
+     {
+      "kind": "subgroup",
+      "value": [
+       {
+        "text": "Controls",
+        "source": {
+         "kind": "cell",
+         "table": "t1",
+         "row": 0,
+         "col": 2
+        }
+       }
+      ]
+     }
+    ],
+    "variable": [
+     {
+      "text": "Age",
+      "source": {
+       "kind": "cell",
+       "table": "t1",
+       "row": 1,
+       "col": 0
+      }
+     }
+    ],
+    "n": [
+     {
+      "text": "60",
+      "source": {
+       "kind": "cell",
+       "table": "t1",
+       "row": 0,
+       "col": 2
+      }
+     }
+    ],
+    "mean": [
+     {
+      "text": "51.7",
+      "source": {
+       "kind": "cell",
+       "table": "t1",
+       "row": 1,
+       "col": 2
+      }
+     }
+    ],
+    "sd": [
+     {
+      "text": "10.4",
+      "source": {
+       "kind": "cell",
+       "table": "t1",
+       "row": 1,
+       "col": 2
+      }
+     }
+    ]
+   },
+   {
+    "id": "s4",
+    "qualifiers": [
+     {
+      "kind": "subgroup",
+      "value": [
+       {
+        "text": "Controls",
+        "source": {
+         "kind": "cell",
+         "table": "t1",
+         "row": 0,
+         "col": 2
+        }
+       }
+      ]
+     }
+    ],
+    "variable": [
+     {
+      "text": "Marker",
+      "source": {
+       "kind": "cell",
+       "table": "t1",
+       "row": 2,
+       "col": 0
+      }
+     }
+    ],
+    "n": [
+     {
+      "text": "60",
+      "source": {
+       "kind": "cell",
+       "table": "t1",
+       "row": 0,
+       "col": 2
+      }
+     }
+    ],
+    "median": [
+     {
+      "text": "3.0",
+      "source": {
+       "kind": "cell",
+       "table": "t1",
+       "row": 2,
+       "col": 2
+      }
+     }
+    ],
+    "q1": [
+     {
+      "text": "1.9",
+      "source": {
+       "kind": "cell",
+       "table": "t1",
+       "row": 2,
+       "col": 2
+      }
+     }
+    ],
+    "q3": [
+     {
+      "text": "4.4",
+      "source": {
+       "kind": "cell",
+       "table": "t1",
+       "row": 2,
+       "col": 2
+      }
+     }
+    ]
+   },
+   {
+    "id": "s6",
+    "qualifiers": [
+     {
+      "kind": "subgroup",
+      "value": [
+       {
+        "text": "Controls",
+        "source": {
+         "kind": "cell",
+         "table": "t1",
+         "row": 0,
+         "col": 2
+        }
+       }
+      ]
+     }
+    ],
+    "variable": [
+     {
+      "text": "Symptom score",
+      "source": {
+       "kind": "cell",
+       "table": "t1",
+       "row": 3,
+       "col": 0
+      }
+     }
+    ],
+    "n": [
+     {
+      "text": "60",
+      "source": {
+       "kind": "cell",
+       "table": "t1",
+       "row": 0,
+       "col": 2
+      }
+     }
+    ],
+    "mean": [
+     {
+      "text": "4.2",
+      "source": {
+       "kind": "cell",
+       "table": "t1",
+       "row": 3,
+       "col": 2
+      }
+     }
+    ],
+    "sd": [
+     {
+      "text": "2.6",
+      "source": {
+       "kind": "cell",
+       "table": "t1",
+       "row": 3,
+       "col": 2
+      }
+     }
+    ],
+    "limits": [
+     {
+      "text": "ranges from 0 to 20",
+      "source": {
+       "kind": "text",
+       "paragraph": "m1"
+      }
+     }
+    ],
+    "scoring": [
+     {
+      "text": "10 items, each scored 0–2",
+      "source": {
+       "kind": "text",
+       "paragraph": "m1"
+      }
+     }
+    ]
+   }
+  ],
+  "frequency_tables": [
+   {
+    "id": "f1",
+    "table": "t1",
+    "label": [
+     {
+      "text": "n (%)",
+      "source": {
+       "kind": "cell",
+       "table": "t1",
+       "row": 4,
+       "col": 0
+      }
+     }
+    ],
+    "groups": [
+     {
+      "qualifiers": [
+       {
+        "kind": "subgroup",
+        "value": [
+         {
+          "text": "Cases",
+          "source": {
+           "kind": "cell",
+           "table": "t1",
+           "row": 0,
+           "col": 1
+          }
+         }
+        ]
+       }
+      ],
+      "n": [
+       {
+        "text": "40",
+        "source": {
+         "kind": "cell",
+         "table": "t1",
+         "row": 0,
+         "col": 1
+        }
+       }
+      ],
+      "count_col": 1,
+      "percentage_col": 1
+     },
+     {
+      "qualifiers": [
+       {
+        "kind": "subgroup",
+        "value": [
+         {
+          "text": "Controls",
+          "source": {
+           "kind": "cell",
+           "table": "t1",
+           "row": 0,
+           "col": 2
+          }
+         }
+        ]
+       }
+      ],
+      "n": [
+       {
+        "text": "60",
+        "source": {
+         "kind": "cell",
+         "table": "t1",
+         "row": 0,
+         "col": 2
+        }
+       }
+      ],
+      "count_col": 2,
+      "percentage_col": 2
+     }
+    ],
+    "variables": [
+     {
+      "name": [
+       {
+        "text": "Sex",
+        "source": {
+         "kind": "cell",
+         "table": "t1",
+         "row": 4,
+         "col": 0
+        }
+       }
+      ],
+      "rows": [
+       5,
+       6
+      ]
+     },
+     {
+      "name": [
+       {
+        "text": "Smoker",
+        "source": {
+         "kind": "cell",
+         "table": "t1",
+         "row": 7,
+         "col": 0
+        }
+       }
+      ],
+      "rows": [
+       7
+      ]
+     }
+    ]
+   }
+  ],
+  "tests": [
+   {
+    "id": "h1",
+    "qualifiers": [],
+    "variable": [
+     {
+      "text": "Age",
+      "source": {
+       "kind": "cell",
+       "table": "t1",
+       "row": 1,
+       "col": 0
+      }
+     }
+    ],
+    "t": [
+     {
+      "text": "1.20",
+      "source": {
+       "kind": "text",
+       "paragraph": "r1"
+      }
+     }
+    ],
+    "df": [
+     {
+      "text": "98",
+      "source": {
+       "kind": "text",
+       "paragraph": "r1"
+      }
+     }
+    ],
+    "p": [
+     {
+      "text": ".23",
+      "source": {
+       "kind": "cell",
+       "table": "t1",
+       "row": 1,
+       "col": 3
+      }
+     }
+    ],
+    "sidedness": [
+     {
+      "text": "two-sided",
+      "source": {
+       "kind": "text",
+       "paragraph": "m1"
+      }
+     }
+    ]
+   },
+   {
+    "id": "h2",
+    "qualifiers": [],
+    "variable": [
+     {
+      "text": "Marker",
+      "source": {
+       "kind": "cell",
+       "table": "t1",
+       "row": 2,
+       "col": 0
+      }
+     }
+    ],
+    "p": [
+     {
+      "text": "< .001",
+      "source": {
+       "kind": "cell",
+       "table": "t1",
+       "row": 2,
+       "col": 3
+      }
+     }
+    ],
+    "sidedness": [
+     {
+      "text": "two-sided",
+      "source": {
+       "kind": "text",
+       "paragraph": "m1"
+      }
+     }
+    ]
+   },
+   {
+    "id": "h3",
+    "qualifiers": [],
+    "variable": [
+     {
+      "text": "Symptom score",
+      "source": {
+       "kind": "cell",
+       "table": "t1",
+       "row": 3,
+       "col": 0
+      }
+     }
+    ],
+    "p": [
+     {
+      "text": "< .001",
+      "source": {
+       "kind": "cell",
+       "table": "t1",
+       "row": 3,
+       "col": 3
+      }
+     }
+    ],
+    "sidedness": [
+     {
+      "text": "two-sided",
+      "source": {
+       "kind": "text",
+       "paragraph": "m1"
+      }
+     }
+    ]
+   },
+   {
+    "id": "h4",
+    "qualifiers": [],
+    "variable": [
+     {
+      "text": "Sex",
+      "source": {
+       "kind": "cell",
+       "table": "t1",
+       "row": 4,
+       "col": 0
+      }
+     }
+    ],
+    "p": [
+     {
+      "text": ".33",
+      "source": {
+       "kind": "cell",
+       "table": "t1",
+       "row": 4,
+       "col": 3
+      }
+     }
+    ],
+    "sidedness": [
+     {
+      "text": "two-sided",
+      "source": {
+       "kind": "text",
+       "paragraph": "m1"
+      }
+     }
+    ]
+   }
+  ],
+  "regressions": [
+   {
+    "id": "b1",
+    "qualifiers": [],
+    "variable": [
+     {
+      "text": "Age",
+      "source": {
+       "kind": "cell",
+       "table": "t3",
+       "row": 1,
+       "col": 0
+      }
+     }
+    ],
+    "sidedness": [
+     {
+      "text": "two-sided",
+      "source": {
+       "kind": "text",
+       "paragraph": "m1"
+      }
+     }
+    ],
+    "coefficient": [
+     {
+      "text": "0.03",
+      "source": {
+       "kind": "cell",
+       "table": "t3",
+       "row": 1,
+       "col": 1
+      }
+     }
+    ],
+    "se": [
+     {
+      "text": "0.02",
+      "source": {
+       "kind": "cell",
+       "table": "t3",
+       "row": 1,
+       "col": 2
+      }
+     }
+    ],
+    "p": [
+     {
+      "text": ".13",
+      "source": {
+       "kind": "cell",
+       "table": "t3",
+       "row": 1,
+       "col": 3
+      }
+     }
+    ],
+    "ci_lower": [
+     {
+      "text": "0.99",
+      "source": {
+       "kind": "cell",
+       "table": "t3",
+       "row": 1,
+       "col": 4
+      }
+     }
+    ],
+    "ci_upper": [
+     {
+      "text": "1.07",
+      "source": {
+       "kind": "cell",
+       "table": "t3",
+       "row": 1,
+       "col": 4
+      }
+     }
+    ]
+   },
+   {
+    "id": "b2",
+    "qualifiers": [],
+    "variable": [
+     {
+      "text": "Marker",
+      "source": {
+       "kind": "cell",
+       "table": "t3",
+       "row": 2,
+       "col": 0
+      }
+     }
+    ],
+    "sidedness": [
+     {
+      "text": "two-sided",
+      "source": {
+       "kind": "text",
+       "paragraph": "m1"
+      }
+     }
+    ],
+    "coefficient": [
+     {
+      "text": "0.21",
+      "source": {
+       "kind": "cell",
+       "table": "t3",
+       "row": 2,
+       "col": 1
+      }
+     }
+    ],
+    "se": [
+     {
+      "text": "0.06",
+      "source": {
+       "kind": "cell",
+       "table": "t3",
+       "row": 2,
+       "col": 2
+      }
+     }
+    ],
+    "p": [
+     {
+      "text": "< .001",
+      "source": {
+       "kind": "cell",
+       "table": "t3",
+       "row": 2,
+       "col": 3
+      }
+     }
+    ],
+    "ci_lower": [
+     {
+      "text": "1.10",
+      "source": {
+       "kind": "cell",
+       "table": "t3",
+       "row": 2,
+       "col": 4
+      }
+     }
+    ],
+    "ci_upper": [
+     {
+      "text": "1.39",
+      "source": {
+       "kind": "cell",
+       "table": "t3",
+       "row": 2,
+       "col": 4
+      }
+     }
+    ]
+   }
+  ]
+ },
+ "not_sure": [],
+ "drafts": []
+}

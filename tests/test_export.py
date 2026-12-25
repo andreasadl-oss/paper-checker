@@ -93,7 +93,7 @@ def test_unmapped_units_are_comments():
 
 
 @pytest.mark.parametrize("name", ["single_2x2", "cutoffs", "cutoff_subgroup", "table_and_text", "occurrences_differ",
-                                  "table1", "tests", "regression"])
+                                  "table1", "tests", "regression", "frequencies"])
 def test_round_trip(name, tmp_path):
     # record -> toml -> the entries `dtacheck run` loads = the mapper's
     # calls, each variant of a group included
@@ -139,6 +139,19 @@ def test_a_regression_export_runs_in_dtacheck_run(tmp_path, capsys):
     path.write_text(toml, encoding="utf-8")
     assert main(["run", str(path)]) == 1
     assert capsys.readouterr().out.count(": INFEASIBLE") == 1
+
+
+def test_a_frequency_export_names_the_rule_and_runs_in_dtacheck_run(tmp_path, capsys):
+    # grim-percentage (tests/test_frequency_rows.py): Men 105 (70.9) of 150
+    # and Diabetes 45 (29.0) flag.
+    toml = to_toml(verified("frequencies"))
+    assert ('# declared by rule n-percent (n (%): t1[0,1]; cell: t1[5,1]; n: t1[0,1]; n confirmed by: t1[2,1], t1[6,1])\n'
+            'percentage = "29.0%"\ncount = 45\nmax_n = 150\ndenominators = [250]\nbinary_data = true\n') in toml
+    assert "# f2[2,1], grim-percentage: not-declared (other-denominator)" in toml
+    path = tmp_path / "paper.toml"
+    path.write_text(toml, encoding="utf-8")
+    assert main(["run", str(path)]) == 1
+    assert capsys.readouterr().out.count(": INFEASIBLE") == 2
 
 
 def test_dtacheck_run_accepts_the_export(tmp_path, capsys):

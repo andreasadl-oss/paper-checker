@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<article xmlns:xlink="http://www.w3.org/1999/xlink" article-type="research-article">
+  <front>
+    <article-meta>
+      <article-id pub-id-type="pmcid">PRACTICE</article-id>
+      <title-group><article-title>An invented study: accuracy of test K for disease D</article-title></title-group>
+      <abstract><p id="a1">In 40 patients with disease D and 60 without, test K at a cutoff of 5 had a sensitivity of 88% and a specificity of 80%.</p></abstract>
+    </article-meta>
+  </front>
+  <body>
+    <sec id="s1">
+      <title>Methods</title>
+      <p id="m1">Test K was compared with biopsy, which every participant had. The symptom score ranges from 0 to 20 (10 items, each scored 0–2). All tests were two-sided.</p>
+    </sec>
+    <sec id="s2">
+      <title>Results</title>
+      <p id="r1">Age did not differ between the groups (t(98) = 1.20, p = .23; Table 1).</p>
+      <p id="r2">At the cutoff of 5 the sensitivity was 87.5% (Table 2). In the 18 cases younger than 50 years it was 83% (95% CI 61% to 94%).</p>
+      <table-wrap id="t1">
+        <label>Table 1</label>
+        <caption><p>Characteristics of the participants.</p></caption>
+        <table>
+          <thead>
+            <tr><th>Characteristic</th><th>Cases (n = 40)</th><th>Controls (n = 60)</th><th>p</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>Age, years, mean (SD)</td><td>54.2 (9.8)</td><td>51.7 (10.4)</td><td>.23</td></tr>
+            <tr><td>Marker, ng/mL, median (IQR)</td><td>8.1 (5.2–12.9)</td><td>3.0 (1.9–4.4)</td><td>&lt; .001</td></tr>
+            <tr><td>Symptom score, mean (SD)</td><td>9.3 (3.1)</td><td>4.2 (2.6)</td><td>&lt; .001</td></tr>
+            <tr><td>Sex, n (%)</td><td></td><td></td><td rowspan="3">.33</td></tr>
+            <tr><td>Women</td><td>18 (45.0)</td><td>33 (55.0)</td></tr>
+            <tr><td>Men</td><td>22 (55.0)</td><td>27 (45.0)</td></tr>
+            <tr><td>Smoker, n (%)</td><td>14 (35.0)</td><td>15 (25.0)</td><td>.28</td></tr>
+          </tbody>
+        </table>
+      </table-wrap>
+      <table-wrap id="t2">
+        <label>Table 2</label>
+        <caption><p>Test K against biopsy, at two cutoffs (40 cases, 60 controls).</p></caption>
+        <table>
+          <thead>
+            <tr><th rowspan="2">Cutoff</th><th colspan="4">Participants</th><th rowspan="2">Sensitivity, % (95% CI)<xref ref-type="table-fn" rid="t2fn1">a</xref></th><th rowspan="2">Specificity, % (95% CI)<xref ref-type="table-fn" rid="t2fn1">a</xref></th></tr>
+            <tr><th>TP</th><th>FN</th><th>TN</th><th>FP</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>≥ 5</td><td>35</td><td>5</td><td>48</td><td>12</td><td>87.5 (73.9–94.5)</td><td>80.0 (68.2–88.2)</td></tr>
+            <tr><td>≥ 10</td><td>28</td><td>12</td><td>57</td><td>3</td><td>70.0 (54.6–81.9)</td><td>95.0 (86.3–98.3)</td></tr>
+          </tbody>
+        </table>
+        <table-wrap-foot><fn id="t2fn1"><label>a</label><p>Wilson confidence intervals.</p></fn></table-wrap-foot>
+      </table-wrap>
+      <table-wrap id="t3">
+        <label>Table 3</label>
+        <caption><p>Logistic regression of disease D.</p></caption>
+        <table>
+          <thead>
+            <tr><th>Variable</th><th>B</th><th>SE</th><th>p</th><th>OR (95% CI)</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>Age, per year</td><td>0.03</td><td>0.02</td><td>.13</td><td>1.03 (0.99–1.07)</td></tr>
+            <tr><td>Marker, per ng/mL</td><td>0.21</td><td>0.06</td><td>&lt; .001</td><td>1.23 (1.10–1.39)</td></tr>
+          </tbody>
+        </table>
+      </table-wrap>
+    </sec>
+  </body>
+</article>

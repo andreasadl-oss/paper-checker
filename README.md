@@ -43,6 +43,13 @@ way.**
   rounds the reported values conventionally, and fails if the check ever
   flags them.
 
+**Known gap: false flags are possible.** The guarantee holds only for the
+methods a check tries, and its property test covers only those. The known
+case is `sens-spec-ci`: a correct Jeffreys, mid-p, likelihood-ratio,
+Agresti-Coull or logit interval is often flagged, because those methods are
+not tried yet. Do not count its flags as errors until that is fixed (issue #73). A value
+rounded twice (93.846 to 93.85 to 93.9) is flagged too.
+
 | Tier | Meaning |
 |---|---|
 | `INFEASIBLE` (1) | No reading fits. The only flag. |
@@ -202,6 +209,7 @@ dtacheck grim --mean 3.51 --n 30 --integer-data
 dtacheck grimmer --mean .90 --sd 1.87 --n 30 --integer-data
 dtacheck grim-percentage --percentage 49.1% --n 160 --binary-data
 dtacheck grim-percentage --percentage 49.1% --max-n 161 --binary-data
+dtacheck grim-percentage --percentage 29.0% --count 45 --max-n 150 --denominators 155 300 --binary-data
 dtacheck debit --mean 0.01 --sd 0.75 --n 2988 --binary-data
 dtacheck scatter-count --markers 26 --n 25 --one-sample
 dtacheck scatter-stats --marker 1 10 --marker 2 20 --marker 3 30 --overlap 4 40 0 0 \
@@ -430,7 +438,9 @@ A table of accuracy at several cutoffs of one test, on the same patients
 (`cutoff-table`), is entered row by row, **loosest cutoff first**:
 `--cutoff ">= 5" 90.0% 50.0%` per row, or in a file
 `rows = [{ cutoff = ">= 5", sensitivity = "90.0%", specificity = "50.0%" }, ...]`
-(a row may also give `ppv`, `npv` or `accuracy`), with n_pos and n_neg, or
+(a row may also give `ppv`, `npv` or `accuracy`, and the cells `tp`, `fp`,
+`fn`, `tn` the paper prints at that cutoff, any subset, in a file only),
+with n_pos and n_neg, or
 n_total and the prevalence, the same for every row. A stricter cutoff can
 only move patients from test-positive to test-negative, so TP can only
 fall or stay and TN only rise or stay. Each row's tables are those
@@ -440,7 +450,9 @@ cannot be ordered. The cutoffs are labels only: the check never reads them
 or guesses the direction of positivity. When the rows fit in the reversed
 order, the flag carries the note `fits-reversed-order`: they may have been
 entered strictest first. A row whose own values fit no table is named, and
-the result is INFEASIBLE.
+the result is INFEASIBLE; when its printed cells disagree with n_pos or
+n_neg, the explanation gives the sum. The cells never give the group
+sizes here: enter those once for the table.
 An SD's bound (`sd-range`) is the exact largest sample SD of n values
 between the min and max; given the mean too, the largest with that mean,
 which is tighter the nearer the mean is to an end.
@@ -586,6 +598,13 @@ result is NOT_CHECKABLE; the n are still listed. Like GRIM, it runs only
 when you declare the data binary (`--binary-data`, or `binary_data = true`
 in a file): the percentage is a count out of n, never a mean percentage,
 a percent change, or a weighted or imputed share.
+When the paper prints the count too ("45 (30.0%)"), give it as `count`:
+only the denominator is then open. Say which ones you accept: `n` accepts
+n alone; `max_n` accepts every whole number from the count up to it (some
+participants may be missing, so enter the group's size); `denominators`
+(`[155, 300]` in a file) adds others, such as the row total of a row
+percentage or the whole sample. It is flagged only if the count over none
+of them gives the printed percentage.
 DEBIT takes the mean (a proportion, `"0.41"`) and SD of a variable coded
 0/1, with n. Some whole count of ones must give the mean, and its SD must
 round to the printed one with the denominator n − 1 or n (papers rarely
@@ -718,8 +737,8 @@ with `--figures`, because the URL they come from is not yet verified
 written under `data/private/corpus/`, which is never committed (ADR 0010,
 0011).
 `adapters/jats.py` turns a JATS article into the normalised document
-that extraction reads and provenance points into: sections and
-paragraphs with ids and character offsets, table cells addressed by
+that extraction reads and provenance points into, the abstract and the
+body: sections and paragraphs with ids and character offsets, table cells addressed by
 (table, row, column) with their headers, spans and footnotes, and tables
 printed only as images, figures and supplements listed but not read. Its tests use hand-written
 JATS only (`tests/fixtures/jats/`).
@@ -728,12 +747,23 @@ JATS only (`tests/fixtures/jats/`).
 docs/paper-record.md) into check calls: the **mappers** decide in code
 which printed values go into which check input (ADR 0002), one set of
 calls per comparison, for `two-by-two` and `sens-spec-ci`, and per
+set of comparisons that differ only in their cutoff, for `cutoff-table`
+(both directions of the cutoff are tried, #49), and per
 summary (a Table 1 row of descriptive statistics, #67), for
-`summary-order` and `sd-range`, and per hypothesis test (a reported t, F,
+`summary-order`, `sd-range`, `sd-or-se`, `grim` and `grimmer`, and per hypothesis test (a reported t, F,
 χ², Z, Q or r with its df, p and stated sidedness, #68), for
 `independent-t`, `paired-t`, `one-way-anova`, `chi-squared`, `f-to-p`,
 `z-or-q` and `statistic-to-p`, and per regression row (a coefficient with
-its SE, statistic, df and p, #69), for `regression`. Decimal commas
+its SE, statistic, df and p, #69), for `regression`, and per frequency
+row (a count with its percentage, "45 (30.0)", which code reads from the
+cells of a table whose groups and variables the extractor names, #49), for
+`grim-percentage`. `grim-percentage`, `sd-or-se`, `grim` and `grimmer`
+need a declaration, which a **rule** derives (`pipeline/rules.py`, `pipeline/summary_rules.py`,
+ADR 0015): code tests the words quoted from the paper ("n (%)", "ranges
+from 0 to 20", "10 items, each scored 0-3") and what is printed around the value; if the rule
+does not hold, the check is not run and the row is counted as not
+declared, with what stopped it. `summary-order` takes a stated age limit or
+scale range the same way, and runs without one too. Decimal commas
 and middle dots are read by field kind (a comma in a count separates
 thousands or is an input error). A field's occurrences agree if their
 rounding intervals overlap ("86.0" in a "%" column and "86%" in the
@@ -745,13 +775,35 @@ more fields differ, no call is made ("occurrences differ"). A record can
 be written as a `paper.toml` that `dtacheck run` accepts, labels pointing
 back to the comparison, the variant, and the places each value was
 printed.
+`extract/` fills those records: `python -m dtacheck.extract PAPERS --model M`
+writes one per paper under `data/private/pipeline/records/`. There are two
+ways to connect an account, always your own:
+
+- **An API key.** `--model anthropic:<model id>` with `ANTHROPIC_API_KEY`
+  set, `--model gemini:<model id>` with `GEMINI_API_KEY` set, or
+  `--model mistral:<model id>` with `MISTRAL_API_KEY` set. Each paper is
+  billed, unless your account has a free tier.
+- **Your Claude subscription.** Install
+  [Claude Code](https://code.claude.com/docs/en/overview), start `claude`
+  once and log in, then use `--model claude-code:<model id>` (e.g.
+  `claude-code:claude-sonnet-5-6`). dtacheck starts your own `claude`
+  command and never sees your login. If the usage limit stops a run, start
+  the same command again later: papers already read come from the cache.
+
+The subscription route is **outside what the thesis validates** (ADR 0008):
+our instructions replace Claude Code's, but it adds a few lines of its own
+and changes between versions.
+
 `python -m dtacheck.pipeline RECORDS PAPERS` runs a directory of records
 against their JATS documents and writes per-paper JSON results (the
 `--json` schema, each result with its declaration source, ADR 0015) and
-a corpus summary (counts per check: extracted, not mapped by reason,
+a corpus summary (papers with at least one flag, flagged items, and
+counts per check: extracted, not mapped by reason,
 variant groups, mapped, checked, per tier, per note, flags) under `data/private/pipeline/results/`,
 with an experimental count of fields whose occurrences agree, disagree
-or cannot be compared (#63; a pipeline diagnostic, never a flag).
+or cannot be compared (#63; a pipeline diagnostic, never a flag), and a
+count of the values the abstract prints otherwise than the body (#56; the
+body's value is used, the abstract's only where the body prints none).
 `python -m dtacheck.pipeline.inventory PAPERS --model M` takes each
 paper's **inventory** (#47; GLOSSARY): what it contains, apart from
 extraction, for the denominators. Tables printed only as images,
@@ -759,15 +811,28 @@ supplements and figures (ROC curve, scatter plot, flow diagram, other,
 from their labels and captions; no image is read) come from the JATS
 structure; where the check inputs (2×2 cells, sensitivity and
 specificity, their CIs, group sizes, AUC, Table 1 summaries, test
-statistics, regression rows) and the statements the
-rule-declared checks need are printed comes from a separate LLM call
+statistics, regression rows, counts with percentages, results at several
+cutoffs) and the statements the rule-declared checks need are printed comes from a separate LLM call
 with its own prompt, each place checked like provenance, the form
 (table, text, only an image, only a supplement, absent) decided in code.
 Inventories go under `data/private/pipeline/inventory/`; given to the
-runner with `--inventory`, they fill each check's `present` count and add
+runner with `--inventory`, they fill each check's `present` count (over the
+papers with both an inventory and a record; the others are listed with the
+reason), count what was extracted though the inventory missed it, and add
 the inventory's counts to the corpus summary, among them the papers with
 a ROC curve that print neither 2×2 cells nor a sensitivity or
 specificity.
+
+`validation/` measures the extraction against **hand labels** (#51).
+`python -m dtacheck.validation draw pilot` draws the 25 papers to label, once,
+and which 4 of them in full; `pages pilot` writes one self-contained web page
+per paper, made from the normalised document only, never from an extraction.
+On it a person counts the items of each kind, the page names 4 of each at
+random (all in a full paper), and the labels are exported as a paper record.
+`compare pilot NAME=RECORDS ...` scores one or more models against them, per field, kind
+and check: accuracy = correct / (correct + wrong), found = (correct + wrong) / all.
+All of it stays under `data/private/labelling/`. How to label, with a practice
+paper: [`docs/labelling-codebook.md`](docs/labelling-codebook.md).
 
 ## Credits
 

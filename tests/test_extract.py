@@ -60,7 +60,7 @@ def test_a_canned_record_comes_back_verified_with_no_failures(tmp_path):
 
     assert result.document == "PMC0000045"
     assert not result.failed
-    assert result.failure_counts == {"absent": 0, "no-such-target": 0, "not-body": 0, "image-table": 0, "duplicate": 0, "not-a-scale": 0}
+    assert result.failure_counts == {"absent": 0, "no-such-target": 0, "image-table": 0, "duplicate": 0, "not-a-scale": 0}
     values = result.record.values()["c1"]
     assert [(v.found, v.start, v.end) for v in values["sensitivity"]] == [("0.85", 0, 4), ("0·85", 28, 32)]
     assert [v.found for v in values["tp"]] == ["34"]
@@ -105,6 +105,20 @@ def test_regression_rows_come_back_verified(tmp_path):
     assert [v.found for v in result.record.values()["b3"]["ci_upper"]] == ["3.86"]
 
 
+def test_frequency_rows_come_back_verified(tmp_path):
+    # Issue #49: counts with their percentages, verified like the rest.
+    d = json.loads((FIXTURES / "records" / "frequencies.json").read_text())
+    fake = Canned({"comparisons": [], "frequency_tables": d["frequency_tables"]})
+    result = extract(document("frequencies.xml"), model=fake.model, cache_dir=tmp_path)
+    assert not result.failed and result.record.failures == []
+    assert [v.found for v in result.record.values()["f1[7,1]"]["denominator"]] == ["144"]
+
+
+def test_the_prompt_asks_for_frequency_tables():
+    from dtacheck.extract.prompt import INSTRUCTIONS
+    assert "Frequency tables:" in INSTRUCTIONS and '"f1"' in INSTRUCTIONS and "count_col" in INSTRUCTIONS
+
+
 def test_the_prompt_asks_for_regression_rows():
     from dtacheck.extract.prompt import INSTRUCTIONS
     assert "Regression rows:" in INSTRUCTIONS and '"b1"' in INSTRUCTIONS
@@ -123,7 +137,7 @@ def test_one_bad_pointer_is_exactly_one_extraction_failure(tmp_path):
     fake = Canned({"comparisons": comparisons})
     result = extract(document("table_and_text.xml"), model=fake.model, cache_dir=tmp_path)
 
-    assert result.failure_counts == {"absent": 1, "no-such-target": 0, "not-body": 0, "image-table": 0, "duplicate": 0, "not-a-scale": 0}
+    assert result.failure_counts == {"absent": 1, "no-such-target": 0, "image-table": 0, "duplicate": 0, "not-a-scale": 0}
     [failure] = result.record.failures
     assert (failure.item, failure.field, failure.text) == ("c1", "tp", "34")
     assert "tp" not in result.record.values()["c1"]
@@ -138,7 +152,7 @@ def test_a_repeated_pointer_is_dropped_as_a_duplicate_not_a_failed_extraction(tm
     result = extract(document("table_and_text.xml"), model=fake.model, cache_dir=tmp_path)
 
     assert not result.failed and result.schema_error is None
-    assert result.failure_counts == {"absent": 0, "no-such-target": 0, "not-body": 0, "image-table": 0, "duplicate": 1, "not-a-scale": 0}
+    assert result.failure_counts == {"absent": 0, "no-such-target": 0, "image-table": 0, "duplicate": 1, "not-a-scale": 0}
     [failure] = result.record.failures
     assert (failure.item, failure.field, failure.text, failure.reason) == ("c1", "tp", "34", "duplicate")
     assert [v.found for v in result.record.values()["c1"]["tp"]] == ["34"]

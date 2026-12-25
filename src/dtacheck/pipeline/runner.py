@@ -7,20 +7,31 @@ map, run each call, and write the paper's results as JSON in the schema of
 bump):
 
 - per result: `item` (the id of its item, GLOSSARY.md: a comparison,
-  summary, test or regression row),
-  `declaration_source` (ADR 0015; `none` for every check mapped), `sources` (each record field
+  summary, test, regression row or frequency row; for cutoff-table the ids
+  of its comparisons, joined by " + "),
+  `declaration_source` (ADR 0015; `none`, or `rule`: grim-percentage,
+  sd-or-se, grim, grimmer, and summary-order where a stated limit was derived),
+  `declaration` for a check a rule declares: the `rule` and the `places` of
+  each fact it rests on (rules.py), `sources` (each record field
   used -> the places its occurrences came from, a stated scale as
   `<field>_scale`) and `scales` (each proportion field -> where its
   scale came from: sign, stated or guess; #66);
-- per paper: `extraction_failures` (each occurrence dropped by the
+- per paper: `cells_without_pair` (#49: the cells of a frequency table that
+  print no count with a percentage, so gave no frequency row), `flagged_items` (the ids of the items with at least one flag,
+  once each; Counting flags, below), `extraction_failures` (each occurrence dropped by the
   provenance check), `not_mapped` (each extracted unit no result was made
-  for, and why), `scale_not_covering` (each verified stated scale that
+  for, and why; a `not-declared` one with the `rule` that did not hold and
+  the `blocker`), `scale_not_covering` (each verified stated scale that
   covers none of its field's values, so was not applied; #66), `input_errors` (calls the check refused) and
   `occurrence_agreement` (experimental, #63; `agreement.py`): the fields
   printed two or more times, how many agree, disagree or are
   undecidable, and each disagreement with its occurrences. Never a tier,
   flag or note (ADR 0003, 0013); the first assumption on a disagreement
-  is an extraction error.
+  is an extraction error;
+- also per paper `abstract_and_body` (#56; `abstract.py`): the values printed in
+  both the abstract and the body, how many agree, disagree or are
+  undecidable, and each disagreement. The body's value is the one used;
+  a disagreement is no flag either, and makes no variant group.
 
 **Variant groups** (mapper.py; decided 2026-12-20). Every variant of a
 group is run. If every variant gives a result and all give the same tier,
@@ -36,20 +47,30 @@ every variant kept, and is never a flag nor counted in a tier.
 Then a **corpus summary**, per check and stage, each counted as papers,
 comparisons and calls (a unit is one potential call: a comparison for
 two-by-two, a comparison's CI for one metric for sens-spec-ci); for
-summary-order and sd-range, papers, summaries (Table 1 rows, #67) and
+summary-order, sd-range, sd-or-se, grim and grimmer, papers, summaries (Table 1 rows, #67) and
 calls; for the test-statistic checks (#68), papers, tests and calls (a
 test's Z and Q are two z-or-q calls, its t and chi2 two statistic-to-p
 calls); for regression (#69), papers, regressions (regression rows) and
-calls:
+calls; for grim-percentage (#49), papers, frequencies (frequency rows) and
+calls; for cutoff-table (#49), papers, cutoff_sets (comparisons that differ
+only in their cutoff) and calls (each set one):
 
     present        from the inventory (#47), if one is given: papers whose
-                   inventory finds the check's inputs printed in the body
-                   (table or text); papers only, the inventory has no
-                   comparisons; null without an inventory
+                   inventory finds the check's inputs printed (table or
+                   text), with the statement its rule needs, if any; papers
+                   only, the inventory has no comparisons; null without one
+    extracted_not_present
+                   units extracted in a paper where they are not `present`:
+                   the inventory's own misses. Units that lack an input or
+                   a declaration are left out, since the inventory asks for
+                   all a check needs. Null without an inventory
     extracted      units with a value that passed the provenance check
     not_mapped     per reason the check can have: input-error, occurrences-differ,
                    missing-group-size (two-by-two, sens-spec-ci), missing-input
-                   (sd-range, the test checks); and depends-on-occurrence
+                   (sd-range, sd-or-se, grim, grimmer, the test checks),
+                   not-declared (grim-percentage, sd-or-se, grim, grimmer: the rule did not hold); and
+                   same-cutoff (cutoff-table);
+                   depends-on-occurrence
     variant_groups groups whose variants agree (counted in mapped too) and
                    groups that depend on the occurrence
     mapped         units that became a call (a variant group whose variants agree
@@ -60,6 +81,19 @@ calls:
     tiers          results per tier, every tier listed
     notes          results per note code
     flags          tier-1 results only (GLOSSARY: result vs flag)
+    rules, not_declared_by
+                   only for a check a rule declares (ADR 0015): the results
+                   per rule, and the units not declared per blocker. For
+                   summary-order `rules` only: it runs undeclared too
+    cells_without_pair
+                   only for grim-percentage: the papers and cells of its
+                   frequency tables that print no count with a percentage
+                   ("-", "12.3 (4.5)"), so are no unit
+    mean_could_fail
+                   only for grim: the summaries whose mean GRIM could fail at
+                   its printed decimals and n (ADR 0012), whether or not whole
+                   numbers are stated; the group's stated n serves, items = 1.
+                   A count for the pilot, no result
     scale          values: the proportion values of every call made (every
                    variant included) by where their scale came from (#66):
                    sign, stated, guess; input_errors: units (or variants)
@@ -67,27 +101,49 @@ calls:
                    scale-not-covering: stated scales of a field the check
                    takes that cover none of its values, so were not applied
                    (papers, comparisons, occurrences); never an extraction
-                   failure. Only for the checks on comparisons: a summary has
-                   no proportion field
+                   failure. Only for the checks on comparisons and
+                   frequency rows (counted by frequency table): the others have no proportion field
 
-and the inventory's own counts (`inventory`, see inventory.py; null
+**Which papers** (#47, decided 2026-12-23). With inventories, every count
+from the records is over the same papers, so present, extracted, checked and
+the tiers share one denominator: those with both a paper record that was read
+and a usable inventory (`papers.counted`). A paper that misses either is in
+`left_out`, with the reason: `no-usable-record` (none, or in `not_read`),
+`no-inventory`, or `unusable-inventory` (the LLM's answer failed the schema).
+Its own result file is still written. The `inventory` section counts every
+inventory given.
+
+**Counting flags** (#49, #68; decided 2026-12-23). Each check counts its own
+flags (above). The headline, `flags`, counts over all checks the `papers`
+with at least one flag, once each, and the `items` with at least one flag,
+once each. Flags are not added up over checks: one wrong p beside a t is
+flagged by independent-t and by statistic-to-p, but is one mistake in one
+test. A cutoff set counts as one item more only if its rows cannot be
+ordered; a set flagged only for a row that fits no 2x2 table by itself adds
+none where `two-by-two` has flagged one of its comparisons.
+
+Also the inventory's own counts (`inventory`, see inventory.py; null
 without one), the extraction failures, overall and per check (occurrences in the
 fields the check takes), and `occurrence_agreement` (experimental): the
-agreement counts over the corpus and per paper.
+agreement counts over the corpus and per paper; `abstract_and_body` the same
+for the values printed in both the abstract and the body.
 """
 
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+import re
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Iterable
 
 from pydantic import ValidationError
 
 from dtacheck.adapters.jats import Document, parse_jats
+from dtacheck.checks.cutoff_table import CutoffTableResult
 from dtacheck.cli import Outcome, evaluate, results_document
 from dtacheck.errors import InputError
+from dtacheck.pipeline.abstract import AbstractAgreement, body_first, compare
 from dtacheck.pipeline.agreement import Diagnostic, diagnose
 from dtacheck.pipeline.export import entries
 from dtacheck.pipeline.inventory import Inventory
@@ -104,6 +160,7 @@ from dtacheck.pipeline.mapper import (
     map_record,
     where,
 )
+from dtacheck.pipeline.summary_rules import mean_could_fail
 from dtacheck.result import Tier
 from dtacheck.schema.provenance import REASONS, VerifiedRecord, verify
 from dtacheck.schema.record import CI_FIELDS, PaperRecord
@@ -125,8 +182,13 @@ _TWO_BY_TWO_FIELDS = (
 _FIELDS = {
     "two-by-two": set(_TWO_BY_TWO_FIELDS),
     "sens-spec-ci": set(_TWO_BY_TWO_FIELDS) | {f for f in CI_FIELDS if f.split("_ci_")[0] in ("sensitivity", "specificity")},
-    "summary-order": {"minimum", "q1", "median", "q3", "maximum"},
+    # Its failures and stated scales are counted over every comparison.
+    "cutoff-table": {"sensitivity", "specificity", "tp", "fp", "fn", "tn", "n_pos", "n_neg", "n_total"},
+    "summary-order": {"minimum", "q1", "median", "q3", "maximum", "limits"},
     "sd-range": {"sd", "minimum", "maximum", "n", "mean"},
+    "sd-or-se": {"mean", "sd", "n", "limits"},
+    "grim": {"mean", "n", "scoring"},
+    "grimmer": {"mean", "sd", "n", "scoring"},
     "independent-t": {"t", "p", "sidedness"},
     "paired-t": {"t", "p", "sidedness", "paired"},
     "one-way-anova": {"f", "p"},
@@ -135,34 +197,51 @@ _FIELDS = {
     "z-or-q": {"z", "q", "df", "p", "sidedness"},
     "statistic-to-p": {"t", "chi2", "r", "df", "p", "sidedness"},
     "regression": {"coefficient", "se", "statistic", "df", "p", "sidedness"},  # not the CI: not mapped in v1
+    "grim-percentage": {"table", "label", "n", "count_col", "percentage_col", "rows"},  # of a frequency table
 }
 _TEST_CHECKS = ("independent-t", "paired-t", "one-way-anova", "chi-squared", "f-to-p", "z-or-q", "statistic-to-p")
 # What a check's unit lives in: a comparison (DTA results), a summary (a
-# Table 1 row, #67), a hypothesis test (#68) or a regression row (#69).
+# Table 1 row, #67), a hypothesis test (#68), a regression row (#69) or a
+# frequency row (#49).
 # Its counts name it; it is the record's list of that name.
 _LEVEL = {"two-by-two": "comparisons", "sens-spec-ci": "comparisons",
-          "summary-order": "summaries", "sd-range": "summaries", **dict.fromkeys(_TEST_CHECKS, "tests"),
-          "regression": "regressions"}
+          "cutoff-table": "cutoff_sets",  # no list of the record: made of comparisons (cutoff_sets.py)
+          "summary-order": "summaries", "sd-range": "summaries", **dict.fromkeys(("sd-or-se", "grim", "grimmer"), "summaries"),
+          **dict.fromkeys(_TEST_CHECKS, "tests"),
+          "regression": "regressions", "grim-percentage": "frequencies"}
+# The list its extraction failures and stated scales are in.
+_LIST = {**_LEVEL, "cutoff-table": "comparisons", "grim-percentage": "frequency_tables"}
+_SCALED = ("comparisons", "frequency_tables")  # the lists whose items have a proportion field, whose scale is decided
 # The reasons a unit of the check can be not mapped (mapper.py).
 _NOT_MAPPED = {
     "two-by-two": ("input-error", "occurrences-differ", "missing-group-size"),
     "sens-spec-ci": ("input-error", "occurrences-differ", "missing-group-size"),
+    "cutoff-table": ("input-error", "occurrences-differ", "missing-group-size", "same-cutoff"),
     "summary-order": ("input-error", "occurrences-differ"),
     "sd-range": ("input-error", "occurrences-differ", "missing-input"),
+    **dict.fromkeys(("sd-or-se", "grim", "grimmer"), ("input-error", "occurrences-differ", "missing-input", "not-declared")),
     **dict.fromkeys(_TEST_CHECKS, ("input-error", "occurrences-differ", "missing-input")),
     "regression": ("input-error", "occurrences-differ"),
+    "grim-percentage": ("input-error", "occurrences-differ", "not-declared"),
 }
 
 
 def _takes(check: str, field: str) -> bool:
-    """Whether the check takes this record field (a failure's `field`)."""
-    name = field.removesuffix("_scale")
+    """Whether the check takes this record field (a failure's `field`); of a
+    frequency table's part by its own name ("variables[0].rows[1]": rows)."""
+    name = re.sub(r"^(?:groups|variables)\[\d+\]\.(\w+)(?:\[\d+\])?$", r"\1", field).removesuffix("_scale")
     return name in _FIELDS[check] or (name.startswith("counts[") and "counts[" in _FIELDS[check])
 
 
+def takes(check: str, items: str, field: str) -> bool:
+    """Whether the check takes this field of the items in this list of a
+    paper record ("comparisons", "summaries", ...)."""
+    return _LIST[check] == items and _takes(check, field)
+
+
 def _of_level(record: VerifiedRecord, level: str) -> set[str]:
-    """The ids of the record's comparisons, summaries, tests or regression
-    rows (`level`, the list's name)."""
+    """The ids of the record's comparisons, summaries, tests, regression
+    rows or frequency tables (`level`, the list's name)."""
     return {c.id for c in getattr(record, level)}
 
 
@@ -229,22 +308,38 @@ class PaperRun:
     reported variant), in unit order."""
 
     name: str  # the record file's stem
-    record: VerifiedRecord
+    record: VerifiedRecord  # without the abstract's values that the body replaces (#56)
     mapped: Mapped
     outcomes: tuple[tuple[Call, Outcome], ...]
     input_errors: tuple[tuple[Call, str], ...]
     groups: tuple[GroupRun, ...] = ()
     agreement: Diagnostic | None = None  # experimental (#63), apart from results
+    abstract: AbstractAgreement | None = None  # abstract against body (#56), apart from results
 
     def _group(self, unit: Call | VariantGroup) -> GroupRun | None:
         key = (unit.item, unit.check, unit.metric)
         return next((g for g in self.groups if (g.group.item, g.group.check, g.group.metric) == key), None)
+
+    def flagged_items(self) -> list[str]:
+        """The items with at least one flag, once each, in unit order. A
+        cutoff set flagged only for rows that fit no 2x2 table is left out if
+        one of its comparisons is flagged itself (the module docstring)."""
+        flagged = [(c, o) for c, o in self.outcomes if o.result.tier is Tier.INFEASIBLE]
+        items = list(dict.fromkeys(c.item for c, o in flagged if not _only_rows(o)))
+        for c, o in flagged:
+            rows = {f.removesuffix(".cutoff") for f in c.sources if f.endswith(".cutoff")}
+            if _only_rows(o) and not rows & set(items):
+                items.append(c.item)
+        return items
 
     def to_json(self) -> dict[str, object]:
         doc = results_document([o for _, o in self.outcomes], self.record.document, summary=True)
         for result, (call, _) in zip(doc["results"], self.outcomes):  # type: ignore[call-overload]
             result["item"] = call.item
             result["declaration_source"] = call.declaration_source
+            if call.declared is not None:
+                result["declaration"] = {"rule": call.declared.rule, "places": {
+                    fact: [where(p) for p in places] for fact, places in call.declared.places.items()}}
             result["sources"] = {f: [where(p) for p in places] for f, places in call.sources.items()}
             result["scales"] = dict(call.scales)
             group = self._group(call) if call.variant else None
@@ -256,12 +351,15 @@ class PaperRun:
                     "reported_because": because,
                     "variants": [v.to_json() for v in group.variants],
                 }
+        doc["flagged_items"] = self.flagged_items()
         doc["extraction_failures"] = [f.model_dump(mode="json") for f in self.record.failures]
         not_mapped: list[dict[str, object]] = []
         for u in self.mapped.units:
             if isinstance(u, Unmapped):
                 not_mapped.append({"item": u.item, "check": u.check, "metric": u.metric,
                                    "reason": u.reason, "fields": list(u.fields), "detail": u.detail})
+                if u.not_declared is not None:
+                    not_mapped[-1].update(rule=u.not_declared.rule, blocker=u.not_declared.blocker)
             elif isinstance(u, VariantGroup):
                 g = self._group(u)
                 assert g is not None
@@ -270,6 +368,8 @@ class PaperRun:
                                        "reason": "depends-on-occurrence", "fields": [u.field],
                                        "detail": g.detail(), "variants": [v.to_json() for v in g.variants]})
         doc["not_mapped"] = not_mapped
+        doc["cells_without_pair"] = [
+            {"item": c.item, "text": c.text, "place": where(c.source)} for c in self.record.no_pair]
         doc["scale_not_covering"] = [
             {"item": c, "field": f, "place": where(p)} for c, f, p in self.mapped.scale_not_covering
         ]
@@ -279,22 +379,42 @@ class PaperRun:
         ]
         if self.agreement is not None:
             doc["occurrence_agreement"] = self.agreement.to_json()
+        if self.abstract is not None:
+            doc["abstract_and_body"] = self.abstract.to_json()
         return doc
 
 
 def _run(call: Call) -> Outcome | str:
-    """The call's outcome, or the check's input error."""
+    """The call's outcome, or the check's input error. A cutoff table is
+    tried in both directions, since a low value can be the abnormal one: the
+    order that gives the better tier is kept, and shown in the inputs."""
+    entry = entries([call])[0]
     try:
-        return evaluate(entries([call])[0])
+        outcome = evaluate(entry)
+        if call.check == "cutoff-table" and outcome.result.tier is Tier.INFEASIBLE:
+            rows = entry.values["rows"]
+            assert isinstance(rows, list)
+            other = evaluate(replace(entry, values={**entry.values, "rows": rows[::-1]}))
+            if other.result.tier is not Tier.INFEASIBLE or _only_rows(outcome) < _only_rows(other):
+                return other
+        return outcome
     except InputError as e:
         return str(e)
+
+
+def _only_rows(o: Outcome) -> bool:
+    """Whether a cutoff table is flagged only for rows that fit no 2x2 table
+    by themselves (`two-by-two`'s finding): the other rows can be ordered."""
+    return (isinstance(o.result, CutoffTableResult) and bool(o.result.rows_without_table)
+            and not o.result.conflicts)
 
 
 def run_paper(name: str, record: PaperRecord, document: Document) -> PaperRun:
     """Verify, map and run one paper. A call the check refuses (an input
     error) is kept apart; the others still run. Every variant of a group
     is run (see the module docstring)."""
-    verified = verify(record, document)
+    everything = verify(record, document)
+    verified = body_first(everything)
     mapped = map_record(verified)
     outcomes: list[tuple[Call, Outcome]] = []
     errors: list[tuple[Call, str]] = []
@@ -320,7 +440,8 @@ def run_paper(name: str, record: PaperRecord, document: Document) -> PaperRun:
                 chosen = group.variants[group.reported[0]]
                 assert isinstance(chosen.variant, Call) and chosen.outcome is not None
                 outcomes.append((chosen.variant, chosen.outcome))
-    return PaperRun(name, verified, mapped, tuple(outcomes), tuple(errors), tuple(groups), diagnose(verified))
+    return PaperRun(name, verified, mapped, tuple(outcomes), tuple(errors), tuple(groups), diagnose(verified),
+                    compare(everything))
 
 
 # --- Summary ---------------------------------------------------------------------------------
@@ -341,8 +462,12 @@ def _count_units(units: Iterable[Unit], level: str = "comparisons") -> dict[str,
 _PRESENT = {
     "two-by-two": ("two_by_two", "sens_spec"),
     "sens-spec-ci": ("sens_spec_ci",),
+    "cutoff-table": ("cutoff_tables",),
     "summary-order": ("summary_order",),
     "sd-range": ("sd_range",),
+    "sd-or-se": ("mean_sd",),
+    "grim": ("mean_sd",),
+    "grimmer": ("mean_sd",),
     "independent-t": ("independent_t",),
     "paired-t": ("paired_t",),
     "one-way-anova": ("one_way_anova",),
@@ -351,16 +476,22 @@ _PRESENT = {
     "z-or-q": ("z_or_q",),
     "statistic-to-p": ("statistic_to_p",),
     "regression": ("regression",),
+    "grim-percentage": ("counts_with_percentages",),
 }
+# The statements one of which a check's rule needs too, for its inputs to be present.
+_PRESENT_STATED = {"sd-or-se": ("scale_range", "eligibility_limits"),
+                   "grim": ("integer_scoring",), "grimmer": ("integer_scoring",)}
+# Why a unit does not have all the check needs, so the inventory need not have it.
+_LACKING = ("missing-group-size", "missing-input", "not-declared")
 
 
-def _present(check: str, inventories: list[Inventory] | None) -> dict[str, int] | None:
-    if inventories is None:
-        return None
-    return {"papers": sum(1 for i in inventories if any(i.printed(q) for q in _PRESENT[check]))}
+def _is_present(check: str, inventory: Inventory) -> bool:
+    stated = _PRESENT_STATED.get(check)
+    return any(inventory.printed(q) for q in _PRESENT[check]) and (
+        stated is None or any((inventory.statements or {}).get(s) for s in stated))
 
 
-def _check_summary(check: str, runs: list[PaperRun], inventories: list[Inventory] | None = None) -> dict[str, object]:
+def _check_summary(check: str, runs: list[PaperRun], inventories: dict[str, Inventory] | None = None) -> dict[str, object]:
     def unit(run: PaperRun, obj: Call | Unmapped | VariantGroup) -> Unit:
         return (run.name, obj.item, obj.metric)
 
@@ -375,19 +506,25 @@ def _check_summary(check: str, runs: list[PaperRun], inventories: list[Inventory
     errors = [(run, c) for run in runs for c, _ in run.input_errors if c.check == check]
     results = [(run, c, o) for run in runs for c, o in run.outcomes if c.check == check]
     failures = [f for run in runs for f in run.record.failures
-                if _takes(check, f.field) and f.item in _of_level(run.record, _LEVEL[check])]
+                if _takes(check, f.field) and f.item in _of_level(run.record, _LIST[check])]
     made = [c for run in runs for c in run.mapped.all_calls if c.check == check]
     scale_errors = [(run, u) for run in runs for u in _scale_errors(run.mapped) if u.check == check]
     not_covering = [(run.name, c) for run in runs for c, f, _ in run.mapped.scale_not_covering if _takes(check, f)]
+    extracted = calls + depends + unmapped
+    present = None if inventories is None else {
+        run.name for run in runs if _is_present(check, inventories[run.record.document])}
     notes: dict[str, set[Unit]] = {}
     for run, c, o in results:
         for code in {n.code for n in o.result.notes}:
             notes.setdefault(code, set()).add(unit(run, c))
     summary: dict[str, object] = {
         "declaration_source": DECLARATION_SOURCE[check],
-        "present": _present(check, inventories),
+        "present": None if present is None else {"papers": len(present)},
+        "extracted_not_present": None if present is None else _count(
+            unit(r, u) for r, u in extracted
+            if r.name not in present and not (isinstance(u, Unmapped) and u.reason in _LACKING)),
         "extraction_failures": {r: sum(f.reason == r for f in failures) for r in REASONS},
-        "extracted": _count([unit(r, c) for r, c in calls] + [unit(r, u) for r, u in unmapped + depends]),
+        "extracted": _count(unit(r, u) for r, u in extracted),
         "not_mapped": {
             **{reason: _count(unit(r, u) for r, u in unmapped if u.reason == reason)
                for reason in _NOT_MAPPED[check]},
@@ -407,13 +544,27 @@ def _check_summary(check: str, runs: list[PaperRun], inventories: list[Inventory
         "notes": {code: _count(units) for code, units in sorted(notes.items())},
         "flags": _count(unit(r, c) for r, c, o in results if o.result.tier is Tier.INFEASIBLE),
     }
-    if _LEVEL[check] == "comparisons":  # only a comparison has proportion fields, whose scale is decided
+    if "rule" in DECLARATION_SOURCE[check]:
+        by_rule = [(r, c, c.declared.rule) for r, c, _ in results if c.declared]
+        summary["rules"] = {rule: _count(unit(r, c) for r, c, k in by_rule if k == rule)
+                            for rule in sorted({k for *_, k in by_rule})}
+    if DECLARATION_SOURCE[check] == "rule":
+        by_blocker = [(r, u, u.not_declared.blocker) for r, u in unmapped if u.not_declared]
+        summary["not_declared_by"] = {blocker: _count(unit(r, u) for r, u, k in by_blocker if k == blocker)
+                                      for blocker in sorted({k for *_, k in by_blocker})}
+    if check == "grim-percentage":
+        unread = [run.name for run in runs for _ in run.record.no_pair]
+        summary["cells_without_pair"] = {"papers": len(set(unread)), "cells": len(unread)}
+    if check == "grim":
+        could = {(run.name, s.id) for run in runs for s in run.record.summaries if mean_could_fail(s)}
+        summary["mean_could_fail"] = {"papers": len({name for name, _ in could}), "summaries": len(could)}
+    if _LIST[check] in _SCALED:
         summary["scale"] = {
             "values": {s: sum(list(c.scales.values()).count(s) for c in made) for s in SCALE_SOURCES},
             "input_errors": _count(unit(r, u) for r, u in scale_errors),
             "scale-not-covering": {
                 "papers": len({name for name, _ in not_covering}),
-                "comparisons": len(set(not_covering)),
+                _LIST[check]: len(set(not_covering)),
                 "occurrences": len(not_covering),
             },
         }
@@ -445,24 +596,55 @@ def _agreement_summary(runs: list[PaperRun]) -> dict[str, object]:
     }
 
 
+def _abstract_summary(runs: list[PaperRun]) -> dict[str, object]:
+    """The values printed in both the abstract and the body (#56), over the
+    corpus and per paper. Apart from the checks' counts: never a flag."""
+    found = [(run.name, run.abstract) for run in runs if run.abstract is not None]
+    return {
+        "papers": sum(1 for _, a in found if a.both),
+        "papers_with_disagreement": sum(1 for _, a in found if a.disagreements),
+        **{k: sum(a.counts()[k] for _, a in found) for k in ("both", "agree", "disagree", "undecidable")},
+        "by_paper": [{"paper": name, **a.counts()} for name, a in found],
+    }
+
+
 def summarise(runs: list[PaperRun], not_read: list[dict[str, str]],
               inventories: list[Inventory] | None = None) -> dict[str, object]:
     """The corpus summary of the papers run, and of the records not read;
-    with the inventories (#47) if given."""
+    with the inventories (#47) if given, over the papers that have both."""
+    papers = {"records": len(runs) + len(not_read), "read": len(runs), "not_read": len(not_read)}
+    by_document = None if inventories is None else {i.document: i for i in inventories}
+    left_out: list[dict[str, str]] = []
+    if by_document is not None:
+        read = {run.record.document for run in runs}
+        for document in sorted(read | set(by_document)):
+            if document not in read:
+                left_out.append({"paper": document, "reason": "no-usable-record"})
+            elif document not in by_document:
+                left_out.append({"paper": document, "reason": "no-inventory"})
+            elif by_document[document].quantities is None:
+                left_out.append({"paper": document, "reason": "unusable-inventory"})
+        out = {paper["paper"] for paper in left_out}
+        runs = [run for run in runs if run.record.document not in out]
+        papers["counted"] = len(runs)
     failures = [f for run in runs for f in run.record.failures]
+    flagged = [run.flagged_items() for run in runs]
     return {
         "summary_version": SUMMARY_VERSION,
-        "papers": {"records": len(runs) + len(not_read), "read": len(runs), "not_read": len(not_read)},
-        "present_from": ("the inventory (#47): papers whose inputs are printed in the body"
+        "papers": papers,
+        "left_out": left_out,
+        "present_from": ("the inventory (#47): papers whose inputs are printed in the abstract or the body"
                          if inventories is not None else "no inventory given: every 'present' is null"),
         "extraction_failures": {
             "papers": sum(1 for run in runs if run.record.failures),
             "occurrences": len(failures),
             "by_reason": {r: sum(f.reason == r for f in failures) for r in REASONS},
         },
-        "checks": {check: _check_summary(check, runs, inventories) for check in CHECKS},
+        "flags": {"papers": sum(1 for items in flagged if items), "items": sum(map(len, flagged))},
+        "checks": {check: _check_summary(check, runs, by_document) for check in CHECKS},
         "inventory": None if inventories is None else summarise_inventories(inventories),
         "occurrence_agreement": _agreement_summary(runs),
+        "abstract_and_body": _abstract_summary(runs),
         "not_read": not_read,
     }
 
@@ -473,8 +655,8 @@ def run_corpus(records: Path, papers: Path, out: Path = DEFAULT_OUT, inventory: 
     """Run every `*.json` record in `records` against `papers/<document>.xml`;
     write `<record>.json` per paper and `summary.json` under `out`; return
     the summary. `inventory` is a directory of stored inventories
-    (`python -m dtacheck.pipeline.inventory`), counted over every paper
-    it holds, with or without a record. A record that cannot be read, or whose document is
+    (`python -m dtacheck.pipeline.inventory`): the summary then counts the
+    papers with both a record and an inventory. A record that cannot be read, or whose document is
     missing or does not match, is listed as not read."""
     runs: list[PaperRun] = []
     not_read: list[dict[str, str]] = []

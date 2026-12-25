@@ -24,8 +24,8 @@ separate population field: a subgroup qualifier, or `other`, says which
 patients a comparison is about (e.g. "patients with a valid index test
 result"); without one it is the whole study.
 
-Each field lists **every place in the body where its value is printed**:
-table cell, body text, table footnote, caption. Each such **occurrence** is
+Each field lists **every place in the abstract and the body where its value
+is printed**: table cell, body text, table footnote, caption. Each such **occurrence** is
 the text as the paper prints it at that place, plus a pointer to the
 place, and is checked on its own. An empty list means the value is absent
 (not printed). Occurrences in one field are distinct places: a place is a
@@ -42,6 +42,7 @@ PaperRecord
   summaries: [Summary]             # Table 1 rows (#67); ids unique with the comparisons'
   tests: [HypothesisTest]          # reported statistical tests (#68); ids unique with both
   regressions: [RegressionRow]     # coefficients of fitted models (#69); ids unique with all three
+  frequency_tables: [FrequencyTable]  # counts with their percentages (#49); ids unique with all four
 
 Comparison
   id: str                          # unique in the record
@@ -58,6 +59,8 @@ Summary
   qualifiers: [{kind, value: [Printed]}]   # the group, e.g. subgroup "Cases"; none: the whole sample
   n: [Printed]                     # a count
   mean, sd, median, q1, q3, minimum, maximum: [Printed]   # measures
+  limits: [Printed]                # places stating its possible range or an eligibility limit (#49)
+  scoring: [Printed]               # places stating its items and how each is scored (#49)
 
 HypothesisTest
   id: str                          # unique in the record, e.g. "h1"
@@ -81,6 +84,15 @@ RegressionRow
   df: [Printed]                    # the residual df (a count)
   p, sidedness: [Printed]          # as a test's
 
+FrequencyTable
+  id: str                          # unique in the record, e.g. "f1"
+  table: str                       # the table's id
+  label: [Printed]                 # places stating the format, as printed: "n (%)"
+  groups: [{qualifiers: [{kind, value: [Printed]}],   # as a summary's; none: the whole sample
+            n: [Printed],                             # the size of the group
+            count_col: int, percentage_col: int}]     # the same column for "45 (30.0)"
+  variables: [{name: [Printed], rows: [int]}]         # "Sex" and the rows of its categories; no cell's value
+
 Printed = {text: str, source: Pointer}             # one occurrence
 Pointer = {kind: "cell", table, row, col}          # the adapter's slot grid, from 0, header rows included
         | {kind: "text", paragraph}                # a body paragraph; the check finds the span
@@ -91,8 +103,9 @@ Pointer = {kind: "cell", table, row, col}          # the adapter's slot grid, fr
 
 The value names are the check inputs' (`dtacheck two-by-two --help`,
 `dtacheck sens-spec-ci --help`). A paper record serialises to and from
-JSON. The labelling codebook (#51) asks labellers for every occurrence as
-well, so that hand-made and extracted records compare place by place.
+JSON. Hand labels (#51, `docs/labelling-codebook.md`) are paper records too,
+so that they and an extraction compare place by place. A labeller gives one
+place per value, and every place only in the full papers.
 
 An invented example (`tests/fixtures/records/table_and_text.json`,
 shortened): a sensitivity printed both in Table 1 of
@@ -140,12 +153,10 @@ reader's values printed only in the text (`text_only.json`).
 `verify(record, document) -> VerifiedRecord`. For each occurrence:
 
 1. Resolve the pointer. A table, row, column, paragraph, footnote or
-   figure that does not exist is `no-such-target`. A paragraph, or a
-   table (its cells, footnotes and caption), in the abstract
-   (`Section.part == "abstract"`) is `not-body`: v1 reads the JATS body
-   only. A table outside any section (`floats-group`, `back`) counts as
-   body, and so does a figure caption (the adapter gives figures no
-   section). A cell pointer into a table printed only as an image
+   figure that does not exist is `no-such-target`. The abstract is read like
+   the body, and an occurrence there is marked (`abstract`; #56, below). A
+   table outside any section (`floats-group`, `back`) counts as body, and so
+   does a figure caption (the adapter gives figures no section). A cell pointer into a table printed only as an image
    (`Table.kind == "image"`) is `image-table`: it has no cells to read.
    Its caption and footnotes are text and are read as usual.
 2. **Normalise** the printed string and the target text the same way:
@@ -170,13 +181,35 @@ and the field keeps its other occurrences. A field whose occurrences all
 fail is absent. Nothing is repaired or searched for elsewhere. A qualifier
 none of whose occurrences passes is dropped from its item, and its
 failures name the item. `VerifiedRecord.failure_counts()` gives the
-failures in the paper per reason (`absent`, `no-such-target`, `not-body`,
+failures in the paper per reason (`absent`, `no-such-target`,
 `image-table`, `duplicate`, `not-a-scale` (#66)), for the denominators beside the inventory (#47).
 
 `VerifiedRecord.values()` gives the verified occurrences per comparison
 and field. The mappers (#46) read values from it, and whether a value's
 occurrences agree with each other is decided there (#63, below; it needs
 number reading, so it is not part of this check).
+
+### The abstract beside the body (#56)
+
+Decided 2026-12-23 (`src/dtacheck/pipeline/abstract.py`; it replaces the
+rule that only the body is read):
+
+- **The body goes first.** The checks use the body's value, and the
+  abstract's only where the body prints none. A value printed in both
+  counts once: the body's places alone decide the value used, the variants
+  and the experimental agreement diagnostic. A name and a qualifier likewise.
+- **Abstract and body disagree.** Each value printed in both is compared
+  (`agree`): "87%" in the abstract and "86.7%" in the body agree, "88%" and
+  "86.7%" do not. A disagreement is listed per paper and counted in the
+  corpus summary (`abstract_and_body`), apart from the results: never a tier
+  or a flag, and no variant group.
+- **Counts are not mixed.** A count in the abstract is used only if the body
+  prints no count for that item. "75 patients were enrolled" beside 30 + 40
+  analysed in a table is no error, but 30 + 40 ≠ 75 would be flagged as one.
+- **Places that state a fact** for a rule or a test (`limits`, `scoring`,
+  `paired`) are read in both. `sidedness` goes by the body first, since two
+  places that differ would make variants. A table in the abstract never
+  declares a frequency row.
 
 ### The stated scale (#66)
 
@@ -226,6 +259,12 @@ extracted as a fact of its own.
   the guess). It is listed per paper (`scale_not_covering`) and counted in
   the summary as `scale-not-covering`, never as an extraction failure: it
   is where it points, only not over the value.
+- **Beside the value** (decided 2026-12-23): if a verified stated percent
+  for the field stands in the same table row as a value it does not cover
+  (its column prints a digit, "CA 19-9", so it is no label column), and the
+  value has no `%` of its own and no other scale covers it, the unit is an
+  input error about the scale: "0.86" beside "Sensitivity, %" may be 86% or
+  0.86%. A "%" elsewhere in the table still leaves the value to the guess.
 - **Order per value** (the mapper): (1) a `%` sign on the value; (2) a
   verified stated scale that covers it, written onto the value as the
   sign a check reads ("86" -> "86%"); (3) the old guess, the call's one
@@ -241,7 +280,8 @@ extracted as a fact of its own.
   both input errors; "86" under it is 86%, and "1" is 1%; "0.86%" with
   its own sign is 0.86%. The trade-off: a true small percentage printed
   bare under a "%" header ("0.8" meaning 0.8%) is not checked, rather
-  than a proportion printed there by mistake giving a false flag.
+  than a proportion printed there by mistake giving a false flag. A
+  frequency row's printed count can settle it (#49, below).
 - **Agreement and precision** use each occurrence's decided scale, so a
   scale stated in a header makes bare values decidable: "86" under "%"
   and "0.86" in the text agree.
@@ -250,12 +290,13 @@ extracted as a fact of its own.
   among its sources (`sensitivity_scale: t1[0,5]`). The corpus summary
   counts, per check, the values of every call made by source, the units
   not mapped for an input error about the scale (`scale.input_errors`: a
-  contradiction, as above, or a guess that cannot read the values), and
+  contradiction, or a percent beside the value, as above, or a guess that cannot read the values), and
   the stated scales not covering.
 
 ### Summaries (#67)
 
-A **summary** is one row of descriptive statistics, as a participant
+A **summary row** (`Summary` in code; "summary" for short below) is one
+row of descriptive statistics, as a participant
 characteristics table (Table 1) prints them: one variable in one group.
 The group is a qualifier (usually `subgroup`, the column header "Cases
 (n = 20)"); several qualifiers for nested headers; none for the whole
@@ -291,12 +332,35 @@ Example: `tests/fixtures/records/table1.json`, pointing into
   NOT_CHECKABLE: nothing was tested); `sd-range` when the SD is extracted
   with a minimum or a maximum, not mapped (`missing-input`) unless sd,
   minimum, maximum and n are all there; the mean is passed when printed.
-  A mean and SD alone give no unit. summary-order's stated limits
-  (`lower_bound`, `upper_bound`, e.g. "BMI > 30") are not extracted in
-  v1: an eligibility limit is a fact a rule would turn into a bound
-  (#49), so both checks have declaration source *none*.
+  `sd-or-se` when a mean and an SD are extracted, on a stated range only
+  (next point).
+- **Stated limits** (#49, rule 3 `stated-limits`;
+  `src/dtacheck/pipeline/summary_rules.py` lists every condition).
+  `limits` holds the places that state which values the variable can have,
+  in the words printed: "ranges from 0 to 20", "aged 18 or older". No value
+  is extracted: code tests the words, checks that the same variable is
+  named there and in the row, and reads the numbers. Scales by a possible
+  range; age, in years, by an eligibility limit; limits on other variables
+  ("BMI > 30") are not read. An upper age limit of 75 becomes the bound 76,
+  since it includes someone aged 75.8. `sd-or-se` needs both ends and an SD
+  labelled as one where it is printed, else it is `not-declared`.
+  `summary-order` takes either end; without a limit it runs as before, so
+  its declaration source goes per call (*rule* with a limit, else *none*).
+- **Stated scoring** (#49, rule 4 `integer-items`, same file). `scoring`
+  holds the places that say how many items a score has and how each is
+  scored: "10 items, each scored 0-3". On the same tests of words and
+  variable, a mean gets a `grim` call, and with an SD labelled as one a
+  `grimmer` call; otherwise they are `not-declared`. n must be printed in
+  the value's cell or its own table row: a header's n may count
+  participants without a score. The score is a sum (`items` = 1) only if
+  the words say so; otherwise `items` is the number stated, the finer grid.
 - **Counted** per summary in the corpus summary (`papers`, `summaries`,
-  `calls`), and in the inventory as `summary_order` and `sd_range`.
+  `calls`), and in the inventory as `summary_order`, `sd_range` and
+  `mean_sd` (with the statement `scale_range` or `eligibility_limits`: the inputs of `sd-or-se`;
+  with `integer_scoring`: those of `grim` and `grimmer`). For the pilot the
+  corpus summary also counts the rows whose mean GRIM could fail at the
+  printed decimals and n (`checks.grim.mean_could_fail`, ADR 0012),
+  whatever is stated: 3.51 with n = 28 counts, 3.5 with n = 28 does not.
 
 ### Hypothesis tests (#68)
 
@@ -399,6 +463,69 @@ pointing into `tests/fixtures/jats/regression.xml` (invented; the book's
   counts for a check only if it is in the list the check's unit lives in
   (a regression row's `p` for `regression`, a test's for the test
   checks). Declaration source *none*.
+
+### Frequency tables and rows (#49)
+
+A **frequency table** is one table that prints counts of participants with
+their percentages, usually Table 1. The extractor says where things are: the
+columns of each group, the rows of each variable, and the places that say
+"n (%)". It copies no cell. Code reads the cells and makes the **frequency
+rows**: one category of one variable in one group, "Women | 45 (30.0)" under
+"Cases (n = 150), n (%)". Example: `tests/fixtures/records/frequencies.json`,
+pointing into `tests/fixtures/jats/frequencies.xml` (invented, on the
+examples agreed on #49).
+
+- **One entry per table**, not one per cell: listing every cell costs about
+  15 times the output and is too much to label by hand. Counts and
+  percentages in running text are not extracted.
+- **Reading the cells** (`provenance.py`, after the places are checked): a
+  row is a count with its percentage, "45 (30.0)", "45/144 (31.2%)" or
+  "45, 30.0%". The percentage comes first only if the label says "% (n)". If the
+  two stand in separate columns, code joins them. Each value read keeps its
+  place, as an extracted one does.
+- **A cell that prints no such pair** ("-", "12.3 (4.5)", "28.6%" alone, a
+  cell merged over two groups) makes no row. It is listed per paper
+  (`cells_without_pair`) and counted in the corpus summary; it is no
+  extraction failure.
+- **Extraction failures**: a place where the text is not printed, as for
+  every field (`groups[0].n`); a row or column the table does not have
+  (`no-such-target`), and one named twice (`duplicate`). If a column does
+  not exist, the table gives no rows: a total over its groups would be
+  wrong.
+- **A row's id** is its table's id and its count's cell: `f1[2,1]`. Its
+  category is its row's label, read by code; a yes/no variable ("Diabetes",
+  "Male, n (%)") has none.
+- **"n (%)" is the percentage's stated scale** (`label`; a row's
+  `percentage_scale`), quoted in full: the same places say both that the
+  values are percentages (#66) and that they are counts with percentages,
+  which the rule tests. A heading above the row that prints its variable
+  ("Sex, n (%)" above "Women" and "Men") covers it too. For separate columns
+  a header "%" over the one and "n" (or "No.", "Number", ...) over the other
+  says the same.
+- **A bare percentage below 1** (signed off 2026-12-23) is read as a
+  percentage when only that is possible with the printed count: "1 (0.7)"
+  with n = 150 is 0.7%, since 1/150 = 0.67% and no 1/d is 0.7. The
+  denominators are rule 1's: any number from the count up to n, a row total,
+  the whole sample. "2 (0.1)" (2/20 = 0.1) stays an input error, as for every
+  other stated percent. "0 (0.0)" is 0 on either scale, so it is read, and
+  such a category counts when a variable's categories are added up (rule 2).
+- **What the table says around a cell**: a verified occurrence keeps the
+  whole text it was found in (`context`), and one in a body cell its column
+  headers, row labels, the headings above, the table's caption and
+  footnotes and the footnotes cited (`around`). Read by code from the
+  document, so a rule sees a word that stops it whether or not the
+  extractor copied it. Not stored with an inventory's places.
+- **Units** (the mapper): one `grim-percentage` unit per frequency row.
+  Rules 1 and 2 (`n-percent`,
+  `n-percent-complete`; `src/dtacheck/pipeline/rules.py`, which lists every
+  condition and blocker) declare it `binary_data` and choose the
+  denominators accepted; otherwise it is `not-declared`, with the blocker.
+  Declaration source *rule*: each result names the rule and its places
+  (`declaration`).
+- **Counted** per row in the corpus summary (`papers`, `frequencies`,
+  `calls`), with the results per rule (`rules`) and the units not declared
+  per blocker (`not_declared_by`), and in the inventory as
+  `counts_with_percentages`.
 
 ### Decimal marks and thousands in the checks
 
@@ -520,19 +647,51 @@ correctly).
     label only along its row), then the guess; a stated percent
     that only a proportion reading fits is an input error. See "The stated
     scale".
-14. **Table 1 summaries as their own list (#67; the implementer's
-    reading of the ticket, not yet signed off)**: one summary per
+14. **Table 1 summary rows as their own list (#67; signed off
+    2026-12-23)**: one summary per
     variable and group, statistics named as the checks' inputs, measures
     read on the scale printed with an ambiguous `1,234` refused; limits
     for summary-order not extracted in v1. See "Summaries (#67)".
 15. **Hypothesis tests as their own list, naming the summaries they
-    compare (#68; the implementer's reading of the ticket, not yet signed
-    off)**: the statistic in the field of what it is printed as, `p` read
+    compare (#68; signed off 2026-12-23)**: the statistic in the field of what it is printed as, `p` read
     as a printed p, sidedness and pairing extracted as places that state
     them (no direction in v1), a table of counts as rows of cells. See
     "Hypothesis tests (#68)".
-16. **Regression rows as their own list (#69; the implementer's reading
-    of the ticket, not yet signed off)**: fields named as `regression`'s
+16. **Regression rows as their own list (#69; signed off 2026-12-23)**: fields named as `regression`'s
     inputs, the statistic one field whatever it is called, B taken where
     an odds ratio is printed too, the CI extracted but not mapped in v1.
     See "Regression rows (#69)".
+17. **One entry per table of counts with percentages (#49; signed off
+    2026-12-23)**: the extractor names the groups' columns, the variables'
+    rows and the places stating "n (%)"; code reads the cells and makes the
+    frequency rows, which are no part of the record. This replaces one
+    entry per cell. Percentages in running text are out. Verified
+    occurrences keep what the table says around them, for the rules. See
+    "Frequency tables and rows (#49)".
+18. **A summary's stated limits and scoring as places, not values (#49;
+    signed off 2026-12-23)**: `limits` lists where the paper states the
+    variable's possible range or eligibility limit, `scoring` where it
+    states its items and how each is scored, in its own words; code reads
+    the numbers. See "Summaries (#67)", Stated limits and Stated scoring.
+19. **Cutoff sets are made by code, not extracted (#49; signed off
+    2026-12-23)**: comparisons that differ only in
+    their cutoff give one `cutoff-table` call. A comparison is left out if
+    its cutoff is not one number with an optional sign and unit ("1,000" may
+    be 1 or 1000, so it is not read), if a qualifier of it was lost in the
+    provenance check, or if its group sizes are neither in its own table row
+    or column nor at one place the whole set shares. Both group sizes must
+    be known: a total alone is not enough. Only sensitivity, specificity and
+    the printed cells (TP, FP, FN, TN) are used; a comparison that prints
+    only cells may join a set. Two comparisons at one cutoff: the set is not mapped
+    (`same-cutoff`).
+20. **The abstract is read, the body goes first (#56; signed off
+    2026-12-23)**: replaces the rule that a pointer into the abstract fails.
+    See "The abstract beside the body (#56)". A count in the abstract is used only if the body
+    prints no count for that item.
+21. **How hand labels are compared (#51; awaiting sign-off)**: items are matched by the
+    places they share. A value is correct with the same print at the
+    labelled place, or with an agreeing one elsewhere (counted apart). A
+    name or quoted words are the same if one contains the other, and are reported apart from the
+    numbers. Not labelled, so not measured: the stated percent scales
+    (`<field>_scale`) and which summaries a test compares (`groups`). See
+    `src/dtacheck/validation/compare.py`.

@@ -20,6 +20,7 @@ from fractions import Fraction
 from dataclasses import dataclass
 from typing import Any, Mapping, Sequence
 
+from dtacheck.checks.contingency import CELLS
 from dtacheck.errors import InputError
 from dtacheck.registry import REGISTRY, SETTINGS, CheckSpec
 from dtacheck.reported import CUTOFF_METRICS, CutoffRow, Group, Reported, ReportedP
@@ -129,13 +130,15 @@ def _cutoff_rows(name: str, raw: object, percent: bool) -> list[CutoffRow]:
         cutoff = item["cutoff"]
         if not isinstance(cutoff, str):
             raise InputError(f'row {i}: cutoff must be text, as printed (e.g. ">= 5"), got {cutoff!r}')
-        unknown = sorted(set(item) - {"cutoff", *CUTOFF_METRICS})
+        unknown = sorted(set(item) - {"cutoff", *CUTOFF_METRICS, *CELLS})
         if unknown:
             raise InputError(
-                f"row {i} has {', '.join(unknown)}; a row takes cutoff and {', '.join(CUTOFF_METRICS)}"
+                f"row {i} has {', '.join(unknown)}; a row takes cutoff, {', '.join(CUTOFF_METRICS)} "
+                f"and the printed cells {', '.join(CELLS)}"
             )
-        metrics = {k: _reported(f"row {i} {k}", v, percent) for k, v in item.items() if k != "cutoff"}
-        rows.append(CutoffRow(cutoff, metrics))
+        metrics = {k: _reported(f"row {i} {k}", v, percent) for k, v in item.items() if k in CUTOFF_METRICS}
+        cells = {k: _count(f"row {i} {k}", v) for k, v in item.items() if k in CELLS}
+        rows.append(CutoffRow(cutoff, metrics, cells))
     return rows
 
 
@@ -239,6 +242,10 @@ def evaluate(entry: Entry) -> Outcome:
             kwargs[name] = _points(name, raw)
         elif kind == "blobs":
             kwargs[name] = _blobs(name, raw)
+        elif kind == "counts":
+            if not isinstance(raw, list):
+                raise InputError(f"{name} must be a list of whole numbers, e.g. [155, 300] (got {raw!r})")
+            kwargs[name] = [_count(f"each of {name}", item) for item in raw]
         elif kind == "number":
             kwargs[name] = _number(name, raw)
         elif kind == "reported_list":
@@ -543,7 +550,7 @@ def _add_check_parser(sub: Any, spec: CheckSpec) -> None:
     )
     metavars = {
         "count": "N", "reported": "TEXT", "reported_list": "TEXT", "p": "TEXT", "p_list": "TEXT",
-        "named-counts": "NAME=N", "relations": "RELATION", "number": "NUMBER",
+        "named-counts": "NAME=N", "relations": "RELATION", "number": "NUMBER", "counts": "N",
     }
     for i in spec.inputs:
         flag = "--" + i.name.replace("_", "-")
@@ -583,7 +590,7 @@ def _add_check_parser(sub: Any, spec: CheckSpec) -> None:
             )
             continue
         many: dict[str, Any] = {}
-        if i.kind in ("reported_list", "p_list"):
+        if i.kind in ("reported_list", "p_list", "counts"):
             many = {"nargs": "+"}
         elif i.kind in ("named-counts", "relations"):
             many = {"nargs": "+", "action": "extend"}

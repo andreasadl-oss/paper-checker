@@ -30,6 +30,7 @@ DOCUMENTS = {
     "table1": "table1.xml",  # Table 1 summaries (#67): tests/test_summaries.py
     "tests": "tests.xml",  # hypothesis tests (#68): tests/test_hypothesis_tests.py
     "regression": "regression.xml",  # regression rows (#69): tests/test_regression_rows.py
+    "frequencies": "frequencies.xml",  # frequency rows (#49): tests/test_frequency_rows.py
 }
 
 
@@ -74,6 +75,22 @@ def test_cutoffs_one_call_per_cutoff_read_as_percent():
         ("two-by-two", label(3),
          {"n_pos": 50, "n_total": 90, "sensitivity": "70.0", "specificity": "97.5",
           "tp": 35, "fp": 1, "fn": 15, "tn": 39}, True),
+        # The three differ only in their cutoff: one cutoff set (#49;
+        # tests/test_cutoff_sets.py).
+        ("cutoff-table",
+         "cutoff-2 + cutoff-3 + cutoff-4 | cutoff-2.sensitivity: t2[1,5] | cutoff-2.specificity: t2[1,6] | "
+         "cutoff-2.tp: t2[1,1] | cutoff-2.fp: t2[1,2] | cutoff-2.fn: t2[1,3] | cutoff-2.tn: t2[1,4] | "
+         "cutoff-3.sensitivity: t2[2,5] | cutoff-3.specificity: t2[2,6] | "
+         "cutoff-3.tp: t2[2,1] | cutoff-3.fp: t2[2,2] | cutoff-3.fn: t2[2,3] | cutoff-3.tn: t2[2,4] | "
+         "cutoff-4.sensitivity: t2[3,5] | cutoff-4.specificity: t2[3,6] | "
+         "cutoff-4.tp: t2[3,1] | cutoff-4.fp: t2[3,2] | cutoff-4.fn: t2[3,3] | cutoff-4.tn: t2[3,4] | n_pos: m1 | n_total: m1 | "
+         "cutoff-2.cutoff: t2[1,0] | cutoff-3.cutoff: t2[2,0], t3[2,0] | cutoff-4.cutoff: t2[3,0], t3[3,0]",
+         {"rows": [{"cutoff": "≥2", "sensitivity": "94.0", "specificity": "70.0",
+                    "tp": 47, "fp": 12, "fn": 3, "tn": 28},
+                   {"cutoff": "≥3", "sensitivity": "86.0", "specificity": "90.0",
+                    "tp": 43, "fp": 4, "fn": 7, "tn": 36},
+                   {"cutoff": "≥4", "sensitivity": "70.0", "specificity": "97.5",
+                    "tp": 35, "fp": 1, "fn": 15, "tn": 39}], "n_pos": 50, "n_total": 90}, True),
     ]
 
 

@@ -92,16 +92,17 @@ def corpus(tmp_path):
 def test_summary(corpus):
     summary = run_corpus(*corpus)
     assert summary["papers"] == {"records": 4, "read": 3, "not_read": 1}
+    assert summary["flags"] == {"papers": 1, "items": 1}  # infeasible's c1
     assert summary["not_read"] == [{"record": "no_document.json", "reason": "no document PMC0000099.xml"}]
     assert summary["extraction_failures"] == {
         "papers": 1, "occurrences": 1,
-        "by_reason": {"absent": 1, "no-such-target": 0, "not-body": 0, "image-table": 0, "duplicate": 0, "not-a-scale": 0},
+        "by_reason": {"absent": 1, "no-such-target": 0, "image-table": 0, "duplicate": 0, "not-a-scale": 0},
     }
     no_tier = {"infeasible": zero(), "unusual_rounding": zero(), "feasible": zero(), "not_checkable": zero()}
     assert summary["checks"]["two-by-two"] == {
         "declaration_source": "none",
-        "present": None,
-        "extraction_failures": {"absent": 1, "no-such-target": 0, "not-body": 0, "image-table": 0, "duplicate": 0, "not-a-scale": 0},
+        "present": None, "extracted_not_present": None,
+        "extraction_failures": {"absent": 1, "no-such-target": 0, "image-table": 0, "duplicate": 0, "not-a-scale": 0},
         "extracted": {"papers": 3, "comparisons": 3, "calls": 3},
         "not_mapped": {"input-error": zero(), "occurrences-differ": zero(), "missing-group-size": one(),
                        "depends-on-occurrence": zero()},
@@ -119,8 +120,8 @@ def test_summary(corpus):
     }
     assert summary["checks"]["sens-spec-ci"] == {
         "declaration_source": "none",
-        "present": None,
-        "extraction_failures": {"absent": 1, "no-such-target": 0, "not-body": 0, "image-table": 0, "duplicate": 0, "not-a-scale": 0},
+        "present": None, "extracted_not_present": None,
+        "extraction_failures": {"absent": 1, "no-such-target": 0, "image-table": 0, "duplicate": 0, "not-a-scale": 0},
         "extracted": {"papers": 2, "comparisons": 2, "calls": 2},
         "not_mapped": {"input-error": zero(), "occurrences-differ": zero(), "missing-group-size": one(),
                        "depends-on-occurrence": zero()},
@@ -177,7 +178,9 @@ def test_entry_point(corpus, capsys):
     records, papers, out = corpus
     assert main([str(records), str(papers), "--out", str(out)]) == 0
     assert (out / "summary.json").exists()
-    assert "3 of 4 records read" in capsys.readouterr().out
+    printed = capsys.readouterr().out
+    assert "3 of 4 records read" in printed
+    assert "papers with at least one flag: 1; flagged items: 1" in printed
 
 
 # --- The variant rule ----------------------------------------------------------------------
@@ -199,8 +202,8 @@ def test_variant_summary(variants):
     three = {"papers": 1, "comparisons": 3, "calls": 3}
     assert summary["checks"]["two-by-two"] == {
         "declaration_source": "none",
-        "present": None,
-        "extraction_failures": {"absent": 0, "no-such-target": 0, "not-body": 0, "image-table": 0, "duplicate": 0, "not-a-scale": 0},
+        "present": None, "extracted_not_present": None,
+        "extraction_failures": {"absent": 0, "no-such-target": 0, "image-table": 0, "duplicate": 0, "not-a-scale": 0},
         "extracted": {"papers": 1, "comparisons": 6, "calls": 6},
         "not_mapped": {"input-error": zero(), "occurrences-differ": one(), "missing-group-size": zero(),
                        "depends-on-occurrence": two},
@@ -318,39 +321,95 @@ def test_agreement_diagnostic_in_the_corpus_summary(variants):
 
 # --- The inventory (#47) -------------------------------------------------------------------
 
-def test_with_inventories_the_summary_counts_what_is_present(corpus, tmp_path):
-    """Two stored inventories (invented): PMC0000001 prints a sensitivity in a table and
-    its CI in the text; PMC0000047 prints sensitivity and specificity only in the text,
-    no CI, and has a ROC figure. Present for two-by-two: 2 papers; for sens-spec-ci: 1."""
-    from dtacheck.pipeline.inventory import Inventory, summarise
+def inventory(document: str, forms: dict[str, str] | None, roc: bool = False, stated=()):
+    """A stored inventory (invented): the form of each quantity named, the
+    statements found; `forms` None: the LLM's answer failed the schema."""
+    from dtacheck.extract.inventory import QUANTITIES, STATEMENTS
+    from dtacheck.pipeline.inventory import Inventory
 
-    def inventory(document: str, forms: dict[str, str], roc: bool) -> Inventory:
-        quantities = {q: {"form": forms.get(q, "absent")}
-                      for q in ("two_by_two", "sens_spec", "sens_spec_ci", "group_sizes", "auc",
-                                                            "summary_order", "sd_range", "independent_t", "paired_t",
-                                                            "one_way_anova", "chi_squared", "f_to_p", "z_or_q",
-                                                            "statistic_to_p", "regression")}
-        return Inventory.model_validate({
-            "document": document, "tables": {"markup": [], "image": []}, "supplements": [],
-            "figures": [{"id": "f1", "label": None, "kinds": ["roc"]}] if roc else [],
-            "quantities": quantities,
-            "statements": {s: [] for s in ("scale_range", "integer_scoring", "binary_counts", "categories")},
-            "llm": {"key": {"model": "test:fake", "prompt_sha": "p", "document_sha": "d"}, "request": {},
-                    "model_reported": None, "cached": True},
-        })
+    place = {"text": "x", "source": {"kind": "text", "paragraph": "p1"}, "start": 0, "end": 1, "found": "x"}
+    return Inventory.model_validate({
+        "document": document, "tables": {"markup": [], "image": []}, "supplements": [],
+        "figures": [{"id": "f1", "label": None, "kinds": ["roc"]}] if roc else [],
+        "quantities": None if forms is None else {q: {"form": forms.get(q, "absent")} for q in QUANTITIES},
+        "statements": None if forms is None else {s: [place] if s in stated else [] for s in STATEMENTS},
+        "llm": {"key": {"model": "test:fake", "prompt_sha": "p", "document_sha": "d"}, "request": {},
+                "model_reported": None, "cached": True},
+    })
 
+
+def with_inventories(corpus, tmp_path, *inventories):
     stored = tmp_path / "inventory"
     stored.mkdir()
-    inventories = [inventory("PMC0000001", {"sens_spec": "table", "sens_spec_ci": "text"}, roc=False),
-                   inventory("PMC0000047", {"sens_spec": "text"}, roc=True)]
     for inv in inventories:
         (stored / f"{inv.document}.json").write_text(inv.model_dump_json())
+    return run_corpus(*corpus, inventory=stored)
 
-    summary = run_corpus(*corpus, inventory=stored)
+
+def test_with_inventories_the_summary_counts_what_is_present(corpus, tmp_path):
+    """PMC0000001 prints a sensitivity in a table and its CI in the text;
+    PMC0000047 prints sensitivity and specificity only in the text, no CI, and has a
+    ROC figure; PMC0000044 prints nothing. Present for two-by-two: 2 papers; for
+    sens-spec-ci: 1."""
+    from dtacheck.pipeline.inventory import summarise
+
+    inventories = [inventory("PMC0000001", {"sens_spec": "table", "sens_spec_ci": "text"}),
+                   inventory("PMC0000044", {}), inventory("PMC0000047", {"sens_spec": "text"}, roc=True)]
+    summary = with_inventories(corpus, tmp_path, *inventories)
     assert summary["checks"]["two-by-two"]["present"] == {"papers": 2}
     assert summary["checks"]["sens-spec-ci"]["present"] == {"papers": 1}
     assert summary["inventory"] == summarise(inventories)
     assert summary["inventory"]["roc_without_printed_values"] == {"papers": 0, "unknown": 0}
+    assert summary["papers"] == {"records": 4, "read": 3, "not_read": 1, "counted": 3}
+    assert summary["left_out"] == []
+
+
+# Present, extracted and checked count the same papers (#47, decided
+# 2026-12-23): those with a usable inventory and a paper record. By hand:
+# - PMC0000001 (single_2x2): both. Counted.
+# - PMC0000047 (infeasible, the only flag): its inventory's LLM answer failed
+#   the schema. Left out: unusable-inventory.
+# - PMC0000044 (text_only): no inventory. Left out: no-inventory.
+# - PMC0000099: an inventory, but its record has no document here. Left out:
+#   no-usable-record.
+def test_present_extracted_and_checked_count_the_same_papers(corpus, tmp_path):
+    summary = with_inventories(corpus, tmp_path, inventory("PMC0000001", {"two_by_two": "table"}),
+                               inventory("PMC0000047", None), inventory("PMC0000099", {"sens_spec": "text"}))
+    assert summary["papers"] == {"records": 4, "read": 3, "not_read": 1, "counted": 1}
+    assert summary["left_out"] == [
+        {"paper": "PMC0000044", "reason": "no-inventory"},
+        {"paper": "PMC0000047", "reason": "unusable-inventory"},
+        {"paper": "PMC0000099", "reason": "no-usable-record"}]
+    check = summary["checks"]["two-by-two"]
+    assert (check["present"], check["extracted"], check["checked"]) == ({"papers": 1}, one(), one())
+    assert summary["flags"] == {"papers": 0, "items": 0}
+    assert summary["extraction_failures"]["papers"] == 0  # infeasible's
+    # The papers left out still have their own results.
+    assert (corpus[2] / "infeasible.json").exists()
+
+
+def test_what_is_extracted_though_the_inventory_says_absent_is_counted(corpus, tmp_path):
+    """The inventory's own misses. PMC0000001's inventory finds neither cells nor a
+    sensitivity (only in a supplement), yet the record has them: one. PMC0000047's finds
+    them: none. PMC0000044's finds nothing, and its record has a sensitivity but no group
+    size, so not all that the check needs: not counted."""
+    summary = with_inventories(corpus, tmp_path, inventory("PMC0000001", {"two_by_two": "supplement"}),
+                               inventory("PMC0000044", {}), inventory("PMC0000047", {"sens_spec": "text"}))
+    check = summary["checks"]["two-by-two"]
+    assert (check["present"], check["extracted"]["papers"], check["extracted_not_present"]) == ({"papers": 1}, 3, one())
+    # infeasible's sensitivity CI, which its inventory lacks.
+    assert summary["checks"]["sens-spec-ci"]["extracted_not_present"] == one()
+
+
+def test_present_for_a_check_that_needs_a_statement(corpus, tmp_path):
+    # sd-or-se needs stated limits: a scale's range or an eligibility limit.
+    # grim needs whole-number scoring. A mean (SD) alone is neither.
+    papers = {"PMC0000001": ("scale_range",), "PMC0000044": ("eligibility_limits",), "PMC0000047": ("integer_scoring",)}
+    summary = with_inventories(corpus, tmp_path, *(
+        inventory(p, {"mean_sd": "table", "cutoff_tables": "text"} if p != "PMC0000047" else {"mean_sd": "text"}, stated=s)
+        for p, s in papers.items()))
+    assert {c: summary["checks"][c]["present"]["papers"] for c in ("sd-or-se", "grim", "grimmer", "cutoff-table")} == {
+        "sd-or-se": 2, "grim": 1, "grimmer": 1, "cutoff-table": 2}
 
 
 def test_without_inventories_present_is_null(corpus):
@@ -366,4 +425,6 @@ def test_entry_point_takes_an_inventory_directory(corpus, tmp_path, capsys):
     assert main([str(records), str(papers), "--out", str(out), "--inventory", str(stored)]) == 0
     summary = json.loads((out / "summary.json").read_text())
     assert summary["checks"]["two-by-two"]["present"] == {"papers": 0}
-    assert "inventory: 0 papers" in capsys.readouterr().out
+    printed = capsys.readouterr().out
+    assert "0 papers counted, 3 left out" in printed
+    assert "inventory: 0 papers" in printed

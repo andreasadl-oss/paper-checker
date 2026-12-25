@@ -33,7 +33,8 @@ class Input:
     statement by the user that guards a check's scope (a bool, default
     False); "named-counts" is a mapping from a name the user chooses to a
     true whole number; "relations" is a list of relation texts ("a = b + c");
-    "p_list" is one or more such p-values, in order;
+    "p_list" is one or more such p-values, in order; "counts" is one or more
+    true whole numbers;
     "groups" is a list of group summaries, each a printed mean and SD and a
     true whole-number n; "table" is a table of true whole-number counts, a
     list of rows; "choice" is one of the fixed texts in `choices` (a str,
@@ -54,7 +55,7 @@ class Input:
     name: str
     kind: Literal[
         "count", "reported", "reported_list", "p", "p_list", "declaration", "named-counts", "relations", "groups", "table",
-        "choice", "cutoff_rows", "points", "number", "blobs",
+        "choice", "cutoff_rows", "points", "number", "blobs", "counts",
     ]
     help: str
     required: bool = False
@@ -271,7 +272,8 @@ _SPECS = (
                 "rows", "cutoff_rows",
                 "the table's rows in order, LOOSEST cutoff first (the cutoff is a label, never read as a "
                 "number): each row's cutoff and its sensitivity and specificity as printed; in a file a row "
-                "may also give ppv, npv or accuracy, which narrow its tables",
+                "may also give ppv, npv or accuracy, and the cells tp, fp, fn, tn printed at that cutoff "
+                "(any subset, whole numbers), which narrow its tables",
                 required=True,
             ),
             Input("n_pos", "count", "participants with the target condition (the same for every row)"),
@@ -695,7 +697,18 @@ _SPECS = (
             Input(
                 "max_n", "count",
                 "when n is unknown: the largest n to try (at most 100000); every n from 1 up "
-                "that could give the percentage is listed",
+                "that could give the percentage is listed. With the count: the group's size, and "
+                "every whole number from the count up to it is accepted (some may be missing)",
+            ),
+            Input(
+                "count", "count",
+                "the count printed with the percentage (45 in \"45 (30.0%)\"): then only the "
+                "denominators accepted are tried: n alone, or the count up to max_n",
+            ),
+            Input(
+                "denominators", "counts",
+                "with the count: other denominators the percentage may be of, accepted beside n or "
+                "max_n (e.g. the row total for a row percentage, the whole sample)",
             ),
             Input(
                 "binary_data", "declaration",
@@ -704,7 +717,10 @@ _SPECS = (
                 "imputed share; without it nothing is tested",
             ),
         ),
-        requires="the percentage, n or max_n (not both), and the declaration that the data are binary",
+        requires=(
+            "the percentage, n or max_n (not both), and the declaration that the data are binary; "
+            "the count if the paper prints it"
+        ),
     ),
     CheckSpec(
         name="debit",

@@ -18,9 +18,13 @@ Beside the comparisons, a record lists **summaries** (issue #67): rows of
 descriptive statistics (Table 1), one per variable and group, with the
 same occurrences and pointers; **hypothesis tests** (issue #68): one
 per reported statistical test, its statistic, df, p and stated sidedness,
-pointing to the summaries it compares or holding its table of counts; and
+pointing to the summaries it compares or holding its table of counts; 
 **regression rows** (issue #69): one per coefficient of a fitted model,
-its coefficient, SE, CI, statistic, df, p and stated sidedness.
+its coefficient, SE, CI, statistic, df, p and stated sidedness; and
+**frequency tables** (issue #49): one per table that prints counts with
+percentages, naming its groups' columns and its variables' rows. Code reads
+the cells and makes the **frequency rows** from them, one category of one
+variable in one group; an extractor never writes those.
 
 The models are generic over the occurrence type, so the record an
 extractor returns (`Printed` occurrences) and the record after the
@@ -38,15 +42,16 @@ __all__ = [
     "CI_FIELDS", "COUNT_FIELDS", "FIELDS", "FIELD_KINDS", "ITEM_TYPES", "METRICS", "PROPORTION_FIELDS", "SCALE_FIELDS", "SCHEMA_VERSION",
     "SUMMARY_COUNT_FIELDS", "SUMMARY_FIELDS", "SUMMARY_MEASURE_FIELDS", "SUMMARY_VALUE_FIELDS", "TEST_COUNT_FIELDS",
     "TEST_FIELDS", "TEST_STATISTIC_FIELDS", "TEST_VALUE_FIELDS", "VALUE_FIELDS", "REGRESSION_FIELDS",
-    "REGRESSION_MEASURE_FIELDS", "REGRESSION_VALUE_FIELDS",
-    "CaptionPointer", "CellPointer", "Comparison", "FigureCaptionPointer", "FootnotePointer", "HypothesisTest", "Item",
+    "REGRESSION_MEASURE_FIELDS", "REGRESSION_VALUE_FIELDS", "FREQUENCY_FIELDS", "FREQUENCY_VALUE_FIELDS",
+    "CaptionPointer", "CellPointer", "Comparison", "FigureCaptionPointer", "FootnotePointer", "FrequencyGroup", "FrequencyRow",
+    "FrequencyTable", "FrequencyVariable", "HypothesisTest", "Item",
     "Kind", "PaperRecord", "Pointer", "Printed", "Qualifier", "RegressionRow", "Summary", "TextPointer",
 ]
 
 SCHEMA_VERSION = 1
 
 # How a value field's printed strings are read (pipeline/read.py): a count,
-# a proportion (a DTA metric or CI limit), a measure (a summary's
+# a proportion (a DTA metric or CI limit, a frequency row's percentage), a measure (a summary's
 # statistic, a test statistic, a regression row's coefficient, SE, CI limit
 # or statistic), a p or a sidedness.
 Kind = Literal["count", "proportion", "measure", "p", "sidedness"]
@@ -61,8 +66,9 @@ VALUE_FIELDS = COUNT_FIELDS + PROPORTION_FIELDS
 # stated scales aside.
 FIELDS = ("index_test", "reference_standard") + VALUE_FIELDS
 # The places that state a proportion field's values are percentages
-# (issue #66): `sensitivity_scale` for `sensitivity`, and so on.
-SCALE_FIELDS = tuple(f"{f}_scale" for f in PROPORTION_FIELDS)
+# (issue #66): `sensitivity_scale` for `sensitivity`, and so on; and
+# `label`, a frequency table's places stating "n (%)" (#49).
+SCALE_FIELDS = tuple(f"{f}_scale" for f in PROPORTION_FIELDS) + ("label",)
 
 # A summary's statistics (issue #67), named as the checks' inputs
 # (`dtacheck summary-order --help`, `dtacheck sd-range --help`). None of
@@ -91,6 +97,13 @@ REGRESSION_MEASURE_FIELDS = ("coefficient", "se", "ci_lower", "ci_upper", "stati
 REGRESSION_VALUE_FIELDS = REGRESSION_MEASURE_FIELDS + ("df", "p", "sidedness")
 REGRESSION_FIELDS = ("variable",) + REGRESSION_VALUE_FIELDS
 
+# A frequency row's values (issue #49), named as `grim-percentage`'s inputs
+# where they are one (`dtacheck grim-percentage --help`): the count and its
+# percentage, the group's n, and the denominator printed with the count
+# itself ("45/144"). Stated-scale places aside.
+FREQUENCY_VALUE_FIELDS = ("count", "percentage", "n", "denominator")
+FREQUENCY_FIELDS = ("variable", "category") + FREQUENCY_VALUE_FIELDS
+
 
 class _Model(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -107,7 +120,7 @@ class CellPointer(_Model):
 
 
 class TextPointer(_Model):
-    """A body paragraph. The extractor gives no offsets; the provenance check
+    """A paragraph of the abstract or the body. The extractor gives no offsets; the provenance check
     finds the span."""
     kind: Literal["text"] = "text"
     paragraph: str
@@ -171,7 +184,7 @@ class Comparison(_Model, Generic[V]):
     print) per field (`VerifiedRecord`)."""
     # Per-type facts (class constants, not fields): the fields that list
     # occurrences (qualifiers aside), and each value field's kind.
-    OCCURRENCE_FIELDS: ClassVar[tuple[str, ...]] = FIELDS + SCALE_FIELDS
+    OCCURRENCE_FIELDS: ClassVar[tuple[str, ...]] = FIELDS + tuple(f"{f}_scale" for f in PROPORTION_FIELDS)
     KINDS: ClassVar[Mapping[str, Kind]] = {
         **dict.fromkeys(COUNT_FIELDS, "count"), **dict.fromkeys(PROPORTION_FIELDS, "proportion")}
 
@@ -249,8 +262,15 @@ class Summary(_Model, Generic[V]):
     printed. The unit `summary-order` and `sd-range` calls run on. Like a
     comparison's, each field lists occurrences; an empty list is absent.
     A range "23.0–45.0" gives a minimum and a maximum, an IQR "28.0–40.0" a
-    q1 and a q3; an IQR printed as one width has no field."""
-    OCCURRENCE_FIELDS: ClassVar[tuple[str, ...]] = SUMMARY_FIELDS
+    q1 and a q3; an IQR printed as one width has no field.
+
+    `limits` lists the places stating which values the variable can have: a
+    scale's possible range ("ranges from 0 to 20") or an eligibility limit
+    ("aged 18 or older"); `scoring` those stating how many items a score has
+    and how each is scored ("10 items, each scored 0-3"); both in the words
+    printed (issue #49). No values: a rule tests the words
+    (pipeline/summary_rules.py)."""
+    OCCURRENCE_FIELDS: ClassVar[tuple[str, ...]] = SUMMARY_FIELDS + ("limits", "scoring")
     KINDS: ClassVar[Mapping[str, Kind]] = {
         **dict.fromkeys(SUMMARY_COUNT_FIELDS, "count"), **dict.fromkeys(SUMMARY_MEASURE_FIELDS, "measure")}
 
@@ -266,6 +286,8 @@ class Summary(_Model, Generic[V]):
     q3: list[V] = []
     minimum: list[V] = []
     maximum: list[V] = []
+    limits: list[V] = []
+    scoring: list[V] = []
 
     def scales(self) -> dict[str, list[V]]:
         """No scale is stated for a summary's statistics: always empty (the
@@ -273,8 +295,8 @@ class Summary(_Model, Generic[V]):
         return {}
 
     def values(self) -> dict[str, list[V]]:
-        """The occurrences of each field present (qualifiers aside), in
-        field order."""
+        """The occurrences of each field present (qualifiers, `limits`
+        and `scoring` aside), in field order."""
         return {name: occ for name in SUMMARY_FIELDS if (occ := getattr(self, name))}
 
 
@@ -377,11 +399,87 @@ class RegressionRow(_Model, Generic[V]):
         return {name: occ for name in REGRESSION_FIELDS if (occ := getattr(self, name))}
 
 
+class FrequencyGroup(_Model, Generic[V]):
+    """One group of a frequency table: its qualifiers, as a summary's (none:
+    the whole sample), the places of its n, and its columns, counted from 0
+    as a cell pointer's. A cell "45 (30.0)" prints both, so its two columns
+    are the same."""
+    qualifiers: list[Qualifier[V]] = []
+    n: list[V] = []
+    count_col: int = Field(ge=0)
+    percentage_col: int = Field(ge=0)
+
+
+class FrequencyVariable(_Model, Generic[V]):
+    """One variable of a frequency table: the places of its name ("Sex"), and
+    the row of each of its categories ("Women", "Men"), or the one row of a
+    yes/no variable ("Diabetes", "Male, n (%)")."""
+    name: list[V] = []
+    rows: list[Annotated[int, Field(ge=0)]] = []
+
+
+class FrequencyTable(_Model, Generic[V]):
+    """One table that prints counts with their percentages (issue #49), as an
+    extractor returns it: where things are, no cell's value. `label` lists
+    the places stating the format, in the words printed ("n (%)"). The
+    provenance check reads the cells and makes the frequency rows of them
+    (`dtacheck.schema.provenance`)."""
+    id: str = Field(min_length=1)  # unique within the record, with every other list's ids, e.g. "f1"
+    table: str
+    label: list[V] = []
+    groups: list[FrequencyGroup[V]] = []
+    variables: list[FrequencyVariable[V]] = []
+
+
+class FrequencyRow(_Model, Generic[V]):
+    """One category of one variable in one group, printed as a count with
+    its percentage (issue #49; "Women | 45 (30.0)"): the unit
+    `grim-percentage` calls run on. Made by code from a frequency table, and
+    no part of what an extractor returns.
+
+    `variable` is what the categories split ("Sex"), `category` the one
+    counted ("Women"; empty for a yes/no variable such as "Diabetes"), the
+    group a qualifier as a summary's (none: the whole sample). `count` and
+    `percentage` are the printed pair, `n` the size of the group (from the
+    column header "Cases (n = 150)"), `denominator` a denominator printed
+    with the count itself ("144" in "45/144 (31.2)"). `percentage_scale`
+    lists the frequency table's `label` places over the cell ("n (%)"):
+    the fact a rule tests (pipeline/rules.py), and the percentage's stated
+    scale (#66).
+
+    Rows are linked by where they are printed: rows in one table column are
+    one group, rows in one table row one category across groups. The
+    categories of a variable share `of`, the variable's place in the record."""
+    OCCURRENCE_FIELDS: ClassVar[tuple[str, ...]] = FREQUENCY_FIELDS + ("percentage_scale",)
+    KINDS: ClassVar[Mapping[str, Kind]] = {
+        "count": "count", "percentage": "proportion", "n": "count", "denominator": "count"}
+
+    id: str = Field(min_length=1)  # its table's id and its count's cell, "f1[2,1]"
+    of: str = ""  # its variable, "f1.variables[0]"
+    variable: list[V] = []
+    category: list[V] = []
+    qualifiers: list[Qualifier[V]] = []
+
+    count: list[V] = []
+    percentage: list[V] = []
+    n: list[V] = []
+    denominator: list[V] = []
+    percentage_scale: list[V] = []
+
+    def scales(self) -> dict[str, list[V]]:
+        """The places stating the percentage's scale ("n (%)")."""
+        return {"percentage": self.percentage_scale} if self.percentage_scale else {}
+
+    def values(self) -> dict[str, list[V]]:
+        """The occurrences of each field present (qualifiers and stated
+        scales aside), in field order."""
+        return {name: occ for name in FREQUENCY_FIELDS if (occ := getattr(self, name))}
+
+
 # An item (GLOSSARY.md): any one entry of a paper record's lists. A new
 # list type is added here, with its OCCURRENCE_FIELDS and KINDS.
-Item = Comparison | Summary | HypothesisTest | RegressionRow
-ITEM_TYPES: tuple[type[Comparison] | type[Summary] | type[HypothesisTest] | type[RegressionRow], ...] = (
-    Comparison, Summary, HypothesisTest, RegressionRow)
+Item = Comparison | Summary | HypothesisTest | RegressionRow | FrequencyRow
+ITEM_TYPES: tuple[type[Item], ...] = (Comparison, Summary, HypothesisTest, RegressionRow, FrequencyRow)
 
 
 def _field_kinds() -> dict[str, Kind]:
@@ -398,12 +496,11 @@ def _field_kinds() -> dict[str, Kind]:
 FIELD_KINDS: Mapping[str, Kind] = _field_kinds()
 
 
-def _unique_ids(groups: Sequence[Item]) -> Sequence[Item]:
+def _unique_ids(groups: Sequence[Item | FrequencyTable]) -> None:
     ids = [c.id for c in groups]
     dupes = sorted({i for i in ids if ids.count(i) > 1})
     if dupes:
-        raise ValueError(f"comparison, summary, test and regression row ids must be unique: {', '.join(dupes)}")
-    return groups
+        raise ValueError(f"comparison, summary, test, regression row and frequency table ids must be unique: {', '.join(dupes)}")
 
 
 class PaperRecord(_Model):
@@ -414,8 +511,9 @@ class PaperRecord(_Model):
     summaries: list[Summary[Printed]] = []  # Table 1 rows (issue #67)
     tests: list[HypothesisTest[Printed]] = []  # hypothesis tests (issue #68)
     regressions: list[RegressionRow[Printed]] = []  # regression rows (issue #69)
+    frequency_tables: list[FrequencyTable[Printed]] = []  # counts with percentages, per table (issue #49)
 
     @model_validator(mode="after")
     def _ids(self) -> PaperRecord:
-        _unique_ids([*self.comparisons, *self.summaries, *self.tests, *self.regressions])
+        _unique_ids([*self.comparisons, *self.summaries, *self.tests, *self.regressions, *self.frequency_tables])
         return self
