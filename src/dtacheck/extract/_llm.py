@@ -78,6 +78,8 @@ Always respond with a JSON object that's compatible with this schema:
 Write it compactly, on one line: no line breaks and no indentation, and leave out empty
 lists the schema does not require. If you are asked for items with ids, number them as told above
 ("c1", "s1", "h1", "b1", "f1"), and every entry of a test's `groups` is exactly equal to the `id` of an entry in `summaries`, such as "s1"; never a group's name.
+Each cell of a test's `counts` is a list, also when it holds one occurrence. Copy a value's "%" with
+it where one is printed directly after it ("94.0%", not "94.0").
 Don't include any text or Markdown fencing before or after.
 """
 

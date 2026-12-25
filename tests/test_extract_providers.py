@@ -120,6 +120,7 @@ def test_gemini_is_told_to_write_compactly_and_to_link_groups_by_id(google, tmp_
     told = " ".join(" ".join(m["content"] for m in body["messages"]).split())
     assert "no line breaks and no indentation" in told
     assert "exactly equal to the `id` of an entry in `summaries`" in told
+    assert "Each cell of a test's `counts` is a list" in told and '"94.0%", not "94.0"' in told
 
 
 def test_what_a_provider_is_told_besides_is_part_of_the_cache_key(monkeypatch):
