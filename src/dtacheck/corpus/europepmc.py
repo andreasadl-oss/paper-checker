@@ -44,9 +44,11 @@ _PAGE = 1000  # Europe PMC's largest page
 
 
 def build_query(first_year: int = FIRST_YEAR, last_year: int = LAST_YEAR) -> str:
-    """The Europe PMC search query for the frame (ADR 0004)."""
+    """The Europe PMC search query for the frame (ADR 0004). `KW` is Europe
+    PMC's field for MeSH terms and author keywords. It has no `MESH` field: it
+    reads `MESH:"x"` as the word "mesh" and x anywhere in the text."""
     return (
-        f'MESH:"{MESH_TERM}" AND PUB_YEAR:[{first_year} TO {last_year}] '
+        f'KW:"{MESH_TERM}" AND PUB_YEAR:[{first_year} TO {last_year}] '
         "AND OPEN_ACCESS:Y AND IN_EPMC:Y"
     )
 

@@ -10,6 +10,12 @@ ADR-0009.
 1. **Corpus.** Europe PMC OA, MeSH "Sensitivity and Specificity",
    2015–2025, random sample: about 1,000 papers processed, 150–200
    hand-verified. Clinical area is a subgroup, not a filter.
+   **Correction 2026-12-25.** The query asked for `MESH:"…"`, a field
+   Europe PMC does not have, so it searched for the word "MeSH" and found
+   mostly reviews (9,953 hits; 8 of 53 sampled carried the term). `KW:"…"`
+   is the field: 24,827 hits, 60 of 62 sampled carried the term, the other
+   2 only as an author keyword. The population decided is unchanged. Any
+   frame or sample drawn with the old query must be drawn again.
 2. **Model.** One pinned frontier model, with all outputs cached. An
    open-weights model as a robustness check *only if time and resources
    allow*. Budget: tens of euros.
