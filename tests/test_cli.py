@@ -64,7 +64,7 @@ def test_json_output_has_schema_version_and_common_fields(capsys):
     code, out, _ = run(capsys, "two-by-two", "--json", *FEASIBLE_FLAGS)
     assert code == 0
     doc = json.loads(out)
-    assert doc["schema_version"] == 1
+    assert doc["schema_version"] == 2
     [result] = doc["results"]
     assert result["label"] == "command line"
     assert result["check"] == "two-by-two"
@@ -129,7 +129,7 @@ def test_run_toml_json(capsys, tmp_path):
     code, out, _ = run(capsys, "run", "--json", write(tmp_path, PAPER))
     assert code == 1
     doc = json.loads(out)
-    assert doc["schema_version"] == 1
+    assert doc["schema_version"] == 2
     assert doc["paper"] == "Invented example study"
     assert [(r["label"], r["tier"]) for r in doc["results"]] == [
         ("Abstract", "feasible"),
@@ -195,6 +195,17 @@ def test_printed_cells_as_flags_and_toml(capsys, tmp_path):
 
 
 # --- Help ---------------------------------------------------------------------
+# argparse reads some help texts as %-formats and not others: "95% CI" in a
+# check's description must be escaped in the list of checks only.
+@pytest.mark.parametrize("command", [[], ["run"], *([name] for name in REGISTRY)])
+def test_help_shows_percent_signs_as_written(capsys, command):
+    code, out, _ = run(capsys, *command, "--help")
+    assert code == 0
+    assert "%%" not in out
+    if command in ([], ["sens-spec-ci"]):
+        assert "the reported 95% CI for" in " ".join(out.split())
+
+
 def test_check_help_names_inputs_and_cites_the_book(capsys):
     code, out, _ = run(capsys, "two-by-two", "--help")
     assert code == 0
@@ -1787,7 +1798,7 @@ def test_run_json_has_summary(capsys, tmp_path):
     code, out, _ = run(capsys, "run", "--json", write(tmp_path, SUMMARY_PAPER))
     assert code == 1
     doc = json.loads(out)
-    assert doc["schema_version"] == 1  # an added field: no bump
+    assert doc["schema_version"] == 2
     assert doc["summary"] == {
         "results": 5,
         "tiers": {"infeasible": 2, "unusual_rounding": 0, "feasible": 2, "not_checkable": 1},

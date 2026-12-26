@@ -315,7 +315,7 @@ JSON for your own scripts. Shortened, for the file above:
 
 ```json
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "paper": "Invented example study",
   "results": [
     {
@@ -343,7 +343,8 @@ JSON for your own scripts. Shortened, for the file above:
 
 - `schema_version` is the version of this shape. It goes up when a field
   is renamed, removed or changes meaning; a new field can appear without
-  it.
+  it. Version 2 renamed the fields for values that fit only if truncated or
+  rounded twice to `*_if_unusual`, and changed the text of such a `fit`.
 - Each result has the same fields, whatever the check: `inputs` as you
   entered them, `tier`, `inputs_tested`, `experimental`, `explanation`
   and `notes` (each a `code` and a `text`). `evidence` holds the

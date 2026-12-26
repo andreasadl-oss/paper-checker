@@ -144,7 +144,7 @@ def test_summary_written_with_per_paper_results(corpus):
     run_corpus(*corpus)
     assert sorted(p.name for p in out.iterdir()) == ["infeasible.json", "single_2x2.json", "summary.json", "text_only.json"]
     doc = json.loads((out / "single_2x2.json").read_text())
-    assert doc["schema_version"] == 1 and doc["paper"] == "PMC0000001"
+    assert doc["schema_version"] == 2 and doc["paper"] == "PMC0000001"
     (result,) = doc["results"]
     assert result["check"] == "two-by-two" and result["tier"] == "feasible"
     assert result["declaration_source"] == "none"

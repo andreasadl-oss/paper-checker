@@ -32,7 +32,7 @@ EXIT_OK, EXIT_FLAGGED, EXIT_INPUT_ERROR = 0, 1, 2
 
 # Version of the JSON output shape. Bump it whenever a field is renamed,
 # removed or changes meaning; adding a field does not need a bump.
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 
 FRAMING = (
@@ -544,9 +544,9 @@ def _add_check_parser(sub: Any, spec: CheckSpec) -> None:
         epilog.append("This check is EXPERIMENTAL: outside the validated thesis core.")
     p = sub.add_parser(
         spec.name,
-        help=spec.description,
+        help=spec.description.replace("%", "%%"),
         description=spec.description,
-        epilog=" ".join(epilog).replace("%", "%%"),
+        epilog=" ".join(epilog),
     )
     metavars = {
         "count": "N", "reported": "TEXT", "reported_list": "TEXT", "p": "TEXT", "p_list": "TEXT",
