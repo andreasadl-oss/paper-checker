@@ -53,7 +53,10 @@ decisions, see `README.md` and `docs/adr/`.
   paper does not state; `fits-opposite-direction`: a stated direction
   is flagged but the other one fits (often groups entered the other way
   round); `fits-several-n`: a CI fits counts out of more than one group
-  size, so a pass says little; `bound-not-exact`: a one-way ANOVA of
+  size, so a pass says little; `fits-computed-method` /
+  `fits-no-computed-method`: a CI that is not tested, because its method,
+  level or unit of analysis is not declared, is / is not what some method
+  computed here gives (ADR 0016); `bound-not-exact`: a one-way ANOVA of
   more than 12 groups uses a bound, so a too-large F may pass;
   `p-set-aside`: an r×c χ² p that Pearson does not give, for a table too
   large for Fisher's exact test to be enumerated, is set aside, not
