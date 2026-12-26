@@ -58,7 +58,12 @@ decisions, see `README.md` and `docs/adr/`.
   level or unit of analysis is not declared, is / is not what some method
   computed here gives (ADR 0016); `bound-not-exact`: a one-way ANOVA of
   more than 12 groups uses a bound, so a too-large F may pass;
-  `p-set-aside`: an r×c χ² p that Pearson does not give, for a table too
+  `test-not-named`: a p printed without a χ² beside a table of counts is not
+  tested, because no name of its test was entered, and
+  `fits-no-computed-test`: moreover, no test computed gives it, which is
+  worth looking up (ADR 0017); `may-be-trend`: an r×c χ² that no test
+  computed gives, but a trend test with other scores could, is not tested;
+  `p-set-aside`: an r×c χ² p that no other test gives, for a table too
   large for Fisher's exact test to be enumerated, is set aside, not
   tested; `other-label-fits`: a spread impossible as its SD or SE label
   fits as the other one (a likely mislabel); `fits-reversed-order`: a

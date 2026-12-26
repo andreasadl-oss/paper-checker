@@ -1,0 +1,62 @@
+# A p without a statistic is tested only against the test the paper names
+
+Decided by the user on 2026-12-26 (issue #74).
+
+`chi-squared` compared a printed χ² and p with Pearson's, Yates's and
+Fisher's test and called them INFEASIBLE when none fitted. Correct results
+of other tests were flagged. SPSS prints the likelihood-ratio χ² in the
+same table as Pearson's, and MedCalc's "chi-squared" is the N−1 version. A
+paper that prints only "p = .031" beside 12 of 40 and 4 of 40 may have used
+an age-adjusted model, which no list of tests on the table can cover.
+
+ADR 0016 settled this for intervals: "no method we know fits" is an
+impossibility only if the paper says that it used a method we know. The same
+holds here, but a test can be stated in two ways:
+
+- **A printed χ² is itself the statement** that this is a chi-squared test.
+  It, and the p printed with it, are tested and may be flagged.
+- **A p alone is tested only if the paper names the test** (`test`):
+  `chi-squared` or `fisher`. `chi-squared` covers every version computed,
+  Fisher's included, as papers use the word. Otherwise, or for a test not
+  computed (`other`), it is NOT_CHECKABLE.
+
+**An unnamed p alone is a category in its own right.** It always carries the
+note `test-not-named`, and also `fits-no-computed-test` when no test computed
+gives it: a reason to look at the paper, but not a flag, and counted apart by
+code (ADR 0013). The note says that no name was *entered*. It does not say
+that the paper leaves it out: the pipeline does not read test names yet, so
+there every p alone is in this category.
+
+**A trend χ² on a larger table.** It is also printed as "chi-squared", and
+depends on scores a paper seldom gives. Whatever the scores, it is at most N
+times the largest squared canonical correlation, which is never above
+Pearson's χ². So a χ² above that bound that fits no test is flagged, named or
+not. At or below it, with no test named, it is NOT_CHECKABLE with the note
+`may-be-trend`, unless a p is printed with it that is not that χ²'s own tail
+with a trend test's df. Then no trend test explains the pair, and it is
+flagged. Naming the test `chi-squared` declares an ordinary one (trend is
+`other`), and lifts the exception.
+
+What this leaves open: a χ² from a test that is neither (survey-weighted,
+stratified, McNemar's, a simulated p beside a χ²) is still flagged when no name
+is entered. The mapper does not send tables stated paired to the check. A
+trend χ² with unusual scores printed beside another test's p is flagged too.
+
+## Considered Options
+
+- **Add the missing tests and keep flagging every p.** Rejected: the list
+  stays open, as for intervals.
+- **Require a name for a χ² too.** Rejected: the χ² already says which family
+  it is from, and the pipeline could then flag nothing.
+- **One note for an unnamed p.** Rejected by the user: a p that nothing gives
+  is worth more attention than one that Pearson's test gives.
+- **Flag every misfitting χ² on a larger table.** Of 500 altered χ² printed
+  alone, 497 are caught, against 285 with the trend exception, but a correct
+  trend χ² is flagged. With a p printed beside it the exception costs little:
+  492 against 497 when the χ² is altered and the p is right, 254 against 255
+  when the p is altered.
+- **Never flag a misfitting χ² at or below the bound, whatever its p.** Rejected:
+  the p shows its df, so this gives up those 492 for nothing.
+- **Take the printed df as an input.** It would separate a trend χ² (1 df) from
+  an ordinary one without a name. Not done: it is no input today. It is the
+  first thing to add if χ² without a p turn out to be common.

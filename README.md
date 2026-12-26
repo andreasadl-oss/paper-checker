@@ -36,7 +36,8 @@ way.**
 - Every accepted variant is tried before anything is flagged: Student
   and Welch, Pearson, Yates and Fisher, one- and two-sided, and so on.
   Where the methods can never be listed in full, as for confidence
-  intervals, a value is tested only against the method the paper names.
+  intervals and for a p printed without its statistic beside a table of
+  counts, a value is tested only against the method the paper names.
 - Checks that only make sense for some data (GRIM, GRIMMER, DEBIT,
   percentage sums, …) run only when you declare that the data qualify.
   They never guess.
@@ -45,11 +46,20 @@ way.**
   flags them.
 
 **Known gap: false flags are possible.** The guarantee holds only for the
-methods a check tries, and its property test covers only those. Two cases
-are known. `chi-squared` can flag a correct χ² or p from a test it does not
-try (issue #74). A value rounded twice (93.846 to 93.85 to 93.9) is flagged,
-by any check (issue #76). Do not count such flags as errors until these are
-fixed.
+methods a check tries, and its property test covers only those. These cases
+are known, and still open. Do not count such flags as errors until they are
+fixed:
+
+- `two-by-two` flags a correct PPV or NPV stated at another prevalence than
+  the table's, as case-control studies often do (issue #77). This one
+  matters most: it is the thesis core.
+- `statistic-to-p`, `z-or-q` and `f-to-p` flag a correct p that is exact,
+  corrected or adjusted (#78); `independent-t`, `paired-t` and
+  `one-way-anova` correct results of other models (#79); `regression` a
+  likelihood-ratio χ² (#80); `grimmer` an SD computed with denominator n
+  (#81); `multiple-testing` and `roc-curve` values from methods they do not
+  know (#82).
+- Any check flags a value rounded twice (93.846 to 93.85 to 93.9; #76).
 
 | Tier | Meaning |
 |---|---|
@@ -116,7 +126,7 @@ never what a check computes.
 | `paired-t` | Does a correlation in [-1, 1] make a paired t-test reproduce the reported t and p? | §4.2.2 |
 | `one-way-anova` | Does a classic or Welch one-way ANOVA from group summaries reproduce the reported F and p? | §4.2.3 |
 | `f-to-p` | Does the reported p follow from F and its degrees of freedom? | §4.2.4 |
-| `chi-squared` | Does a Pearson, Yates or Fisher test on the table of counts reproduce the reported χ² and p? | §4.2.5 |
+| `chi-squared` | Does any test printed as "chi-squared" (Pearson, Yates, likelihood ratio, N−1, Fisher, …) on the table of counts reproduce the reported χ² and p? | §4.2.5 |
 | `regression` | Do a coefficient, its SE, the t or z statistic and p agree (B or odds ratio)? | §4.2.6 |
 | `odds-ratio-ci` | Is a Wald CI symmetric around its estimate (on the log scale for an odds ratio)? | §4.2.6, extended |
 | `z-or-q` | Does the reported p follow from a Z, or a Q and its df? | §4.2.7 |
@@ -197,7 +207,7 @@ dtacheck paired-t --mean1 2060.10 --sd1 411.40 --mean2 2089.85 --sd2 724.97 \
     --n 30 --p "= .604"
 dtacheck one-way-anova --group 1.52 2.5 20 --group 1.86 2.1 21 \
     --group 1.33 0.94 19 --f 0.3716 --p "= .6913"
-dtacheck chi-squared --row 9 57 --row 117 325 --p "= .02"
+dtacheck chi-squared --row 9 57 --row 117 325 --p "= .02" --test chi-squared
 dtacheck regression --coefficient 0.52 --se 0.21 --statistic 2.48 \
     --p "= .015" --df 96
 dtacheck odds-ratio-ci --estimate 2.10 --lower 1.14 --upper 3.86 --wald
@@ -557,15 +567,32 @@ carries the note `bound-not-exact`: an F that is too large may pass (a
 flag still holds). In a
 file, give the groups as a list:
 `groups = [{ mean = "1.52", sd = "2.5", n = 20 }, ...]`.
-A χ² test on a table of counts is tried as Pearson's, Yates-corrected
-(2×2 only) and Fisher's exact test, each two- and one-sided for a 2×2
-table, and flagged only if none reproduces the reported χ² or p. The
-χ² and the p are matched separately, since software prints every test in
+A χ² test on a table of counts is tried as every test that common software
+prints under that name: Pearson's, the likelihood ratio (G²) and N−1
+(MedCalc's; also Mantel–Haenszel); for a 2×2 table also Yates-corrected,
+corrected Mantel–Haenszel, the unpooled z² of two proportions, and Fisher's
+exact test and its mid-p, each two- and one-sided; for a larger table also
+the trend and linear-by-linear χ² with scores 1 to k, and Fisher's test. It
+is flagged only if none reproduces the reported χ² or p.
+A printed χ² says itself that it is a chi-squared test. A p printed without
+one may come from another test, such as an adjusted model, so it is tested only
+if you enter the test the paper names
+([ADR 0017](docs/adr/0017-test-a-p-alone-only-by-its-named-test.md)):
+`test` is `chi-squared` (an ordinary one, whichever version; Fisher's p is
+accepted too), `fisher`, or `other` (trend, McNemar, stratified,
+survey-weighted, a simulated p, …: not checked, and neither is its χ²).
+Left out, a p alone is NOT_CHECKABLE with the note `test-not-named`, and also
+`fits-no-computed-test` when no test computed gives it: worth looking up, not
+an error. The pipeline does not read test names, so there every p alone is
+in that category. On a table larger than 2×2, a χ² that no test gives but a
+trend test with other scores could is NOT_CHECKABLE with the note
+`may-be-trend`, unless you enter `chi-squared`.
+The χ² and the p are matched separately, since software prints every test in
 one table and a paper may copy from two rows. For a larger table Fisher's
 test (which has no sides there) is exact, as R's `fisher.test`: every table
 with the observed margins is enumerated, up to 3,000,000 tables (about a
-second). Above that it is not tried, so a p that Pearson does not
-reproduce is set aside, never flagged, and the result carries the note
+second). Above that it is not tried, so a p that no other test
+reproduces is set aside, never flagged, and the result carries the note
 `p-set-aside`. In a
 file, give the table as a list of rows:
 `table = [[9, 57], [117, 325]]`.

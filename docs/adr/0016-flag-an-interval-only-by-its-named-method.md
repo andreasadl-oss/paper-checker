@@ -33,8 +33,8 @@ undeclared interval.
 The declarations are declarations in the sense of ADR 0015. The pipeline does
 not make them yet (#75), so it gives NOT_CHECKABLE for every interval.
 
-This record is about intervals. Whether the same holds for a test printed as
-"chi-squared" is decided in #74.
+This record is about intervals. For a test printed as "chi-squared", see ADR
+0017.
 
 ## Considered Options
 
