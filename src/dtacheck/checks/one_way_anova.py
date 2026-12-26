@@ -74,10 +74,10 @@ from scipy.stats import f as f_distribution
 
 from dtacheck.errors import InputError, whole_number
 from dtacheck.recompute import (
-    ALPHA, STALT_K, Claim, Method, PSettings, Range, Reading, RecomputationResult, compare_joint,
+    ALPHA, STALT_K, Method, PSettings, Range, Reading, RecomputationResult, compare_joint,
 )
 from dtacheck.registry import REGISTRY
-from dtacheck.reported import ANY_ROUNDING, Group, Interval, Reported, ReportedP
+from dtacheck.reported import ANY_ROUNDING, Group, Interval, Printed, Reported, ReportedP
 from dtacheck.result import Note, Tier
 
 __all__ = ["Group", "OneWayAnovaResult", "check_one_way_anova"]
@@ -351,7 +351,7 @@ def check_one_way_anova(
             ),
         )
 
-    claims: dict[str, Claim] = {}
+    claims: dict[str, Printed] = {}
     if f is not None:
         claims["F"] = f
     if p is not None:
@@ -379,7 +379,7 @@ def check_one_way_anova(
     explanation = {
         Tier.FEASIBLE: f"{stated}. Reproduced by: {', '.join(comparison.matched)}.",
         Tier.UNUSUAL_ROUNDING: (
-            f"{stated}. Reproduced only if a value was {comparison.unusual}, "
+            f"{stated}. Reproduced only if a value was {comparison.how_rounded}, "
             f"by: {', '.join(comparison.matched)}."
         ),
         Tier.INFEASIBLE: (

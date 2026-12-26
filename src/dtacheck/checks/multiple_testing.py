@@ -47,7 +47,7 @@ from fractions import Fraction
 from typing import Callable, Sequence
 
 from dtacheck.errors import InputError
-from dtacheck.recompute import Fit
+from dtacheck.recompute import Fit, worst_fit
 from dtacheck.registry import REGISTRY
 from dtacheck.reported import ANY_ROUNDING, Interval, ReportedP, unusual_text
 from dtacheck.result import CheckResult, Tier
@@ -116,10 +116,6 @@ def _range_text(lo: Fraction, hi: Fraction) -> str:
 
 def _meets(lo: Fraction, hi: Fraction, claim: Interval) -> bool:
     return lo <= claim.hi and claim.lo <= hi
-
-
-def _worst(fits: Sequence[Fit]) -> Fit:
-    return Fit.NONE if Fit.NONE in fits else Fit.UNUSUAL if Fit.UNUSUAL in fits else Fit.ROUNDED
 
 
 def _tests(numbers: Sequence[int]) -> str:
@@ -213,7 +209,7 @@ def check_multiple_testing(
         for i, (p, q, fit) in enumerate(zip(raw, adjusted, order_fits), start=1)
         if fit is not Fit.ROUNDED
     )
-    order_fit = _worst(order_fits)
+    order_fit = worst_fit(order_fits)
     order_how = unusual_text(lambda read: all(read(q).hi >= read(p).lo for p, q in zip(raw, adjusted)))
     sentences = [{
         Fit.ROUNDED: "Every adjusted value can be at least its raw value.",
@@ -232,7 +228,7 @@ def check_multiple_testing(
     fit = order_fit
     if benjamini_hochberg:
         bh_values = tuple(_bh_fits(raw, adjusted))
-        bh_fit = _worst([v.fit for v in bh_values])
+        bh_fit = worst_fit([v.fit for v in bh_values])
         failing = [v.test for v in bh_values if v.fit is bh_fit]
         bh_how = unusual_text(lambda read: all(_meets(*r, read(q)) for r, q in zip(_bh_ranges(raw, read), adjusted)))
         sentences.append({
@@ -246,7 +242,7 @@ def check_multiple_testing(
                 f"adjusted values of {_tests(failing)} under {ANY_ROUNDING}."
             ),
         }[bh_fit])
-        fit = _worst([order_fit, bh_fit])
+        fit = worst_fit([order_fit, bh_fit])
     else:
         sentences.append(
             "Benjamini-Hochberg was not tested: declare that the adjusted values are BH over exactly "

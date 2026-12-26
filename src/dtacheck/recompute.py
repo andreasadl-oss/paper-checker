@@ -14,7 +14,7 @@ every variant under both readings and picks the tier:
 
 - FEASIBLE if some variant fits under conventional rounding of every value;
 - UNUSUAL_ROUNDING if one fits only when some value may be truncated or
-  rounded twice (`Comparison.unusual` says which);
+  rounded twice (`Comparison.how_rounded` says which);
 - INFEASIBLE if none fits either way.
 
 **Floating-point tolerance.** Distribution functions are computed in
@@ -74,7 +74,7 @@ from dataclasses import dataclass, field, fields
 from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal
 from fractions import Fraction
 from enum import Enum
-from typing import Any, Callable, Literal, Mapping, Sequence
+from typing import Any, Callable, Iterable, Literal, Mapping, Sequence
 
 from dtacheck.errors import InputError, whole_number
 from dtacheck.reported import (
@@ -86,12 +86,12 @@ __all__ = [
     "ABS_TOLERANCE",
     "ALPHA",
     "DECISION_ERROR",
+    "FITS",
     "P_FAR_BELOW_THRESHOLD",
     "PReading",
     "PSettings",
     "STALT_K",
     "REL_TOLERANCE",
-    "Claim",
     "Comparison",
     "Fit",
     "Method",
@@ -111,13 +111,12 @@ __all__ = [
     "valid_stalt_k",
     "untested_p",
     "upper_tail",
+    "worst_fit",
 ]
 
 REL_TOLERANCE = 1e-9
 ABS_TOLERANCE = 1e-12
 _SHOWN_DIGITS = 4  # significant digits of a recomputed value in the evidence
-
-Claim = Printed  # a reported value of any kind
 
 
 def _shown(x: float, rounding: str, digits: int = _SHOWN_DIGITS) -> str:
@@ -207,7 +206,7 @@ def upper_tail(printed: Reported, sf: Callable[[float], float]) -> Method:
     return method
 
 
-def untested_p(p: Claim | None) -> str | None:
+def untested_p(p: Printed | None) -> str | None:
     """Why a reported p tests nothing (none given, or a claim that allows
     every p), as an explanation; None when it can be tested."""
     if p is None:
@@ -223,7 +222,7 @@ def explained(stated: str, comparison: Comparison, values: str) -> str:
     that may have been rounded unusually ("F or p")."""
     return {
         Tier.FEASIBLE: f"{stated}: they meet.",
-        Tier.UNUSUAL_ROUNDING: f"{stated}: they meet only if {values} was {comparison.unusual}.",
+        Tier.UNUSUAL_ROUNDING: f"{stated}: they meet only if {values} was {comparison.how_rounded}.",
         Tier.INFEASIBLE: f"{stated}: they do not meet under {ANY_ROUNDING}.",
     }[comparison.tier]
 
@@ -234,6 +233,14 @@ class Fit(Enum):
     ROUNDED = "rounded"  # under conventional rounding of every value
     UNUSUAL = "only if truncated or rounded twice"  # only if some value was (docs/adr/0003)
     NONE = "no"
+
+
+FITS = (Fit.NONE, Fit.UNUSUAL, Fit.ROUNDED)  # worst first
+
+
+def worst_fit(fits: Iterable[Fit]) -> Fit:
+    """What must fit together fits only as well as its worst part."""
+    return min(fits, key=FITS.index)
 
 
 @dataclass(frozen=True)
@@ -289,11 +296,12 @@ class Comparison:
     per_claim: Mapping[str, tuple[PReading, ...]] = field(default_factory=dict, repr=False)
     # For UNUSUAL_ROUNDING, how the values were rounded (`unusual_text`), for
     # the explanation.
-    unusual: str = ""
+    how_rounded: str = ""
 
     def evidence(self) -> dict[str, Any]:
         """The `RecomputationResult` evidence fields, by name."""
-        return {f.name: getattr(self, f.name) for f in fields(self) if f.name not in ("tier", "per_claim", "unusual")}
+        other = ("tier", "per_claim", "how_rounded")
+        return {f.name: getattr(self, f.name) for f in fields(self) if f.name not in other}
 
     def readings(self, claim: str = "p") -> tuple[PReading, ...]:
         """Each method's own range and fit for one reported value: `claim`
@@ -303,7 +311,7 @@ class Comparison:
         return self.per_claim.get("", ())
 
 
-def _fit(method: Method, claim: Claim) -> tuple[Range, Fit]:
+def _fit(method: Method, claim: Printed) -> tuple[Range, Fit]:
     """A method's range under conventional rounding of the inputs, and how
     it fits one claim."""
     rng = method(Reported.conventional)
@@ -319,7 +327,7 @@ def _interval_text(i: Interval) -> str:
 
 
 def _compare(
-    claims: Mapping[str, Claim], methods: Mapping[str, Mapping[str, Method]], labelled: bool
+    claims: Mapping[str, Printed], methods: Mapping[str, Mapping[str, Method]], labelled: bool
 ) -> Comparison:
     if not methods:
         raise ValueError("compare needs at least one method")
@@ -344,9 +352,7 @@ def _compare(
             readings[name].append(PReading(variant, rng, fit))
             fits.append(fit)
             shown[name] = str(rng)
-        # A variant fits only as well as its worst-fitting value.
-        fit = Fit.NONE if Fit.NONE in fits else Fit.UNUSUAL if Fit.UNUSUAL in fits else Fit.ROUNDED
-        tried.append(MethodTried(variant, joined(shown), fit))
+        tried.append(MethodTried(variant, joined(shown), worst_fit(fits)))
     found = {m.fit for m in tried}
     if Fit.ROUNDED in found:
         tier = Tier.FEASIBLE
@@ -371,11 +377,11 @@ def _compare(
         methods_tried=tuple(tried),
         matched=tuple(m.method for m in tried if m.fit is not Fit.NONE),
         per_claim={name: tuple(rs) for name, rs in readings.items()},
-        unusual=unusual_text(fits_all) if tier is Tier.UNUSUAL_ROUNDING else "",
+        how_rounded=unusual_text(fits_all) if tier is Tier.UNUSUAL_ROUNDING else "",
     )
 
 
-def compare(claim: Claim, methods: Mapping[str, Method]) -> Comparison:
+def compare(claim: Printed, methods: Mapping[str, Method]) -> Comparison:
     """Try every method under conventional rounding of all values, then with
     truncation and rounding twice allowed, and pick the tier (see the module
     docstring)."""
@@ -383,7 +389,7 @@ def compare(claim: Claim, methods: Mapping[str, Method]) -> Comparison:
 
 
 def compare_joint(
-    claims: Mapping[str, Claim], methods: Mapping[str, Mapping[str, Method]]
+    claims: Mapping[str, Printed], methods: Mapping[str, Mapping[str, Method]]
 ) -> Comparison:
     """As `compare`, for several reported values that one method variant
     must reproduce together (a t and its p). `methods` maps each variant

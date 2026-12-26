@@ -148,7 +148,7 @@ def check_odds_ratio_ci(
     explanation = {
         Tier.FEASIBLE: f"{stated}. Reproduced by: {', '.join(comparison.matched)}.",
         Tier.UNUSUAL_ROUNDING: (
-            f"{stated}. Reproduced only if a value was {comparison.unusual}, "
+            f"{stated}. Reproduced only if a value was {comparison.how_rounded}, "
             f"by: {', '.join(comparison.matched)}."
         ),
         Tier.INFEASIBLE: (

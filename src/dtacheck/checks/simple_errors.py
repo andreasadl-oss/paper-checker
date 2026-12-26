@@ -124,7 +124,7 @@ def check_percentage_sum(
         )
 
     shares = [_share(rep.conventional()) for rep in percentages]
-    lenient_shares = [_share(rep.unusual()) for rep in percentages]
+    unusual_shares = [_share(rep.unusual()) for rep in percentages]
     bounded = [i for i in shares if i is not None]
     if len(bounded) < len(shares):
         # Some printed share needs a true value outside 0-100%: show the
@@ -145,7 +145,7 @@ def check_percentage_sum(
         )
 
     span = f"between {_percent(conventional.lo)} and {_percent(conventional.hi)}"
-    if None in lenient_shares:
+    if None in unusual_shares:
         return result(
             Tier.INFEASIBLE,
             "At least one printed share needs a true value below 0% or above 100%, "
@@ -153,7 +153,7 @@ def check_percentage_sum(
         )
     if len(bounded) == len(shares) and one in conventional:
         return result(Tier.FEASIBLE, f"Under conventional rounding the true sum is {span}, which includes 100%.")
-    if _reaches(one, lenient_shares):
+    if _reaches(one, unusual_shares):
         how = unusual_text(lambda reading: _reaches(one, [_share(reading(rep)) for rep in percentages]))
         return result(
             Tier.UNUSUAL_ROUNDING,

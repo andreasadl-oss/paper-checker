@@ -69,10 +69,10 @@ from dtacheck.checks._t_tests import (
 )
 from dtacheck.errors import InputError, whole_number
 from dtacheck.recompute import (
-    ALPHA, STALT_K, Claim, Method, PSettings, Range, Reading, RecomputationResult, compare_joint,
+    ALPHA, STALT_K, Method, PSettings, Range, Reading, RecomputationResult, compare_joint,
 )
 from dtacheck.registry import REGISTRY
-from dtacheck.reported import ANY_ROUNDING, Interval, Reported, ReportedP
+from dtacheck.reported import ANY_ROUNDING, Interval, Printed, Reported, ReportedP
 from dtacheck.result import Tier
 from dtacheck.sidedness import notes_opposite_direction, Tail, check_sidedness, narrowed, one_sided_note, p_range, tails
 
@@ -236,7 +236,7 @@ def check_independent_t(
         )
 
     unsigned_t: Reported | None = None
-    claims: dict[str, Claim] = {}
+    claims: dict[str, Printed] = {}
     if t is not None:
         unsigned_t = t.unsigned()
         claims["t"] = Unsigned(t.text, unsigned_t)
@@ -268,7 +268,7 @@ def check_independent_t(
     explanation = {
         Tier.FEASIBLE: f"{stated}. Reproduced by: {', '.join(comparison.matched)}.",
         Tier.UNUSUAL_ROUNDING: (
-            f"{stated}. Reproduced only if a value was {comparison.unusual}, "
+            f"{stated}. Reproduced only if a value was {comparison.how_rounded}, "
             f"by: {', '.join(comparison.matched)}."
         ),
         Tier.INFEASIBLE: (

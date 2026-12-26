@@ -148,7 +148,7 @@ def time_limit(seconds):
     dict(ppv=Reported("80%"), npv=Reported("95%"), prevalence=Reported("30%")),
     dict(accuracy=Reported("86%"), ppv=Reported("0.8")),
     dict(sensitivity=Reported("86%"), specificity=Reported("90%"), ppv=Reported("80%"), npv=Reported("95%")),
-    dict(accuracy=Reported("0.861")),  # strict misses, lenient fits
+    dict(accuracy=Reported("0.861")),  # fits only truncated
 ])
 def test_large_study_with_only_n_total_is_quick(metrics):
     with time_limit(5):

@@ -84,10 +84,10 @@ from scipy.stats import t as t_distribution
 from dtacheck.checks._t_tests import Unsigned
 from dtacheck.errors import InputError, whole_number
 from dtacheck.recompute import (
-    ALPHA, STALT_K, Claim, Method, PSettings, Range, Reading, RecomputationResult, compare_joint,
+    ALPHA, STALT_K, Method, PSettings, Range, Reading, RecomputationResult, compare_joint,
 )
 from dtacheck.registry import REGISTRY
-from dtacheck.reported import ANY_ROUNDING, Interval, Reported, ReportedP
+from dtacheck.reported import ANY_ROUNDING, Interval, Printed, Reported, ReportedP
 from dtacheck.result import Tier
 from dtacheck.sidedness import notes_opposite_direction, SF, Tail, check_sidedness, either_sign, narrowed, one_sided_note, p_range, tails
 
@@ -336,7 +336,7 @@ def check_regression(
         )
 
     unsigned = None if statistic is None else statistic.unsigned()
-    claims: dict[str, Claim] = {}
+    claims: dict[str, Printed] = {}
     if unsigned is not None and statistic is not None:
         # One way only: a statistic printed negative keeps its sign.
         claims["statistic"] = statistic if statistic.is_negative else Unsigned(statistic.text, unsigned)
@@ -417,7 +417,7 @@ def check_regression(
     explanation = {
         Tier.FEASIBLE: f"{stated}. Reproduced by: {', '.join(comparison.matched)}.",
         Tier.UNUSUAL_ROUNDING: (
-            f"{stated}. Reproduced only if a value was {comparison.unusual}, "
+            f"{stated}. Reproduced only if a value was {comparison.how_rounded}, "
             f"by: {', '.join(comparison.matched)}."
         ),
         Tier.INFEASIBLE: (

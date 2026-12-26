@@ -97,8 +97,8 @@ from scipy import special
 
 from dtacheck.checks.contingency import CELLS, check_two_by_two, fitting_tables, implied_sizes
 from dtacheck.errors import InputError
-from dtacheck.recompute import Fit, MethodTried, Range, RecomputationResult, meets
-from dtacheck.registry import REGISTRY
+from dtacheck.recompute import FITS, Fit, MethodTried, Range, RecomputationResult, meets, worst_fit
+from dtacheck.registry import CI_METHODS, REGISTRY
 from dtacheck.reported import ANY_ROUNDING, Interval, Reading, Reported, decimal_text, unusual_text
 from dtacheck.result import Note, Tier
 
@@ -438,7 +438,7 @@ _COMPUTED: dict[str, tuple[_Variant, ...]] = {
     ),
 }
 
-# What each `method` a paper can name stands for.
+# What each `method` a paper can name (`registry.CI_METHODS`) stands for.
 _NAMED: dict[str, tuple[str, ...]] = {
     "wald": ("Wald",),
     "wilson": ("Wilson",),
@@ -465,12 +465,7 @@ def _fit(limit: Range, reported: Reported) -> Fit:
     return Fit.NONE
 
 
-_FITS = (Fit.NONE, Fit.UNUSUAL, Fit.ROUNDED)  # worst first
 _TIERS = {Fit.NONE: Tier.INFEASIBLE, Fit.UNUSUAL: Tier.UNUSUAL_ROUNDING, Fit.ROUNDED: Tier.FEASIBLE}
-
-
-def _worst(*fits: Fit) -> Fit:
-    return min(fits, key=_FITS.index)
 
 
 @dataclass(frozen=True)
@@ -523,7 +518,7 @@ def _ranges(v: _Variant, lo: float, hi: float) -> tuple[Range, Range]:
 
 def _interval(v: _Variant, lo: float, hi: float, lower: Reported, upper: Reported) -> _Interval:
     low, high = _ranges(v, lo, hi)
-    return _Interval(v.name, lo, hi, _worst(_fit(low, lower), _fit(high, upper)))
+    return _Interval(v.name, lo, hi, worst_fit((_fit(low, lower), _fit(high, upper))))
 
 
 def _pinned(x: int, n: int) -> Reported:
@@ -554,7 +549,11 @@ def _two_by_two(
 
 FITS_SEVERAL_N = "fits-several-n"
 FITS_COMPUTED = "fits-computed-method"
-FITS_NO_COMPUTED = "fits-no-computed-method"
+FITS_NO_COMPUTED = Note(
+    "fits-no-computed-method",
+    f"No method computed here ({', '.join(_COMPUTED)}), at 95% and with one result per patient, gives the "
+    "CI. That is no error by itself: look up which method, level and unit of analysis the paper used.",
+)
 
 
 def _some(items: list[str], separator: str = ", ") -> str:
@@ -644,8 +643,8 @@ def check_sens_spec_ci(
     """
     if metric not in METRICS:
         raise InputError(f"metric must be sensitivity or specificity (got {metric!r})")
-    if method is not None and method not in (*_NAMED, OTHER):
-        raise InputError(f"method must be one of {', '.join((*_NAMED, OTHER))} (got {method!r})")
+    if method is not None and method not in CI_METHODS:
+        raise InputError(f"method must be one of {', '.join(CI_METHODS)} (got {method!r})")
     own = sensitivity if metric == "sensitivity" else specificity
     for name, limit in (("lower", lower), ("upper", upper)):
         if limit is None:
@@ -755,8 +754,8 @@ def check_sens_spec_ci(
 
     counts: list[str] = []
     tried: list[MethodTried] = []
-    sizes_by_fit: dict[Fit, set[int]] = {fit: set() for fit in _FITS}  # group sizes of the intervals tried
-    reached = np.zeros(len(variants), dtype=int)  # each variant's best fit so far, as an index of _FITS
+    sizes_by_fit: dict[Fit, set[int]] = {fit: set() for fit in FITS}  # group sizes of the intervals tried
+    reached = np.zeros(len(variants), dtype=int)  # each variant's best fit so far, as an index of FITS
     n_fitting = 0  # counts for which some variant fits
     stopped = False
     lowers: list[float] = []
@@ -777,21 +776,21 @@ def check_sens_spec_ci(
         def adds(fits: list[tuple[int, Fit]]) -> bool:
             """Whether these fits (by row) are worth listing after `_ENOUGH`."""
             best = max(reached)
-            sizes = sizes_by_fit[_FITS[best]]
+            sizes = sizes_by_fit[FITS[best]]
             second = len(sizes) == 1 and n not in sizes
-            return any(_FITS.index(fit) > reached[r] or (second and _FITS.index(fit) == best) for r, fit in fits)
+            return any(FITS.index(fit) > reached[r] or (second and FITS.index(fit) == best) for r, fit in fits)
 
         here = fits_of(rows)
         if not here:
             continue
         # The table is slow to fit, so first as if it fits rounded.
-        if n_fitting >= _ENOUGH and not adds([(r, _worst(estimate_fit, i.fit)) for r, i in here]):
+        if n_fitting >= _ENOUGH and not adds([(r, worst_fit((estimate_fit, i.fit))) for r, i in here]):
             stopped = True
             continue
         whole_table = table_fit(x, n)
         if whole_table is Fit.NONE:
             continue
-        fits = [_worst(whole_table, estimate_fit, i.fit) for _, i in here]
+        fits = [worst_fit((whole_table, estimate_fit, i.fit)) for _, i in here]
         if n_fitting >= _ENOUGH and not adds([(r, fit) for (r, _), fit in zip(here, fits)]):
             stopped = True
             continue
@@ -803,11 +802,11 @@ def check_sens_spec_ci(
             sizes_by_fit[fit].add(n)
             if fit is Fit.UNUSUAL:
                 unusual_fits.append((row, column))
-            reached[row] = max(reached[row], _FITS.index(fit))
+            reached[row] = max(reached[row], FITS.index(fit))
             lowers.append(i.lower)
             uppers.append(i.upper)
 
-    best_fit = _FITS[max(reached)]
+    best_fit = FITS[max(reached)]
     how = unusual_text(fits_read) if best_fit is Fit.UNUSUAL else ""
     fitted = list(dict.fromkeys(m for (m, _), r in zip(variants, reached) if r == max(reached)))
     matched = tuple(m.method for m in tried if m.fit is not Fit.NONE)
@@ -826,11 +825,7 @@ def check_sens_spec_ci(
             f"another method, at another level or for clustered data would be flagged. Missing: {'; '.join(missing)}."
         )
         if best_fit is Fit.NONE:
-            notes += (Note(
-                FITS_NO_COMPUTED,
-                f"No method computed here ({', '.join(_COMPUTED)}), at 95% and with one result per patient, gives the "
-                "CI. That is no error by itself: look up which method, level and unit of analysis the paper used.",
-            ),)
+            notes += (FITS_NO_COMPUTED,)
         else:
             only_if = f", only if a value was {how}" if how else ""
             notes = (Note(

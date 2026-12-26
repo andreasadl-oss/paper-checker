@@ -153,26 +153,26 @@ class _SplitOutcome:
     reversed_fits: bool
 
 
-def _chain_exists(
+def _row_tables(
     n_pos: int, n_neg: int, metrics: list[dict[str, Reported]], cells: list[dict[str, int]], reading: Reading
-) -> bool:
-    """Whether some choice of one table per row is monotone with every value read by `reading`."""
-    rows = [
+) -> list[frozenset[Pair]]:
+    """The tables that fit each row with every value read by `reading`."""
+    return [
         frozenset((t.tp, t.tn) for t in fitting_tables(n_pos, n_neg, m, reading, c)) for m, c in zip(metrics, cells)
     ]
+
+
+def _chain_exists(rows: list[frozenset[Pair]]) -> bool:
+    """Whether some choice of one table per row is monotone."""
     return all(rows) and isinstance(monotone_chain(list(enumerate(rows))), list)
 
 
 def _try_split(
     n_pos: int, n_neg: int, metrics: list[dict[str, Reported]], cells: list[dict[str, int]]
 ) -> _SplitOutcome:
-    def tables(reading: Reading) -> list[frozenset[Pair]]:
-        return [
-            frozenset((t.tp, t.tn) for t in fitting_tables(n_pos, n_neg, m, reading, c))
-            for m, c in zip(metrics, cells)
-        ]
-
-    rounded, either = tables(Reported.conventional), tables(Reported.unusual)
+    rounded, either = (
+        _row_tables(n_pos, n_neg, metrics, cells, reading) for reading in (Reported.conventional, Reported.unusual)
+    )
     missing = tuple(i for i, s in enumerate(either) if not s)
     present = [(i, either[i]) for i in range(len(metrics)) if either[i]]
 
@@ -272,7 +272,7 @@ def check_cutoff_table(
     notes: tuple[Note, ...] = ()
     if tier is not Tier.INFEASIBLE:
         how = unusual_text(
-            lambda reading: any(_chain_exists(p, n, metrics, cells, reading) for p, n in sizes)
+            lambda reading: any(_chain_exists(_row_tables(p, n, metrics, cells, reading)) for p, n in sizes)
         ) if tier is Tier.UNUSUAL_ROUNDING else ""
         explanation = (
             f"Some choice of one 2x2 table per row has TP never rising and TN never falling"

@@ -129,7 +129,7 @@ from dtacheck.errors import InputError, whole_number
 from dtacheck.recompute import (
     ALPHA, STALT_K, Comparison, Method, MethodTried, PSettings, Range, RecomputationResult, compare, meets,
 )
-from dtacheck.registry import REGISTRY
+from dtacheck.registry import CHI_SQUARED_TESTS, REGISTRY
 from dtacheck.reported import ANY_ROUNDING, Interval, Reported, ReportedP
 from dtacheck.result import Note, Tier
 from dtacheck.sidedness import ONE_SIDED, TWO_SIDED, Tail, check_sidedness, one_sided_note
@@ -181,8 +181,7 @@ MAY_BE_TREND = Note(
     "enter it as chi-squared, and the values are tested",
 )
 
-CHI_SQUARED, FISHER, OTHER = "chi-squared", "fisher", "other"
-TESTS = (CHI_SQUARED, FISHER, OTHER)  # what `test` may be
+CHI_SQUARED, FISHER, OTHER = CHI_SQUARED_TESTS  # what `test` may be
 
 _OPPOSITE = None  # the tag of a one-sided p in the direction against the data
 
@@ -413,7 +412,9 @@ def _combined(comparisons: dict[str, Comparison]) -> Comparison:
             for name, c in comparisons.items() for m in c.methods_tried
         ),
         matched=tuple(named(name, m) for name, c in comparisons.items() for m in c.matched),
-        unusual=" and another ".join(dict.fromkeys(c.unusual for c in comparisons.values() if c.unusual)),
+        how_rounded=" and another ".join(
+            dict.fromkeys(c.how_rounded for c in comparisons.values() if c.how_rounded)
+        ),
     )
 
 
@@ -460,8 +461,8 @@ def check_chi_squared(
     """
     experimental = REGISTRY[NAME].experimental
     settings = PSettings.checked(stalt_k, alpha)
-    if test is not None and test not in TESTS:
-        raise InputError(f"test must be one of {', '.join(TESTS)} (got {test!r})")
+    if test is not None and test not in CHI_SQUARED_TESTS:
+        raise InputError(f"test must be one of {', '.join(CHI_SQUARED_TESTS)} (got {test!r})")
     p = settings.read(p)
     counts = _table(table)
     two_by_two = len(counts) == len(counts[0]) == 2
@@ -571,7 +572,7 @@ def check_chi_squared(
     explanation = {
         Tier.FEASIBLE: f"{stated}. Reproduced by: {', '.join(comparison.matched)}.",
         Tier.UNUSUAL_ROUNDING: (
-            f"{stated}. Reproduced only if a value was {comparison.unusual}, "
+            f"{stated}. Reproduced only if a value was {comparison.how_rounded}, "
             f"by: {', '.join(comparison.matched)}."
         ),
         Tier.INFEASIBLE: (
