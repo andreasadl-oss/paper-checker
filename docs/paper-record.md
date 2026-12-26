@@ -398,11 +398,12 @@ prints (not the index test): "t(58) = 0.49, p = 0.311", "F(2, 57) =
   would have to establish.
 - **Paired** is a fact the same way: a place stating the test paired. It
   decides between independent-t and paired-t, and keeps an F from being
-  read as a one-way ANOVA; it is listed among the call's sources.
+  read as a one-way ANOVA and a table of counts as a chi-squared test
+  (McNemar's is not computed); it is listed among the call's sources.
 - **Units** (the mapper, `_test_units`): independent-t (a t with two
   groups) or paired-t (the same, stated paired; n is the n both summaries
   print); one-way-anova (an F with two or more groups, not paired);
-  chi-squared (a table of counts); f-to-p (an F; needs df1 and df2);
+  chi-squared (a table of counts, not paired); f-to-p (an F; needs df1 and df2);
   z-or-q (a Z; a Q, which needs df); statistic-to-p (a t, chi2 or r;
   needs df), one unit per statistic. A t or F with groups gives both its
   group check and its p check: one recomputes the statistic from the

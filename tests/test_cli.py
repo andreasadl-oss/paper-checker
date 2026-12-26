@@ -792,15 +792,15 @@ def test_one_way_anova_help(capsys):
 # --- Chi-squared ------------------------------------------------------------------------
 # Inputs are the book's §4.2.5 example from test_chi_squared.py: rows
 # [9, 57] and [117, 325]. Pearson p .02432, Yates .0358, Fisher .02247
-# (one-sided .01445; Yates halved .0179); p = .05 is infeasible, p = 0.02 fits.
+# (one-sided .01445); p = .05 is infeasible, p = 0.0225 is Fisher's.
 BOOK_CHI2 = ["--row", "9", "57", "--row", "117", "325"]
 
 
 def test_chi_squared_from_flags(capsys):
-    code, out, _ = run(capsys, "chi-squared", *BOOK_CHI2, "--p", "= .05")
+    code, out, _ = run(capsys, "chi-squared", *BOOK_CHI2, "--p", "= .05", "--test", "chi-squared")
     assert code == 1
     assert "chi-squared [EXPERIMENTAL check]: INFEASIBLE" in out
-    assert "entered: table=[[9, 57], [117, 325]], p== .05" in out
+    assert "entered: table=[[9, 57], [117, 325]], p== .05, test=chi-squared" in out
     assert "Yates (continuity-corrected): 0.03579 to 0.03580 (fits: no)" in out
     assert "not evidence of misconduct" in out
 
@@ -808,16 +808,14 @@ def test_chi_squared_from_flags(capsys):
 def test_chi_squared_from_toml_json(capsys, tmp_path):
     toml = (
         '[[check]]\nlabel = "§4.2.5 water source"\nkind = "chi-squared"\n'
-        'table = [[9, 57], [117, 325]]\np = "0.02"\n'
+        'table = [[9, 57], [117, 325]]\np = "0.0225"\ntest = "chi-squared"\n'
     )
     code, out, _ = run(capsys, "run", "--json", write(tmp_path, toml))
     assert code == 0
     [result] = json.loads(out)["results"]
     assert result["tier"] == "feasible"
     assert result["inputs"]["table"] == [[9, 57], [117, 325]]
-    assert result["evidence"]["matched"] == [
-        "Pearson", "Yates (continuity-corrected), one-sided (half p)", "Fisher's exact, two-sided",
-    ]
+    assert result["evidence"]["matched"] == ["Fisher's exact, two-sided"]
 
 
 @pytest.mark.parametrize("toml_table, message", [
@@ -846,8 +844,9 @@ def test_chi_squared_help(capsys):
     assert "§4.2.5" in flat and "EXPERIMENTAL" in flat
     assert "--row N [N ...]" in flat
     assert "Required inputs: table" in flat
-    assert "Optional inputs: chi2, p, sidedness" in flat
+    assert "Optional inputs: chi2, p, sidedness, test" in flat
     assert "--sidedness {two-sided,one-sided}" in flat
+    assert "--test {chi-squared,fisher,other}" in flat
     assert "--percent" not in flat
 
 
@@ -1716,7 +1715,8 @@ def test_multiple_testing_help(capsys):
 # Z = -2.10 with p = .018 fits "less", not the stated "greater"
 # (test_z_or_q.py); R's Fisher p of .7827 for its 4×4 `Job` table
 # (test_chi_squared.py) is not Pearson's, and the table is above the size
-# cap for Fisher's test, so with no χ² the p is set aside.
+# cap for Fisher's test, so with no χ² the p is set aside; and it is not
+# tested anyway, with no test named.
 SUMMARY_PAPER = """\
 [[check]]
 label = "Abstract"
@@ -1770,7 +1770,8 @@ def test_run_text_ends_with_summary_of_tiers_and_notes(capsys, tmp_path):
         "    decision-error: 1 (Stated greater)\n"
         "    fits-opposite-direction: 1 (Stated greater)\n"
         "    one-sided-not-stated: 1 (AUC comparison)\n"
-        "    p-set-aside: 1 (Table 3)"
+        "    p-set-aside: 1 (Table 3)\n"
+        "    test-not-named: 1 (Table 3)"
     )
 
 
@@ -1790,7 +1791,8 @@ def test_run_json_has_summary(capsys, tmp_path):
     assert doc["summary"] == {
         "results": 5,
         "tiers": {"infeasible": 2, "unusual_rounding": 0, "feasible": 2, "not_checkable": 1},
-        "notes": {"decision-error": 1, "fits-opposite-direction": 1, "one-sided-not-stated": 1, "p-set-aside": 1},
+        "notes": {"decision-error": 1, "fits-opposite-direction": 1, "one-sided-not-stated": 1, "p-set-aside": 1,
+                  "test-not-named": 1},
     }
 
 

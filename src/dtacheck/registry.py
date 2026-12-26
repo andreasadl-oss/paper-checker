@@ -162,6 +162,8 @@ def _cells() -> tuple[Input, ...]:
     )
 
 
+# What `chi-squared` takes as the test a paper names; "other" is any it does not compute.
+CHI_SQUARED_TESTS = ("chi-squared", "fisher", "other")
 # What `sens-spec-ci` takes as the CI method a paper names; "other" is any it does not compute.
 CI_METHODS = (
     "wald", "wilson", "clopper-pearson", "exact", "jeffreys", "mid-p", "likelihood-ratio", "agresti-coull", "logit",
@@ -515,7 +517,10 @@ _SPECS = (
     ),
     CheckSpec(
         name="chi-squared",
-        description="Does a Pearson, Yates-corrected or Fisher's exact test on the table of counts reproduce the reported chi-squared and p?",
+        description=(
+            "Does any test printed as chi-squared (Pearson, Yates, likelihood ratio, N-1, Fisher's exact, ...) "
+            "on the table of counts reproduce the reported chi-squared and p?"
+        ),
         source="catalogue #5; Heathers (2025) §4.2.5, Chi-squared",
         thesis_core=False,
         function="dtacheck.checks.chi_squared:check_chi_squared",
@@ -528,8 +533,19 @@ _SPECS = (
             Input("chi2", "reported", "reported chi-squared statistic, as printed", percent_allowed=False),
             Input("p", "p", _P_HELP),
             _sidedness("", choices=(TWO_SIDED, ONE_SIDED)),
+            Input(
+                "test", "choice",
+                "the test the paper names; without it a p with no chi-squared statistic is never flagged. "
+                "chi-squared: an ordinary chi-squared test, whichever version (Fisher's p is accepted too, since "
+                "software prints it in the same table); fisher: Fisher's exact test; other: any other test, which "
+                "is not checked (chi-squared for trend, McNemar, stratified Mantel-Haenszel, survey-weighted, "
+                "a simulated p, an adjusted model, ...)",
+                choices=CHI_SQUARED_TESTS,
+            ),
         ),
-        requires="a table of counts, at least 2x2; a chi-squared or a p-value to test",
+        requires=(
+            "a table of counts, at least 2x2; a chi-squared statistic, or a p-value and the test the paper names"
+        ),
         settings=_P_SETTINGS,
     ),
     CheckSpec(

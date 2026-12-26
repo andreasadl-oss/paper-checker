@@ -400,7 +400,8 @@ def _test_units(h: HypothesisTest[Verified], summaries: Mapping[str, Summary[Ver
     - independent-t: a t with two groups, not stated paired; paired-t: the
       same, stated paired (n: the pairs, as both summaries print n);
     - one-way-anova: an F with two or more groups, not stated paired;
-    - chi-squared: a table of counts;
+    - chi-squared: a table of counts, not stated paired (McNemar's test is
+      not computed);
     - f-to-p: an F (needs df1 and df2);
     - z-or-q: a Z; a Q (needs df);
     - statistic-to-p: a t, a chi2 or an r (needs df), one unit each.
@@ -444,7 +445,7 @@ def _test_units(h: HypothesisTest[Verified], summaries: Mapping[str, Summary[Ver
         group = {f"{g}.{stat}": f"groups[{k}].{stat}" for k, g in enumerate(h.groups) for stat in ("mean", "sd", "n")}
         units.append(unit("one-way-anova", None, {**group, "f": "f", "p": "p"}, tuple(group), grouped=True))
     cells = {name: f"table{name.removeprefix('counts')}" for name in h.cells()}
-    if any(name in own for name in cells):
+    if any(name in own for name in cells) and not paired:
         units.append(unit("chi-squared", None, {**cells, "chi2": "chi2", **tested}, tuple(cells)))
     if "f" in own:
         units.append(unit("f-to-p", None, {"f": "f", "df1": "df1", "df2": "df2", "p": "p"}, ("df1", "df2")))

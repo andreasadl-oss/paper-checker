@@ -111,7 +111,7 @@ def test_one_way_anova():
 # chi-squared: [[90, 10], [10, 90]]: Pearson χ² = 128, p ≈ 1e-29; Yates and Fisher
 # likewise tiny. "< .001" fits every method; all are below 1e-9.
 def test_chi_squared():
-    r = check_chi_squared(table=[[90, 10], [10, 90]], p=P("< .001"))
+    r = check_chi_squared(table=[[90, 10], [10, 90]], p=P("< .001"), test="chi-squared")
     assert r.tier is Tier.FEASIBLE
     assert notes(r) == [STALT]
 
