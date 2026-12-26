@@ -517,6 +517,8 @@ def _count(conditions: list[_Linear], n: int) -> int:
         lo, hi = _x_range(conds)
         if best is None or hi - lo < best[1] - best[0]:
             best = (lo, hi, conds)
+        if hi <= lo:
+            break  # one value or none: no coordinates have fewer
     assert best is not None
     lo, hi, conds = best
     return sum(_polygon(conds, x).count() for x in range(lo, hi + 1))

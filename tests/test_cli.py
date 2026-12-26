@@ -1284,21 +1284,33 @@ def test_grim_percentage_denominators_must_be_whole_numbers(capsys, tmp_path, va
 
 # Inputs are the hand examples from test_sens_spec_ci.py: 80% of 50 is
 # 40/50, whose Wald CI prints as 68.9% to 91.1%; 60.0% to 95.0% is no
-# method's CI for it.
+# method's CI for it. Without the three declarations (ADR 0016) neither is tested.
 def test_sens_spec_ci_from_flags(capsys):
     code, out, _ = run(
         capsys, "sens-spec-ci", "--metric", "sensitivity", "--lower", "68.9%", "--upper", "91.1%",
         "--n-pos", "50", "--n-neg", "40", "--sensitivity", "80%",
+        "--method", "wald", "--level-95", "--one-result-per-patient",
     )
     assert code == 0
     assert "sens-spec-ci [EXPERIMENTAL check]: FEASIBLE" in out
     assert "Wald, 40/50" in out
 
 
+def test_sens_spec_ci_undeclared_is_not_checkable(capsys):
+    code, out, _ = run(
+        capsys, "sens-spec-ci", "--metric", "sensitivity", "--lower", "60.0%", "--upper", "95.0%",
+        "--n-pos", "50", "--n-neg", "40", "--sensitivity", "80%", "--method", "other", "--level-95",
+    )
+    assert code == 0
+    assert "sens-spec-ci [EXPERIMENTAL check]: NOT_CHECKABLE" in out
+    assert "[fits-no-computed-method]" in out
+
+
 def test_sens_spec_ci_from_toml_json_infeasible(capsys, tmp_path):
     toml = (
         '[[check]]\nlabel = "Table 3, sensitivity"\nkind = "sens-spec-ci"\nmetric = "sensitivity"\n'
         'lower = "60.0%"\nupper = "95.0%"\nn_pos = 50\nn_neg = 40\nsensitivity = "80%"\n'
+        'method = "wald"\nlevel_95 = true\none_result_per_patient = true\n'
     )
     code, out, _ = run(capsys, "run", "--json", write(tmp_path, toml))
     assert code == 1
@@ -1315,6 +1327,7 @@ def test_sens_spec_ci_help(capsys):
     assert "§4.4.3" in flat and "EXPERIMENTAL" in flat
     assert "Required inputs: metric" in flat
     assert "--metric {sensitivity,specificity}" in flat
+    assert "--method" in flat and "--level-95" in flat and "--one-result-per-patient" in flat
 
 
 # --- DEBIT -----------------------------------------------------------------------------

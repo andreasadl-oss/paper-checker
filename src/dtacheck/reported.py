@@ -13,6 +13,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 from fractions import Fraction
+from functools import lru_cache
 
 from dtacheck.errors import InputError
 
@@ -123,6 +124,9 @@ class Reported:
         s = self.text.strip()
         return Reported(s.lstrip("+-" + _MINUS_SIGNS), percent=self.percent)
 
+    # Both readings are cached: a search over group sizes asks for those of the
+    # same few values many thousands of times.
+    @lru_cache(maxsize=1024)
     def conventional(self) -> Interval:
         """Closed interval of true values that round to this text.
 
@@ -139,6 +143,7 @@ class Reported:
         v = self._parse().value
         return Interval(v, v)
 
+    @lru_cache(maxsize=1024)
     def rounded_or_truncated(self) -> Interval:
         """True values that round *or* truncate to this text.
 

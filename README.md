@@ -34,8 +34,9 @@ way.**
   statistic is flagged only if no inputs within those intervals give what
   was printed.
 - Every accepted variant is tried before anything is flagged: Student
-  and Welch, Pearson, Yates and Fisher, one- and two-sided, Wald, Wilson
-  and Clopper–Pearson, and so on.
+  and Welch, Pearson, Yates and Fisher, one- and two-sided, and so on.
+  Where the methods can never be listed in full, as for confidence
+  intervals, a value is tested only against the method the paper names.
 - Checks that only make sense for some data (GRIM, GRIMMER, DEBIT,
   percentage sums, …) run only when you declare that the data qualify.
   They never guess.
@@ -44,11 +45,11 @@ way.**
   flags them.
 
 **Known gap: false flags are possible.** The guarantee holds only for the
-methods a check tries, and its property test covers only those. The known
-case is `sens-spec-ci`: a correct Jeffreys, mid-p, likelihood-ratio,
-Agresti-Coull or logit interval is often flagged, because those methods are
-not tried yet. Do not count its flags as errors until that is fixed (issue #73). A value
-rounded twice (93.846 to 93.85 to 93.9) is flagged too.
+methods a check tries, and its property test covers only those. Two cases
+are known. `chi-squared` can flag a correct χ² or p from a test it does not
+try (issue #74). A value rounded twice (93.846 to 93.85 to 93.9) is flagged,
+by any check (issue #76). Do not count such flags as errors until these are
+fixed.
 
 | Tier | Meaning |
 |---|---|
@@ -103,7 +104,7 @@ never what a check computes.
 | Check | Asks | Source |
 |---|---|---|
 | `two-by-two` | Does a whole-number 2×2 table reproduce every reported metric (sensitivity, specificity, PPV, NPV, accuracy, prevalence)? | §4.4.3 |
-| `sens-spec-ci` | Does a Wald, Wilson (with or without continuity correction) or Clopper–Pearson 95% CI from a fitting 2×2 table give the reported CI for sensitivity or specificity? | DTA addition |
+| `sens-spec-ci` | Does the CI method the paper names, from a fitting 2×2 table, give the reported 95% CI for sensitivity or specificity? | DTA addition |
 | `auc-grain` | Can an empirical AUC on n_pos and n_neg participants take the reported value (GRIM for the AUC)? | DTA addition |
 | `cutoff-table` | Can sensitivity and specificity at several cutoffs of one test be true, with TP never rising and TN never falling at stricter cutoffs? | DTA addition |
 | `percentage-sum` | Can the percentages of mutually exclusive categories sum to 100%? | §4.1.1 |
@@ -143,7 +144,7 @@ and its source:
 ```
 two-by-two        [thesis core]  Is there a whole-number 2x2 table that reproduces every reported metric?
                   source: catalogue #1; Heathers (2025) §4.4.3, Reconstructing contingency tables
-sens-spec-ci      [EXPERIMENTAL]  Does a Wald, Wilson (with or without continuity correction) or Clopper-Pearson 95% CI from a fitting 2x2 table give the reported CI for sensitivity or specificity?
+sens-spec-ci      [EXPERIMENTAL]  Does the CI method the paper names, from a fitting 2x2 table, give the reported 95% CI for sensitivity or specificity?
 ...
 ```
 
@@ -176,7 +177,8 @@ label shown with the result. One example for every check:
 dtacheck two-by-two --n-pos 50 --n-neg 40 --sensitivity 86% --specificity 90%
 dtacheck two-by-two --tp 43 --fp 4 --fn 7 --tn 36 --sensitivity 86% --specificity 90%
 dtacheck sens-spec-ci --metric sensitivity --lower 68.9% --upper 91.1% \
-    --n-pos 50 --n-neg 40 --sensitivity 80%
+    --n-pos 50 --n-neg 40 --sensitivity 80% \
+    --method wald --level-95 --one-result-per-patient
 dtacheck auc-grain --auc .873 --n-pos 10 --n-neg 10 --empirical-auc
 dtacheck cutoff-table --n-pos 40 --n-neg 60 --cutoff ">= 5" 90.0% 50.0% \
     --cutoff ">= 6" 85.0% 66.7% --cutoff ">= 7" 87.5% 80.0%
@@ -405,13 +407,26 @@ cells given (`given_cells`) beside the tables that fit.
 
 A 95% CI for sensitivity or specificity (`sens-spec-ci`) is entered with
 `metric`, its limits `lower` and `upper`, and the 2×2 inputs, which must
-include that metric. From every 2×2 table that fits the reported metrics,
-the CI is recomputed as Wald, Wilson, Wilson with continuity correction
-(R's `prop.test`) and Clopper–Pearson, and flagged only if no table and
-method give both printed limits. Other methods (Agresti–Coull, Jeffreys,
-mid-p, bootstrap) are not tried, so a flag says which methods it rests
-on. Only 95% CIs are checked: enter no other level (a 90% CI is narrower
-and would be flagged). When only n_total is given and the CI fits counts
+include that metric. It is tested only if you declare three things
+([ADR 0016](docs/adr/0016-flag-an-interval-only-by-its-named-method.md)):
+
+- `method`: the method the paper names. `wald`, `wilson`,
+  `clopper-pearson`, `exact` (a paper that says only "exact"), `jeffreys`,
+  `mid-p`, `likelihood-ratio`, `agresti-coull` and `logit` are computed,
+  each in every form that common software prints; `other` is any method not
+  computed (bootstrap, Bayesian, GEE, …).
+- `level_95`: it is a 95% CI. Other levels are not checked.
+- `one_result_per_patient`: the data are one result per patient. Several
+  lesions or eyes per patient need a clustered interval, usually wider.
+
+From every 2×2 table that fits the reported metrics, the CI is recomputed by
+the named method, and flagged only if no table and no form of it give both
+printed limits; the flag names the declarations it rests on. With any of the
+three missing, or `other`, the CI is NOT_CHECKABLE, never a pass or a flag,
+and a note says whether a computed method gives it (`fits-computed-method`,
+naming which) or none does (`fits-no-computed-method`): a reason to look up
+what the paper used, not an error. The pipeline does not read these facts from papers yet
+(issue #75), so there every CI is NOT_CHECKABLE. When only n_total is given and the CI fits counts
 out of more than one group size, the result keeps its tier and carries the
 note `fits-several-n`, naming those sizes. If no table fits the metrics at all, the CI is NOT_CHECKABLE and the
 flag belongs to `two-by-two`.

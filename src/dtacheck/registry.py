@@ -162,6 +162,12 @@ def _cells() -> tuple[Input, ...]:
     )
 
 
+# What `sens-spec-ci` takes as the CI method a paper names; "other" is any it does not compute.
+CI_METHODS = (
+    "wald", "wilson", "clopper-pearson", "exact", "jeffreys", "mid-p", "likelihood-ratio", "agresti-coull", "logit",
+    "other",
+)
+
 _SPECS = (
     CheckSpec(
         name="two-by-two",
@@ -189,8 +195,8 @@ _SPECS = (
     CheckSpec(
         name="sens-spec-ci",
         description=(
-            "Does a Wald, Wilson (with or without continuity correction) or Clopper-Pearson 95% CI from a "
-            "fitting 2x2 table give the reported CI for sensitivity or specificity?"
+            "Does the CI method the paper names, from a fitting 2x2 table, give the reported 95% CI for "
+            "sensitivity or specificity?"
         ),
         source=(
             "catalogue A1; builds on Heathers (2025) §4.4.3, Reconstructing contingency tables "
@@ -215,6 +221,25 @@ _SPECS = (
             _metric("accuracy", "accuracy"),
             _metric("prevalence", "prevalence"),
             *_cells(),
+            Input(
+                "method", "choice",
+                "the CI method the paper names; without it nothing can be flagged. wald: also asymptotic, normal "
+                "approximation, simple; wilson: score, Prism's Wilson/Brown, R's prop.test; clopper-pearson: named so; "
+                "exact: a paper that says only exact or exact binomial (Clopper-Pearson, mid-p or Blaker, Minitab's "
+                "default); jeffreys; mid-p: mid-P exact; likelihood-ratio: profile likelihood; agresti-coull: adjusted "
+                "Wald, GraphPad's and OpenEpi's modified Wald, plus four; logit; other: any method not listed "
+                "(bootstrap, Bayesian, GEE, ...), which is not checked",
+                choices=CI_METHODS,
+            ),
+            Input(
+                "level_95", "declaration",
+                "the paper says that the CI is a 95% CI; a CI at another level is never checked",
+            ),
+            Input(
+                "one_result_per_patient", "declaration",
+                "each participant gives one result; several lesions, eyes or readings per patient need a "
+                "clustered CI, which is not checked",
+            ),
         ),
         requires=(
             "the metric, both CI limits and the reported value of that metric; n_pos and n_neg, or n_total "

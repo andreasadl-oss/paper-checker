@@ -183,6 +183,24 @@ def test_entry_point(corpus, capsys):
     assert "papers with at least one flag: 1; flagged items: 1" in printed
 
 
+# --- Undeclared confidence intervals (ADR 0016) ----------------------------------------------
+# table_and_text: TP 34 of n_pos 40, sensitivity 0.85, CI 0.70 to 0.94; TN 73 of
+# n_neg 80, specificity 0.91, CI 0.84 to 0.96: both Clopper-Pearson's. The
+# pipeline declares no method, level or unit of analysis (#75), so neither is
+# checked, nor counted as a pass; the notes are counted.
+def test_undeclared_cis_are_results_but_not_checked(tmp_path):
+    records, papers = tmp_path / "records", tmp_path / "papers"
+    records.mkdir()
+    papers.mkdir()
+    shutil.copy(FIXTURES / "records" / "table_and_text.json", records)
+    shutil.copy(FIXTURES / "jats" / "table_and_text.xml", papers / "PMC0000045.xml")
+    summary = run_corpus(records, papers, tmp_path / "out")["checks"]["sens-spec-ci"]
+    two = {"papers": 1, "comparisons": 1, "calls": 2}
+    assert summary["results"] == two and summary["tiers"]["not_checkable"] == two
+    assert summary["checked"] == zero() and summary["flags"] == zero()
+    assert summary["notes"] == {"fits-computed-method": two}
+
+
 # --- The variant rule ----------------------------------------------------------------------
 
 @pytest.fixture
