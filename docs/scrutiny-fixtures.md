@@ -41,7 +41,7 @@ non-letter). The header line records the versions, alpha (.05) and
 two-tailed and one-tailed with `pZeroError = FALSE`, and with its defaults,
 and the test compares each reading with ours. The deliberate differences
 (one-sided fits accepted with a note, "= .000", a statistic printed as 0,
-truncation) are listed in the test's docstring.
+truncation, rounding twice) are listed in the test's docstring.
 
 ```bash
 Rscript -e 'install.packages("statcheck", repos = "https://cloud.r-project.org")'
@@ -96,7 +96,10 @@ versions give the same file; review the diff before committing.
   covers the mean rounded and the SD truncated, or the reverse, while its
   `rounding` applies to both), get them another way and say how in the
   script: `grimmer.R` pins each whole sum with an exact mean printed to
-  10 decimals.
+  10 decimals. `scrutiny` has no reading for a value rounded twice either,
+  the other half of tier 2 (ADR 0003): the rows it says FALSE to and we give
+  tier 2 for that reason are listed in each test (`ROUNDED_TWICE`) with the
+  whole-number data that give them, and the test rounds those twice.
 - Add a `source` column: which book page, or "invented: ...".
 - In the Python test, state the mapping from `scrutiny`'s verdicts to our
   tiers in the module docstring, and assert it for every row. Any row

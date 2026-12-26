@@ -53,10 +53,10 @@ trend χ² with unusual scores printed beside another test's p is flagged too.
 - **Flag every misfitting χ² on a larger table.** Of 500 altered χ² printed
   alone, 497 are caught, against 285 with the trend exception, but a correct
   trend χ² is flagged. With a p printed beside it the exception costs little:
-  492 against 497 when the χ² is altered and the p is right, 254 against 255
+  491 against 497 when the χ² is altered and the p is right, 253 against 254
   when the p is altered.
 - **Never flag a misfitting χ² at or below the bound, whatever its p.** Rejected:
-  the p shows its df, so this gives up those 492 for nothing.
+  the p shows its df, so this gives up those 491 for nothing.
 - **Take the printed df as an input.** It would separate a trend χ² (1 df) from
   an ordinary one without a name. Not done: it is no input today. It is the
   first thing to add if χ² without a p turn out to be common.

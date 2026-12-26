@@ -39,7 +39,7 @@ decisions, see `README.md` and `docs/adr/`.
 - **Check**: a pure, deterministic function from schema objects to a tier.
 - **Tier**: 1 `INFEASIBLE` (no table fits under any rounding; the only
   tier that counts as a flag), 2 `UNUSUAL_ROUNDING` (fits only if a value
-  was truncated), 3 `FEASIBLE`, plus `NOT_CHECKABLE` (nothing was tested:
+  was truncated or rounded twice), 3 `FEASIBLE`, plus `NOT_CHECKABLE` (nothing was tested:
   an input or declaration is missing, or no value could have failed at the
   printed precision; ADR 0012).
 - **Sidedness**: what a paper states about a test whose p can be one- or
