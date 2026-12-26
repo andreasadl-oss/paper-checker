@@ -73,7 +73,9 @@ used one of them:
   "chi-squared", which covers every test above, Fisher's included, since
   software prints them in one table; or "fisher", Fisher's forms only.
   Unnamed it is NOT_CHECKABLE and carries the note `test-not-named`, with
-  `fits-no-computed-test` if none gives it (an adjusted model may).
+  `fits-no-computed-test` if none gives it (an adjusted model may). The notes
+  that compare a p with the tests here (`one-sided-not-stated`,
+  `p-far-below-threshold`, `decision-error`) need a tested p, so not here.
 - "other" is a test not computed here: neither value is tested.
 
 **Trend χ² with other scores (r×c).** A trend χ² depends on scores a paper
@@ -162,11 +164,17 @@ EXACT_PEARSON = "Exact p of Pearson's χ²"
 # two-sided Fisher p: SciPy's and R's fisher.test's.
 _FISHER_TIE_TOLERANCES = (1e-14, R_TIE_TOLERANCE)
 FISHER_RXC = "Fisher's exact"  # r×c: no sides
+_ABOVE_CAP = (
+    f"Fisher's exact test is tried for a table larger than 2×2 only if at most {MAX_TABLES:,} tables share its "
+    "margins (every one is enumerated), which may not hold here"
+)
 P_SET_ASIDE = Note(
     "p-set-aside",
-    "the reported p is set aside: no other test computed here gives it, and Fisher's exact test is tried for a "
-    f"table larger than 2×2 only if at most {MAX_TABLES:,} tables share its margins (every one is enumerated), "
-    "which may not hold here; check which test the paper used, and whether its p fits that test",
+    f"the reported p is set aside: no other test computed here gives it, and {_ABOVE_CAP}; check which test the "
+    "paper used, and whether its p fits that test",
+)
+FISHER_SET_ASIDE = Note(  # Fisher's test named, so no other was tried
+    P_SET_ASIDE.code, f"the reported p is set aside: {_ABOVE_CAP}; check it with software that computes that test"
 )
 TEST_NOT_NAMED = "test-not-named"
 FITS_NO_COMPUTED = Note(
@@ -516,7 +524,7 @@ def check_chi_squared(
         wanted = by_sidedness[sidedness]
         tried = [name for name, (_, tail) in candidates.items() if tail in wanted]
         if not tried:  # Fisher's test alone, above the size cap
-            return not_checkable("Fisher's exact test was not computed, so nothing is tested.", (P_SET_ASIDE,))
+            return not_checkable("Fisher's exact test was not computed, so nothing is tested.", (FISHER_SET_ASIDE,))
         tail_of = {name: candidates[name][1] or Tail.DATA for name in tried}  # for the note: one-sided
         by_p = compare(p, {name: _fixed(candidates[name][0]) for name in tried})
         set_aside = not fisher_tried and by_p.tier is Tier.INFEASIBLE
@@ -529,7 +537,7 @@ def check_chi_squared(
             )
             missed = () if by_p.matched else (P_SET_ASIDE if set_aside else FITS_NO_COMPUTED,)
             return not_checkable(
-                "The p was not tested. Without a chi-squared statistic that needs the name of the test (test: "
+                "The p was not tested. Without a chi-squared statistic, that needs the name of the test (test: "
                 "chi-squared or fisher), because a correct p of another test, such as an adjusted model, would be "
                 f"flagged. The tests computed here give p = {by_p.recomputed}; the reported p {p.text!r} claims "
                 f"{by_p.reported_interval}.",

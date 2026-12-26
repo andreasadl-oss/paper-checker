@@ -59,6 +59,11 @@ fixed:
   likelihood-ratio χ² (#80); `grimmer` an SD computed with denominator n
   (#81); `multiple-testing` and `roc-curve` values from methods they do not
   know (#82).
+- `chi-squared` flags a correct χ² that is survey-weighted, stratified, or
+  McNemar's on a table not stated to be paired, and a correct simulated p
+  beside a χ², when no test name is entered: a printed χ² is taken for a
+  chi-squared test of the table
+  ([ADR 0017](docs/adr/0017-test-a-p-alone-only-by-its-named-test.md)).
 
 | Tier | Meaning |
 |---|---|
@@ -520,7 +525,9 @@ two-sided one needs truncation or rounding twice), the result keeps its tier and
 carries a **note**, `one-sided-not-stated`: a reporting issue to check in
 the paper's methods, not a flag. A one-sided test against the data (p
 above .5) is tried only when you state one-sided. A note is carried
-whatever the tier, a flag included (docs/adr/0013). Notes are
+whatever the tier, a flag included (docs/adr/0013); but this note and the two
+below need a test that is computed here, so `chi-squared` leaves them out when
+it tests nothing because no test is named. Notes are
 shown under the explanation and in JSON as `notes`, a list of `code` and
 `text`. A χ² has no sign, so it takes only `two-sided` or `one-sided`;
 an F has one tail and takes none.

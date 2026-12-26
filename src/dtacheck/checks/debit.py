@@ -85,8 +85,9 @@ def check_debit(*, mean: Reported, sd: Reported, n: int, binary_data: bool = Fal
     tested (NOT_CHECKABLE), so DEBIT is never applied to a weighted or
     imputed mean.
 
-    INFEASIBLE if no whole count of ones gives a mean and SD that round, or
-    truncate, to the printed ones (this includes a mean that fails GRIM);
+    INFEASIBLE if no whole count of ones gives a mean and SD that round
+    (once or twice) or truncate to the printed ones (this includes a mean that
+    fails GRIM);
     UNUSUAL_ROUNDING if some fit only when a value was truncated or rounded twice;
     NOT_CHECKABLE without the declaration. n below 2, a mean outside 0 to
     1, a negative SD, or a value printed as a percentage are input errors.

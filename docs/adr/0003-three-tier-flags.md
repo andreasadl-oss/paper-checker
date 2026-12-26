@@ -29,4 +29,5 @@ reading fits: truncated, rounded twice, or a mix.
   limit the author chose, and stay exact.
 - **What it costs.** A few altered values per hundred are no longer flagged
   (the table "What rounding twice costs" in `docs/check-catalogue.md`).
-  Accepted: an honest number is never flagged.
+  Accepted: a correct value that was rounded, rounded twice or truncated is
+  never flagged for its rounding. One that was rounded three times still can be.

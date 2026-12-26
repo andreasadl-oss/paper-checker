@@ -25,7 +25,9 @@ note `test-not-named`, and also `fits-no-computed-test` when no test computed
 gives it: a reason to look at the paper, but not a flag, and counted apart by
 code (ADR 0013). The note says that no name was *entered*. It does not say
 that the paper leaves it out: the pipeline does not read test names yet, so
-there every p alone is in this category.
+there every p alone is in this category. The notes `one-sided-not-stated`,
+`p-far-below-threshold` and `decision-error` are not attached to it (nor to a
+`may-be-trend` result), because they rest on the test being one we compute.
 
 **A trend χ² on a larger table.** It is also printed as "chi-squared", and
 depends on scores a paper seldom gives. Whatever the scores, it is at most N
@@ -36,6 +38,10 @@ not. At or below it, with no test named, it is NOT_CHECKABLE with the note
 with a trend test's df. Then no trend test explains the pair, and it is
 flagged. Naming the test `chi-squared` declares an ordinary one (trend is
 `other`), and lifts the exception.
+
+This exception was not part of the user's decision of 2026-12-26. Asked,
+the user was unsure and wanted it simple, so it stays as built for now.
+Revisit it after the pilot, which shows how common such χ² are.
 
 What this leaves open: a χ² from a test that is neither (survey-weighted,
 stratified, McNemar's, a simulated p beside a χ²) is still flagged when no name
@@ -58,5 +64,6 @@ trend χ² with unusual scores printed beside another test's p is flagged too.
 - **Never flag a misfitting χ² at or below the bound, whatever its p.** Rejected:
   the p shows its df, so this gives up those 491 for nothing.
 - **Take the printed df as an input.** It would separate a trend χ² (1 df) from
-  an ordinary one without a name. Not done: it is no input today. It is the
-  first thing to add if χ² without a p turn out to be common.
+  an ordinary one without a name. The paper record already holds the printed
+  df, so it would cost no extra extraction. Not done for now: it is the first
+  thing to consider if the pilot shows that such χ² are common.

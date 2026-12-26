@@ -93,8 +93,9 @@ def check_grimmer(
     response is a whole number; without it nothing is tested
     (NOT_CHECKABLE), so GRIMMER is never applied to age, BMI or lab values.
 
-    INFEASIBLE if no whole-number data give a mean and SD that round, or
-    truncate, to the printed ones (this includes a mean that fails GRIM);
+    INFEASIBLE if no whole-number data give a mean and SD that round
+    (once or twice) or truncate to the printed ones (this includes a mean that
+    fails GRIM);
     UNUSUAL_ROUNDING if some fit only when a value was truncated or rounded twice;
     NOT_CHECKABLE without the declaration, or when neither the mean nor the
     SD could have failed at the printed precision. n below 2, items below

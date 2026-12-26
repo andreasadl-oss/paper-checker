@@ -46,7 +46,7 @@ error.
 **Where it differs from `statcheck`** (each difference only ever means
 fewer flags; see tests/test_statistic_to_p_statcheck.py): rounding
 intervals are closed (an exact half is never flagged); a p that fits only
-if truncated is tier 2, not an error; with nothing entered a one-sided
+if truncated or rounded twice is tier 2, not an error; with nothing entered a one-sided
 reading is tried, with the note, where statcheck needs "one-tailed" in the
 text; "= .000" is read as p below .0005, where statcheck counts it an
 error by default.

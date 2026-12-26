@@ -63,7 +63,7 @@ decisions, see `README.md` and `docs/adr/`.
   `fits-no-computed-test`: moreover, no test computed gives it, which is
   worth looking up (ADR 0017); `may-be-trend`: an r×c χ² that no test
   computed gives, but a trend test with other scores could, is not tested;
-  `p-set-aside`: an r×c χ² p that no other test gives, for a table too
+  `p-set-aside`: an r×c χ² p that no test tried gives, for a table too
   large for Fisher's exact test to be enumerated, is set aside, not
   tested; `other-label-fits`: a spread impossible as its SD or SE label
   fits as the other one (a likely mislabel); `fits-reversed-order`: a
@@ -77,7 +77,9 @@ decisions, see `README.md` and `docs/adr/`.
   `r-outside-placements`: the printed r of a scatter plot meets / misses
   the range of r over placements of the hidden points (`scatter-stats`;
   r is never a tier there). Not a tier: it neither makes nor clears a flag, and it is
-  carried whatever the tier, a flag included (docs/adr/0013).
+  carried whatever the tier, a flag included (docs/adr/0013). Only
+  `one-sided-not-stated`, `p-far-below-threshold` and `decision-error` also
+  need a test we compute: a p not tested for lack of a test's name has none.
 - **Run setting**: a choice made once for a whole run, not a value from
   the paper (e.g. `stalt_k`, `alpha`): a command-line option on each check that
   takes it and on `run`, and a top-level key in a TOML file.

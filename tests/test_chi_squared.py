@@ -365,6 +365,23 @@ def test_a_p_alone_that_some_test_gives_is_no_pass_without_a_name():
     assert PEARSON in r.matched and PEARSON in r.notes[0].text
 
 
+# A p's other notes compare it with the tests computed here, so they need the
+# test to be one of them (ADR 0017). Three examples: every p of [[0, 40], [30,
+# 10]] is far below 5e-8 (Fisher's smaller tail is C(50, 40) / C(80, 40) =
+# 9.6e-14, Pearson's χ² 80 × 1200² / (40 × 40 × 30 × 50) = 48); every p of BOOK
+# is below .05 (above), and the paper says .2; and .0127 is half of FORTY's
+# Pearson .0253, so one-sided. Unnamed, none of the three is noted.
+@pytest.mark.parametrize("table, p, code", [
+    ([[0, 40], [30, 10]], "< .05", "p-far-below-threshold"),
+    (BOOK, ".2", "decision-error"),
+    (FORTY, ".0127", NOTE),
+])
+def test_an_unnamed_p_has_no_note_that_rests_on_the_test(table, p, code):
+    assert code in notes(chi_squared(table, p=p))
+    r = chi_squared(table, p=p, test=None)
+    assert set(notes(r)) <= {NOT_NAMED, NO_COMPUTED}
+
+
 # A printed χ² says itself that the test is a chi-squared test: it and the p
 # beside it are tested without a name.
 def test_a_printed_chi2_needs_no_name():
@@ -577,6 +594,7 @@ def test_rxc_above_the_cap_p_is_set_aside():
     fisher = chi_squared(JOB, p="0.7434", test="fisher")  # the one test named is not computed
     assert fisher.tier is Tier.NOT_CHECKABLE
     assert [n.code for n in fisher.notes] == ["p-set-aside"]
+    assert "no other test" not in fisher.notes[0].text and "Fisher" in fisher.notes[0].text  # none was tried
     assert f"{MAX_TABLES:,}" in alone.notes[0].text
     with_chi2 = chi_squared(JOB, chi2="5.9655", p="0.7827")
     assert with_chi2.tier is Tier.FEASIBLE
