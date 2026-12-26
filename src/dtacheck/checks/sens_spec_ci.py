@@ -58,11 +58,11 @@ inwards), and Blaker is reached in steps of 1e-5. Those errors are allowed for.
 If no table fits, the metrics themselves are infeasible and the CI is
 NOT_CHECKABLE: the flag belongs to the 2x2 result, not here. Otherwise
 the CI's own metric must be reported, and each count x out of n that
-could round (or truncate) to it is put to the 2x2 check again, with that
-metric printed to more decimals than any other count out of n could
-round to. That pins the count, so the 2x2 check says whether a table with
-exactly this count fits every other reported value, and no list of
-witness tables is ever cut short.
+could give it, rounded (once or twice) or truncated, is put to the 2x2 check
+again, with that metric printed to more decimals than any other count out of n
+could round to. That pins the count, so the 2x2 check says whether a table with
+exactly this count fits every other reported value, and no list of witness
+tables is ever cut short.
 
 **Large searches.** With only n_total, every group size is tried, and a coarse
 CI can fit hundreds of counts. Once `_ENOUGH` counts fit, a further one is looked at
@@ -76,7 +76,7 @@ those cells are tried, and TP + FN or FP + TN give the group size.
 with the floating-point tolerance of `dtacheck.recompute`). A (count,
 variant) pair fits as well as its worst part: the table, the metric and
 both limits. With all three declared, FEASIBLE if one fits under conventional rounding throughout;
-UNUSUAL_ROUNDING if one fits only when some value was truncated;
+UNUSUAL_ROUNDING if one fits only when some value was truncated or rounded twice;
 INFEASIBLE if none fits either way.
 
 This module is pure: no I/O, no LLM.
@@ -93,11 +93,11 @@ import numpy as np
 from numpy.typing import NDArray
 from scipy import special
 
-from dtacheck.checks.contingency import CELLS, check_two_by_two, implied_sizes
+from dtacheck.checks.contingency import CELLS, check_two_by_two, fitting_tables, implied_sizes
 from dtacheck.errors import InputError
 from dtacheck.recompute import Fit, MethodTried, Range, RecomputationResult, meets
 from dtacheck.registry import REGISTRY
-from dtacheck.reported import Interval, Reported, decimal_text
+from dtacheck.reported import ANY_ROUNDING, Interval, Reading, Reported, decimal_text, unusual_text
 from dtacheck.result import Note, Tier
 
 __all__ = ["SensSpecCIResult", "check_sens_spec_ci"]
@@ -386,13 +386,13 @@ _LOWEST, _HIGHEST = float(_REACH[0][0]), float(_REACH[1][0])
 def _fit(limit: Range, reported: Reported) -> Fit:
     if meets(limit, reported.conventional()):
         return Fit.ROUNDED
-    if meets(limit, reported.rounded_or_truncated()):
-        return Fit.TRUNCATED
+    if meets(limit, reported.unusual()):
+        return Fit.UNUSUAL
     return Fit.NONE
 
 
-_FITS = (Fit.NONE, Fit.TRUNCATED, Fit.ROUNDED)  # worst first
-_TIERS = {Fit.NONE: Tier.INFEASIBLE, Fit.TRUNCATED: Tier.UNUSUAL_ROUNDING, Fit.ROUNDED: Tier.FEASIBLE}
+_FITS = (Fit.NONE, Fit.UNUSUAL, Fit.ROUNDED)  # worst first
+_TIERS = {Fit.NONE: Tier.INFEASIBLE, Fit.UNUSUAL: Tier.UNUSUAL_ROUNDING, Fit.ROUNDED: Tier.FEASIBLE}
 
 
 def _worst(*fits: Fit) -> Fit:
@@ -413,7 +413,7 @@ class _Interval:
 def _near(limits: Array, slack: float, reported: Reported) -> NDArray[np.bool_]:
     """Limits that could fit the printed one: a quick first pass, wider than
     any reading of it (by the width of the widest)."""
-    claimed = reported.rounded_or_truncated()
+    claimed = reported.unusual()
     width = float(claimed.hi - claimed.lo)
     return (limits >= float(claimed.lo) - width - slack) & (limits <= float(claimed.hi) + width + slack)
 
@@ -423,7 +423,7 @@ def _tails_near(xs: Array, ns: Array, slack: float, lower: Reported, upper: Repo
     each printed limit (`_Variant.within_tails`)."""
 
     def meets_claim(lo: Array, hi: Array, reported: Reported) -> NDArray[np.bool_]:
-        claimed = reported.rounded_or_truncated()
+        claimed = reported.unusual()
         width = float(claimed.hi - claimed.lo) + slack
         return (hi >= float(claimed.lo) - width) & (lo <= float(claimed.hi) + width)
 
@@ -460,16 +460,23 @@ def _limits(
     return lows, highs
 
 
+def _ranges(v: _Variant, lo: float, hi: float) -> tuple[Range, Range]:
+    """Both limits with the variant's search error. A limit of 0 or 1 is set,
+    not searched for, so it has none."""
+    return (
+        Range(lo, lo) if lo in (0, 1) else Range(lo - v.outwards, lo + v.inwards),
+        Range(hi, hi) if hi in (0, 1) else Range(hi - v.inwards, hi + v.outwards),
+    )
+
+
 def _interval(v: _Variant, lo: float, hi: float, lower: Reported, upper: Reported) -> _Interval:
-    # A limit of 0 or 1 is set, not searched for, so it has no search error.
-    low = Range(lo, lo) if lo in (0, 1) else Range(lo - v.outwards, lo + v.inwards)
-    high = Range(hi, hi) if hi in (0, 1) else Range(hi - v.inwards, hi + v.outwards)
+    low, high = _ranges(v, lo, hi)
     return _Interval(v.name, lo, hi, _worst(_fit(low, lower), _fit(high, upper)))
 
 
 def _pinned(x: int, n: int) -> Reported:
     """x / n printed to so many decimals that no other count out of n
-    rounds or truncates to it (one unit is below 1 / (10 n))."""
+    rounds (once or twice) or truncates to it (one unit is below 1 / (10 n))."""
     decimals = len(str(n)) + 1
     digits = round(Fraction(x, n) * 10**decimals)
     whole, frac = divmod(digits, 10**decimals)
@@ -573,7 +580,7 @@ def check_sens_spec_ci(
     the tables as they do there. Every printed value is read as the
     interval it could have been rounded from. INFEASIBLE only if no table
     and no variant of the named method fit under any accepted rounding;
-    UNUSUAL_ROUNDING if one fits only when a value was truncated;
+    UNUSUAL_ROUNDING if one fits only when a value was truncated or rounded twice;
     NOT_CHECKABLE also if a limit or the metric is missing, or if no table
     fits the metrics at all (then the 2x2 check has the flag). Limits that
     no interval of a proportion can have are an input error: a lower limit
@@ -646,9 +653,9 @@ def check_sens_spec_ci(
 
     missing = _undeclared(method, level_95, one_result_per_patient)
     methods = tuple(_COMPUTED) if missing or method is None else _NAMED[method]
-    # The counts whose share rounds or truncates to the metric (none with
+    # The counts whose share gives the metric under any accepted rounding (none with
     # n = 0: no participants in the group, and the 2x2 check found no table).
-    printed = estimate.rounded_or_truncated()
+    printed = estimate.unusual()
     candidates = [(x, n) for n in candidate_ns if n for x in _counts(printed, n) if Fraction(x, n) in printed]
     # A search lists only the counts whose CI some method gives (every split's
     # would bury the evidence), and an undeclared CI only the methods that do.
@@ -673,6 +680,27 @@ def check_sens_spec_ci(
         pinned = _two_by_two({**sizes, own_size: n}, {**metrics, metric: _pinned(x, n)}, cells)
         return next(fit for fit, tier in _TIERS.items() if tier is pinned)  # the pinned metric is always tested
 
+    def table_fits(x: int, n: int, reading: Reading) -> bool:
+        """`table_fit` for one reading of the other values."""
+        assert other is not None or n_total is not None
+        rest = other if other is not None else (n_total or 0) - n
+        others = {name: v for name, v in metrics.items() if v is not None and name != metric}
+        pos, neg, own_cells = (n, rest, ("tp", "fn")) if metric == "sensitivity" else (rest, n, ("tn", "fp"))
+        pinned = {**table.given_cells, **dict(zip(own_cells, (x, n - x)))}
+        return any(True for _ in fitting_tables(pos, neg, others, reading, pinned))
+
+    unusual_fits: list[tuple[int, int]] = []  # (row, column) of each fit that needs unusual rounding
+
+    def fits_read(reading: Reading) -> bool:
+        """Whether one of those fits with every value read by `reading`."""
+        for row, column in unusual_fits:
+            x, n = candidates[column]
+            low, high = _ranges(variants[row][1], float(lows[row, column]), float(highs[row, column]))
+            if (Fraction(x, n) in reading(estimate) and meets(low, reading(lower)) and meets(high, reading(upper))
+                    and table_fits(x, n, reading)):
+                return True
+        return False
+
     counts: list[str] = []
     tried: list[MethodTried] = []
     fits_by_n: list[tuple[int, Fit]] = []  # (group size, fit) of each interval tried
@@ -685,7 +713,7 @@ def check_sens_spec_ci(
         rows = np.flatnonzero(~np.isnan(lows[:, column]))
         if not rows.size or not possible(n):
             continue
-        estimate_fit = Fit.ROUNDED if Fraction(x, n) in estimate.conventional() else Fit.TRUNCATED
+        estimate_fit = Fit.ROUNDED if Fraction(x, n) in estimate.conventional() else Fit.UNUSUAL
 
         def fits_of(rows: NDArray[np.intp]) -> list[tuple[int, _Interval]]:
             found = [
@@ -712,11 +740,14 @@ def check_sens_spec_ci(
         for (row, i), fit in zip(here, fits):
             tried.append(MethodTried(f"{i.variant}, {count}", f"{i.lower:.4f} to {i.upper:.4f}", fit))
             fits_by_n.append((n, fit))
+            if fit is Fit.UNUSUAL:
+                unusual_fits.append((row, column))
             reached[row] = max(reached[row], _FITS.index(fit))
             lowers.append(i.lower)
             uppers.append(i.upper)
 
     best_fit = _FITS[max(reached)]
+    how = unusual_text(fits_read) if best_fit is Fit.UNUSUAL else ""
     fitted = list(dict.fromkeys(m for (m, _), r in zip(variants, reached) if r == max(reached)))
     matched = tuple(m.method for m in tried if m.fit is not Fit.NONE)
     notes = _several_n(fits_by_n, best_fit, own_size, stopped)
@@ -740,10 +771,10 @@ def check_sens_spec_ci(
                 "CI. That is no error by itself: look up which method, level and unit of analysis the paper used.",
             ),)
         else:
-            truncated = ", only if a value was truncated instead of rounded" if best_fit is Fit.TRUNCATED else ""
+            only_if = f", only if a value was {how}" if how else ""
             notes = (Note(
                 FITS_COMPUTED,
-                f"The CI is what these give at 95% with one result per patient{truncated}: {', '.join(fitted)}. "
+                f"The CI is what these give at 95% with one result per patient{only_if}: {', '.join(fitted)}. "
                 "That is no pass: look up which method the paper names.",
             ), *notes)
     else:
@@ -755,11 +786,11 @@ def check_sens_spec_ci(
         explanation = {
             Tier.FEASIBLE: f"{stated}. Reproduced by: {listed}.",
             Tier.UNUSUAL_ROUNDING: (
-                f"{stated}. Reproduced only if a value was truncated instead of rounded, by: {listed}."
+                f"{stated}. Reproduced only if a value was {how}, by: {listed}."
             ),
             Tier.INFEASIBLE: (
                 f"{stated}. No variant of it ({tried_names}) on any "
-                "table that fits the reported metrics gives both limits under conventional rounding or truncation. "
+                f"table that fits the reported metrics gives both limits under {ANY_ROUNDING}. "
                 f"This rests on three declarations: that the paper names this method ({method}), that the level is "
                 "95%, and that there is one result per patient. Check all three in the paper."
             ),

@@ -23,7 +23,7 @@ from dtacheck.result import Tier
 NAMES = ("sensitivity", "specificity", "ppv", "npv", "accuracy", "prevalence")
 
 
-def reference_tables(n_pos, n_neg, reported, lenient, cells):
+def reference_tables(n_pos, n_neg, reported, reading, cells):
     for tp in range(n_pos + 1):
         for tn in range(n_neg + 1):
             t = Table(tp=tp, fp=n_neg - tn, fn=n_pos - tp, tn=tn)
@@ -32,7 +32,7 @@ def reference_tables(n_pos, n_neg, reported, lenient, cells):
             ok = True
             for name, rep in reported.items():
                 x = METRICS[name](t)
-                interval = rep.rounded_or_truncated() if lenient else rep.conventional()
+                interval = reading(rep)
                 if x is None or x not in interval:
                     ok = False
                     break
@@ -40,8 +40,8 @@ def reference_tables(n_pos, n_neg, reported, lenient, cells):
                 yield t
 
 
-def reference_search(splits, reported, lenient, cells):
-    found = [t for p, q in splits for t in reference_tables(p, q, reported, lenient, cells)]
+def reference_search(splits, reported, reading, cells):
+    found = [t for p, q in splits for t in reference_tables(p, q, reported, reading, cells)]
     return found[:20], len(found)
 
 
@@ -95,8 +95,8 @@ def expected(kwargs):
     reported = {name: kwargs[name] for name in NAMES if name in kwargs}
     cells = {c: kwargs[c] for c in CELLS if c in kwargs}
     splits = splits_for(kwargs)
-    for lenient, tier in ((False, Tier.FEASIBLE), (True, Tier.UNUSUAL_ROUNDING)):
-        witnesses, count = reference_search(splits, reported, lenient, cells)
+    for reading, tier in ((Reported.conventional, Tier.FEASIBLE), (Reported.unusual, Tier.UNUSUAL_ROUNDING)):
+        witnesses, count = reference_search(splits, reported, reading, cells)
         if count:
             return tier, witnesses, count
     return Tier.INFEASIBLE, [], 0
@@ -120,9 +120,9 @@ def test_fitting_tables_agree_with_the_slow_reference():
         kwargs = random_case(rng)
         reported = {name: kwargs[name] for name in NAMES if name in kwargs}
         cells = {c: kwargs[c] for c in CELLS if c in kwargs}
-        for lenient in (False, True):
-            got = list(fitting_tables(n_pos, n_neg, reported, lenient, cells))
-            assert got == list(reference_tables(n_pos, n_neg, reported, lenient, cells)), (n_pos, n_neg, kwargs)
+        for reading in (Reported.conventional, Reported.unusual):
+            got = list(fitting_tables(n_pos, n_neg, reported, reading, cells))
+            assert got == list(reference_tables(n_pos, n_neg, reported, reading, cells)), (n_pos, n_neg, kwargs)
 
 
 @contextmanager

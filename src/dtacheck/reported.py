@@ -14,10 +14,25 @@ import re
 from dataclasses import dataclass, field
 from fractions import Fraction
 from functools import lru_cache
+from typing import Callable, Protocol
 
 from dtacheck.errors import InputError
 
-__all__ = ["CUTOFF_METRICS", "CutoffRow", "Group", "Interval", "Reported", "ReportedP", "decimal_text"]
+__all__ = [
+    "ANY_ROUNDING",
+    "AnyReading",
+    "CUTOFF_METRICS",
+    "CutoffRow",
+    "Group",
+    "Interval",
+    "Printed",
+    "Reading",
+    "Reported",
+    "ReportedP",
+    "TWICE_ROUNDED",
+    "decimal_text",
+    "unusual_text",
+]
 
 # Digits with an optional decimal point, or a leading-dot form (".87").
 # Exponents are refused: papers do not print them, and their precision is
@@ -58,6 +73,11 @@ class Interval:
         above = self.hi > lo or (self.hi == lo and self.hi_closed)
         below = self.lo < hi or (self.lo == hi and self.lo_closed)
         return above and below
+
+
+# How far rounding twice moves a value, in units of the last printed decimal:
+# half a unit, after half of a tenth of one.
+TWICE_ROUNDED = Fraction(55, 100)
 
 
 @dataclass(frozen=True)
@@ -143,19 +163,44 @@ class Reported:
         v = self._parse().value
         return Interval(v, v)
 
-    @lru_cache(maxsize=1024)
-    def rounded_or_truncated(self) -> Interval:
-        """True values that round *or* truncate to this text.
+    def rounded_twice(self) -> Interval:
+        """Closed interval of true values that round to this text in one step
+        or in two (93.846 -> 93.85 -> 93.9).
 
-        The union of `conventional()` and `truncated()`, which is one
-        interval: [v - u/2, v + u) for a non-negative value, (v - u, v + u/2]
-        for a negative one. A value that fits only here, and not in
-        `conventional()`, fits only if it was truncated (tier 2).
+        With u one unit of the last printed decimal: a first rounding to k
+        extra decimals moves the value by at most u/2 × 10^-k, the second by
+        at most u/2. k = 1 gives v ± .55u, and more extra decimals give less,
+        so this covers any number of them. Both ends are reached (.45 -> .5
+        -> 1), so both are closed, as in `conventional()`. Three roundings
+        in a row are not accepted.
         """
+        p = self._parse()
+        reach = p.unit * TWICE_ROUNDED
+        return Interval(p.value - reach, p.value + reach)
+
+    def or_truncated(self) -> Interval:
+        """True values that round once *or* truncate to this text: the union
+        of `conventional()` and `truncated()`, which is one interval."""
         conv, trunc = self.conventional(), self.truncated()
         if self._parse().negative:
             return Interval(trunc.lo, conv.hi, lo_closed=False)
         return Interval(conv.lo, trunc.hi, hi_closed=False)
+
+    @lru_cache(maxsize=1024)
+    def unusual(self) -> Interval:
+        """True values that give this text rounded, truncated or rounded twice.
+
+        The union of `or_truncated()` and `rounded_twice()`, which is one
+        interval: [v - .55u, v + u) for a non-negative value, (v - u, v +
+        .55u] for a negative one. It also holds what a rounding followed by
+        a truncation, or the reverse, can give. A value that fits only here,
+        and not in `conventional()`, is tier 2 (docs/adr/0003);
+        `unusual_text` says which of the two explains it.
+        """
+        truncated, twice = self.or_truncated(), self.rounded_twice()
+        if self._parse().negative:
+            return Interval(truncated.lo, twice.hi, lo_closed=False)
+        return Interval(twice.lo, truncated.hi, hi_closed=False)
 
     def truncated(self) -> Interval:
         """Interval of true values that truncate (towards zero) to this text.
@@ -188,14 +233,15 @@ class ReportedP:
 
     - "= .032", "p = 0.032", ".032": p rounds to .032, like any `Reported`.
     - "= .000": the software convention for p below half a unit: [0, .0005]
-      (or, truncated, [0, .001)).
+      (or, truncated, [0, .001); rounded twice, [0, .00055]).
     - "< .001": p in [0, .001]; "> .05": p in [.05, 1]. The number is read
       exactly, as a stated threshold, and the bound itself is accepted
       (closed ends): a p exactly at a printed threshold is never worth a
       flag. A claim no p can meet ("< 0", "> 1") is an input error.
     - "<= .001", "≤ .001": usually a rounded p ("p ≤ .001" written for a
       printed ".001"), so the number is read as rounded: p in [0, .0015].
-      Likewise ">=", "≥": "≥ .05" is p in [.045, 1].
+      Likewise ">=", "≥": "≥ .05" is p in [.045, 1]. As a rounded number
+      it may have been rounded twice: [0, .00155] and [.0445, 1].
     - "n.s.", "ns": not significant at `alpha` (the conventional .05
       unless set), so p in [alpha, 1]. When a paper states another
       threshold, enter that claim instead (e.g. "> .10").
@@ -264,12 +310,66 @@ class ReportedP:
             return number.conventional().hi
         return None
 
-    def rounded_or_truncated(self) -> Interval:
+    def or_truncated(self) -> Interval:
         """As `conventional()`, but an "=" value may also have been truncated."""
         op, number = self._claim()
         if op == "=" and number is not None:
-            return _clip(number.rounded_or_truncated())
+            return _clip(number.or_truncated())
         return self.conventional()
+
+    def rounded_twice(self) -> Interval:
+        """As `conventional()`, but a number read as rounded ("=", "<=",
+        ">=") may have been rounded twice."""
+        op, number = self._claim()
+        if number is None or op in ("<", ">"):
+            return self.conventional()
+        twice = number.rounded_twice()
+        return _clip(Interval(
+            Fraction(0) if op == "<=" else twice.lo, Fraction(1) if op == ">=" else twice.hi
+        ))
+
+    def unusual(self) -> Interval:
+        """As `conventional()`, but the number may also have been truncated
+        ("=" only) or rounded twice."""
+        op, number = self._claim()
+        if op == "=" and number is not None:
+            return _clip(number.unusual())
+        return self.rounded_twice()
+
+
+class Printed(Protocol):
+    """A reported value of any kind: what it says as printed, and under each
+    accepted reading of how it was rounded."""
+
+    @property
+    def text(self) -> str: ...
+
+    def conventional(self) -> Interval: ...
+
+    def or_truncated(self) -> Interval: ...
+
+    def rounded_twice(self) -> Interval: ...
+
+    def unusual(self) -> Interval: ...
+
+
+Reading = Callable[[Reported], Interval]  # `Reported.conventional`, or a wider one
+AnyReading = Callable[[Printed], Interval]  # one that reads a value of any kind
+
+# What a check says of values that fit under no accepted reading.
+ANY_ROUNDING = "conventional rounding, truncation or rounding twice"
+
+
+def unusual_text(fits: Callable[[AnyReading], bool]) -> str:
+    """How values that fit only under `unusual()` were rounded, to complete
+    "only if a value was ...". `fits(reading)` says whether everything fits
+    with every value read by `reading`: truncation alone, or rounding twice
+    alone, is named if it is the one that suffices; if either does, or only
+    the two together, both are."""
+    truncated, twice = fits(lambda p: p.or_truncated()), fits(lambda p: p.rounded_twice())
+    if truncated == twice:
+        return "truncated or rounded twice"
+    return "truncated instead of rounded" if truncated else "rounded twice"
 
 
 @dataclass(frozen=True)

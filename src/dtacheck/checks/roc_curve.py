@@ -30,7 +30,8 @@ Every test below asks whether **every** curve through those counts fails
   (`cutoff_table.monotone_chain`); when they fit only in the reversed order
   the flag carries the note `fits-reversed-order`.
 - (c) Operating point: the tables a reported sensitivity and specificity
-  allow (`contingency.fitting_tables`, rounded, or truncated for tier 2)
+  allow (`contingency.fitting_tables`, rounded, or truncated or rounded
+  twice for tier 2)
   must include a cutoff on the curve. When every corner snaps the curve is
   one polyline and the point must lie on it (a cutoff need not be a
   corner: it may lie on a run between two). Otherwise the point must lie,
@@ -49,7 +50,7 @@ Every test below asks whether **every** curve through those counts fails
   corner, each stretch between two corners bounded by its lower and upper
   staircase (found by a dynamic programme over the corners). The printed
   AUC stands for its rounding interval (ADR 0003 rounding rule); a fit only
-  truncated is tier 2.
+  truncated or rounded twice is tier 2.
 
 The ends (0, 0) and (1, 1) belong to every empirical curve and are added.
 When an axis does not snap the result carries the note `not-snapped`.
@@ -78,7 +79,7 @@ from dtacheck.checks.cutoff_table import Conflict, monotone_chain
 from dtacheck.display import bound_text, number_text
 from dtacheck.errors import InputError, exact, whole_number
 from dtacheck.registry import REGISTRY
-from dtacheck.reported import Reported, decimal_text
+from dtacheck.reported import ANY_ROUNDING, Reported, decimal_text, unusual_text
 from dtacheck.result import CheckResult, Note, Tier
 
 __all__ = ["RocCurveResult", "SnappedCorner", "check_roc_curve", "snap_corners"]
@@ -401,8 +402,8 @@ def check_roc_curve(
             evidence["operating_point"] = f"{claim}: not tested, the corners fit no empirical curve"
         else:
             tested += ["sensitivity", "specificity"]
-            rounded = [(n_neg - t.tn, t.tp) for t in fitting_tables(n_pos, n_neg, point, False)]
-            either = [(n_neg - t.tn, t.tp) for t in fitting_tables(n_pos, n_neg, point, True)]
+            rounded = [(n_neg - t.tn, t.tp) for t in fitting_tables(n_pos, n_neg, point, Reported.conventional)]
+            either = [(n_neg - t.tn, t.tp) for t in fitting_tables(n_pos, n_neg, point, Reported.unusual)]
             on = [p for p in rounded if curve.has(p)] or [p for p in either if curve.has(p)]
             tables = ", ".join(f"TP={tp} FP={fp}" for fp, tp in (on or either)[:5])
             if not either:
@@ -412,8 +413,10 @@ def check_roc_curve(
                 tier = Tier.FEASIBLE if on[0] in rounded else Tier.UNUSUAL_ROUNDING
                 where = "on the curve" if curve.exact else "within the tolerance of the curve"
                 evidence["operating_point"] = f"{tables} ({claim}): {where}"
+                how = unusual_text(lambda reading: any(
+                    curve.has((n_neg - t.tn, t.tp)) for t in fitting_tables(n_pos, n_neg, point, reading)))
                 text = f"the reported operating point is {where}" + (
-                    "" if tier is Tier.FEASIBLE else ", but only if a value was truncated instead of rounded"
+                    "" if tier is Tier.FEASIBLE else f", but only if a value was {how}"
                 )
             else:
                 tier = Tier.INFEASIBLE
@@ -438,10 +441,11 @@ def check_roc_curve(
                 area = f"the AUC under any curve within the tolerance ({bound_text(lo, hi)})"
             if auc.conventional().meets(lo, hi):
                 parts.append((Tier.FEASIBLE, f"{area} can round to {auc.text}"))
-            elif auc.rounded_or_truncated().meets(lo, hi):
-                parts.append((Tier.UNUSUAL_ROUNDING, f"{area} fits {auc.text} only if it was truncated instead of rounded"))
+            elif auc.unusual().meets(lo, hi):
+                how = unusual_text(lambda reading: reading(auc).meets(lo, hi))
+                parts.append((Tier.UNUSUAL_ROUNDING, f"{area} fits {auc.text} only if it was {how}"))
             else:
-                parts.append((Tier.INFEASIBLE, f"{area} cannot round or truncate to {auc.text}"))
+                parts.append((Tier.INFEASIBLE, f"{area} cannot give {auc.text} under {ANY_ROUNDING}"))
     elif curve is not None:
         lo, hi = curve.area(n_pos, n_neg)
         evidence["auc_from_curve"] = (

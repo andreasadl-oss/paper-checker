@@ -90,7 +90,7 @@ def test_a_coarse_percentage_lists_a_span_of_denominators():
 def test_truncation_is_unusual_rounding():
     # 2/3 = 66.67% truncates to 66.6%; [.6655, .6665] holds 2/d for no d.
     r = pct("66.6%", 2, n=3)
-    assert (r.tier, r.denominators_that_fit, r.denominators_if_truncated) == (Tier.UNUSUAL_ROUNDING, (), ("3",))
+    assert (r.tier, r.denominators_that_fit, r.denominators_if_unusual) == (Tier.UNUSUAL_ROUNDING, (), ("3",))
 
 
 def test_a_proportion_is_read_and_shown_as_one():
@@ -155,8 +155,8 @@ def test_a_count_above_n_is_tested_against_the_other_denominators():
 
 def test_without_a_count_nothing_changes():
     r = check_grim_percentage(percentage=Reported("49.1%"), n=161, binary_data=True)
-    assert list(r.evidence()) == ["reported_percentage", "counts", "counts_if_truncated", "nearest_below",
-                                  "nearest_above", "ns", "ns_if_truncated"]
+    assert list(r.evidence()) == ["reported_percentage", "counts", "counts_if_unusual", "nearest_below",
+                                  "nearest_above", "ns", "ns_if_unusual"]
 
 
 # --- Property: honest "n (%)" cells never flag -----------------------------------------------

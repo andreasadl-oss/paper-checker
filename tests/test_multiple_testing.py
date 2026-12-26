@@ -134,13 +134,15 @@ def test_bh_takes_the_cumulative_minimum_from_the_top():
 # Raw .010, .040 (m = 2): test 1 is min(2 p1, p2) = [.019, .021]. Reported
 # ".022" ([.0215, .0225]) misses it. Truncated, raw ".010" is [.010, .011),
 # so 2 p1 reaches up to .022, and ".022" truncated is [.022, .023) and
-# rounded down to .0215: they meet. Fits only if truncated: tier 2.
+# rounded down to .0215: they meet. Rounded twice, 2 p1 stays below .0211 and
+# ".022" starts at .02145. Fits only if truncated: tier 2.
 def test_bh_fits_only_if_truncated():
     r = mt(["= .010", "= .040"], ["= .022", "= .040"])
     assert r.tier is Tier.UNUSUAL_ROUNDING
-    assert [v.fit for v in r.bh_values] == [Fit.TRUNCATED, Fit.ROUNDED]
-    # The range under truncation is shown too: 2 p1 over [.0095, .011).
-    assert r.bh_values[0].recomputed == "0.019 to 0.021 (truncated: 0.019 to 0.022)"
+    assert [v.fit for v in r.bh_values] == [Fit.UNUSUAL, Fit.ROUNDED]
+    # The range under both is shown too: 2 p1 over [.00945, .011).
+    assert "only if a value was truncated instead of rounded (test 1)" in r.explanation
+    assert r.bh_values[0].recomputed == "0.019 to 0.021 (truncated or rounded twice: 0.0189 to 0.022)"
 
 
 # --- Adjusted >= raw ----------------------------------------------------------
@@ -166,7 +168,7 @@ def test_adjusted_equal_at_rounding_boundary_is_not_flagged():
 def test_adjusted_below_raw_unless_truncated():
     r = mt(["= .010", "= .0460"], ["= .02", "= .04"], bh=False)
     assert r.tier is Tier.UNUSUAL_ROUNDING
-    assert r.below_raw == ("test 2: adjusted = .04 is below raw = .0460 unless truncated",)
+    assert r.below_raw == ("test 2: adjusted = .04 is below raw = .0460 unless truncated or rounded twice",)
 
 
 # Inequalities: raw "< .001" [0, .001] can sit below any adjusted value;

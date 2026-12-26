@@ -22,8 +22,8 @@ L = (n - 1) k² (hi² - lo²), the same for every S, so once L >= 2 a Q of
 either parity always fits and the SD can test nothing (ADR 0012).
 
 Tier 2 (UNUSUAL_ROUNDING) if the numbers fit only when the mean or the SD
-(or both) was truncated: S from the mean's interval [v, v + u) as well,
-the SD from [v, v + u).
+(or both) was truncated or rounded twice: S from the mean's interval
+[v - .55u, v + u) as well, the SD from the same.
 
 Page numbers are the printed pages of the Zenodo PDF, checked against the
 rendered pages.

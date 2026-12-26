@@ -235,7 +235,7 @@ def test_z_truncated_p_is_tier_two():
     r = z_or_q(z="2.10", p="= .03")
     assert r.tier is Tier.UNUSUAL_ROUNDING
     assert r.matched == ("Z two-sided",)
-    assert r.methods_tried[0].fit is Fit.TRUNCATED
+    assert r.methods_tried[0].fit is Fit.UNUSUAL
 
 
 # Z printed "0" stands for [-0.5, 0.5], i.e. |Z| in [0, 0.5]: two-sided p in

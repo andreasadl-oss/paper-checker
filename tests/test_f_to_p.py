@@ -147,12 +147,17 @@ def test_at_most_takes_a_rounded_number(p, tier):
 # "p = .027" ([.0265, .0275]) is reached by a true F near 5.6 and fits.
 # "p = .029" ([.0285, .0295]) is above 0.028012; truncating F (true F in
 # [6, 7), tail down to 0.014447) only lowers p, and truncating p
-# ([.029, .030)) does not help either. Infeasible.
+# ([.029, .030)) does not help either. Rounded twice, F reaches 5.45 (tail
+# 0.028662), above .0285: tier 2. "p = .030" (from .02945) is out of reach:
+# infeasible.
 def test_rounded_f_is_an_interval():
     r = f_to_p("6", 1, 23, "= .027")
     assert r.tier is Tier.FEASIBLE
     assert r.recomputed == "0.01791 to 0.02802"
-    assert f_to_p("6", 1, 23, "= .029").tier is Tier.INFEASIBLE
+    twice = f_to_p("6", 1, 23, "= .029")
+    assert twice.tier is Tier.UNUSUAL_ROUNDING
+    assert "only if F or p was rounded twice" in twice.explanation
+    assert f_to_p("6", 1, 23, "= .030").tier is Tier.INFEASIBLE
 
 
 # --- Floating-point error leans towards feasibility ------------------------------
@@ -176,7 +181,7 @@ def test_p_truncated_only_is_tier_two():
     assert r.tier is Tier.UNUSUAL_ROUNDING
     [method] = r.methods_tried
     assert method.method == "F upper tail"
-    assert method.fit is Fit.TRUNCATED
+    assert method.fit is Fit.UNUSUAL
     assert r.matched == ("F upper tail",)
     assert f_to_p("4.000", 1, 23, "= .04").tier is Tier.INFEASIBLE
 

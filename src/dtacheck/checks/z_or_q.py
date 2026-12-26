@@ -99,9 +99,9 @@ def check_z_or_q(
     have been rounded from, and `p` as the claim it makes ("= .032",
     "< .001", "= .000", "n.s.", ...). INFEASIBLE only if no reading fits
     under any accepted rounding; UNUSUAL_ROUNDING if one fits only when a
-    value was truncated; NOT_CHECKABLE when no statistic or no p is given,
-    or the p claim allows every p. Both `z` and `q`, `q` without `df`,
-    `df` with `z`, a df below 1, a negative Q, a percent statistic, or a
+    value was truncated or rounded twice; NOT_CHECKABLE when no statistic or no
+    p is given, or the p claim allows every p. Both `z` and `q`, `q` without
+    `df`, `df` with `z`, a df below 1, a negative Q, a percent statistic, or a
     sidedness other than "two-sided" with `q` is an input error.
 
     Implements Heathers (2025) §4.2.7, Other recalculable statistics.
@@ -153,7 +153,7 @@ def check_z_or_q(
         f"{statistic} gives p from {gives}; "
         f"the reported p {p.text!r} claims {comparison.reported_interval}"
     )
-    explanation = explained(stated, comparison.tier, "the statistic or p")
+    explanation = explained(stated, comparison, "the statistic or p")
     gap, p_notes = settings.notes(p, comparison.readings())
     return ZOrQResult(
         tier=comparison.tier,

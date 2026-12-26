@@ -46,7 +46,7 @@ from fractions import Fraction
 from dtacheck.errors import InputError
 from dtacheck.recompute import Method, Range, Reading, RecomputationResult, compare
 from dtacheck.registry import REGISTRY
-from dtacheck.reported import Reported
+from dtacheck.reported import ANY_ROUNDING, Reported
 from dtacheck.result import Tier
 
 __all__ = ["OddsRatioCIResult", "check_odds_ratio_ci"]
@@ -103,7 +103,7 @@ def check_odds_ratio_ci(
 
     Every value is read as the interval it could have been rounded from.
     INFEASIBLE only if neither reading fits under any accepted rounding;
-    UNUSUAL_ROUNDING if one fits only when a value was truncated;
+    UNUSUAL_ROUNDING if one fits only when a value was truncated or rounded twice;
     NOT_CHECKABLE unless the CI is declared Wald and the estimate and both
     limits are given. A lower
     limit printed above the upper one, or a percent value, is an input
@@ -148,12 +148,12 @@ def check_odds_ratio_ci(
     explanation = {
         Tier.FEASIBLE: f"{stated}. Reproduced by: {', '.join(comparison.matched)}.",
         Tier.UNUSUAL_ROUNDING: (
-            f"{stated}. Reproduced only if a value was truncated instead of rounded, "
+            f"{stated}. Reproduced only if a value was {comparison.unusual}, "
             f"by: {', '.join(comparison.matched)}."
         ),
         Tier.INFEASIBLE: (
             f"{stated}. Neither reading ({names}) puts the estimate at the midpoint "
-            f"under any conventional rounding or truncation. {_NOT_WALD}"
+            f"under {ANY_ROUNDING}. {_NOT_WALD}"
         ),
     }[comparison.tier]
     return OddsRatioCIResult(

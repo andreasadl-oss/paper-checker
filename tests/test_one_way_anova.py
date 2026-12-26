@@ -201,7 +201,7 @@ def test_reported_f_pins_p(p, tier):
 #   "p = .6911" claims [.69105, .69115], truncated [.6911, .6912): no.
 @pytest.mark.parametrize("p, tier, fit", [
     (".6913", Tier.FEASIBLE, Fit.ROUNDED),
-    (".6912", Tier.UNUSUAL_ROUNDING, Fit.TRUNCATED),
+    (".6912", Tier.UNUSUAL_ROUNDING, Fit.UNUSUAL),
     (".6911", Tier.INFEASIBLE, Fit.NONE),
 ])
 def test_truncated_values_are_tier_two(p, tier, fit):

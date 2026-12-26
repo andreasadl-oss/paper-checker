@@ -292,7 +292,7 @@ class Facts:
         others = {*totals, *own, *_whole_sample(self.record)}
         percent = Reported(text + "%")
         if (_possible(p.count, percent.conventional(), sizes[0], others)
-                and not _possible(p.count, Reported(text).rounded_or_truncated(), sizes[0], others)):
+                and not _possible(p.count, Reported(text).unusual(), sizes[0], others)):
             return percent
         return None
 
@@ -565,7 +565,7 @@ def _complete(siblings: list[_Printed], size: int) -> bool:
     for k in range(1, len(known)):
         for kept in combinations(known, k):
             rest = sum(c for c, _ in kept)
-            if 0 < rest < size and all(Fraction(c, rest) in s.rounded_or_truncated() or _fits(c, rest, s)
+            if 0 < rest < size and all(Fraction(c, rest) in s.unusual() or _fits(c, rest, s)
                                        for c, s in kept):
                 return False
     return True

@@ -18,8 +18,9 @@ sidedness, we try the same readings, so they are compared one by one:
     our "t one-sided" (or "r one-sided") fits rounded  <=>  error_one_sided FALSE
     our "χ² upper tail" fits rounded                   <=>  both FALSE
 
-statcheck has no truncation reading, so it does not separate tier 2 from
-tier 1, and a reading that fits only if truncated is a statcheck error.
+statcheck has no reading for a truncated or twice-rounded value, so it does
+not separate tier 2 from tier 1, and a reading that fits only that way is a
+statcheck error.
 The tier and the note follow from the readings (tests/test_statistic_to_p.py).
 Where we differ on purpose, the difference only ever means fewer flags
 from dtacheck:
@@ -42,7 +43,7 @@ from dtacheck:
   distributions, so a tie is vanishingly unlikely; any row on one would
   fail here and be listed with its reason.
 
-Tier 2 (a reading that fits only if truncated) has no statcheck
+Tier 2 (a reading that fits only if truncated or rounded twice) has no statcheck
 counterpart, so it is tested by hand (tests/test_statistic_to_p.py).
 The test was checked to fail: reading r with df = n instead of n − 2
 fails 92 rows, the t tail at df + 1 fails 71.

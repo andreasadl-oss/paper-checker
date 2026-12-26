@@ -41,7 +41,7 @@ from dtacheck.checks._sd_bounds import largest_variance, least_largest_variance,
 from dtacheck.display import shown_decimals
 from dtacheck.errors import InputError, whole_number
 from dtacheck.registry import REGISTRY
-from dtacheck.reported import Interval, Reported, decimal_text
+from dtacheck.reported import ANY_ROUNDING, Interval, Reading, Reported, decimal_text, unusual_text
 from dtacheck.result import CheckResult, Tier
 
 __all__ = ["SdRangeResult", "check_sd_range"]
@@ -85,9 +85,9 @@ def check_sd_range(
     INFEASIBLE if even the smallest SD that rounds to the reported one
     exceeds the largest SD any sample could have at the widest range that
     rounds to the reported min and max; UNUSUAL_ROUNDING if it fits only
-    when some value was truncated; NOT_CHECKABLE for n = 1, where a sample
-    SD does not exist. n < 1, a negative SD, a printed minimum above the
-    printed maximum, or a mean outside them are input errors.
+    when some value was truncated or rounded twice; NOT_CHECKABLE for n = 1,
+    where a sample SD does not exist. n < 1, a negative SD, a printed minimum
+    above the printed maximum, or a mean outside them are input errors.
 
     Implements Heathers (2025) §4.1.5, the "quick" SD check, with the exact
     bound in place of "half the range".
@@ -109,10 +109,10 @@ def check_sd_range(
             f"minimum {minimum.text} is above maximum {maximum.text}; if the paper "
             "really prints them so, the summary-order check is the one that tests it"
         )
-    # Refused only if no reading, truncation included, puts the mean in range.
+    # Refused only if no reading, truncation and rounding twice included,
+    # puts the mean in range.
     if mean is not None and (
-        mean.rounded_or_truncated().hi < minimum.rounded_or_truncated().lo
-        or mean.rounded_or_truncated().lo > maximum.rounded_or_truncated().hi
+        mean.unusual().hi < minimum.unusual().lo or mean.unusual().lo > maximum.unusual().hi
     ):
         raise InputError(f"mean {mean.text} lies outside the minimum {minimum.text} and maximum {maximum.text}")
     if n == 1:
@@ -123,7 +123,6 @@ def check_sd_range(
         )
 
     mean_conv = None if mean is None else mean.conventional()
-    mean_lenient = None if mean is None else mean.rounded_or_truncated()
     widest = maximum.conventional().hi - minimum.conventional().lo
     largest = largest_variance(n, minimum.conventional().lo, maximum.conventional().hi, mean_conv)
     narrow_lo, narrow_hi = minimum.conventional().hi, maximum.conventional().lo
@@ -132,9 +131,11 @@ def check_sd_range(
         if mean_conv is None
         else least_largest_variance(n, narrow_lo, narrow_hi, mean_conv)
     )
-    lenient_min, lenient_max = minimum.rounded_or_truncated(), maximum.rounded_or_truncated()
-    largest_lenient = largest_variance(n, lenient_min.lo, lenient_max.hi, mean_lenient)
-    lenient_closed = lenient_max.hi_closed and lenient_min.lo_closed
+
+    def fits_read(reading: Reading) -> bool:
+        lowest, highest = reading(minimum), reading(maximum)
+        largest = largest_variance(n, lowest.lo, highest.hi, None if mean is None else reading(mean))
+        return _fits(reading(sd), largest, bound_closed=lowest.lo_closed and highest.hi_closed)
 
     # Show values on the scale they were printed on.
     scale = 100 if sd.is_percent else 1
@@ -170,15 +171,15 @@ def check_sd_range(
             f"The largest SD of {values} is {span}; "
             f"the reported SD, at least {shown(smallest)}, fits.",
         )
-    if _fits(sd.rounded_or_truncated(), largest_lenient, bound_closed=lenient_closed):
+    if fits_read(Reported.unusual):
         return result(
             Tier.UNUSUAL_ROUNDING,
             f"The largest SD of {values} is {span}, below the "
-            f"reported SD (at least {shown(smallest)}); it fits only if the min or max "
-            "was truncated instead of rounded.",
+            f"reported SD (at least {shown(smallest)}); it fits only if a value was "
+            f"{unusual_text(fits_read)}.",
         )
     return result(
         Tier.INFEASIBLE,
         f"The largest SD of {values} is {span}, below the "
-        f"reported SD (at least {shown(smallest)}), under any conventional rounding or truncation.",
+        f"reported SD (at least {shown(smallest)}), under {ANY_ROUNDING}.",
     )

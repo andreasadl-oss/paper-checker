@@ -258,6 +258,9 @@ def test_the_rows_own_range_rounded_is_no_limit():
     assert age("19.8–75.3", text, quote) == ("feasible", {})
     assert age("19.8–60.1", text, quote) == ("feasible", {})  # one group; the oldest is in another
     assert age("18.8–75.3", text, quote)[0] == "infeasible"
+    # The youngest is 19.45, told as 19.5 and then as 20.
+    assert age("19.45–75.31", text, quote) == ("feasible", {})
+    assert age("19.44–75.31", text, quote)[0] == "infeasible"
 
 
 def test_patients_are_one_group_where_there_are_healthy_controls():

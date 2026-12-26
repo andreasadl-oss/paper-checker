@@ -130,7 +130,7 @@ from dtacheck.recompute import (
     ALPHA, STALT_K, Comparison, Method, MethodTried, PSettings, Range, RecomputationResult, compare, meets,
 )
 from dtacheck.registry import REGISTRY
-from dtacheck.reported import Interval, Reported, ReportedP
+from dtacheck.reported import ANY_ROUNDING, Interval, Reported, ReportedP
 from dtacheck.result import Note, Tier
 from dtacheck.sidedness import ONE_SIDED, TWO_SIDED, Tail, check_sidedness, one_sided_note
 
@@ -364,7 +364,7 @@ def _may_be_trend(table: tuple[tuple[int, ...], ...], chi2: Reported, p: Reporte
     give this χ² on an r×c table, and this p with it: its tail with the df of
     such a test, or half of that (one-sided)."""
     bound = _trend_bound(table)
-    printed = chi2.rounded_or_truncated()
+    printed = chi2.unusual()
     if not meets(Range(0.0, bound), printed):
         return False
     if p is None:
@@ -373,7 +373,7 @@ def _may_be_trend(table: tuple[tuple[int, ...], ...], chi2: Reported, p: Reporte
     hi = max(lo, min(float(printed.hi), bound))
     r, c = len(table), len(table[0])
     tails = [(_chi2_p(hi, df), _chi2_p(lo, df)) for df in {1, r - 1, c - 1} - {(r - 1) * (c - 1)}]
-    claimed = p.rounded_or_truncated()
+    claimed = p.unusual()
     return any(meets(Range(a / k, b / k), claimed) for a, b in tails for k in (1, 2))
 
 
@@ -413,6 +413,7 @@ def _combined(comparisons: dict[str, Comparison]) -> Comparison:
             for name, c in comparisons.items() for m in c.methods_tried
         ),
         matched=tuple(named(name, m) for name, c in comparisons.items() for m in c.matched),
+        unusual=" and another ".join(dict.fromkeys(c.unusual for c in comparisons.values() if c.unusual)),
     )
 
 
@@ -449,11 +450,11 @@ def check_chi_squared(
     "greater" and "less" are input errors, and "one-sided" is one for a
     table larger than 2×2. INFEASIBLE only if some tested value fits no
     method under any accepted rounding; UNUSUAL_ROUNDING if one fits only
-    when it was truncated; NOT_CHECKABLE also when neither a χ² nor a p
-    claim narrower than [0, 1] is given (or, for a table above the cap,
-    only a p that is set aside). A negative or percent χ², a negative
-    or fractional count, a ragged table or an empty row or column is an
-    input error.
+    when it was truncated or rounded twice; NOT_CHECKABLE also when neither a χ²
+    nor a p claim narrower than [0, 1] is given (or, for a table above the cap,
+    only a p that is set aside). A negative or percent χ², a negative or
+    fractional count, a ragged table or an empty row or column is an input
+    error.
 
     Implements Heathers (2025) §4.2.5, Chi-squared.
     """
@@ -570,12 +571,12 @@ def check_chi_squared(
     explanation = {
         Tier.FEASIBLE: f"{stated}. Reproduced by: {', '.join(comparison.matched)}.",
         Tier.UNUSUAL_ROUNDING: (
-            f"{stated}. Reproduced only if a value was truncated instead of rounded, "
+            f"{stated}. Reproduced only if a value was {comparison.unusual}, "
             f"by: {', '.join(comparison.matched)}."
         ),
         Tier.INFEASIBLE: (
             f"{stated}. No method tried ({names}) reproduces the reported {failed} "
-            f"under any conventional rounding or truncation.{rests}"
+            f"under {ANY_ROUNDING}.{rests}"
         ),
     }[comparison.tier]
     if not two_by_two:

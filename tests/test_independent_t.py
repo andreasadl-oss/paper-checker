@@ -174,11 +174,16 @@ def test_large_difference_small_p_is_infeasible():
 # 54.5), and with SDs at 28.5 and 26.5 Welch's |t| reaches 4/2.542 = 1.574:
 # two-sided p down to 0.117, one-sided down to 0.058. So "0.06" ([.055,
 # .065]) fits only as a one-sided p: not a flag, but the output shows it.
+# (Truncated and rounded twice together, the difference reaches 59 - 54.45 =
+# 4.55 and Student's se 2.477: two-sided p down to .067, below the .07 that
+# ".06" then claims. A worse fit, so the note stands.)
 def test_fits_only_one_sided():
     r = ttest(("58", "29", 180), ("55", "27", 360), p="0.06")
     assert r.tier is Tier.FEASIBLE
-    assert set(r.matched) <= {"Student one-sided", "Welch one-sided"}
-    assert "Welch one-sided" in r.matched
+    assert {m.method: m.fit for m in r.methods_tried} == {
+        "Student two-sided": Fit.UNUSUAL, "Student one-sided": Fit.ROUNDED,
+        "Welch two-sided": Fit.NONE, "Welch one-sided": Fit.ROUNDED,
+    }
     assert notes(r) == [NOTE]
 
 
@@ -329,7 +334,7 @@ def test_truncated_p_is_tier_two():
     assert r.tier is Tier.UNUSUAL_ROUNDING
     assert r.matched == ("Welch two-sided",)
     fits = {m.method: m.fit for m in r.methods_tried}
-    assert fits["Welch two-sided"] is Fit.TRUNCATED
+    assert fits["Welch two-sided"] is Fit.UNUSUAL
 
 
 # --- p-value forms ---------------------------------------------------------------
@@ -477,14 +482,14 @@ def test_property_honest_t_and_p_never_flag():
 # --- A stated direction against the data -----------------------------------
 # SPLIT has mean1 < mean2, so t < 0. "p = .043" fits Welch one-sided (less)
 # ([.04223, .04418]); entered as "greater" (the tail is .956) it is flagged,
-# with a note that the groups the other way round fit. "p = .05" fits
+# with a note that the groups the other way round fit. "p = .06" fits
 # neither direction: flagged, no note. ".043" against a recomputed .956 is
 # also on the other side of .05: decision-error (issue 33).
 @pytest.mark.parametrize("p, sidedness, note", [
     (".043", "greater", ["decision-error", "fits-opposite-direction"]),
     (".043", "less", []),
-    (".05", "greater", []),
-    (".05", "less", []),
+    (".06", "greater", []),
+    (".06", "less", []),
 ])
 def test_stated_direction_against_the_data(p, sidedness, note):
     r = ttest(*SPLIT, p=p, sidedness=sidedness)

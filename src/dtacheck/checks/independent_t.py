@@ -72,7 +72,7 @@ from dtacheck.recompute import (
     ALPHA, STALT_K, Claim, Method, PSettings, Range, Reading, RecomputationResult, compare_joint,
 )
 from dtacheck.registry import REGISTRY
-from dtacheck.reported import Interval, Reported, ReportedP
+from dtacheck.reported import ANY_ROUNDING, Interval, Reported, ReportedP
 from dtacheck.result import Tier
 from dtacheck.sidedness import notes_opposite_direction, Tail, check_sidedness, narrowed, one_sided_note, p_range, tails
 
@@ -208,7 +208,7 @@ def check_independent_t(
     Means, SDs and t are read as the intervals of true values they could
     have been rounded from; the sign of t is ignored. INFEASIBLE only if no
     variant fits every reported value under any accepted rounding;
-    UNUSUAL_ROUNDING if one fits only when a value was truncated;
+    UNUSUAL_ROUNDING if one fits only when a value was truncated or rounded twice;
     NOT_CHECKABLE when neither t nor a p claim narrower than [0, 1] is
     given. A group size below 2, a negative SD or a percent value is an
     input error.
@@ -268,12 +268,12 @@ def check_independent_t(
     explanation = {
         Tier.FEASIBLE: f"{stated}. Reproduced by: {', '.join(comparison.matched)}.",
         Tier.UNUSUAL_ROUNDING: (
-            f"{stated}. Reproduced only if a value was truncated instead of rounded, "
+            f"{stated}. Reproduced only if a value was {comparison.unusual}, "
             f"by: {', '.join(comparison.matched)}."
         ),
         Tier.INFEASIBLE: (
             f"{stated}. No variant tried ({names}) reproduces the reported {what} "
-            "under any conventional rounding or truncation."
+            f"under {ANY_ROUNDING}."
         ),
     }[comparison.tier]
     gap, p_notes = settings.notes(p, comparison.readings())

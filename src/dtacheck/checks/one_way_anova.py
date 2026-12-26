@@ -77,7 +77,7 @@ from dtacheck.recompute import (
     ALPHA, STALT_K, Claim, Method, PSettings, Range, Reading, RecomputationResult, compare_joint,
 )
 from dtacheck.registry import REGISTRY
-from dtacheck.reported import Group, Interval, Reported, ReportedP
+from dtacheck.reported import ANY_ROUNDING, Group, Interval, Reported, ReportedP
 from dtacheck.result import Note, Tier
 
 __all__ = ["Group", "OneWayAnovaResult", "check_one_way_anova"]
@@ -322,7 +322,7 @@ def check_one_way_anova(
     read as the intervals of true values they could have been rounded from.
     INFEASIBLE only if no variant, with values within those intervals,
     reproduces every reported value under any accepted rounding;
-    UNUSUAL_ROUNDING if one does only when a value was truncated;
+    UNUSUAL_ROUNDING if one does only when a value was truncated or rounded twice;
     NOT_CHECKABLE with fewer than two groups, or when neither F nor a p
     claim narrower than [0, 1] is given. A group size below 2, a negative
     SD or F, or a percent value is an input error.
@@ -379,12 +379,12 @@ def check_one_way_anova(
     explanation = {
         Tier.FEASIBLE: f"{stated}. Reproduced by: {', '.join(comparison.matched)}.",
         Tier.UNUSUAL_ROUNDING: (
-            f"{stated}. Reproduced only if a value was truncated instead of rounded, "
+            f"{stated}. Reproduced only if a value was {comparison.unusual}, "
             f"by: {', '.join(comparison.matched)}."
         ),
         Tier.INFEASIBLE: (
             f"{stated}. No variant tried ({names}) reproduces the reported {what} "
-            "under any conventional rounding or truncation."
+            f"under {ANY_ROUNDING}."
         ),
     }[comparison.tier]
     gap, p_notes = settings.notes(p, comparison.readings())

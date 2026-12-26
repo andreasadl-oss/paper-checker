@@ -60,9 +60,9 @@ def check_f_to_p(
     from, and `p` as the claim it makes ("= .032", "< .001", "= .000",
     "n.s.", ...). INFEASIBLE only if no F in its interval gives a p within
     the claim under any accepted rounding; UNUSUAL_ROUNDING if one fits
-    only when a value was truncated; NOT_CHECKABLE when no p is given or
-    the p claim allows every p. A negative or percent F, or a df below 1,
-    is an input error.
+    only when a value was truncated or rounded twice; NOT_CHECKABLE when no p is
+    given or the p claim allows every p. A negative or percent F, or a df below
+    1, is an input error.
 
     Implements Heathers (2025) §4.2.4, Two-way ANOVAs etc.
     """
@@ -81,7 +81,7 @@ def check_f_to_p(
 
     comparison = compare(p, {METHOD: upper_tail(f, lambda x: float(f_distribution.sf(x, df1, df2)))})
     stated = f"F({df1}, {df2}) = {f.text} gives p from {comparison.recomputed}; the reported p {p.text!r} claims {comparison.reported_interval}"
-    explanation = explained(stated, comparison.tier, "F or p")
+    explanation = explained(stated, comparison, "F or p")
     gap, notes = settings.notes(p, comparison.readings())
     return FToPResult(
         tier=comparison.tier,

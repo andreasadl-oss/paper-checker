@@ -67,7 +67,7 @@ from dtacheck.pipeline.rules import (
     _ns,
     stopped,
 )
-from dtacheck.reported import Reported, decimal_text
+from dtacheck.reported import TWICE_ROUNDED, Reported, decimal_text
 from dtacheck.schema.provenance import Verified, normalise
 from dtacheck.schema.record import SUMMARY_VALUE_FIELDS, FrequencyGroup, Pointer, Summary
 
@@ -285,9 +285,10 @@ def _limits(row: Summary[Verified], facts: Facts) -> tuple[Limits, tuple[Pointer
     if lo is not None and hi is not None and Fraction(lo) >= Fraction(hi):
         return stopped(STATED_LIMITS, "limits-differ", f"{lo} is not below {hi}")
     if age and lo is not None and hi is not None and any(
-            0 < Fraction(lo) - Reported(v).exact().lo <= Fraction(1, 2) for v in printed_values(row, "minimum")):
+            0 < Fraction(lo) - Reported(v).exact().lo <= TWICE_ROUNDED for v in printed_values(row, "minimum")):
         # "We included patients aged 20 to 80" may tell the ages seen, 19.8
-        # to 80.3 in the table: no limit the minimum could break.
+        # to 80.3 in the table (rounded once or twice): no limit the minimum
+        # could break.
         return stopped(STATED_LIMITS, "observed-range", f"{lo} is the row's own minimum, rounded")
     return (lo, hi), _distinct(p for _, p in found)
 

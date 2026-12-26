@@ -18,7 +18,7 @@ class Tier(Enum):
     """How a check's result counts (docs/adr/0003). Only INFEASIBLE is a flag."""
 
     INFEASIBLE = "infeasible"  # tier 1: no reading of the numbers fits
-    UNUSUAL_ROUNDING = "unusual_rounding"  # tier 2: fits only if a value was truncated
+    UNUSUAL_ROUNDING = "unusual_rounding"  # tier 2: fits only if a value was truncated or rounded twice
     FEASIBLE = "feasible"  # tier 3: fits under conventional rounding
     NOT_CHECKABLE = "not_checkable"  # nothing to test against
 

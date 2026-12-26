@@ -59,12 +59,11 @@ fixed:
   likelihood-ratio χ² (#80); `grimmer` an SD computed with denominator n
   (#81); `multiple-testing` and `roc-curve` values from methods they do not
   know (#82).
-- Any check flags a value rounded twice (93.846 to 93.85 to 93.9; #76).
 
 | Tier | Meaning |
 |---|---|
 | `INFEASIBLE` (1) | No reading fits. The only flag. |
-| `UNUSUAL_ROUNDING` (2) | Fits only if some value was truncated rather than rounded. Not a flag. |
+| `UNUSUAL_ROUNDING` (2) | Fits only if some value was truncated rather than rounded, or rounded twice (93.846 to 93.85 to 93.9). Not a flag. |
 | `FEASIBLE` (3) | Fits under conventional rounding. The evidence shows how: a witness table, the variant that matched. |
 | `NOT_CHECKABLE` | Nothing was tested: an input or a declaration is missing, or no value could have failed at the printed precision. Never a pass. |
 
@@ -172,7 +171,7 @@ dtacheck two-by-two --n-pos 50 --n-neg 40 --sensitivity 87% --specificity 91%
 command line: two-by-two [thesis core]: INFEASIBLE
   entered: n_pos=50, n_neg=40, sensitivity=87%, specificity=91%
   tested: sensitivity, specificity
-  No whole-number 2x2 table reproduces every reported value, under conventional rounding or truncation.
+  No whole-number 2x2 table reproduces every reported value, under conventional rounding, truncation or rounding twice.
   n_witnesses: 0
 
 An INFEASIBLE (tier 1) result means no reading of the numbers fits. It is a reason to verify, not evidence of misconduct.
@@ -287,7 +286,7 @@ Paper: Invented example study
 Table 2, row 3: two-by-two [thesis core]: INFEASIBLE
   entered: n_pos=50, n_neg=40, sensitivity=87%, specificity=91.0%
   tested: sensitivity, specificity
-  No whole-number 2x2 table reproduces every reported value, under conventional rounding or truncation.
+  No whole-number 2x2 table reproduces every reported value, under conventional rounding, truncation or rounding twice.
   n_witnesses: 0
 
 Table 1, ethnicity: percentage-sum [EXPERIMENTAL check]: FEASIBLE
@@ -516,7 +515,7 @@ flagged; when the other direction fits, the flag carries the note
 an error. Left out (the paper states nothing), two-sided is tried, and so is
 one-sided in the direction of the data (p at most .5), as the book reads
 a p; if only the one-sided reading fits (or fits rounded where the
-two-sided one needs truncation), the result keeps its tier and
+two-sided one needs truncation or rounding twice), the result keeps its tier and
 carries a **note**, `one-sided-not-stated`: a reporting issue to check in
 the paper's methods, not a flag. A one-sided test against the data (p
 above .5) is tried only when you state one-sided. A note is carried
@@ -634,7 +633,7 @@ GRIM on percentages reads a share of n participants as a whole count out
 of n (`"49.1%"`, or the proportion `".491"`). Give n, or, when n is not
 reported, `max_n` (at most 100,000): the result then lists every n up to
 it that some count fits, and apart, those that fit only if the share was
-truncated. Once n (or `max_n`) reaches 1/unit of the printed precision
+truncated or rounded twice. Once n (or `max_n`) reaches 1/unit of the printed precision
 (100 for `"49%"`, 1,000 for `"49.1%"`), every value is possible and the
 result is NOT_CHECKABLE; the n are still listed. Like GRIM, it runs only
 when you declare the data binary (`--binary-data`, or `binary_data = true`

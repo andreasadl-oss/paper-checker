@@ -115,7 +115,7 @@ def test_t_note_when_two_sided_fits_only_truncated():
     r = check(t="-3.00", df=8, p="= .01")
     assert r.tier is Tier.FEASIBLE
     assert [(m.method, m.fit) for m in r.methods_tried] == [
-        ("t two-sided", Fit.TRUNCATED),
+        ("t two-sided", Fit.UNUSUAL),
         ("t one-sided", Fit.ROUNDED),
     ]
     assert notes(r) == [NOTE]
@@ -128,7 +128,7 @@ def test_t_truncated_p_is_tier_two():
     r = check(t="2.20", df=28, p="= .03")
     assert r.tier is Tier.UNUSUAL_ROUNDING
     assert r.matched == ("t two-sided",)
-    assert r.methods_tried[0].fit is Fit.TRUNCATED
+    assert r.methods_tried[0].fit is Fit.UNUSUAL
 
 
 def test_t_not_checkable_without_p():

@@ -87,7 +87,7 @@ from dtacheck.recompute import (
     ALPHA, STALT_K, Claim, Method, PSettings, Range, Reading, RecomputationResult, compare_joint,
 )
 from dtacheck.registry import REGISTRY
-from dtacheck.reported import Interval, Reported, ReportedP
+from dtacheck.reported import ANY_ROUNDING, Interval, Reported, ReportedP
 from dtacheck.result import Tier
 from dtacheck.sidedness import notes_opposite_direction, SF, Tail, check_sidedness, either_sign, narrowed, one_sided_note, p_range, tails
 
@@ -304,9 +304,9 @@ def check_regression(
     reading that is negative there; one printed without a sign is compared
     as |t|. INFEASIBLE only if no variant fits
     every reported value under any accepted rounding; UNUSUAL_ROUNDING if
-    one fits only when a value was truncated; NOT_CHECKABLE unless the
-    statistic and p, or the coefficient and SE with the statistic or p,
-    are given. A negative SE, a percent value or a df below 1 is an input
+    one fits only when a value was truncated or rounded twice; NOT_CHECKABLE
+    unless the statistic and p, or the coefficient and SE with the statistic or
+    p, are given. A negative SE, a percent value or a df below 1 is an input
     error.
 
     Implements Heathers (2025) §4.2.6, Checking regression statistics.
@@ -417,12 +417,12 @@ def check_regression(
     explanation = {
         Tier.FEASIBLE: f"{stated}. Reproduced by: {', '.join(comparison.matched)}.",
         Tier.UNUSUAL_ROUNDING: (
-            f"{stated}. Reproduced only if a value was truncated instead of rounded, "
+            f"{stated}. Reproduced only if a value was {comparison.unusual}, "
             f"by: {', '.join(comparison.matched)}."
         ),
         Tier.INFEASIBLE: (
             f"{stated}. No variant tried ({names}) reproduces the reported {what} "
-            "under any conventional rounding or truncation."
+            f"under {ANY_ROUNDING}."
         ),
     }[comparison.tier]
     if not readings and (coefficient is not None or se is not None):

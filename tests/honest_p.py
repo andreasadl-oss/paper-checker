@@ -55,7 +55,7 @@ def true_p(truth: str, statistic: float, sf) -> float:
     return float(sf(statistic if truth == "greater" else -statistic))
 
 
-_RANK = {"rounded": 2, "only if truncated": 1, "no": 0}
+_RANK = {"rounded": 2, "only if truncated or rounded twice": 1, "no": 0}
 
 
 def one_sided_note_expected(tried, two_sided, p_variant=lambda name: True) -> bool:

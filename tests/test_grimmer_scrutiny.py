@@ -29,13 +29,18 @@ squares for every sum S the mean allows, (n - 1) k² lo² >= r (n - r) / n
 with r = S mod n, and is wide enough: a sum-of-squares range
 (n - 1) k² (hi² - lo²) at least 2 long for n >= 5 and 4 long for n = 4;
 for n = 2, hi - lo at least √2/k, or half that when the mean allows sums
-of both parities; never for n = 3. Apart from that, no row needs an
-exception.
+of both parities; never for n = 3.
+
+scrutiny has no reading for a value rounded twice, which is tier 2 here
+(ADR 0003), so a row it says FALSE to under all three may be
+UNUSUAL_ROUNDING. Those rows are listed (`ROUNDED_TWICE`) with a sum and a
+sum of squares that give both values, one of them only rounded twice, and
+the test rounds them. Apart from that, no row needs an exception.
 """
 
 import csv
 from fractions import Fraction
-from math import ceil, floor
+from math import ceil, floor, isqrt
 from pathlib import Path
 
 import pytest
@@ -43,6 +48,7 @@ import pytest
 from dtacheck.checks.grimmer import check_grimmer
 from dtacheck.reported import Reported
 from dtacheck.result import Tier
+from rounding import ways_printed
 
 FIXTURE = Path(__file__).parent / "fixtures" / "scrutiny" / "grimmer.csv"
 
@@ -53,6 +59,15 @@ def _rows() -> list[dict[str, str]]:
 
 
 ROWS = _rows()
+
+
+# (x, sd, n, items) -> (S, Q), and the value rounded twice:
+ROUNDED_TWICE = {
+    ("3.423", "0.45", "89", "5"): (1523, 26499),  # mean 3.42247 -> 3.4225 -> 3.423 (halves up); SD .44562
+    ("4.66", "1.69", "55", "1"): (256, 1346),  # mean 4.65455 -> 4.655 -> 4.66; SD 1.69113
+    ("4.854", "1.19", "48", "1"): (233, 1197),  # SD 1.18483 -> 1.185 -> 1.19; mean 4.85417
+    ("2.50", "1.92", "4", "1"): (10, 36),  # SD 1.91485 -> 1.915 -> 1.92; mean 2.5
+}
 
 
 def _untestable(row: dict[str, str]) -> bool:
@@ -82,7 +97,18 @@ def _expected(row: dict[str, str]) -> Tier:
         return Tier.FEASIBLE
     if "TRUE" in (row["trunc"], row["mixed"]):
         return Tier.UNUSUAL_ROUNDING
+    if (row["x"], row["sd"], row["n"], row["items"]) in ROUNDED_TWICE:
+        return Tier.UNUSUAL_ROUNDING
     return Tier.INFEASIBLE
+
+
+def test_rows_scrutiny_has_no_reading_for_are_rounded_twice():
+    for (x, sd, n, items), (s, q) in ROUNDED_TWICE.items():
+        size, k = int(n), int(items)
+        variance = Fraction(q * size - s * s, size * (size - 1) * k * k)
+        root = Fraction(isqrt(int(variance * 10**40)), 10**20)  # to 20 decimals
+        ways = ways_printed(Fraction(s, size * k), x), ways_printed(root, sd)
+        assert all(ways) and {"twice"} in ways, x
 
 
 def test_fixture_covers_every_tier_and_the_book():

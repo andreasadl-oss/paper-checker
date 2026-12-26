@@ -14,7 +14,7 @@ inferred (the book's Ballot et al. example, p. 24).
 
 The printed percentage stands for the closed interval it could have been
 rounded from, so exact halves are accepted whichever way they were
-rounded. A count that fits only if the percentage was truncated gives
+rounded. A count that fits only if it was truncated or rounded twice gives
 tier 2. When the grain 1/n is no coarser than one unit of the printed
 precision, every printed percentage is possible and nothing is tested:
 NOT_CHECKABLE (docs/adr/0012). With n unknown that happens as soon as the
@@ -49,7 +49,7 @@ from dtacheck.checks._grim import PrintedGrain
 from dtacheck.display import ratio_text, shown_decimals
 from dtacheck.errors import InputError, whole_number
 from dtacheck.registry import REGISTRY
-from dtacheck.reported import Interval, Reported, decimal_text
+from dtacheck.reported import ANY_ROUNDING, Interval, Reported, decimal_text, unusual_text
 from dtacheck.result import CheckResult, Tier
 
 __all__ = ["CountPercentageResult", "GrimPercentageResult", "check_grim_percentage"]
@@ -62,16 +62,16 @@ MAX_N_LIMIT = 100_000  # the largest bound searched when n is unknown
 class GrimPercentageResult(CheckResult):
     reported_percentage: str = ""
     # n known: the counts k (as "k/n = value") that round to the printed
-    # value, and, apart, those that fit only if it was truncated; the
-    # nearest counts at or below and at or above the printed value.
+    # value, and, apart, those that fit only if it was truncated or rounded
+    # twice; the nearest counts at or below and at or above the printed value.
     counts: tuple[str, ...] = ()
-    counts_if_truncated: tuple[str, ...] = ()
+    counts_if_unusual: tuple[str, ...] = ()
     nearest_below: str = ""
     nearest_above: str = ""
     # n unknown: every n up to max_n that some count fits, and, apart, the
-    # n that fit only if the value was truncated.
+    # n that fit only if the value was truncated or rounded twice.
     ns: tuple[int, ...] = ()
-    ns_if_truncated: tuple[int, ...] = ()
+    ns_if_unusual: tuple[int, ...] = ()
 
 
 @dataclass(kw_only=True)
@@ -83,7 +83,7 @@ class CountPercentageResult(CheckResult):
     count: int = 0
     denominators_tried: tuple[str, ...] = ()
     denominators_that_fit: tuple[str, ...] = ()
-    denominators_if_truncated: tuple[str, ...] = ()  # those that fit only if the value was truncated
+    denominators_if_unusual: tuple[str, ...] = ()  # only if the value was truncated or rounded twice
     # The accepted shares nearest at or below, and at or above, the printed
     # value ("45/150 = 30%"); empty if there is none on that side.
     nearest_below: str = ""
@@ -106,8 +106,8 @@ def check_grim_percentage(
     without it nothing is tested (NOT_CHECKABLE).
 
     With n: INFEASIBLE if no count k in 0..n gives k/n that rounds to the
-    printed value, even if truncated; UNUSUAL_ROUNDING if one fits only
-    when truncated; evidence lists the fitting counts. With max_n: the
+    printed value, even if truncated or rounded twice; UNUSUAL_ROUNDING if
+    one fits only that way; evidence lists the fitting counts. With max_n: the
     same, over every n from 1 to max_n; evidence lists the n that fit.
     NOT_CHECKABLE without the declaration, or when n (or max_n) is so large that every printed value
     is possible. A value below 0 or above 100%, a bare number above 1
@@ -116,9 +116,9 @@ def check_grim_percentage(
 
     With `count`, the count printed with the percentage ("45 (30.0%)"):
     INFEASIBLE if count/d gives the printed value for no accepted d, even
-    truncated. Accepted: with n, n alone; with max_n, every whole number
-    from the count to max_n (some participants may be missing; no upper
-    limit); and each of `denominators` (e.g. the row total, the whole
+    truncated or rounded twice. Accepted: with n, n alone; with max_n, every
+    whole number from the count to max_n (some participants may be missing; no
+    upper limit); and each of `denominators` (e.g. the row total, the whole
     sample). Denominators below the count are skipped; a count above all of
     them, or `denominators` without a count, is an input error.
 
@@ -174,6 +174,7 @@ def check_grim_percentage(
 
     if n is not None:
         fit = printed.fit(n)
+        how = unusual_text(lambda reading: bool(printed.fitting(reading(percentage), n)))
 
         def known(tier: Tier, explanation: str) -> GrimPercentageResult:
             return GrimPercentageResult(
@@ -183,7 +184,7 @@ def check_grim_percentage(
                 explanation=explanation,
                 reported_percentage=percentage.text,
                 counts=tuple(shown(k, n) for k in fit.counts),
-                counts_if_truncated=tuple(shown(k, n) for k in fit.counts_if_truncated),
+                counts_if_unusual=tuple(shown(k, n) for k in fit.counts_if_unusual),
                 nearest_below=shown(fit.nearest_below, n),
                 nearest_above=shown(fit.nearest_above, n),
             )
@@ -196,15 +197,15 @@ def check_grim_percentage(
             Tier.FEASIBLE: f"With n = {n}, a whole count gives a share that rounds to {percentage.text}.",
             Tier.UNUSUAL_ROUNDING: (
                 f"With n = {n}, no whole count gives a share that rounds to {percentage.text}; "
-                "one fits only if the share was truncated instead of rounded."
+                f"one fits only if the share was {how}."
             ),
-            Tier.INFEASIBLE: f"With n = {n}, no whole count gives a share that rounds or truncates to {percentage.text}.",
+            Tier.INFEASIBLE: f"With n = {n}, no whole count gives a share of {percentage.text} under {ANY_ROUNDING}.",
         }[fit.tier])
 
     assert max_n is not None
     found = [(m, printed.counts(m)) for m in range(1, max_n + 1)]
     ns = tuple(m for m, (counts, _) in found if counts)
-    ns_truncated = tuple(m for m, (_, truncated) in found if truncated)
+    ns_unusual = tuple(m for m, (_, unusual) in found if unusual)
 
     def unknown(tier: Tier, explanation: str, tested: tuple[str, ...] = ("percentage", "max_n")) -> GrimPercentageResult:
         return GrimPercentageResult(
@@ -214,7 +215,7 @@ def check_grim_percentage(
             explanation=explanation,
             reported_percentage=percentage.text,
             ns=ns,
-            ns_if_truncated=ns_truncated,
+            ns_if_unusual=ns_unusual,
         )
 
     if max_n * unit >= 1:
@@ -230,15 +231,16 @@ def check_grim_percentage(
             Tier.FEASIBLE,
             f"{len(ns)} n up to {max_n} give a share that rounds to {percentage.text}.",
         )
-    if ns_truncated:
+    if ns_unusual:
+        how = unusual_text(lambda reading: any(printed.fitting(reading(percentage), m) for m in ns_unusual))
         return unknown(
             Tier.UNUSUAL_ROUNDING,
             f"No n up to {max_n} gives a share that rounds to {percentage.text}; "
-            f"{len(ns_truncated)} fit only if it was truncated instead of rounded.",
+            f"{len(ns_unusual)} fit only if it was {how}.",
         )
     return unknown(
         Tier.INFEASIBLE,
-        f"No n up to {max_n} gives a share that rounds or truncates to {percentage.text}.",
+        f"No n up to {max_n} gives a share of {percentage.text} under {ANY_ROUNDING}.",
     )
 
 
@@ -320,7 +322,7 @@ def _with_count(percentage: Reported, printed: PrintedGrain, count: int, runs: l
         return tuple(str(r.start) if len(r) == 1 else f"{r.start} to {r.stop - 1}" for r in found)
 
     fit = fitting(printed.conventional)
-    truncated = [] if fit else fitting(printed.rounded_or_truncated)
+    unusual = [] if fit else fitting(printed.unusual)
     # Shares fall as d rises: the nearest at or above the printed value has
     # the largest d that keeps it there, the nearest below the smallest.
     above = fitting(Interval(printed.value, Fraction(1)))
@@ -332,17 +334,18 @@ def _with_count(percentage: Reported, printed: PrintedGrain, count: int, runs: l
             "Nothing was tested.")
     elif fit:
         tier, explanation = Tier.FEASIBLE, f"{count} out of {' or '.join(texts(fit))} rounds to {percentage.text}."
-    elif truncated:
+    elif unusual:
+        how = unusual_text(lambda reading: bool(fitting(reading(percentage))))
         tier, explanation = Tier.UNUSUAL_ROUNDING, (
             f"{count} rounds to {percentage.text} over no accepted denominator ({tried}); it fits only if the "
-            f"share was truncated instead of rounded (out of {' or '.join(texts(truncated))}).")
+            f"share was {how} (out of {' or '.join(texts(unusual))}).")
     else:
         tier, explanation = Tier.INFEASIBLE, (
-            f"{count} rounds or truncates to {percentage.text} over no accepted denominator ({tried}).")
+            f"{count} gives {percentage.text} over no accepted denominator ({tried}) under {ANY_ROUNDING}.")
     return CountPercentageResult(
         tier=tier, inputs_tested=() if tier is Tier.NOT_CHECKABLE else inputs, experimental=experimental,
         explanation=explanation, reported_percentage=percentage.text, count=count,
-        denominators_tried=texts(runs), denominators_that_fit=texts(fit), denominators_if_truncated=texts(truncated),
+        denominators_tried=texts(runs), denominators_that_fit=texts(fit), denominators_if_unusual=texts(unusual),
         nearest_below=shown(count, below[0].start) if below else "",
         nearest_above=shown(count, above[-1].stop - 1) if above else "",
     )

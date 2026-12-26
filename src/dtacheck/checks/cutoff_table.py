@@ -21,10 +21,10 @@ carries the note `fits-reversed-order` (docs/adr/0013: the tier stands).
 **Rounding.** A row's tables are all those its printed values allow, as in
 `two-by-two`. FEASIBLE when a monotone choice exists with every value
 rounded conventionally; UNUSUAL_ROUNDING when one exists only if some value
-was truncated; INFEASIBLE otherwise. A row whose own values fit no table
-makes the result INFEASIBLE and is named (`two-by-two`'s test, reported here
-because the rows are entered only once); the monotone test still runs on
-the other rows and is shown in the evidence.
+was truncated or rounded twice; INFEASIBLE otherwise. A row whose own values
+fit no table makes the result INFEASIBLE and is named (`two-by-two`'s test,
+reported here because the rows are entered only once); the monotone test still
+runs on the other rows and is shown in the evidence.
 
 **Group sizes.** n_pos and n_neg, or n_total with the prevalence (or with
 one group size), as `two-by-two` takes them: every split is tried with the
@@ -54,7 +54,7 @@ from typing import Sequence
 from dtacheck.checks.contingency import CELLS, cell_conflicts, fitting_tables, group_sizes
 from dtacheck.errors import InputError, whole_number
 from dtacheck.registry import REGISTRY
-from dtacheck.reported import CUTOFF_METRICS, CutoffRow, Reported
+from dtacheck.reported import ANY_ROUNDING, CUTOFF_METRICS, CutoffRow, Reading, Reported, unusual_text
 from dtacheck.result import CheckResult, Note, Tier
 
 __all__ = ["Conflict", "CutoffTableResult", "check_cutoff_table", "monotone_chain"]
@@ -153,16 +153,26 @@ class _SplitOutcome:
     reversed_fits: bool
 
 
+def _chain_exists(
+    n_pos: int, n_neg: int, metrics: list[dict[str, Reported]], cells: list[dict[str, int]], reading: Reading
+) -> bool:
+    """Whether some choice of one table per row is monotone with every value read by `reading`."""
+    rows = [
+        frozenset((t.tp, t.tn) for t in fitting_tables(n_pos, n_neg, m, reading, c)) for m, c in zip(metrics, cells)
+    ]
+    return all(rows) and isinstance(monotone_chain(list(enumerate(rows))), list)
+
+
 def _try_split(
     n_pos: int, n_neg: int, metrics: list[dict[str, Reported]], cells: list[dict[str, int]]
 ) -> _SplitOutcome:
-    def tables(lenient: bool) -> list[frozenset[Pair]]:
+    def tables(reading: Reading) -> list[frozenset[Pair]]:
         return [
-            frozenset((t.tp, t.tn) for t in fitting_tables(n_pos, n_neg, m, lenient, c))
+            frozenset((t.tp, t.tn) for t in fitting_tables(n_pos, n_neg, m, reading, c))
             for m, c in zip(metrics, cells)
         ]
 
-    rounded, either = tables(False), tables(True)
+    rounded, either = tables(Reported.conventional), tables(Reported.unusual)
     missing = tuple(i for i, s in enumerate(either) if not s)
     present = [(i, either[i]) for i in range(len(metrics)) if either[i]]
 
@@ -261,10 +271,13 @@ def check_cutoff_table(
     )
     notes: tuple[Note, ...] = ()
     if tier is not Tier.INFEASIBLE:
+        how = unusual_text(
+            lambda reading: any(_chain_exists(p, n, metrics, cells, reading) for p, n in sizes)
+        ) if tier is Tier.UNUSUAL_ROUNDING else ""
         explanation = (
             f"Some choice of one 2x2 table per row has TP never rising and TN never falling"
             + (" under conventional rounding." if tier is Tier.FEASIBLE else
-               ", but only if some value was truncated instead of rounded.")
+               f", but only if some value was {how}.")
         )
         return CutoffTableResult(
             tier=tier, inputs_tested=("rows",), experimental=experimental, explanation=explanation,
@@ -283,7 +296,7 @@ def check_cutoff_table(
         one = len(rows_without_table) == 1
         parts.append(
             f"{'; '.join(rows_without_table)} fit{'s' if one else ''} no 2x2 table "
-            f"on {'its' if one else 'their'} own, under conventional rounding or truncation"
+            f"on {'its' if one else 'their'} own, under {ANY_ROUNDING}"
         )
         disagree = [
             f"{_row_name(rows, i)}: {', '.join(found)}"

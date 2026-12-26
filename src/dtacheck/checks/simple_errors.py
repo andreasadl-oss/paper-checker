@@ -24,7 +24,7 @@ from typing import Sequence
 
 from dtacheck.errors import InputError
 from dtacheck.registry import REGISTRY
-from dtacheck.reported import Interval, Reported, decimal_text
+from dtacheck.reported import ANY_ROUNDING, Interval, Reading, Reported, decimal_text, unusual_text
 from dtacheck.result import CheckResult, Tier
 
 __all__ = [
@@ -76,6 +76,12 @@ def _share(i: Interval) -> Interval | None:
     return Interval(lo, hi, lo_closed, hi_closed)
 
 
+def _reaches(total: Fraction, shares: Sequence[Interval | None]) -> bool:
+    """Whether the shares (None: no true share fits) can sum to `total`."""
+    fitting = [i for i in shares if i is not None]
+    return len(fitting) == len(shares) and total in _sum(fitting)
+
+
 def check_percentage_sum(
     *, percentages: Sequence[Reported], mutually_exclusive: bool = False
 ) -> PercentageSumResult:
@@ -118,7 +124,7 @@ def check_percentage_sum(
         )
 
     shares = [_share(rep.conventional()) for rep in percentages]
-    lenient_shares = [_share(rep.rounded_or_truncated()) for rep in percentages]
+    lenient_shares = [_share(rep.unusual()) for rep in percentages]
     bounded = [i for i in shares if i is not None]
     if len(bounded) < len(shares):
         # Some printed share needs a true value outside 0-100%: show the
@@ -126,8 +132,6 @@ def check_percentage_sum(
         conventional = _sum([rep.conventional() for rep in percentages])
     else:
         conventional = _sum(bounded)
-    lenient_bounded = [i for i in lenient_shares if i is not None]
-    lenient = _sum(lenient_bounded) if len(lenient_bounded) == len(shares) else None
     one = Fraction(1)
 
     def result(tier: Tier, explanation: str) -> PercentageSumResult:
@@ -141,24 +145,25 @@ def check_percentage_sum(
         )
 
     span = f"between {_percent(conventional.lo)} and {_percent(conventional.hi)}"
-    if lenient is None:
+    if None in lenient_shares:
         return result(
             Tier.INFEASIBLE,
             "At least one printed share needs a true value below 0% or above 100%, "
-            "even if values were truncated.",
+            "even if values were truncated or rounded twice.",
         )
     if len(bounded) == len(shares) and one in conventional:
         return result(Tier.FEASIBLE, f"Under conventional rounding the true sum is {span}, which includes 100%.")
-    if one in lenient:
+    if _reaches(one, lenient_shares):
+        how = unusual_text(lambda reading: _reaches(one, [_share(reading(rep)) for rep in percentages]))
         return result(
             Tier.UNUSUAL_ROUNDING,
             f"Under conventional rounding the true sum is {span}, which excludes 100%; "
-            "it reaches 100% only if some values were truncated instead of rounded.",
+            f"it reaches 100% only if some values were {how}.",
         )
     return result(
         Tier.INFEASIBLE,
         f"The true sum is {span} under conventional rounding, and cannot reach 100% "
-        "even if values were truncated.",
+        "even if values were truncated or rounded twice.",
     )
 
 
@@ -178,16 +183,14 @@ class SummaryOrderResult(CheckResult):
     out_of_order: list[str] = field(default_factory=list)
 
 
-def _inversions(values: dict[str, Reported], lenient: bool) -> list[tuple[str, str]]:
+def _inversions(values: dict[str, Reported], reading: Reading) -> list[tuple[str, str]]:
     """Pairs (earlier, later) where the earlier value must exceed the later.
 
     A chain of intervals can be put in order iff no earlier interval lies
     entirely above a later one, so testing every pair is enough.
     """
     interval = {
-        name: rep.exact() if name in _LIMITS
-        else rep.rounded_or_truncated() if lenient
-        else rep.conventional()
+        name: rep.exact() if name in _LIMITS else reading(rep)
         for name, rep in values.items()
     }
     names = list(values)
@@ -243,7 +246,7 @@ def check_summary_order(
             ),
         )
 
-    strict = _inversions(reported, lenient=False)
+    strict = _inversions(reported, Reported.conventional)
     shown = [f"{a} {reported[a].text} > {b} {reported[b].text}" for a, b in strict]
 
     def result(tier: Tier, explanation: str) -> SummaryOrderResult:
@@ -257,13 +260,14 @@ def check_summary_order(
 
     if not strict:
         return result(Tier.FEASIBLE, "The reported values can be in order under conventional rounding.")
-    if not _inversions(reported, lenient=True):
+    if not _inversions(reported, Reported.unusual):
+        how = unusual_text(lambda reading: not _inversions(reported, reading))
         return result(
             Tier.UNUSUAL_ROUNDING,
             "The reported values are out of order under conventional rounding, "
-            "and fit only if some value was truncated instead of rounded.",
+            f"and fit only if some value was {how}.",
         )
     return result(
         Tier.INFEASIBLE,
-        "The reported values are out of order under any conventional rounding or truncation.",
+        f"The reported values are out of order under {ANY_ROUNDING}.",
     )

@@ -16,10 +16,10 @@ The printed AUC stands for its closed rounding interval, read exactly, and
 the arithmetic is GRIM's (`dtacheck.checks._grim`): the grain is 1/N with
 N = 2 n_pos n_neg (ties possible, the default and the weaker check) or
 n_pos n_neg (declared without ties). FEASIBLE when some k/N rounds to the
-printed AUC, UNUSUAL_ROUNDING when one fits only truncated, INFEASIBLE when
-none fits either way, and NOT_CHECKABLE when the grain is no coarser than
-one unit of the printed precision (every printed AUC is possible: at 3
-decimals, n_pos × n_neg ≥ 500 with ties possible, ≥ 1,000 without;
+printed AUC, UNUSUAL_ROUNDING when one fits only truncated or rounded
+twice, INFEASIBLE when none fits any way, and NOT_CHECKABLE when the grain is no
+coarser than one unit of the printed precision (every printed AUC is possible:
+at 3 decimals, n_pos × n_neg ≥ 500 with ties possible, ≥ 1,000 without;
 docs/adr/0012).
 
 With n_total and the prevalence in place of n_pos and n_neg, every split
@@ -47,7 +47,7 @@ from dtacheck.checks._grim import GrimFit, PrintedGrain
 from dtacheck.display import ratio_text, shown_decimals
 from dtacheck.errors import InputError, whole_number
 from dtacheck.registry import REGISTRY
-from dtacheck.reported import Reported, decimal_text
+from dtacheck.reported import ANY_ROUNDING, Reading, Reported, decimal_text, unusual_text
 from dtacheck.result import CheckResult, Tier
 
 __all__ = ["AucGrainResult", "check_auc_grain"]
@@ -79,14 +79,14 @@ class AucGrainResult(CheckResult):
 class _Split:
     n_pos: int
     n_neg: int
-    prevalence_truncated: bool  # the prevalence fits this split only if truncated
+    prevalence_unusual: bool  # the prevalence fits this split only if truncated or rounded twice
     fit: GrimFit
     n_values: int
 
     def tier(self) -> Tier:
         if self.fit.tier is Tier.NOT_CHECKABLE:
-            return Tier.UNUSUAL_ROUNDING if self.prevalence_truncated else Tier.NOT_CHECKABLE
-        if self.fit.tier is Tier.FEASIBLE and self.prevalence_truncated:
+            return Tier.UNUSUAL_ROUNDING if self.prevalence_unusual else Tier.NOT_CHECKABLE
+        if self.fit.tier is Tier.FEASIBLE and self.prevalence_unusual:
             return Tier.UNUSUAL_ROUNDING
         return self.fit.tier
 
@@ -94,7 +94,7 @@ class _Split:
 def _splits(
     n_pos: int | None, n_neg: int | None, n_total: int | None, prevalence: Reported | None
 ) -> list[tuple[int, int, bool]]:
-    """(n_pos, n_neg, prevalence fits only truncated) for every split to try."""
+    """(n_pos, n_neg, prevalence fits only truncated or rounded twice) for every split to try."""
     if n_pos is not None or n_neg is not None:
         if n_pos is None or n_neg is None:
             raise InputError("give both n_pos and n_neg, or n_total with the prevalence")
@@ -106,11 +106,11 @@ def _splits(
     if n_total is None or prevalence is None:
         raise InputError("give n_pos and n_neg, or n_total with the prevalence")
     n_total = whole_number(n_total, "n_total", minimum=2, why="(an AUC needs both groups)")
-    # Every split the prevalence allows, rounded or only truncated: a split
-    # that needs truncation can still give a tier-2 fit.
+    # Every split the prevalence allows, rounded or only truncated or rounded
+    # twice: a split that needs that can still give a tier-2 fit.
     printed = PrintedGrain.of(prevalence, shares=True)
     counts = printed.fitting(printed.conventional, n_total)
-    either = printed.fitting(printed.rounded_or_truncated, n_total)
+    either = printed.fitting(printed.unusual, n_total)
     found = [(k, n_total - k, k not in counts) for k in either]
     return [s for s in sorted(found) if 0 < s[0] < n_total]
 
@@ -136,9 +136,9 @@ def check_auc_grain(
     a test value, which halves the grain; by default ties are possible.
 
     INFEASIBLE if no whole count over 2 n_pos n_neg (n_pos n_neg without
-    ties) gives an AUC that rounds or truncates to the printed one, under
-    any split tried. An AUC outside [0, 1], n_pos or n_neg below 1, or an
-    incomplete or mixed set of sizes are input errors.
+    ties) gives an AUC that rounds (once or twice) or truncates to
+    the printed one, under any split tried. An AUC outside [0, 1], n_pos or
+    n_neg below 1, or an incomplete or mixed set of sizes are input errors.
 
     A DTA addition (Bamber 1975; Hanley and McNeil 1982), read with the
     reasoning of Heathers (2025) §4.4.1, GRIM.
@@ -173,12 +173,21 @@ def check_auc_grain(
     printed = PrintedGrain.of(auc, shares=True)
     factor = 1 if no_ties else 2
     tried = []
-    for pos, neg, truncated in splits:
+    for pos, neg, unusual in splits:
         n_values = factor * pos * neg
-        tried.append(_Split(pos, neg, truncated, printed.fit(n_values), n_values))
+        tried.append(_Split(pos, neg, unusual, printed.fit(n_values), n_values))
     tiers = {s.tier() for s in tried}
     tier = next(t for t in (Tier.NOT_CHECKABLE, Tier.FEASIBLE, Tier.UNUSUAL_ROUNDING, Tier.INFEASIBLE) if t in tiers)
 
+    def fits_all(reading: Reading) -> bool:
+        allowed = None
+        if prevalence is not None and n_total is not None:
+            allowed = PrintedGrain.of(prevalence, shares=True).fitting(reading(prevalence), n_total)
+        return any(
+            printed.fitting(reading(auc), s.n_values) for s in tried if allowed is None or s.n_pos in allowed
+        )
+
+    how = unusual_text(fits_all) if tier is Tier.UNUSUAL_ROUNDING else ""
     ties = "no ties" if no_ties else "ties possible"
     decimals = shown_decimals(auc)
     if n_total is None:  # n_pos and n_neg given: one split
@@ -193,11 +202,11 @@ def check_auc_grain(
             Tier.FEASIBLE: f"With {grain}, a whole count over {s.n_values} gives an AUC that rounds to {auc.text}.",
             Tier.UNUSUAL_ROUNDING: (
                 f"With {grain}, no whole count over {s.n_values} gives an AUC that rounds to "
-                f"{auc.text}; one fits only if the AUC was truncated instead of rounded."
+                f"{auc.text}; one fits only if the AUC was {how}."
             ),
             Tier.INFEASIBLE: (
-                f"With {grain}, no whole count over {s.n_values} gives an AUC that rounds or "
-                f"truncates to {auc.text}."
+                f"With {grain}, no whole count over {s.n_values} gives an AUC of "
+                f"{auc.text} under {ANY_ROUNDING}."
             ),
         }[tier]
         return AucGrainResult(
@@ -218,7 +227,7 @@ def check_auc_grain(
 
     shown = tuple(
         f"n_pos = {s.n_pos}, n_neg = {s.n_neg}: grain 1/{s.n_values}, {nearest(s)}, {s.tier().name}"
-        + (" (prevalence fits only truncated)" if s.prevalence_truncated else "")
+        + (" (prevalence fits only truncated or rounded twice)" if s.prevalence_unusual else "")
         for s in tried
     )
     assert prevalence is not None
@@ -231,9 +240,9 @@ def check_auc_grain(
         Tier.FEASIBLE: f"Of the {sizes}, one or more gives an AUC that rounds to {auc.text}.",
         Tier.UNUSUAL_ROUNDING: (
             f"Of the {sizes}, none gives an AUC that rounds to {auc.text} with the prevalence "
-            "rounded too; one fits only if a value was truncated instead of rounded."
+            f"rounded too; one fits only if a value was {how}."
         ),
-        Tier.INFEASIBLE: f"Of the {sizes}, none gives an AUC that rounds or truncates to {auc.text}.",
+        Tier.INFEASIBLE: f"Of the {sizes}, none gives an AUC of {auc.text} under {ANY_ROUNDING}.",
     }[tier]
     return AucGrainResult(
         tier=tier,

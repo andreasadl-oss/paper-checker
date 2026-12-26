@@ -14,7 +14,7 @@ errors (both its two- and its one-tailed run, `pZeroError = FALSE`, as for
 the error verdicts). Every statcheck decision error without our note must
 be explained by one of these categories, each counted:
 
-- `reading fits`: some reading fits the reported p (rounded or truncated),
+- `reading fits`: some reading fits the reported p (rounded, once or twice, or truncated),
   so the p is not part of a flag (e.g. it fits one-sided, which statcheck's
   two-tailed run does not try);
 - `straddles alpha`: the reported claim itself straddles alpha ("= .05" is

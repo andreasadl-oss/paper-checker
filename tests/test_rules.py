@@ -257,6 +257,15 @@ def test_a_denominator_printed_with_the_count_is_accepted():
         "Asthma/1": "feasible", "Fever/1": "infeasible"}
 
 
+def test_categories_left_out_of_the_others_total_may_be_rounded_twice():
+    # 61 + 4 + 85 = 150, but 61/65 = 93.846 -> 93.85 -> 93.9 and 4/65 = 6.2:
+    # the 85 are left out of the 65, so 150 is not what each is a share of.
+    rows = [*OTHERS, ("Result",), ("- Positive", ["61 (93.9)"]), ("- Negative", ["4 (6.2)"]), ("- Pending", ["85 (56.7)"])]
+    got = declared(CASES, rows)
+    assert all(d.rule != "n-percent-complete" for d in got.values() if d)
+    assert outcomes(CASES, rows)["Positive/1"] == "unusual_rounding"
+
+
 # --- Small percentages printed without a sign -------------------------------------------------
 #
 # Under "n (%)" a bare value below 1 could be a proportion (#66). The count
@@ -277,6 +286,12 @@ def test_a_denominator_printed_with_the_count_is_accepted():
 ])
 def test_a_small_percentage_is_read_as_one_if_only_that_is_possible(cell, outcome):
     assert outcomes(CASES, [*OTHERS, ("Rare", [cell])])["Rare/1"] == outcome
+
+
+def test_a_small_value_that_may_be_a_proportion_rounded_twice_is_not_read_as_a_percentage():
+    # 5/1,087 = 0.46%, but 5/11 = .45455 -> .455 -> .46 too (5/10 = .50).
+    rows = [("Fever", ["480 (40.0)"]), ("Cough", ["600 (50.0)"]), ("Rare", ["5 (0.46)"])]
+    assert outcomes(["Cases (n = 1200), n (%)"], rows)["Rare/1"] == "input-error"
 
 
 def test_a_small_percentage_may_be_of_the_row_total_or_the_whole_sample():

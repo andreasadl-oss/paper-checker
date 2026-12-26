@@ -10,11 +10,11 @@ score, or a single item, items = 1.)
 A printed mean stands for the closed interval it could have been rounded
 from, so exact halves are accepted whichever way they were rounded. The
 mean is possible if some whole number k has k/N in that interval; it fits
-only if truncated (tier 2) if k/N lies in the truncation interval and in
-no conventional one. When the grain 1/N is no coarser than one unit of the
-printed precision, every printed mean is possible and GRIM can test
-nothing: NOT_CHECKABLE, so that such a mean is never mistaken for a pass
-(docs/adr/0012).
+only if truncated or rounded twice (tier 2) if k/N lies in that wider
+interval (`Reported.unusual`) and in no conventional one. When the grain 1/N is
+no coarser than one unit of the printed precision, every printed mean is
+possible and GRIM can test nothing: NOT_CHECKABLE, so that such a mean is never
+mistaken for a pass (docs/adr/0012).
 
 GRIM is valid only for integer data. Age, BMI and lab values are not, and
 on them GRIM flags honest means, so the check runs only when the user
@@ -31,7 +31,7 @@ from dtacheck.checks._grim import PrintedGrain
 from dtacheck.display import ratio_text, shown_decimals
 from dtacheck.errors import InputError, whole_number
 from dtacheck.registry import REGISTRY
-from dtacheck.reported import Reported, decimal_text
+from dtacheck.reported import ANY_ROUNDING, Reported, decimal_text, unusual_text
 from dtacheck.result import CheckResult, Tier
 
 __all__ = ["GrimResult", "check_grim"]
@@ -61,8 +61,8 @@ def check_grim(*, mean: Reported, n: int, items: int = 1, integer_data: bool = F
     BMI or lab values.
 
     INFEASIBLE if no whole-number sum gives a mean that rounds to the
-    printed one, even if truncated; UNUSUAL_ROUNDING if one fits only when
-    truncated; NOT_CHECKABLE without the declaration, or when n * items is
+    printed one, even if truncated or rounded twice; UNUSUAL_ROUNDING if one
+    fits only that way; NOT_CHECKABLE without the declaration, or when n * items is
     so large that every printed mean is possible. n or items below 1, or a
     mean printed as a percentage, are input errors.
 
@@ -90,6 +90,7 @@ def check_grim(*, mean: Reported, n: int, items: int = 1, integer_data: bool = F
     printed = PrintedGrain.of(mean)
     fit = printed.fit(n_values)
     grain = f"n × items = {n} × {items} = {n_values}" if items > 1 else f"n = {n}"
+    how = unusual_text(lambda reading: bool(printed.fitting(reading(mean), n_values)))
     explanation = {
         Tier.NOT_CHECKABLE: (
             f"With {grain}, means step by 1/{n_values}, no coarser than the printed "
@@ -99,9 +100,9 @@ def check_grim(*, mean: Reported, n: int, items: int = 1, integer_data: bool = F
         Tier.FEASIBLE: f"With {grain}, a whole-number sum gives a mean that rounds to {mean.text}.",
         Tier.UNUSUAL_ROUNDING: (
             f"With {grain}, no whole-number sum gives a mean that rounds to {mean.text}; "
-            "one fits only if the mean was truncated instead of rounded."
+            f"one fits only if the mean was {how}."
         ),
-        Tier.INFEASIBLE: f"With {grain}, no whole-number sum gives a mean that rounds or truncates to {mean.text}.",
+        Tier.INFEASIBLE: f"With {grain}, no whole-number sum gives a mean of {mean.text} under {ANY_ROUNDING}.",
     }[fit.tier]
     decimals = shown_decimals(mean)
     return GrimResult(

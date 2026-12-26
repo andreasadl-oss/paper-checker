@@ -14,8 +14,8 @@ they were rounded). A count k out of n fits if k/n is in that interval:
 
     ceil((v - u/2) * n) <= floor((v + u/2) * n).
 
-A count fits only if truncated (tier 2) if k/n lies in [v, v + u) and no
-count is in the closed interval. If n * u >= 1, the grain 1/n is no
+A count fits only if truncated or rounded twice (tier 2) if k/n lies in
+[v - .55u, v + u) and no count is in the closed interval. If n * u >= 1, the grain 1/n is no
 coarser than the printed precision and every printed percentage is
 possible: nothing can fail (NOT_CHECKABLE, docs/adr/0012). With n unknown
 and a bound max_n, the same holds when max_n * u >= 1: n = ceil(1/u) is
@@ -58,13 +58,13 @@ def test_book_ballot_49_1_with_known_n():
     r = pct("49.1%", n=161)
     assert r.tier is Tier.FEASIBLE
     assert r.counts == ("79/161 ≈ 49.068%",)
-    assert r.counts_if_truncated == ()
+    assert r.counts_if_unusual == ()
     assert r.inputs_tested == ("percentage", "n")
     assert pct("49.1%", n=159).tier is Tier.FEASIBLE
     for n in (160, 158, 157, 156):
         r = pct("49.1%", n=n)
         assert r.tier is Tier.INFEASIBLE, n
-        assert r.counts == r.counts_if_truncated == ()
+        assert r.counts == r.counts_if_unusual == ()
     # 78/160 = 48.75%, 79/160 = 49.375%: either side of 49.1%.
     r = pct("49.1%", n=160)
     assert (r.nearest_below, r.nearest_above) == ("78/160 = 48.75%", "79/160 = 49.375%")
@@ -106,17 +106,18 @@ def test_book_ballot_no_common_n():
     assert common == set()
 
 
-# The book does not list the n that fit only if a percentage was
-# truncated. For 49.1%, n = 59: [.4905, .4915] * 59 = [28.9395, 28.9985]:
+# The book does not list the n that fit only if a percentage was truncated
+# or rounded twice. For 49.1%, n = 59: [.4905, .4915] * 59 = [28.9395, 28.9985]:
 # none; truncated [.491, .492) * 59 = [28.969, 29.028) holds 29:
-# 29/59 = .491525, which rounds to 49.2% but truncates to 49.1%.
+# 29/59 = .491525, which rounds to 49.2% but truncates to 49.1%. Rounded twice
+# reaches [.49045, .49155], which here adds 29/59 and 58/118 again and no n.
 def test_ns_that_fit_only_if_truncated_are_listed_apart():
     r = pct("49.1%", max_n=161)
-    assert r.ns_if_truncated == (59, 61, 118, 120, 122, 124)
+    assert r.ns_if_unusual == (59, 61, 118, 120, 122, 124)
     r = pct("49.1%", n=59)
     assert r.tier is Tier.UNUSUAL_ROUNDING
     assert r.counts == ()
-    assert r.counts_if_truncated == ("29/59 ≈ 49.153%",)
+    assert r.counts_if_unusual == ("29/59 ≈ 49.153%",)
 
 
 # --- Unknown n: infeasible and unusual-rounding searches ---------------------------
@@ -127,7 +128,7 @@ def test_ns_that_fit_only_if_truncated_are_listed_apart():
 def test_unknown_n_with_nothing_up_to_the_bound_is_infeasible():
     r = pct("49.1%", max_n=52)
     assert r.tier is Tier.INFEASIBLE
-    assert r.ns == r.ns_if_truncated == ()
+    assert r.ns == r.ns_if_unusual == ()
     assert "52" in r.explanation
 
 
@@ -139,7 +140,7 @@ def test_unknown_n_that_fits_only_if_truncated_is_unusual_rounding():
     r = pct("1.0%", max_n=95)
     assert r.tier is Tier.UNUSUAL_ROUNDING
     assert r.ns == ()
-    assert r.ns_if_truncated == (91, 92, 93, 94, 95)
+    assert r.ns_if_unusual == (91, 92, 93, 94, 95)
     r = pct("1.0%", max_n=96)
     assert r.tier is Tier.FEASIBLE
     assert r.ns == (96,)

@@ -30,7 +30,7 @@ from typing import Callable, Iterable, Iterator
 
 from dtacheck.errors import InputError, whole_number
 from dtacheck.registry import REGISTRY
-from dtacheck.reported import Reported
+from dtacheck.reported import ANY_ROUNDING, Reading, Reported, unusual_text
 from dtacheck.result import CheckResult, Tier
 
 __all__ = [
@@ -75,10 +75,10 @@ METRICS: dict[str, Callable[[Table], Fraction | None]] = {
 _MAX_WITNESSES = 20
 
 
-def _accepts(rep: Reported, lenient: bool) -> Callable[[Fraction | None], bool]:
+def _accepts(rep: Reported, reading: Reading) -> Callable[[Fraction | None], bool]:
     # A metric undefined for a table (x is None) that the paper reports
     # anyway never fits.
-    interval = rep.rounded_or_truncated() if lenient else rep.conventional()
+    interval = reading(rep)
     return lambda x: x is not None and x in interval
 
 
@@ -193,20 +193,20 @@ def cell_conflicts(
 
 
 def fitting_tables(
-    n_pos: int, n_neg: int, reported: dict[str, Reported], lenient: bool,
+    n_pos: int, n_neg: int, reported: dict[str, Reported], reading: Reading,
     cells: dict[str, int] | None = None,
 ) -> Iterator[Table]:
     """Every table with these group sizes that reproduces every reported
-    value (`lenient`: rounded or truncated) and has the printed `cells`,
+    value (each read by `reading`) and has the printed `cells`,
     uncapped, by TP and then TN. `check_two_by_two` keeps only the first
     few as witnesses; checks built on it (a cutoff table) need them all.
     Costs about n_pos steps plus one per table."""
     n = n_pos + n_neg
-    return _tables(_conditions(n, n_pos, reported, lenient, cells or {}), n)
+    return _tables(_conditions(n, n_pos, reported, reading, cells or {}), n)
 
 
 def _search(
-    sizes: list[tuple[int, int]], reported: dict[str, Reported], lenient: bool,
+    sizes: list[tuple[int, int]], reported: dict[str, Reported], reading: Reading,
     cells: dict[str, int] | None = None,
 ) -> tuple[list[Table], int]:
     """The first few fitting tables and how many there are (counted
@@ -214,7 +214,7 @@ def _search(
     if not sizes:
         return [], 0
     n = sum(sizes[0])
-    conditions = _conditions(n, sizes[0][0] if len(sizes) == 1 else None, reported, lenient, cells or {})
+    conditions = _conditions(n, sizes[0][0] if len(sizes) == 1 else None, reported, reading, cells or {})
     count = _count(conditions, n)
     return (list(islice(_tables(conditions, n), _MAX_WITNESSES)) if count else []), count
 
@@ -254,7 +254,7 @@ def _sum_of(cells: Iterable[int], weight: int = 1) -> list[int]:
 
 
 def _conditions(
-    n: int, n_pos: int | None, reported: dict[str, Reported], lenient: bool, cells: dict[str, int]
+    n: int, n_pos: int | None, reported: dict[str, Reported], reading: Reading, cells: dict[str, int]
 ) -> list[_Linear]:
     """The linear conditions on the cells, besides their sum being n."""
     out: list[_Linear] = [(tuple(1 if i == c else 0 for i in range(4)), 0) for c in range(4)]
@@ -268,7 +268,7 @@ def _conditions(
     for name, value in cells.items():
         equal(_sum_of((CELLS.index(name),)), value)
     for name, rep in reported.items():
-        interval = rep.rounded_or_truncated() if lenient else rep.conventional()
+        interval = reading(rep)
         num, den = _PARTS[name]
         a, d = _sum_of(num), _sum_of(den)
         out.append((tuple(d), 1))  # the metric is defined: d >= 1
@@ -617,7 +617,7 @@ def check_two_by_two(
             explanation="No metric was reported, so there is nothing to test the sample sizes against.",
         )
 
-    witnesses, count = _search(sizes, reported, lenient=False, cells=cells)
+    witnesses, count = _search(sizes, reported, reading=Reported.conventional, cells=cells)
     if count:
         if not reported:
             return result(
@@ -630,12 +630,13 @@ def check_two_by_two(
             f"{count} whole-number 2x2 table(s) reproduce every reported value "
             f"under conventional rounding{with_cells}.",
         )
-    witnesses, count = _search(sizes, reported, lenient=True, cells=cells)
+    witnesses, count = _search(sizes, reported, reading=Reported.unusual, cells=cells)
     if count:
+        how = unusual_text(lambda reading: _search(sizes, reported, reading, cells)[1] > 0)
         return result(
             Tier.UNUSUAL_ROUNDING, witnesses, count,
             "No table fits under conventional rounding; "
-            f"{count} table(s) fit if some value was truncated instead of rounded.",
+            f"{count} table(s) fit if some value was {how}.",
         )
     undefined = _undefined(sizes, names)
     if not sizes:
@@ -649,11 +650,11 @@ def check_two_by_two(
         given = ", ".join(f"{c.upper()} = {v}" for c, v in cells.items())
         why = (
             f"No whole-number 2x2 table with the printed cells ({given}) reproduces every reported value, "
-            "under conventional rounding or truncation."
+            f"under {ANY_ROUNDING}."
         )
     else:
         why = (
             "No whole-number 2x2 table reproduces every reported value, "
-            "under conventional rounding or truncation."
+            f"under {ANY_ROUNDING}."
         )
     return result(Tier.INFEASIBLE, [], 0, why)
