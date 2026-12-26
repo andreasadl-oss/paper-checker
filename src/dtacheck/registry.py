@@ -228,9 +228,10 @@ _SPECS = (
                 "the CI method the paper names; without it nothing can be flagged. wald: also asymptotic, normal "
                 "approximation, simple; wilson: score, Prism's Wilson/Brown, R's prop.test; clopper-pearson: named so; "
                 "exact: a paper that says only exact or exact binomial (Clopper-Pearson, mid-p or Blaker, Minitab's "
-                "default); jeffreys: Jeffreys' prior, quantiles or highest density; mid-p: mid-P exact; likelihood-ratio: profile likelihood; agresti-coull: adjusted "
-                "Wald, GraphPad's and OpenEpi's modified Wald, plus four; logit; other: any method not listed "
-                "(bootstrap, Bayesian, GEE, ...), which is not checked",
+                "default); jeffreys: Jeffreys' prior, quantiles or highest density; mid-p: mid-P exact; "
+                "likelihood-ratio: profile likelihood; agresti-coull: adjusted Wald, GraphPad's and OpenEpi's modified "
+                "Wald, plus four; logit; other: any method not listed (bootstrap, Bayesian, GEE, ...), which is not "
+                "checked",
                 choices=CI_METHODS,
             ),
             Input(

@@ -565,6 +565,21 @@ def test_a_large_search_keeps_the_evidence_short(given):
     assert "there may be more" in r.notes[-1].text and r.notes[-1].code == "fits-several-n"
 
 
+# The note does not depend on where the search stops. 94% to 99% with 98% of at
+# most 250 fits 50 smaller groups, but only if a value was truncated or rounded
+# twice. Rounded, the least is 118/121 = .9752 ([.975, .985]), then 119/122 =
+# .9754: Beta(118.5, 3.5) and Beta(119.5, 3.5) give .9353 to .9930 and .9358 to
+# .9930 (SciPy: beta.ppf), both 94% to 99%.
+@pytest.mark.parametrize("given", [{}, {"method": "jeffreys", "level_95": True, "one_result_per_patient": True}])
+def test_a_large_search_that_fits_several_n_says_so(given):
+    r = ci("sensitivity", "94%", "99%", n_total=250, sensitivity="98%", **given)
+    assert r.tier is (Tier.FEASIBLE if given else Tier.NOT_CHECKABLE)
+    assert len(r.counts) < 100
+    assert r.notes[-1].code == "fits-several-n"
+    if given:
+        assert "n_pos = 121, 122 (there may be more)" in r.notes[-1].text
+
+
 # --- Not checkable ---------------------------------------------------------------
 # Sensitivity 87% of 50 fits no table (43/50 = 86%, 44/50 = 88%; README
 # example): the 2x2 check flags it, so the CI is not flagged again.

@@ -66,8 +66,9 @@ exactly this count fits every other reported value, and no list of witness
 tables is ever cut short.
 
 **Large searches.** With only n_total, every group size is tried, and a coarse
-CI can fit hundreds of counts. Once `_ENOUGH` counts fit, a further one is looked at
-only if it could show that another variant fits; the tier is settled by then.
+CI can fit hundreds of counts. Once `_ENOUGH` counts fit, a further one is listed
+only if it shows that another variant fits, or fits better, or that a second
+group size fits as well as the best (`fits-several-n`).
 
 **Printed cells** (issue #44). TP, FP, FN and TN, where the paper prints
 them, go to the 2x2 check with the metrics, so only tables with exactly
@@ -562,16 +563,16 @@ def _some(items: list[str], separator: str = ", ") -> str:
     return separator.join(items) if more <= 1 else f"{separator.join(items[:_LISTED])} and {more} more"
 
 
-def _several_n(fits_by_n: list[tuple[int, Fit]], best: Fit, own_size: str, stopped: bool) -> tuple[Note, ...]:
+def _several_n(sizes: set[int], own_size: str, stopped: bool) -> tuple[Note, ...]:
     """A note when the CI fits, as well as it fits at all, counts out of
     more than one group size: a fit then says little about the paper."""
-    ns = sorted({n for n, f in fits_by_n if f is best is not Fit.NONE})
+    ns = sorted(sizes)
     if len(ns) < 2:
         return ()
-    sizes = _some([str(n) for n in ns]) if len(ns) > 2 * _LISTED else ", ".join(map(str, ns))
+    shown = _some([str(n) for n in ns]) if len(ns) > 2 * _LISTED else ", ".join(map(str, ns))
     return (Note(
         FITS_SEVERAL_N,
-        f"The CI fits with {own_size} = {sizes}{' (there may be more)' if stopped else ''}, so it says "
+        f"The CI fits with {own_size} = {shown}{' (there may be more)' if stopped else ''}, so it says "
         f"little about this table; enter {own_size} if the paper gives it.",
     ),)
 
@@ -754,7 +755,7 @@ def check_sens_spec_ci(
 
     counts: list[str] = []
     tried: list[MethodTried] = []
-    fits_by_n: list[tuple[int, Fit]] = []  # (group size, fit) of each interval tried
+    sizes_by_fit: dict[Fit, set[int]] = {fit: set() for fit in _FITS}  # group sizes of the intervals tried
     reached = np.zeros(len(variants), dtype=int)  # each variant's best fit so far, as an index of _FITS
     n_fitting = 0  # counts for which some variant fits
     stopped = False
@@ -773,24 +774,33 @@ def check_sens_spec_ci(
             ]
             return [(r, i) for r, i in found if i.fit is not Fit.NONE or not fitting_only]
 
-        if n_fitting >= _ENOUGH:
-            open_rows = rows[reached[rows] < len(_FITS) - 1]
-            if not any(_FITS.index(_worst(estimate_fit, i.fit)) > reached[r] for r, i in fits_of(open_rows)):
-                stopped = True
-                continue
+        def adds(fits: list[tuple[int, Fit]]) -> bool:
+            """Whether these fits (by row) are worth listing after `_ENOUGH`."""
+            best = max(reached)
+            sizes = sizes_by_fit[_FITS[best]]
+            second = len(sizes) == 1 and n not in sizes
+            return any(_FITS.index(fit) > reached[r] or (second and _FITS.index(fit) == best) for r, fit in fits)
+
         here = fits_of(rows)
         if not here:
+            continue
+        # The table is slow to fit, so first as if it fits rounded.
+        if n_fitting >= _ENOUGH and not adds([(r, _worst(estimate_fit, i.fit)) for r, i in here]):
+            stopped = True
             continue
         whole_table = table_fit(x, n)
         if whole_table is Fit.NONE:
             continue
+        fits = [_worst(whole_table, estimate_fit, i.fit) for _, i in here]
+        if n_fitting >= _ENOUGH and not adds([(r, fit) for (r, _), fit in zip(here, fits)]):
+            stopped = True
+            continue
         count = f"{x}/{n}"
         counts.append(count)
-        fits = [_worst(whole_table, estimate_fit, i.fit) for _, i in here]
         n_fitting += any(fit is not Fit.NONE for fit in fits)
         for (row, i), fit in zip(here, fits):
             tried.append(MethodTried(f"{i.variant}, {count}", f"{i.lower:.4f} to {i.upper:.4f}", fit))
-            fits_by_n.append((n, fit))
+            sizes_by_fit[fit].add(n)
             if fit is Fit.UNUSUAL:
                 unusual_fits.append((row, column))
             reached[row] = max(reached[row], _FITS.index(fit))
@@ -801,7 +811,7 @@ def check_sens_spec_ci(
     how = unusual_text(fits_read) if best_fit is Fit.UNUSUAL else ""
     fitted = list(dict.fromkeys(m for (m, _), r in zip(variants, reached) if r == max(reached)))
     matched = tuple(m.method for m in tried if m.fit is not Fit.NONE)
-    notes = _several_n(fits_by_n, best_fit, own_size, stopped)
+    notes = _several_n(sizes_by_fit[best_fit], own_size, stopped) if best_fit is not Fit.NONE else ()
     reported = f"{lower.text} to {upper.text}"
     if searched:
         scope = f" (every split of n_total = {n_total} was searched; only counts whose CI some method gives are listed)"
