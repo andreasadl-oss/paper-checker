@@ -38,8 +38,9 @@ n - 1 df. Where software differs, every variant is accepted under the name:
   exceeds .05: the smaller of P(X <= x) and P(X >= x), plus the largest
   opposite tail that is no larger. If those p leave a gap, its ends are used.
 - **jeffreys**: quantiles of Beta(x + 1/2, n - x + 1/2); with 0 at x = 0 and 1 at
-  x = n; and the modified form (0 at x <= 1, 1 at x >= n - 1, and
-  Clopper-Pearson's other limit at x = 0 and n).
+  x = n; the modified form (0 at x <= 1, 1 at x >= n - 1, and
+  Clopper-Pearson's other limit at x = 0 and n); and the 95% of highest
+  density (R's `binom` by default, as "bayes"), one-sided at x = 0 and n.
 - **mid-p**: Clopper-Pearson with half the probability of x itself.
 - **likelihood-ratio**: twice the log-likelihood difference is z².
 - **agresti-coull**: Wald on x + z²/2 out of n + z², or x + 2 out of n + 4.
@@ -200,30 +201,32 @@ def _clopper_pearson_one_sided(x: Array, n: Array) -> Array:
     return np.where(x == n, _tail_lower(x, n, _ALPHA), _clopper_pearson(x, n))
 
 
-def _first(reached: Callable[[Array], NDArray[np.bool_]], lo: Array, hi: Array) -> Array:
+def _first(reached: Callable[[Array], NDArray[np.bool_]], lo: Array, hi: Array, halvings: int = 40) -> Array:
     """The least p in [lo, hi] at which `reached`, which then stays true; by
-    halving, to about 1e-12 of hi - lo."""
-    for _ in range(40):
+    halving, to about 1e-12 of hi - lo (4e-9 with 28)."""
+    for _ in range(halvings):
         mid = (lo + hi) / 2
         there = reached(mid)
         lo, hi = np.where(there, lo, mid), np.where(there, mid, hi)
     return hi
 
 
-# Mid-p and Blaker limits lie between the p with P(X >= x) = α/2 and with α:
-# for mid-p, P(X > x) + P(X = x)/2 is at most P(X >= x) and at least half of
-# it; an acceptability is at least the smaller tail and at most twice it.
+def _tails(x: Array, n: Array) -> tuple[Array, Array]:
+    """Mid-p and Blaker limits lie between the p with P(X >= x) = α/2 and with α:
+    for mid-p, P(X > x) + P(X = x)/2 is at most P(X >= x) and at least half of
+    it; an acceptability is at least the smaller tail and at most twice it."""
+    return _tail_lower(x, n, _ALPHA / 2), _tail_lower(x, n, _ALPHA)
 
 
 def _mid_p(x: Array, n: Array) -> Array:
     def reached(p: Array) -> NDArray[np.bool_]:
         return (_at_least(x, n, p) + _at_least(x + 1, n, p)) / 2 >= _ALPHA / 2
 
-    return _first(reached, _tail_lower(x, n, _ALPHA / 2), _tail_lower(x, n, _ALPHA))
+    return _first(reached, *_tails(x, n))
 
 
 def _blaker(x: Array, n: Array) -> Array:
-    lo = _tail_lower(x, n, _ALPHA / 2)
+    lo, hi = _tails(x, n)
     # Lower tails P(X <= y) no larger than P(X >= x), at lo: the largest such y.
     y = np.asarray(special.bdtrik(_ALPHA / 2, n, np.where(x == 0, 0.5, lo)))
     y = np.where(np.isfinite(y), np.floor(y), -1.0)
@@ -238,11 +241,16 @@ def _blaker(x: Array, n: Array) -> Array:
         tail = _at_least(x, n, p)
         return (tail + _at_least(n - y, n, 1 - p) > _ALPHA) | (_at_least(n - y - 1, n, 1 - p) <= tail)
 
-    return np.where(x == 0, 0.0, _first(reached, lo, _tail_lower(x, n, _ALPHA)))
+    return np.where(x == 0, 0.0, _first(reached, lo, hi))
+
+
+def _beta_quantile(x: Array, n: Array, tail: float) -> Array:
+    """Of Jeffreys' posterior, Beta(x + 1/2, n - x + 1/2)."""
+    return np.asarray(special.betaincinv(x + 0.5, n - x + 0.5, tail))
 
 
 def _jeffreys(x: Array, n: Array) -> Array:
-    return np.asarray(special.betaincinv(x + 0.5, n - x + 0.5, _ALPHA / 2))
+    return _beta_quantile(x, n, _ALPHA / 2)
 
 
 def _jeffreys_ends(x: Array, n: Array) -> Array:
@@ -251,6 +259,28 @@ def _jeffreys_ends(x: Array, n: Array) -> Array:
 
 def _jeffreys_modified(x: Array, n: Array) -> Array:
     return np.where(x == n, _clopper_pearson(x, n), np.where(x <= 1, 0.0, _jeffreys(x, n)))
+
+
+def _log_density(x: Array, n: Array, p: Array | float) -> Array:
+    """Of Jeffreys' posterior, less its constant. For 0 < x < n it rises up to the
+    mode, (x - 1/2) / (n - 1), and then falls."""
+    return np.asarray(special.xlogy(x - 0.5, p) + special.xlog1py(n - x - 0.5, -p))
+
+
+def _jeffreys_highest_density(x: Array, n: Array) -> tuple[Array, Array]:
+    a, b = x + 0.5, n - x + 0.5
+
+    def upper(lower: Array) -> Array:
+        """The upper limit with 95% between the two."""
+        return np.asarray(special.betaincinv(a, b, np.minimum(1.0, special.betainc(a, b, lower) + 1 - _ALPHA)))
+
+    # As the lower limit rises, so does the upper one. The density rises at the
+    # lower and falls at the upper until they are equal. At x = 0 it only falls, so
+    # the α is all above; at x = n it only rises, so all of it is below.
+    most = _beta_quantile(x, n, _ALPHA)
+    lower = _first(lambda p: _log_density(x, n, p) >= _log_density(x, n, upper(p)), np.zeros_like(most), most, halvings=28)
+    lower = np.where(x == 0, 0.0, np.where(x == n, most, lower))
+    return lower, np.where(x == n, 1.0, upper(lower))
 
 
 def _likelihood_ratio(x: Array, n: Array) -> Array:
@@ -297,18 +327,60 @@ def _logit_adjusted(x: Array, n: Array) -> Array:
     return np.where(ends, _logit(x + 0.5, n + 1), _logit(x, n))
 
 
+_Span = tuple[float, float]
+
+
+def _span(reported: Reported, slack: float) -> _Span:
+    """Where a limit could fit the printed one: for a quick first pass, wider
+    than any reading of it (by the width of the widest)."""
+    claimed = reported.unusual()
+    width = float(claimed.hi - claimed.lo) + slack
+    return float(claimed.lo) - width, float(claimed.hi) + width
+
+
+def _within(limits: Array, span: _Span) -> NDArray[np.bool_]:
+    return (limits >= span[0]) & (limits <= span[1])
+
+
+# Counts for which a variant's limits could lie in the spans of the lower and upper one.
+_Near = Callable[[Array, Array, _Span, _Span], NDArray[np.bool_]]
+
+
+def _tails_near(x: Array, n: Array, lower: _Span, upper: _Span) -> NDArray[np.bool_]:
+    """For limits between those of `_tails`."""
+    lo, hi = _tails(x, n)
+    lo_mirrored, hi_mirrored = _tails(n - x, n)
+    return (hi >= lower[0]) & (lo <= lower[1]) & (1 - lo_mirrored >= upper[0]) & (1 - hi_mirrored <= upper[1])
+
+
+def _highest_density_near(x: Array, n: Array, lower: _Span, upper: _Span) -> NDArray[np.bool_]:
+    """For `_jeffreys_highest_density`: some limits in the spans have 95%
+    between them, and some have equal densities."""
+    (l0, l1), (u0, u1) = (np.clip(span, 0.0, 1.0) for span in (lower, upper))
+
+    def between(p: float, q: float) -> Array:
+        return np.asarray(special.betainc(x + 0.5, n - x + 0.5, q) - special.betainc(x + 0.5, n - x + 0.5, p))
+
+    mode = (x - 0.5) / np.maximum(n - 1, 1)
+    lower_density = _log_density(x, n, l0), np.where(l1 < mode, _log_density(x, n, l1), np.inf)
+    upper_density = _log_density(x, n, u1), np.where(u0 > mode, _log_density(x, n, u0), np.inf)
+    equal = (lower_density[0] <= upper_density[1]) & (upper_density[0] <= lower_density[1])
+    ends = (x == 0) | (x == n)
+    return (between(l0, u1) >= 1 - _ALPHA) & (between(l1, u0) <= 1 - _ALPHA) & (equal | ends)
+
+
 @dataclass(frozen=True)
 class _Variant:
     """One way of computing an interval. `outwards` and `inwards` are how
     far from the exact limit software may leave a limit it searches for.
-    `within_tails` says that both limits lie where the opposite tail is α/2
-    to α, which is quick to test, unlike the limits themselves."""
+    `near` is a quick test of whether the limits could fit the printed ones,
+    for limits that are slow to find."""
 
     name: str
     limits: Limits
     outwards: float = 0.0
     inwards: float = 0.0
-    within_tails: bool = False
+    near: _Near | None = None
 
 
 _NOT_LIMITED = ", not limited to 0 to 1"
@@ -342,12 +414,13 @@ _COMPUTED: dict[str, tuple[_Variant, ...]] = {
         _Variant("Clopper-Pearson", _mirrored(_clopper_pearson)),
         _Variant("Clopper-Pearson, one-sided at x = 0 or n", _mirrored(_clopper_pearson_one_sided)),
     ),
-    "Mid-p": (_Variant("Mid-p", _mirrored(_mid_p), outwards=_UNIROOT, inwards=5e-4, within_tails=True),),
-    "Blaker": (_Variant("Blaker", _mirrored(_blaker), outwards=1e-5, within_tails=True),),
+    "Mid-p": (_Variant("Mid-p", _mirrored(_mid_p), outwards=_UNIROOT, inwards=5e-4, near=_tails_near),),
+    "Blaker": (_Variant("Blaker", _mirrored(_blaker), outwards=1e-5, near=_tails_near),),
     "Jeffreys": (
         _Variant("Jeffreys", _mirrored(_jeffreys)),
         _Variant("Jeffreys, 0 at x = 0 and 1 at x = n", _mirrored(_jeffreys_ends)),
         _Variant("Jeffreys, modified near the ends", _mirrored(_jeffreys_modified)),
+        _Variant("Jeffreys, highest density", _jeffreys_highest_density, near=_highest_density_near),
     ),
     "likelihood ratio": (
         _Variant("Likelihood ratio", _mirrored(_likelihood_ratio), outwards=_UNIROOT, inwards=_UNIROOT),
@@ -410,28 +483,6 @@ class _Interval:
     fit: Fit
 
 
-def _near(limits: Array, slack: float, reported: Reported) -> NDArray[np.bool_]:
-    """Limits that could fit the printed one: a quick first pass, wider than
-    any reading of it (by the width of the widest)."""
-    claimed = reported.unusual()
-    width = float(claimed.hi - claimed.lo)
-    return (limits >= float(claimed.lo) - width - slack) & (limits <= float(claimed.hi) + width + slack)
-
-
-def _tails_near(xs: Array, ns: Array, slack: float, lower: Reported, upper: Reported) -> NDArray[np.bool_]:
-    """Counts for which a limit with an opposite tail of α/2 to α could fit
-    each printed limit (`_Variant.within_tails`)."""
-
-    def meets_claim(lo: Array, hi: Array, reported: Reported) -> NDArray[np.bool_]:
-        claimed = reported.unusual()
-        width = float(claimed.hi - claimed.lo) + slack
-        return (hi >= float(claimed.lo) - width) & (lo <= float(claimed.hi) + width)
-
-    return meets_claim(_tail_lower(xs, ns, _ALPHA / 2), _tail_lower(xs, ns, _ALPHA), lower) & meets_claim(
-        1 - _tail_lower(ns - xs, ns, _ALPHA), 1 - _tail_lower(ns - xs, ns, _ALPHA / 2), upper
-    )
-
-
 def _limits(
     variants: list[tuple[str, _Variant]], counts: list[tuple[int, int]], lower: Reported, upper: Reported,
     fitting_only: bool,
@@ -446,13 +497,13 @@ def _limits(
     for i, (method, v) in enumerate(variants):
         slack = max(v.outwards, v.inwards)
         cols = np.arange(len(counts))
-        if fitting_only and v.within_tails:
-            cols = np.flatnonzero(_tails_near(xs, ns, slack, lower, upper))
+        if fitting_only and v.near:
+            cols = np.flatnonzero(v.near(xs, ns, _span(lower, slack), _span(upper, slack)))
         with np.errstate(divide="ignore", invalid="ignore"):
             lo, hi = v.limits(xs[cols], ns[cols])
         keep = np.isfinite(lo) & np.isfinite(hi)
         if fitting_only:
-            keep &= _near(lo, slack, lower) & _near(hi, slack, upper)
+            keep &= _within(lo, _span(lower, slack)) & _within(hi, _span(upper, slack))
         for j in range(i):
             if variants[j][0] == method:
                 keep &= (lo != lows[j, cols]) | (hi != highs[j, cols])

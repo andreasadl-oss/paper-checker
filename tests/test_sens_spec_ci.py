@@ -26,7 +26,8 @@ quantile of t with n - 1 df (t(49) = 2.009575), α = .05:
     Clopper-Pearson: the lower limit solves P(X >= x) = α/2, the upper
                      P(X <= x) = α/2; 0 if x = 0, 1 if x = n
     Mid-p:           the same with half of P(X = x): P(X > x) + P(X = x)/2 = α/2
-    Jeffreys:        the α/2 and 1 - α/2 quantiles of Beta(x + 1/2, n - x + 1/2)
+    Jeffreys:        the α/2 and 1 - α/2 quantiles of Beta(x + 1/2, n - x + 1/2);
+                     or its 95% of highest density
     Likelihood ratio: the p0 with 2 (ln L(p) - ln L(p0)) = z^2
     Agresti-Coull:   Wald on x + z^2/2 out of n + z^2, or on x + 2 out of n + 4
     Logit:           expit(ln(x / (n - x)) ± z sqrt(n / (x(n - x))))
@@ -241,6 +242,28 @@ def test_jeffreys_modified_next_to_the_end():
     r = declared("jeffreys", "sensitivity", "78.9%", "100.0%", n_pos=20, n_neg=20, sensitivity="95%")
     assert r.tier is Tier.FEASIBLE
     assert r.matched == ("Jeffreys, modified near the ends, 19/20",)
+
+
+# R's binom.confint(methods = "bayes") takes the 95% of highest density of the
+# same Beta: equal densities at both limits, 95% between them.
+#   0/20: the density of Beta(.5, 20.5) only falls, so 0 to its .95 quantile,
+#     .090476 (SciPy: beta.ppf(.95, .5, 20.5)): not .975, as the 5% is all on one side. 20/20
+#     mirrors it: .909524 to 1.
+#   45/50: .806933 to .968113. The density of Beta(45.5, 5.5) goes as p^44.5 (1 -
+#     p)^4.5: 44.5 ln .806933 + 4.5 ln .193067 = -9.545878 - 7.401241 =
+#     -16.947119, and 44.5 ln .968113 + 4.5 ln .031887 = -1.442075 -
+#     15.505043 = -16.947119. Below them lie .039443 and .989443 (SciPy: beta.cdf), so
+#     .95 between. The quantiles are .794645 to .960806 (above).
+@pytest.mark.parametrize("n_pos, estimate, lower, upper, count", [
+    (20, "0%", "0.0%", "9.0%", "0/20"),
+    (20, "0%", "0.00%", "9.05%", "0/20"),
+    (20, "100%", "91.0%", "100.0%", "20/20"),
+    (50, "90%", "80.7%", "96.8%", "45/50"),
+])
+def test_jeffreys_highest_density(n_pos, estimate, lower, upper, count):
+    r = declared("jeffreys", "sensitivity", lower, upper, n_pos=n_pos, n_neg=20, sensitivity=estimate)
+    assert r.tier is Tier.FEASIBLE
+    assert r.matched == (f"Jeffreys, highest density, {count}",)
 
 
 # --- Mid-p, likelihood ratio, logit away from the ends -------------------------------------
@@ -684,6 +707,15 @@ def _jeffreys(x, n, ends):
     return low, high
 
 
+def _jeffreys_highest_density(x, n):
+    """The shortest interval with 95% of the Beta."""
+    beta = stats.beta(x + .5, n - x + .5)
+    if x in (0, n):
+        return (0.0, beta.ppf(.95)) if x == 0 else (beta.ppf(.05), 1.0)
+    below = brentq(lambda t: beta.logpdf(beta.ppf(t)) - beta.logpdf(beta.ppf(t + .95)), 1e-13, .05 - 1e-13, xtol=1e-14)
+    return beta.ppf(below), beta.ppf(below + .95)
+
+
 def _likelihood_ratio(x, n, xtol=1e-13):
     def lower(x, n):
         if x == 0:
@@ -719,6 +751,7 @@ HONEST = [
     ("exact", _mid_p),
     ("exact", _blaker),
     *(("jeffreys", lambda x, n, e=ends: _jeffreys(x, n, e)) for ends in ("plain", "replaced", "modified")),
+    ("jeffreys", _jeffreys_highest_density),
     ("mid-p", _mid_p),
     ("mid-p", lambda x, n: _mid_p(x, n, xtol=1.22e-4)),
     ("mid-p", _mid_p_grid),
