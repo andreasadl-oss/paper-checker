@@ -443,7 +443,9 @@ naming which) or none does (`fits-no-computed-method`): a reason to look up
 what the paper used, not an error. The pipeline does not read these facts from papers yet
 (issue #75), so there every CI is NOT_CHECKABLE. When only n_total is given and the CI fits counts
 out of more than one group size, the result keeps its tier and carries the
-note `fits-several-n`, naming those sizes. If no table fits the metrics at all, the CI is NOT_CHECKABLE and the
+note `fits-several-n`, naming those sizes. If far too many group sizes are
+possible (n_total above about 3,600 for a metric in whole percent, with no
+prevalence), nothing is tried: NOT_CHECKABLE with the note `search-too-large`. If no table fits the metrics at all, the CI is NOT_CHECKABLE and the
 flag belongs to `two-by-two`.
 
 An AUC (`auc-grain`) is entered as printed, with n_pos and n_neg, or
@@ -579,7 +581,8 @@ prints under that name: Pearson's, the likelihood ratio (G²) and N−1
 (MedCalc's; also Mantel–Haenszel); for a 2×2 table also Yates-corrected,
 corrected Mantel–Haenszel, the unpooled z² of two proportions, and Fisher's
 exact test and its mid-p, each two- and one-sided; for a larger table also
-the trend and linear-by-linear χ² with scores 1 to k, and Fisher's test. It
+the trend and linear-by-linear χ² with scores 1 to k (unless you enter
+`chi-squared`, below), and Fisher's test. It
 is flagged only if none reproduces the reported χ² or p.
 A printed χ² says itself that it is a chi-squared test. A p printed without
 one may come from another test, such as an adjusted model, so it is tested only
@@ -593,7 +596,8 @@ Left out, a p alone is NOT_CHECKABLE with the note `test-not-named`, and also
 an error. The pipeline does not read test names, so there every p alone is
 in that category. On a table larger than 2×2, a χ² that no test gives but a
 trend test with other scores could is NOT_CHECKABLE with the note
-`may-be-trend`, unless you enter `chi-squared`.
+`may-be-trend`, unless you enter `chi-squared`. So is a χ² that fits with a p
+of 1 df, if a trend test with scores in the table's order could give both.
 The χ² and the p are matched separately, since software prints every test in
 one table and a paper may copy from two rows. For a larger table Fisher's
 test (which has no sides there) is exact, as R's `fisher.test`: every table

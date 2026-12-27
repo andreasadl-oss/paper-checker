@@ -87,6 +87,12 @@ misfitting χ² up to that bound is NOT_CHECKABLE with the note `may-be-trend`,
 provided that the p beside it, if any, is that χ²'s own tail with the df of
 such a test (1, r - 1 or c - 1, below (r - 1)(c - 1)), or half of it.
 A χ² above the bound, or with another p, is flagged.
+If the χ² does fit and only the p does not, a trend test must give exactly
+that χ². In a table with two rows (or columns) some scores always do, but
+they need not follow the order of the table: for 37%, 62% and 50% they rank
+the middle group highest. So there the bound is the largest χ² with scores
+in the table's order (`_ordered_trend_bound`), which such a χ² exceeds unless
+the shares rise or fall throughout.
 
 **χ² and p are matched separately.** Software prints every test in one
 table, and a paper may copy the χ² from one row and the p from another;
@@ -184,7 +190,7 @@ FITS_NO_COMPUTED = Note(
 )
 MAY_BE_TREND = Note(
     "may-be-trend",
-    "no test computed here gives the reported values, but a test for trend with other scores than 1 to k, or a "
+    "no test computed here gives all the reported values, but a test for trend with other scores than 1 to k, or a "
     "Kruskal-Wallis test, could: look up which test the paper used. If it is an ordinary chi-squared test, "
     "enter it as chi-squared, and the values are tested",
 )
@@ -277,6 +283,27 @@ def _trend_bound(table: tuple[tuple[int, ...], ...]) -> float:
     return float(n * np.linalg.svd((counts - outer / n) / np.sqrt(outer), compute_uv=False)[0] ** 2)
 
 
+def _ordered_trend_bound(table: tuple[tuple[int, ...], ...]) -> float:
+    """`_trend_bound` for scores that rise or fall along the table. With two
+    rows the best such scores are the columns' shares, neighbours pooled
+    until they are in order (isotonic regression), so it is Pearson's X² of
+    the pooled table. Larger tables: `_trend_bound`, which is never lower."""
+    if len(table) > 2 and len(table[0]) > 2:
+        return _trend_bound(table)
+    columns = list(zip(*table)) if len(table) == 2 else list(table)
+
+    def pooled(columns: Sequence[tuple[int, ...]]) -> Fraction:
+        pools: list[tuple[int, int]] = []
+        for a, b in columns:
+            while pools and pools[-1][0] * (a + b) > a * sum(pools[-1]):  # a larger share before a smaller one
+                before = pools.pop()
+                a, b = a + before[0], b + before[1]
+            pools.append((a, b))
+        return _pearson(tuple(pools))
+
+    return float(max(pooled(columns), pooled(columns[::-1])))
+
+
 def _statistics(table: tuple[tuple[int, ...], ...]) -> dict[str, tuple[float, int]]:
     """Every statistic tried for this table, with its df."""
     n = sum(map(sum, table))
@@ -366,11 +393,12 @@ def _p_methods(
     return found, True
 
 
-def _may_be_trend(table: tuple[tuple[int, ...], ...], chi2: Reported, p: ReportedP | None) -> bool:
-    """Whether a trend test with some scores, or a Kruskal-Wallis test, could
-    give this χ² on an r×c table, and this p with it: its tail with the df of
-    such a test, or half of that (one-sided)."""
-    bound = _trend_bound(table)
+def _may_be_trend(
+    table: tuple[tuple[int, ...], ...], bound: float, chi2: Reported, p: ReportedP | None
+) -> bool:
+    """Whether a trend test, or a Kruskal-Wallis test, whose χ² is at most
+    `bound` could give this χ² on an r×c table, and this p with it: its tail
+    with the df of such a test, or half of that (one-sided)."""
     printed = chi2.unusual()
     if not meets(Range(0.0, bound), printed):
         return False
@@ -508,6 +536,8 @@ def check_chi_squared(
         )
 
     statistics = _statistics(counts)
+    if test == CHI_SQUARED:  # an ordinary one: a trend test is `other`
+        statistics = {name: s for name, s in statistics.items() if name not in (TREND_N, TREND_N_1)}
     comparisons: dict[str, Comparison] = {}
     if chi2 is not None:
         comparisons["chi2"] = compare(chi2, {name: _point(x2) for name, (x2, _) in statistics.items()})
@@ -554,18 +584,21 @@ def check_chi_squared(
     comparison = _combined(comparisons)
     notes: tuple[Note, ...] = (P_SET_ASIDE,) if set_aside else ()
     ordinary = two_by_two or test == CHI_SQUARED
-    if comparison.tier is Tier.INFEASIBLE and not ordinary and chi2 is not None and _may_be_trend(counts, chi2, p):
-        return not_checkable(
-            f"No test computed here gives {comparison.reported} (recomputed: {comparison.recomputed}), but no test "
-            "name was entered that rules out a test for trend, whose χ² depends on its scores and is at most "
-            f"{_trend_bound(counts):.2f} on this table. So nothing is tested.",
-            (*notes, MAY_BE_TREND), comparison,
-        )
-
-    tested = tuple(comparisons)
     failed = " and ".join(
         "χ²" if name == "chi2" else name for name, c in comparisons.items() if c.tier is Tier.INFEASIBLE
     )
+    if comparison.tier is Tier.INFEASIBLE and not ordinary and chi2 is not None:
+        misfit = comparisons["chi2"].tier is Tier.INFEASIBLE
+        bound = _trend_bound(counts) if misfit else _ordered_trend_bound(counts)
+        if _may_be_trend(counts, bound, chi2, p):
+            return not_checkable(
+                f"No test computed here gives the {failed} of {comparison.reported} (recomputed: "
+                f"{comparison.recomputed}), but no test name was entered that rules out a test for trend, whose χ² "
+                f"depends on its scores and is at most {bound:.2f} on this table. So nothing is tested.",
+                (*notes, MAY_BE_TREND), comparison,
+            )
+
+    tested = tuple(comparisons)
     names = ", ".join(m.method for m in comparison.methods_tried if ", one-sided" not in m.method)
     rests = ""
     if test is not None and chi2 is None:

@@ -70,6 +70,11 @@ CI can fit hundreds of counts. Once `_ENOUGH` counts fit, a further one is liste
 only if it shows that another variant fits, or fits better, or that a second
 group size fits as well as the best (`fits-several-n`).
 
+The work grows with the square of n_total, so the group sizes that a printed
+prevalence rules out are dropped first, and if more than `MAX_COUNTS` counts
+are left (n_total of about 3,600 for a metric in whole percent, 11,000 with one
+decimal) none is tried: NOT_CHECKABLE with the note `search-too-large`.
+
 **Printed cells** (issue #44). TP, FP, FN and TN, where the paper prints
 them, go to the 2x2 check with the metrics, so only tables with exactly
 those cells are tried, and TP + FN or FP + TN give the group size.
@@ -89,7 +94,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 from fractions import Fraction
-from typing import Callable
+from typing import Callable, Sequence
 
 import numpy as np
 from numpy.typing import NDArray
@@ -109,6 +114,7 @@ METRICS = ("sensitivity", "specificity")
 _ALPHA = 0.05
 _Z = float(special.ndtri(1 - _ALPHA / 2))
 _ENOUGH = 50  # fitting counts listed before a search stops looking for more
+MAX_COUNTS = 100_000  # counts x/n a search tries at most; about half a minute
 _LISTED = 5  # methods or group sizes named in a sentence
 
 Array = NDArray[np.float64]
@@ -549,6 +555,7 @@ def _two_by_two(
 
 FITS_SEVERAL_N = "fits-several-n"
 FITS_COMPUTED = "fits-computed-method"
+SEARCH_TOO_LARGE = "search-too-large"
 FITS_NO_COMPUTED = Note(
     "fits-no-computed-method",
     f"No method computed here ({', '.join(_COMPUTED)}), at 95% and with one result per patient, gives the "
@@ -673,8 +680,10 @@ def check_sens_spec_ci(
         ppv=ppv, npv=npv, accuracy=accuracy, prevalence=prevalence, **cells,
     )
 
-    def not_checkable(why: str) -> SensSpecCIResult:
-        return SensSpecCIResult(tier=Tier.NOT_CHECKABLE, experimental=experimental, explanation=why, metric=metric)
+    def not_checkable(why: str, notes: tuple[Note, ...] = ()) -> SensSpecCIResult:
+        return SensSpecCIResult(
+            tier=Tier.NOT_CHECKABLE, experimental=experimental, explanation=why, metric=metric, notes=notes,
+        )
 
     if table.tier is Tier.INFEASIBLE:
         return not_checkable(
@@ -693,6 +702,7 @@ def check_sens_spec_ci(
     own_size, other_size = ("n_pos", "n_neg") if metric == "sensitivity" else ("n_neg", "n_pos")
     own_n, other = implied[own_size], implied[other_size]
     searched = own_n is None and (other is None or n_total is None)
+    candidate_ns: Sequence[int]
     if own_n is not None:
         candidate_ns = [own_n]
     elif not searched:
@@ -700,13 +710,32 @@ def check_sens_spec_ci(
         candidate_ns = [n_total - other]  # not negative, or the 2x2 check found no table
     else:
         assert n_total is not None  # check_two_by_two raised otherwise
-        candidate_ns = list(range(1, n_total + 1))
+        candidate_ns = range(1, n_total + 1)
+        if prevalence is not None:  # n is n_pos, or n_neg
+            share = prevalence.unusual()
+            in_group = _counts(share, n_total)
+            if own_size == "n_neg":
+                in_group = range(n_total - in_group.stop + 1, n_total - in_group.start + 1)
+            candidate_ns = range(max(1, in_group.start), in_group.stop)
 
     missing = _undeclared(method, level_95, one_result_per_patient)
     methods = tuple(_COMPUTED) if missing or method is None else _NAMED[method]
     # The counts whose share gives the metric under any accepted rounding (none with
     # n = 0: no participants in the group, and the 2x2 check found no table).
     printed = estimate.unusual()
+    if searched:
+        n_counts = 0
+        for n in candidate_ns:
+            n_counts += len(_counts(printed, n))
+            if n_counts > MAX_COUNTS:
+                return not_checkable(
+                    f"The CI was not tested: with only n_total = {n_total}, more than {MAX_COUNTS:,} counts could "
+                    f"give the {metric}, too many to try.",
+                    (Note(
+                        SEARCH_TOO_LARGE,
+                        f"Too many group sizes are possible to try them all; enter {own_size} if the paper gives it.",
+                    ),),
+                )
     candidates = [(x, n) for n in candidate_ns if n for x in _counts(printed, n) if Fraction(x, n) in printed]
     # A search lists only the counts whose CI some method gives (every split's
     # would bury the evidence), and an undeclared CI only the methods that do.

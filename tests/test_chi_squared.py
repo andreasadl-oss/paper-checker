@@ -330,9 +330,24 @@ def test_each_exact_p_is_tried(p, method):
     ("12.24", ".000468", TREND_N_1),
 ])
 def test_each_rxc_test_is_tried(chi2, p, method):
-    r = chi_squared([[10, 20, 30], [20, 20, 10]], chi2=chi2, p=p)
+    r = chi_squared([[10, 20, 30], [20, 20, 10]], chi2=chi2, p=p, test=None)
     assert r.tier is Tier.FEASIBLE
     assert r.matched == ("chi2: " + method, "p: " + method)
+
+
+# Named "chi-squared", an ordinary test, no trend test is tried (it is
+# "other"): in [12, 20, 28] / [21, 20, 19] (N = 120, columns 33, 40, 47) the
+# trend p is .042. The mean score is 136/60 = 2.2667 in row 1 and 118/60 =
+# 1.9667 in row 2, so 120 × .15² = 2.7 between rows; (33 + 160 + 423) - 254²/120
+# = 78.367 in all; N r² = 120 × 2.7 / 78.367 = 4.134, p = .0420. Pearson:
+# 4.5²/16.5 × 2 + 0 + 4.5²/23.5 × 2 = 4.178 with 2 df, p = exp(-2.089) = .124.
+def test_a_named_chi_squared_is_no_trend_test():
+    table = [[12, 20, 28], [21, 20, 19]]
+    assert chi_squared(table, p=".042").tier is Tier.INFEASIBLE
+    assert chi_squared(table, chi2="4.13").tier is Tier.INFEASIBLE
+    assert chi_squared(table, p=".124").tier is Tier.FEASIBLE
+    unnamed = chi_squared(table, chi2="4.13", p=".042", test=None)
+    assert unnamed.tier is Tier.FEASIBLE and "chi2: " + TREND_N in unnamed.matched
 
 
 # --- When a value may be flagged (docs/adr/0017) -------------------------------------
@@ -455,6 +470,30 @@ def test_a_chi2_that_a_trend_test_could_give_is_flagged_only_when_named(table, c
     assert "trend" in named.explanation
 
 
+# A χ² that fits with a p of 1 df. [15, 25, 20] / [25, 15, 20]: E = 20
+# throughout, Pearson 4 × 25/20 = 5.00 with 2 df, p = exp(-2.5) = .082; .025 is
+# the tail with 1 df. The shares in row 1 are 3/8, 5/8, 4/8, not in order, so no
+# trend test gives 5.00: rising scores do best with the last two pooled
+# (15/40 and 45/80: E = 20 and 40, 2 × (25/20 + 25/40) = 3.75), falling ones
+# with all three (40/80 = 20/40, so 0). Flagged.
+# In the order 3/8, 4/8, 5/8 scores 1, 2, 3 give Pearson's 5.00: feasible.
+# [1, 2, 2] / [4, 0, 0]: E = 25/9, 10/9, 10/9 and 20/9, 8/9, 8/9, so Pearson is
+# (16/9)² (9/25 + 9/20) + 2 (8/9)² (9/10 + 9/8) = 2.56 + 3.20 = 5.76. The shares
+# 1/5, 1, 1 are in order, so scores 0, 1, 1 give 5.76 too, and p = .016 is its
+# tail with 1 df: it may be a trend test, not checkable. All the same with
+# rows and columns swapped.
+@pytest.mark.parametrize("swap", [False, True])
+@pytest.mark.parametrize("table, chi2, p, tier", [
+    ([[15, 25, 20], [25, 15, 20]], "5.00", ".025", Tier.INFEASIBLE),
+    ([[15, 20, 25], [25, 20, 15]], "5.00", ".025", Tier.FEASIBLE),
+    ([[1, 2, 2], [4, 0, 0]], "5.76", ".016", Tier.NOT_CHECKABLE),
+])
+def test_a_fitting_chi2_with_a_p_of_another_df(table, chi2, p, tier, swap):
+    r = chi_squared([list(c) for c in zip(*table)] if swap else table, chi2=chi2, p=p, test=None)
+    assert r.tier is tier
+    assert (TREND_NOTE in notes(r)) == (tier is Tier.NOT_CHECKABLE)
+
+
 # --- χ² and p together ------------------------------------------------------------
 # The χ² and the p are each matched by any method; the result is the worse
 # of the two fits.
@@ -544,7 +583,7 @@ RXC = [[10, 20, 30], [20, 20, 10]]
 def test_rxc_pearson():
     r = chi_squared(RXC, chi2="12.53", p=".002")
     assert r.tier is Tier.FEASIBLE
-    statistics = [PEARSON, TREND_N, TREND_N_1, G2, N_1]
+    statistics = [PEARSON, G2, N_1]
     assert [m.method for m in r.methods_tried] == (
         ["chi2: " + m for m in statistics] + ["p: " + m for m in [*statistics, FISHER_RXC]]
     )
@@ -915,6 +954,7 @@ def test_property_honest_tables_never_flag():
     for _ in range(2500):
         table = _table(rng)
         name, x2, p = _honest(table, rng)
+        x2_name = name
         drawn[name] = drawn.get(name, 0) + 1
         two_sided = not name.endswith(("halved", "opposite"))
         entered = [None, "two-sided" if two_sided else "one-sided"][int(rng.integers(2))]
@@ -927,10 +967,14 @@ def test_property_honest_tables_never_flag():
             # row of the same output, or any p next to another row's χ².
             if x2 is None:
                 reported = rng.choice(["p", "both"])
-            x2 = float(rng.choice([x for x, _ in _honest_statistics(table).values()]))
+            others = _honest_statistics(table)
+            x2_name = str(rng.choice(list(others)))
+            x2 = float(others[x2_name][0])
         chi2_text = round_float(x2, int(rng.integers(0, 4)), mode) if reported != "p" else None
         p_text = _printed_p(p, rng) if reported != "chi2" else None
         test = [None, "chi-squared", "fisher" if name.startswith("fisher") else "chi-squared"][int(rng.integers(3))]
+        if test == "chi-squared" and {name, x2_name} & {"trend", "linear-by-linear"}:
+            test = None  # a trend test is not entered as an ordinary one
         r = chi_squared(table, chi2=chi2_text, p=p_text, sidedness=entered, test=test)
         # ">= 0.000" (a tiny p rounded to zero) or "≤ 1.0" (p = 1, common for
         # tables with no association) allows every p: nothing to test.

@@ -53,7 +53,9 @@ decisions, see `README.md` and `docs/adr/`.
   paper does not state; `fits-opposite-direction`: a stated direction
   is flagged but the other one fits (often groups entered the other way
   round); `fits-several-n`: a CI fits counts out of more than one group
-  size, so a pass says little; `fits-computed-method` /
+  size, so a pass says little; `search-too-large`: a CI is not tested,
+  because only n_total is known and too many group sizes are possible;
+  `fits-computed-method` /
   `fits-no-computed-method`: a CI that is not tested, because its method,
   level or unit of analysis is not declared, is / is not what some method
   computed here gives (ADR 0016); `bound-not-exact`: a one-way ANOVA of
@@ -61,8 +63,9 @@ decisions, see `README.md` and `docs/adr/`.
   `test-not-named`: a p printed without a χ² beside a table of counts is not
   tested, because no name of its test was entered, and
   `fits-no-computed-test`: moreover, no test computed gives it, which is
-  worth looking up (ADR 0017); `may-be-trend`: an r×c χ² that no test
-  computed gives, but a trend test with other scores could, is not tested;
+  worth looking up (ADR 0017); `may-be-trend`: an r×c χ², or the
+  p printed with it, that no test computed gives, but a trend test with
+  other scores could, is not tested;
   `p-set-aside`: an r×c χ² p that no test tried gives, for a table too
   large for Fisher's exact test to be enumerated, is set aside, not
   tested; `other-label-fits`: a spread impossible as its SD or SE label

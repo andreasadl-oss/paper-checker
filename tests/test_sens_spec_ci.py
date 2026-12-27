@@ -580,6 +580,32 @@ def test_a_large_search_that_fits_several_n_says_so(given):
         assert "n_pos = 121, 122 (there may be more)" in r.notes[-1].text
 
 
+# The search grows with the square of n_total: sensitivity 87% with n_total =
+# 50,000 allows millions of counts, which used up the memory. Above a cap
+# nothing is tried, declared or not.
+@pytest.mark.parametrize("given", [{}, {"method": "wald", "level_95": True, "one_result_per_patient": True}])
+def test_a_search_above_the_cap_is_not_made(given):
+    r = ci("sensitivity", "85%", "89%", n_total=50_000, sensitivity="87%", **given)
+    assert r.tier is Tier.NOT_CHECKABLE
+    assert [n.code for n in r.notes] == ["search-too-large"]
+    assert r.counts == () and "n_pos" in r.notes[0].text
+
+
+# A printed prevalence leaves few group sizes, so such a study is searched. A
+# prevalence of 0.10% of 50,000 allows, rounded, n_pos 47.5 to 52.5: 48 to 52;
+# 40/50 gives Wald's 68.9% to 91.1% (above). For the specificity the same with
+# a prevalence of 99.90%, n_neg 48 to 52.
+@pytest.mark.parametrize("metric, prevalence", [("sensitivity", "0.10%"), ("specificity", "99.90%")])
+def test_the_prevalence_limits_the_search(metric, prevalence):
+    r = ci(metric, "68.9%", "91.1%", n_total=50_000, prevalence=prevalence, **{metric: "80%"},
+           method="wald", level_95=True, one_result_per_patient=True)
+    assert r.tier is Tier.FEASIBLE
+    assert f"{WALD}, 40/50" in r.matched
+    wrong = ci(metric, "60.0%", "95.0%", n_total=50_000, prevalence=prevalence, **{metric: "80%"},
+               method="wald", level_95=True, one_result_per_patient=True)
+    assert wrong.tier is Tier.INFEASIBLE
+
+
 # --- Not checkable ---------------------------------------------------------------
 # Sensitivity 87% of 50 fits no table (43/50 = 86%, 44/50 = 88%; README
 # example): the 2x2 check flags it, so the CI is not flagged again.

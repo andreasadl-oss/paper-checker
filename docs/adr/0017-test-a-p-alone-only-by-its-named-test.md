@@ -39,6 +39,18 @@ with a trend test's df. Then no trend test explains the pair, and it is
 flagged. Naming the test `chi-squared` declares an ordinary one (trend is
 `other`), and lifts the exception.
 
+**Clarified on 2026-12-27**, after a review found two errors excused:
+
+- A χ² that fits an ordinary test, printed with a p that is its tail with 1 df,
+  is excused only if a trend test with scores **in the table's order** could
+  give that χ². For two rows some scores always give Pearson's χ², but if the
+  shares do not rise or fall along the table, they are not scores of a trend.
+  Requiring the χ² itself to misfit was rejected: a correct trend χ² can equal
+  Pearson's.
+- Named `chi-squared`, the trend tests with scores 1 to k are not tried either.
+  Before, a wrong p could pass by matching one. A paper that calls a trend test
+  "chi-squared test" must be entered as `other`, or it is flagged.
+
 This exception was not part of the user's decision of 2026-12-26. Asked,
 the user was unsure and wanted it simple, so it stays as built for now.
 Revisit it after the pilot, which shows how common such χ² are.
