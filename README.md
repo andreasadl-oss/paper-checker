@@ -50,9 +50,12 @@ methods a check tries, and its property test covers only those. These cases
 are known, and still open. Do not count such flags as errors until they are
 fixed:
 
-- `two-by-two` flags a correct PPV or NPV stated at another prevalence than
-  the table's, as case-control studies often do (issue #77). This one
-  matters most: it is the thesis core.
+- `two-by-two` flags a correct sensitivity or specificity that is an average
+  over readers or cross-validation folds, unless you declare it (issue #83,
+  [ADR 0019](docs/adr/0019-averaged-values-are-not-tested.md)). The pipeline does
+  not read this from papers yet, so there such flags are possible. This one
+  matters most: it is the thesis core. `cutoff-table` flags such averages too,
+  and there it cannot be declared.
 - `statistic-to-p`, `z-or-q` and `f-to-p` flag a correct p that is exact,
   corrected or adjusted (#78); `independent-t`, `paired-t` and
   `one-way-anova` correct results of other models (#79); `regression` a
@@ -190,6 +193,10 @@ label shown with the result. One example for every check:
 ```bash
 dtacheck two-by-two --n-pos 50 --n-neg 40 --sensitivity 86% --specificity 90%
 dtacheck two-by-two --tp 43 --fp 4 --fn 7 --tn 36 --sensitivity 86% --specificity 90%
+dtacheck two-by-two --n-pos 100 --n-neg 100 --sensitivity 90% --specificity 80% \
+    --ppv 33.3% --ppv-npv-prevalence 10%
+dtacheck two-by-two --n-pos 50 --n-neg 40 --sensitivity 89% --specificity 90% \
+    --sensitivity-averaging averaged
 dtacheck sens-spec-ci --metric sensitivity --lower 68.9% --upper 91.1% \
     --n-pos 50 --n-neg 40 --sensitivity 80% \
     --method wald --level-95 --one-result-per-patient
@@ -419,6 +426,32 @@ FN is not n_pos, a cell larger than its group, the four not summing to
 n_total) are INFEASIBLE, with the sum in the explanation: that is an
 inconsistency in the paper, not an input error. The result lists the
 cells given (`given_cells`) beside the tables that fit.
+
+A PPV or NPV need not come from the study's own table: case-control studies
+often compute it by Bayes' rule at another prevalence. So `two-by-two` tests it as
+strictly as you can say where it comes from
+([ADR 0018](docs/adr/0018-ppv-and-npv-by-their-declared-source.md)):
+
+- `ppv_npv_from_sample`: both were counted in this sample. They must fit its
+  table.
+- `ppv_npv_prevalence = "10%"`: the prevalence the paper states for them. They
+  must follow by Bayes' rule.
+- Neither: a PPV and NPV must at least share one prevalence. One of them alone
+  cannot fail and is not tested.
+
+If an undeclared value does not fit the study's own table, a note says why it may
+still be right: `fits-other-prevalence` (with the prevalence it implies),
+`fits-from-rounded-inputs` or `fits-if-swapped` (PPV and NPV exchanged?). Look the
+source up and declare it. An accuracy that fits only as (sensitivity +
+specificity) / 2 is accepted, with the note `fits-balanced-accuracy`.
+`sens-spec-ci` and `cutoff-table` use PPV and NPV only with
+`ppv_npv_from_sample`, and an accuracy only if it cannot be a balanced one.
+
+A sensitivity from several readers or cross-validation folds is one count only
+if the counts were pooled. Say so with `sensitivity_averaging` (and
+`specificity_averaging`): `pooled` is tested as usual; `averaged` and `unclear`
+are not, nor are the accuracy, PPV, NPV and cells that rest on the value. They carry
+the notes `averaged-not-tested` and `pooled-or-averaged-unclear`.
 
 A 95% CI for sensitivity or specificity (`sens-spec-ci`) is entered with
 `metric`, its limits `lower` and `upper`, and the 2×2 inputs, which must

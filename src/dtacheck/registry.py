@@ -162,6 +162,27 @@ def _cells() -> tuple[Input, ...]:
     )
 
 
+# How a value from several readers or folds was made, for `two-by-two`.
+AVERAGING = ("pooled", "averaged", "unclear")
+
+
+def _averaging(metric: str) -> Input:
+    return Input(
+        f"{metric}_averaging", "choice",
+        f"for a {metric} from several readers or cross-validation folds: pooled (counts summed over them, every "
+        "participant counted once; tested as usual), averaged (the mean of their values) or unclear. The last two "
+        "are not tested, nor is anything computed from the value, and each has its own note",
+        choices=AVERAGING,
+    )
+
+
+# PPV and NPV narrow a check's 2x2 tables only when they were counted in them.
+_FROM_SAMPLE = Input(
+    "ppv_npv_from_sample", "declaration",
+    "PPV and NPV were counted in this study's own sample, not computed for another prevalence; without it "
+    "they do not narrow the tables",
+)
+
 # What `chi-squared` takes as the test a paper names; "other" is any it does not compute.
 CHI_SQUARED_TESTS = ("chi-squared", "fisher", "other")
 # What `sens-spec-ci` takes as the CI method a paper names; "other" is any it does not compute.
@@ -188,6 +209,18 @@ _SPECS = (
             _metric("accuracy", "accuracy"),
             _metric("prevalence", "prevalence"),
             *_cells(),
+            Input(
+                "ppv_npv_from_sample", "declaration",
+                "PPV and NPV were counted in this study's own sample, so they must fit its table; without a declared "
+                "source they need only share one prevalence, and one of them alone is not tested",
+            ),
+            Input(
+                "ppv_npv_prevalence", "reported",
+                "the prevalence the paper states for its PPV and NPV, as printed (e.g. 10%), when they were computed "
+                "by Bayes' rule and not counted in the sample; not together with ppv_npv_from_sample",
+            ),
+            _averaging("sensitivity"),
+            _averaging("specificity"),
         ),
         requires=(
             "n_pos and n_neg, or n_total (printed cells may give them: n_pos = tp + fn, n_neg = fp + tn); "
@@ -223,6 +256,7 @@ _SPECS = (
             _metric("accuracy", "accuracy"),
             _metric("prevalence", "prevalence"),
             *_cells(),
+            _FROM_SAMPLE,
             Input(
                 "method", "choice",
                 "the CI method the paper names; without it nothing can be flagged. wald: also asymptotic, normal "
@@ -308,6 +342,7 @@ _SPECS = (
             Input("n_neg", "count", "participants without the target condition"),
             Input("n_total", "count", "total participants; if group sizes are unknown, every split is tried"),
             _metric("prevalence", "prevalence (once, for the whole table)"),
+            _FROM_SAMPLE,
         ),
         requires="two or more rows, loosest cutoff first; n_pos and n_neg, or n_total (with the prevalence)",
     ),

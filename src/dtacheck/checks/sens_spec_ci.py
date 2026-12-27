@@ -100,7 +100,7 @@ import numpy as np
 from numpy.typing import NDArray
 from scipy import special
 
-from dtacheck.checks.contingency import CELLS, check_two_by_two, fitting_tables, implied_sizes
+from dtacheck.checks.contingency import CELLS, check_two_by_two, fitting_tables, implied_sizes, narrowing_values
 from dtacheck.errors import InputError
 from dtacheck.recompute import FITS, Fit, MethodTried, Range, RecomputationResult, meets, worst_fit
 from dtacheck.registry import CI_METHODS, REGISTRY
@@ -550,6 +550,7 @@ def _two_by_two(
         sensitivity=metrics["sensitivity"], specificity=metrics["specificity"], ppv=metrics["ppv"],
         npv=metrics["npv"], accuracy=metrics["accuracy"], prevalence=metrics["prevalence"],
         tp=cells["tp"], fp=cells["fp"], fn=cells["fn"], tn=cells["tn"],
+        ppv_npv_from_sample=True,  # any other was left out before
     ).tier
 
 
@@ -619,6 +620,7 @@ def check_sens_spec_ci(
     fp: int | None = None,
     fn: int | None = None,
     tn: int | None = None,
+    ppv_npv_from_sample: bool = False,
     method: str | None = None,
     level_95: bool = False,
     one_result_per_patient: bool = False,
@@ -635,7 +637,9 @@ def check_sens_spec_ci(
 
     The 2x2 inputs are those of `check_two_by_two`, and the metric whose
     CI this is must be among them; printed cells (tp, fp, fn, tn) narrow
-    the tables as they do there. Every printed value is read as the
+    the tables as they do there. PPV and NPV narrow them only if declared to
+    be from this sample (`ppv_npv_from_sample`), and an accuracy only if it
+    cannot be the balanced one (ADR 0018). Every printed value is read as the
     interval it could have been rounded from. INFEASIBLE only if no table
     and no variant of the named method fit under any accepted rounding;
     UNUSUAL_ROUNDING if one fits only when a value was truncated or rounded twice;
@@ -673,11 +677,19 @@ def check_sens_spec_ci(
         "sensitivity": sensitivity, "specificity": specificity, "ppv": ppv,
         "npv": npv, "accuracy": accuracy, "prevalence": prevalence,
     }
-    sizes = {"n_pos": n_pos, "n_neg": n_neg, "n_total": n_total}
     cells = {"tp": tp, "fp": fp, "fn": fn, "tn": tn}
+    printed_cells = {c: v for c, v in cells.items() if v is not None}
+    known_pos, known_neg, _ = implied_sizes(n_pos, n_neg, n_total, printed_cells)
+    narrowing = narrowing_values(
+        {name: v for name, v in metrics.items() if v is not None}, printed_cells, known_pos, known_neg,
+        ppv_npv_from_sample,
+    )
+    metrics = {name: narrowing.get(name) for name in metrics}
+    sizes = {"n_pos": n_pos, "n_neg": n_neg, "n_total": n_total}
     table = check_two_by_two(
         n_pos=n_pos, n_neg=n_neg, n_total=n_total, sensitivity=sensitivity, specificity=specificity,
-        ppv=ppv, npv=npv, accuracy=accuracy, prevalence=prevalence, **cells,
+        ppv=metrics["ppv"], npv=metrics["npv"], accuracy=metrics["accuracy"], prevalence=prevalence, tp=tp, fp=fp, fn=fn, tn=tn,
+        ppv_npv_from_sample=True,  # any other was left out above
     )
 
     def not_checkable(why: str, notes: tuple[Note, ...] = ()) -> SensSpecCIResult:

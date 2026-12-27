@@ -51,7 +51,7 @@ TWO_VALUES = dict(minimum=R("0.00"), maximum=R("2.10"), n=2)
 
 EXAMPLES = {
     # The issue's: TP 61, FP 4, PPV 61/65 = 93.846% -> 93.85 -> 93.9.
-    "two-by-two": lambda: check_two_by_two(n_pos=80, n_neg=80, tp=61, fp=4, ppv=R("93.9%")),
+    "two-by-two": lambda: check_two_by_two(n_pos=80, n_neg=80, tp=61, fp=4, ppv=R("93.9%"), ppv_npv_from_sample=True),
     # Sensitivity 61/65 again, beside specificity 26/40; at the next cutoff 52/65 = 80% and 30/40.
     "cutoff-table": lambda: check_cutoff_table(n_pos=65, n_neg=40, rows=[
         CutoffRow("5", {"sensitivity": R("93.9%"), "specificity": R("65.0%")}),
@@ -89,7 +89,7 @@ EXAMPLES = {
     # = .6693 to .8557, and the issue's PPV 61/65.
     "sens-spec-ci, table": lambda: check_sens_spec_ci(
         metric="sensitivity", lower=R("66.9%"), upper=R("85.6%"), n_pos=80, n_neg=80, fp=4,
-        sensitivity=R("76.3%"), ppv=R("93.9%"), **WALD_CI),
+        sensitivity=R("76.3%"), ppv=R("93.9%"), ppv_npv_from_sample=True, **WALD_CI),
     # Pearson 80 (20 × 33 - 20 × 7)² / (40 × 40 × 27 × 53) = 9.44794 -> 9.45 -> 9.5.
     "chi-squared": lambda: check_chi_squared(table=[[20, 20], [7, 33]], chi2=R("9.5")),
     # Pearson 100 × 150² / (50 × 50 × 17 × 83) = .637845, p = .424492 -> .4245 -> .425.
@@ -192,7 +192,8 @@ def _two_by_two(say):
     return check_two_by_two(
         n_pos=n_pos, n_neg=n_neg, sensitivity=say.percent(F(tp, n_pos), d), specificity=say.percent(F(tn, n_neg), d),
         ppv=say.percent(F(tp, tp + n_neg - tn), d), npv=say.percent(F(tn, tn + n_pos - tp), d),
-        accuracy=say.percent(F(tp + tn, n), d), prevalence=say.percent(F(n_pos, n), d))
+        accuracy=say.percent(F(tp + tn, n), d), prevalence=say.percent(F(n_pos, n), d),
+        ppv_npv_from_sample=bool(say.int(0, 1)))
 
 
 def _cutoff_table(say):

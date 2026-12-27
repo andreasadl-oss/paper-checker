@@ -131,11 +131,11 @@ def test_row_without_table_is_infeasible_and_named():
     assert r.notes == ()  # the note needs every row to fit on its own
 
 
-# A row may give PPV and NPV too: they narrow its tables, as in two-by-two, but the
-# ordering uses TP and TN. Row 2 with PPV: TP 34, FP = 60 - 40 = 20: 34/54 = 63.0%.
+# A row may give PPV and NPV too. Declared to be from this sample they narrow its tables, as in two-by-two
+# (undeclared ones are not used: tests/test_ppv_npv_source.py), but the ordering uses TP and TN. Row 2 with PPV: TP 34, FP = 60 - 40 = 20: 34/54 = 63.0%.
 def test_ppv_narrows_a_row():
-    assert table(LOOSE, row("≥ 6", "85.0%", "66.7%", ppv="63.0%"), FALLS).tier is Tier.FEASIBLE
-    r = table(LOOSE, row("≥ 6", "85.0%", "66.7%", ppv="70.0%"), FALLS)
+    assert table(LOOSE, row("≥ 6", "85.0%", "66.7%", ppv="63.0%"), FALLS, n_pos=40, n_neg=60, ppv_npv_from_sample=True).tier is Tier.FEASIBLE
+    r = table(LOOSE, row("≥ 6", "85.0%", "66.7%", ppv="70.0%"), FALLS, n_pos=40, n_neg=60, ppv_npv_from_sample=True)
     assert r.tier is Tier.INFEASIBLE
     assert r.rows_without_table == ("row 2 (≥ 6)",)
 

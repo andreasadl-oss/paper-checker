@@ -39,8 +39,10 @@ table; it is named, with the arithmetic. The group sizes are still
 entered once for the table: the cells do not give them.
 
 Out of scope: the Youden "optimal" cutoff (it needs a declaration that the
-table lists every cutoff). PPV, NPV and accuracy narrow a row's tables but
-are not used for the ordering.
+table lists every cutoff). PPV, NPV and accuracy are not used for the
+ordering. They narrow a row's tables, PPV and NPV only when declared to be
+from this sample, and an accuracy only if it cannot be the balanced one
+(ADR 0018).
 
 This module is pure: no I/O, no LLM, exact rational arithmetic throughout.
 """
@@ -51,7 +53,7 @@ from bisect import bisect_right
 from dataclasses import dataclass, field
 from typing import Sequence
 
-from dtacheck.checks.contingency import CELLS, cell_conflicts, fitting_tables, group_sizes
+from dtacheck.checks.contingency import CELLS, cell_conflicts, fitting_tables, group_sizes, narrowing_values
 from dtacheck.errors import InputError, whole_number
 from dtacheck.registry import REGISTRY
 from dtacheck.reported import ANY_ROUNDING, CUTOFF_METRICS, CutoffRow, Reading, Reported, unusual_text
@@ -206,6 +208,7 @@ def check_cutoff_table(
     n_neg: int | None = None,
     n_total: int | None = None,
     prevalence: Reported | None = None,
+    ppv_npv_from_sample: bool = False,
 ) -> CutoffTableResult:
     """Can a table of accuracy at several cutoffs of one test, on the same
     patients, be true, with TP never rising and TN never falling?
@@ -215,6 +218,8 @@ def check_cutoff_table(
     any PPV, NPV or accuracy as printed, and any 2x2 cells printed at that
     cutoff (`CutoffRow.cells`), which narrow the row's tables. Give n_pos and n_neg, or n_total
     with the prevalence (every split `two-by-two` allows is tried).
+    `ppv_npv_from_sample` declares that every PPV and NPV was counted in this
+    sample; without it they are not used.
 
     INFEASIBLE if a row fits no table, or if no choice of one table per row
     is monotone under any split; the note `fits-reversed-order` is set when
@@ -250,7 +255,8 @@ def check_cutoff_table(
             )
     sizes = list(group_sizes(n_pos, n_neg, n_total))
     shared = {"prevalence": prevalence} if prevalence is not None else {}
-    metrics = [{**shared, **r.metrics} for r in rows]
+    used = [narrowing_values(r.metrics, r.cells, n_pos, n_neg, ppv_npv_from_sample) for r in rows]
+    metrics = [{**shared, **m} for m in used]
     experimental = REGISTRY[NAME].experimental
     if not sizes:
         return CutoffTableResult(
@@ -260,6 +266,15 @@ def check_cutoff_table(
             explanation="The sample sizes contradict each other, so no 2x2 table exists.",
         )
 
+    if not any(used) and not any(r.cells for r in rows):
+        return CutoffTableResult(
+            tier=Tier.NOT_CHECKABLE,
+            experimental=experimental,
+            explanation=(
+                "No row prints a value that was tested. PPV and NPV are used only if declared to be from this "
+                "sample (ppv_npv_from_sample), and an accuracy only if it cannot be a balanced accuracy."
+            ),
+        )
     cells = [r.cells for r in rows]
     outcomes = [_try_split(p, n, metrics, cells) for p, n in sizes]
     tier = min((o.tier for o in outcomes), key=_ORDER.index)
@@ -316,6 +331,8 @@ def check_cutoff_table(
         parts.append("no split of the participants fits every row with TP never rising and TN never falling")
     explanation = "; ".join(parts)
     explanation = explanation[0].upper() + explanation[1:] + "."
+    if any(name in m for m in used for name in ("ppv", "npv")):
+        explanation += " This rests on the declaration that PPV and NPV are from the study's own sample."
     if any(o.reversed_fits for o in outcomes):
         notes = (Note(
             "fits-reversed-order",

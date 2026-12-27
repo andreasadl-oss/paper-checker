@@ -372,17 +372,18 @@ def test_ci_of_another_count_is_infeasible():
 # printed 71.4% to 92.6% (no other count and Wald variant gives it: 40/50's
 # largest lower limit is .6891, 42/50's smallest .7284, and 41/50's others
 # are .7035, .7108 and .7097).
-# Alone, that fits. With specificity 90% of 40 (TN = 36) and accuracy 84.4%
-# ((TP + 36) / 90 in [.8435, .8445] only for TP = 40: 76/90 = .844444;
-# 77/90 = .855556), the table with TP = 41 does not fit, so the CI is flagged.
+# Alone, that fits. With specificity 97.50% of 400 (TN = 390) and accuracy 95.6%
+# ((TP + 390) / 450 in [.9555, .9565] only for TP = 40: 430/450 = .9556;
+# 431/450 = .9578), the table with TP = 41 does not fit, so the CI is flagged. It is no
+# balanced accuracy, which is at most (.9 + .975) / 2 = .9375 (.8 truncated).
 def test_counts_whose_table_does_not_fit_are_not_tried():
     alone = declared("wald", "sensitivity", "71.4%", "92.6%", n_pos=50, n_neg=40, sensitivity=".8")
     assert alone.tier is Tier.FEASIBLE
     assert alone.matched == (f"{WALD}, 41/50",)
     assert alone.counts == tuple(f"{x}/50" for x in range(38, 45))
     r = declared("wald", 
-        "sensitivity", "71.4%", "92.6%", n_pos=50, n_neg=40,
-        sensitivity=".8", specificity="90%", accuracy="84.4%",
+        "sensitivity", "71.4%", "92.6%", n_pos=50, n_neg=400,
+        sensitivity=".8", specificity="97.50%", accuracy="95.6%",
     )
     assert r.tier is Tier.INFEASIBLE
     assert r.counts == ("40/50",)
@@ -838,7 +839,7 @@ def test_property_honest_cis_never_flag(which):
         lo, hi = (float(v) for v in limits(x, n))
         inputs = {"sensitivity": printed(tp / n_pos), "specificity": printed(tn / n_neg)}
         if tp + (n_neg - tn) and rng.integers(2):
-            inputs["ppv"] = printed(tp / (tp + n_neg - tn))
+            inputs |= {"ppv": printed(tp / (tp + n_neg - tn)), "ppv_npv_from_sample": bool(rng.integers(4))}
         truth = {"tp": tp, "fp": n_neg - tn, "fn": n_pos - tp, "tn": tn}
         if rng.integers(3) == 0:  # issue #44: some of the true cells printed as well
             inputs |= {k: v for k, v in truth.items() if rng.integers(2)}

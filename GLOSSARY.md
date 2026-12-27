@@ -16,6 +16,17 @@ decisions, see `README.md` and `docs/adr/`.
   them, any subset. Entered in `two-by-two` and `sens-spec-ci`, and per
   row in `cutoff-table`, they narrow the tables tried to those with
   exactly these cells.
+- **Source of PPV and NPV**: how a paper got them: counted in the study's own
+  2×2 table, or computed by Bayes' rule at another, stated prevalence. A
+  declaration in `two-by-two` (ADR 0018). Undeclared, they must only share one
+  prevalence.
+- **Implied prevalence**: the prevalence at which Bayes' rule gives a printed PPV
+  or NPV from the sensitivity and specificity.
+- **Balanced accuracy**: (sensitivity + specificity) / 2. Sometimes printed as
+  "accuracy", which is the share of participants classified correctly.
+- **Pooled / averaged**: two ways to give one sensitivity for several readers or
+  cross-validation folds: from summed counts, or as the mean of their values. A
+  mean is no count out of the group and is not tested (ADR 0019).
 - **Reported value**: a number *as printed*, kept as a string, because its
   decimals encode the authors' claimed precision.
 - **Manual mode**: a person enters what a paper reports, and the checks
@@ -71,7 +82,14 @@ decisions, see `README.md` and `docs/adr/`.
   tested; `other-label-fits`: a spread impossible as its SD or SE label
   fits as the other one (a likely mislabel); `fits-reversed-order`: a
   cutoff table that is flagged fits with its rows reversed (entered
-  strictest cutoff first?). `p-far-below-threshold`: a p printed as a
+  strictest cutoff first?). `fits-other-prevalence`: an undeclared PPV or NPV
+  fits only at another prevalence than the sample's;
+  `fits-from-rounded-inputs`: it fits at the sample's, but only from rounded
+  sensitivity and specificity; `fits-if-swapped`: the table fits with PPV
+  and NPV exchanged; `fits-balanced-accuracy`: the accuracy fits only as
+  balanced accuracy (ADR 0018); `averaged-not-tested` /
+  `pooled-or-averaged-unclear`: a sensitivity or specificity is not tested,
+  because it is / may be an average (ADR 0019). `p-far-below-threshold`: a p printed as a
   threshold ("< .05") hides a recomputed p more than k orders of
   magnitude smaller (STALT; k = 6 by default, a run setting);
   `decision-error`: no reading fits and every reading tried recomputes p
