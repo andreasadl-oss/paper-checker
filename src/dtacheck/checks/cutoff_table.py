@@ -170,13 +170,15 @@ def _chain_exists(rows: list[frozenset[Pair]]) -> bool:
 
 
 def _try_split(
-    n_pos: int, n_neg: int, metrics: list[dict[str, Reported]], cells: list[dict[str, int]]
+    n_pos: int, n_neg: int, index: list[int], metrics: list[dict[str, Reported]], cells: list[dict[str, int]]
 ) -> _SplitOutcome:
+    """The outcome for these group sizes. `index` gives each row's place in the
+    printed table (rows with nothing to test are not here)."""
     rounded, either = (
         _row_tables(n_pos, n_neg, metrics, cells, reading) for reading in (Reported.conventional, Reported.unusual)
     )
-    missing = tuple(i for i, s in enumerate(either) if not s)
-    present = [(i, either[i]) for i in range(len(metrics)) if either[i]]
+    missing = tuple(i for i, s in zip(index, either) if not s)
+    present = [(i, s) for i, s in zip(index, either) if s]
 
     def found(
         chain: list[Pair] | Conflict, rows: list[tuple[int, frozenset[Pair]]]
@@ -184,10 +186,10 @@ def _try_split(
         return tuple((i, p) for (i, _), p in zip(rows, chain)) if isinstance(chain, list) else ()
 
     if not missing and all(rounded):
-        chain = monotone_chain(list(enumerate(rounded)))
+        chain = monotone_chain(list(zip(index, rounded)))
         if isinstance(chain, list):
             return _SplitOutcome(
-                n_pos, n_neg, Tier.FEASIBLE, (), found(chain, list(enumerate(rounded))), None, False
+                n_pos, n_neg, Tier.FEASIBLE, (), found(chain, list(zip(index, rounded))), None, False
             )
     chain = monotone_chain(present) if present else Conflict(0, 0, frozenset(), frozenset())
     witnesses = found(chain, present)
@@ -256,7 +258,6 @@ def check_cutoff_table(
     sizes = list(group_sizes(n_pos, n_neg, n_total))
     shared = {"prevalence": prevalence} if prevalence is not None else {}
     used = [narrowing_values(r.metrics, r.cells, n_pos, n_neg, ppv_npv_from_sample) for r in rows]
-    metrics = [{**shared, **m} for m in used]
     experimental = REGISTRY[NAME].experimental
     if not sizes:
         return CutoffTableResult(
@@ -275,8 +276,13 @@ def check_cutoff_table(
                 "sample (ppv_npv_from_sample), and an accuracy only if it cannot be a balanced accuracy."
             ),
         )
-    cells = [r.cells for r in rows]
-    outcomes = [_try_split(p, n, metrics, cells) for p, n in sizes]
+    # A row with no value used and no cell cannot break the order; every table would fit it.
+    index = [i for i, r in enumerate(rows) if used[i] or r.cells]
+    metrics = [{**shared, **used[i]} for i in index]
+    cells = [rows[i].cells for i in index]
+    left_out = [_row_name(rows, i) for i in range(len(rows)) if i not in index]
+    not_used = f" Not used, having no value that could be tested: {'; '.join(left_out)}." if left_out else ""
+    outcomes = [_try_split(p, n, index, metrics, cells) for p, n in sizes]
     tier = min((o.tier for o in outcomes), key=_ORDER.index)
     best = next(o for o in outcomes if o.tier is tier)
     several = n_pos is None or n_neg is None
@@ -293,6 +299,7 @@ def check_cutoff_table(
             f"Some choice of one 2x2 table per row has TP never rising and TN never falling"
             + (" under conventional rounding." if tier is Tier.FEASIBLE else
                f", but only if some value was {how}.")
+            + not_used
         )
         return CutoffTableResult(
             tier=tier, inputs_tested=("rows",), experimental=experimental, explanation=explanation,
@@ -333,6 +340,7 @@ def check_cutoff_table(
     explanation = explanation[0].upper() + explanation[1:] + "."
     if any(name in m for m in used for name in ("ppv", "npv")):
         explanation += " This rests on the declaration that PPV and NPV are from the study's own sample."
+    explanation += not_used
     if any(o.reversed_fits for o in outcomes):
         notes = (Note(
             "fits-reversed-order",

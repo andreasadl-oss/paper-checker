@@ -199,6 +199,22 @@ def test_large_study_with_only_n_total_is_quick(metrics):
     assert elapsed < 1, elapsed
 
 
+# The accuracy fits, if at all, only as a balanced one, with sensitivity or specificity not printed: every split
+# of n_total has its own balanced accuracies.
+@pytest.mark.parametrize("inputs", [
+    dict(sensitivity="80.0%", prevalence="90%", accuracy="60.0%", ppv="99%", npv="99.0%"),
+    dict(tp=100, tn=100, accuracy="60.0%", ppv="80%", npv="20%"),
+    dict(accuracy="50.0071%"),
+])
+def test_balanced_accuracy_with_only_n_total_is_quick(inputs):
+    inputs = {k: Reported(v) if isinstance(v, str) else v for k, v in inputs.items()}
+    with time_limit(20):
+        start = time.perf_counter()
+        check_two_by_two(n_total=6250, **inputs)
+        elapsed = time.perf_counter() - start
+    assert elapsed < 3, elapsed
+
+
 # Accuracy alone, worked by hand: with n_total = 10, "50%" (conventional:
 # 0.495 to 0.505) needs TP + TN = 5 exactly. For each n_pos = p, TP can be
 # max(0, 5 - (10 - p)) .. min(p, 5) and TN follows, so the count is

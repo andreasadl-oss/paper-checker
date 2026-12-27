@@ -35,6 +35,7 @@ This module is pure: no I/O, no LLM, exact rational arithmetic throughout.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 from fractions import Fraction
 from itertools import islice
@@ -221,20 +222,14 @@ def fitting_tables(
 
 def _search(
     sizes: list[tuple[int, int]], reported: dict[str, Reported], reading: Reading,
-    cells: dict[str, int] | None = None, balanced: Interval | None = None,
+    cells: dict[str, int] | None = None,
 ) -> tuple[list[Table], int]:
     """The first few fitting tables and how many there are (counted
-    exactly, not listed). `sizes` is one split or every split of n_total.
-    `balanced`: where (sensitivity + specificity) / 2 must lie (one split,
-    neither group empty)."""
+    exactly, not listed). `sizes` is one split or every split of n_total."""
     if not sizes:
         return [], 0
     n = sum(sizes[0])
     conditions = _conditions(n, sizes[0][0] if len(sizes) == 1 else None, reported, reading, cells or {})
-    if balanced is not None:
-        [(p, q)] = sizes
-        # TP / p + TN / q in [2 lo, 2 hi], times p q.
-        conditions += _bounds([q if c == _TP else p if c == _TN else 0 for c in range(4)], 2 * p * q, balanced)
     count = _count(conditions, n)
     return (list(islice(_tables(conditions, n), _MAX_WITNESSES)) if count else []), count
 
@@ -271,15 +266,6 @@ def _sum_of(cells: Iterable[int], weight: int = 1) -> list[int]:
     for c in cells:
         v[c] += weight
     return v
-
-
-def _bounds(coefs: list[int], scale: int, interval: Interval) -> list[_Linear]:
-    """sum(coef * cell) / scale in `interval`, for a scale that is no cell."""
-    lo, hi = interval.lo * scale, interval.hi * scale
-    # Whole-number sums only: the first at or above lo, the last at or below hi.
-    least = -(-lo.numerator // lo.denominator) + (lo.denominator == 1 and not interval.lo_closed)
-    most = hi.numerator // hi.denominator - (hi.denominator == 1 and not interval.hi_closed)
-    return [(tuple(coefs), least), (tuple(-c for c in coefs), -most)]
 
 
 def _conditions(
@@ -562,6 +548,30 @@ def _tables(conditions: list[_Linear], n: int) -> Iterator[Table]:
             yield Table(tp=tp, fp=n - p - tn, fn=p - tp, tn=tn)
 
 
+def _by_split(
+    sizes: list[tuple[int, int]], reported: dict[str, Reported], reading: Reading, cells: dict[str, int],
+    balanced: Interval | None = None,
+) -> Iterator[tuple[int, _Polygon]]:
+    """For each split with a fitting table: n_pos and its tables, as points
+    (TP, TN). `balanced`: a closed range that (sensitivity + specificity) / 2
+    must lie in (neither group is then empty)."""
+    if not sizes:
+        return
+    n = sum(sizes[0])
+    conds = _in_coords(_conditions(n, None, reported, reading, cells), n, _COORDS["n_pos"])
+    lo, hi = _x_range(conds)
+    for p, q in sizes:
+        if not lo <= p <= hi or (balanced is not None and not (p and q)):
+            continue
+        extra: list[_Cond3] = []
+        if balanced is not None:  # TP / p + TN / q in [2 lo, 2 hi], times p q
+            least, most = math.ceil(2 * p * q * balanced.lo), math.floor(2 * p * q * balanced.hi)
+            extra = [(0, q, p, least), (0, -q, -p, -most)]
+        polygon = _polygon(conds + extra, p)
+        if polygon.count():
+            yield p, polygon
+
+
 # --- Where a PPV, NPV or accuracy comes from (ADR 0018) -----------------------
 
 OTHER_PREVALENCE = "fits-other-prevalence"
@@ -693,6 +703,7 @@ class _Values:
     in_table: dict[str, Reported]  # tested against the whole-number table
     by_bayes: dict[str, Reported]  # PPV and NPV not declared to be from the sample
     stated: Reported | None  # the prevalence the paper states for them
+    found: dict[object, tuple[list[Table], int]] = field(default_factory=dict)  # `tables`, by question
 
     def rates(self, reading: Reading) -> tuple[_bayes.Span, _bayes.Span, bool]:
         return _rates(self.in_table, self.cells, self.n_pos, self.n_neg, reading)
@@ -701,6 +712,13 @@ class _Values:
         return None if self.stated is None else _bayes.within_scale(reading(self.stated))
 
     def tables(self, extra: Metrics, reading: Reading, balanced: bool) -> tuple[list[Table], int]:
+        """`_tables_for`, each question answered once."""
+        key = (tuple(extra.items()), reading, balanced)
+        if key not in self.found:
+            self.found[key] = self._tables_for(extra, reading, balanced)
+        return self.found[key]
+
+    def _tables_for(self, extra: Metrics, reading: Reading, balanced: bool) -> tuple[list[Table], int]:
         """`_search`, with `extra` values also tested against the table and
         the accuracy read as the balanced one or not."""
         values = {**self.in_table, **extra}
@@ -720,13 +738,13 @@ class _Values:
         below = max(rep.exact().lo - reading(rep).lo for rep in printed)
         above = max(reading(rep).hi - rep.exact().hi for rep in printed)
         near = Interval(reading(accuracy).lo - below, reading(accuracy).hi + above)
+        n = sum(self.sizes[0]) if self.sizes else 0
         witnesses: list[Table] = []
         count = 0
-        for split in self.sizes:
-            if all(split):
-                found, more = _search([split], values, reading, self.cells, near)
-                witnesses += found[:_MAX_WITNESSES - len(witnesses)]
-                count += more
+        for p, polygon in _by_split(self.sizes, values, reading, self.cells, near):
+            points = islice(polygon.points(), _MAX_WITNESSES - len(witnesses))
+            witnesses += [Table(tp=tp, fp=n - p - tn, fn=p - tp, tn=tn) for tp, tn in points]
+            count += polygon.count()
         return witnesses, count
 
     def fit(self, reading: Reading) -> _Fit | None:
@@ -747,12 +765,21 @@ class _Values:
                 return _Fit(witnesses, count, reading, balanced, by_chance, own_table=not self.by_bayes)
         return None
 
-    def sample_prevalence(self, reading: Reading) -> _bayes.Span:
-        printed = self.in_table.get("prevalence")
-        shares = [Fraction(p, p + q) for p, q in self.sizes if p + q]
-        if printed is not None:
-            shares = [x for x in shares if x in reading(printed)]
-        return (min(shares), max(shares)) if shares else _bayes.WHOLE
+    def sample_prevalence(self, fit: _Fit) -> _bayes.Span:
+        """From the lowest to the highest share with the condition among the
+        splits that have a table for the values tested against it."""
+        values = dict(self.in_table)
+        if fit.balanced:
+            values.pop("accuracy")
+
+        def first(sizes: list[tuple[int, int]]) -> int | None:
+            return next((p for p, _ in _by_split(sizes, values, fit.reading, self.cells)), None)
+
+        lowest, highest = first(self.sizes), first(self.sizes[::-1])
+        n = sum(self.sizes[0])
+        if not n or lowest is None or highest is None:
+            return _bayes.WHOLE
+        return Fraction(lowest, n), Fraction(highest, n)
 
     def predictive_notes(self, fit: _Fit) -> tuple[Note, ...]:
         """For an undeclared PPV or NPV that the study's own table does not give."""
@@ -760,7 +787,7 @@ class _Values:
         se, sp, known = self.rates(reading)
         names = " and ".join(_LABEL[n] for n in values)
         them = "it" if len(values) == 1 else "them"
-        sample = self.sample_prevalence(reading)
+        sample = self.sample_prevalence(fit)
         if self.tables(values, Reported.unusual, fit.balanced)[1]:
             how = unusual_text(lambda r: self.tables(values, r, fit.balanced)[1] > 0)
             own = f"The study's own 2x2 table gives the {names} only if a value was {how}"
@@ -938,6 +965,9 @@ def check_two_by_two(
         if rep is not None
     }
     reported, cells, notes = _leave_out_averages(averaging, printed, given)
+    # Cells are tested against the sizes only where a size was entered,
+    # not where the cells themselves give it.
+    cells_tested = bool(cells) and any(v is not None for v in (n_pos, n_neg, n_total))
     if n_total is None:
         # A group size known only from cells that were left out: any table
         # needs one, but nothing may be tested against it.
@@ -992,9 +1022,6 @@ def check_two_by_two(
             Tier.INFEASIBLE, [], 0,
             f"The printed cells disagree with the group sizes: {'; '.join(conflicts)}. No 2x2 table has them all.",
         )
-    # Cells are tested against the sizes only where a size was entered,
-    # not where the cells themselves give it.
-    cells_tested = bool(cells) and any(v is not None for v in (n_pos, n_neg, n_total))
     fit = (values.fit(Reported.conventional) or values.fit(Reported.unusual)) if sizes else None
     in_table_tested = set(in_table)
     if fit is not None and fit.by_chance:  # sensitivity or specificity, and the group sizes, not known

@@ -13,6 +13,7 @@ NPV = .72 / (.72 + .01) = 98.6%.
 """
 
 import random
+import time
 from fractions import Fraction as F
 
 import pytest
@@ -259,6 +260,14 @@ def test_unknown_split():
     assert r.tier is Tier.FEASIBLE and codes(r) == [OTHER]
 
 
+# TP 45 at a sensitivity of 90% needs n_pos = 50 (45/49 = 91.8%, 45/51 = 88.2%), so the sample's prevalence is
+# 25% although only the total is entered. The PPV there is 45/(45 + 75) = 37.5%; 94.2% needs far more.
+def test_the_samples_prevalence_comes_from_the_splits_that_fit():
+    r = study("90%", "50%", None, None, n_total=200, tp=45, ppv="94.2%")
+    assert r.tier is Tier.FEASIBLE and codes(r) == [OTHER]
+    assert "the prevalence is 25%" in text(r, OTHER)
+
+
 # --- Balanced accuracy ------------------------------------------------------------------------
 # 60 with, 140 without: TP 54, TN 112. Accuracy = 166/200 = 83%; (90 + 80)/2 = 85%. As a count 85% needs
 # TP + TN = 169 to 171, but 90% allows only TP 54 and 80% only TN 112.
@@ -345,6 +354,34 @@ def test_cutoff_rows_with_only_an_undeclared_ppv_are_not_checkable():
     assert r.tier is Tier.NOT_CHECKABLE and r.inputs_tested == ()
 
 
+# A row left with nothing cannot break the order, so it is left out of the search (4 million tables here).
+def test_a_row_with_nothing_used_is_left_out():
+    rows = [CutoffRow("1", {"sensitivity": R("90.00%"), "specificity": R("80.00%")}),
+            CutoffRow("2", {"ppv": R("70.0%"), "npv": R("70.0%")}),
+            CutoffRow("3", {"sensitivity": R("95.00%"), "specificity": R("85.00%")})]
+    start = time.perf_counter()
+    r = check_cutoff_table(n_pos=2000, n_neg=2000, rows=rows)
+    assert time.perf_counter() - start < 2
+    assert r.tier is Tier.INFEASIBLE
+    assert r.conflicts == ("rows 1 (1) and 3 (3): TP 1800 at row 1 but 1900 at row 3; TP cannot rise",)
+    assert "row 2 (2)" in r.explanation.lower()
+    r = check_cutoff_table(n_pos=2000, n_neg=2000, rows=rows[:2])
+    assert r.tier is Tier.FEASIBLE and r.witnesses == ("1: TP=1800 TN=1600",)
+
+
+# A flag that rests on the PPV being from the sample says so. Sensitivity 80% of 50 allows only TP 40, so the
+# printed CI (that of 41/50) fails either way; the declaration is named only when a PPV was used.
+def test_ci_flag_names_the_ppv_declaration():
+    inputs = dict(metric="sensitivity", lower=R("71.4%"), upper=R("92.6%"), n_pos=50, n_neg=50, sensitivity=R("80%"),
+                  specificity=R("80%"), ppv=R("80%"), method="wald", level_95=True, one_result_per_patient=True)
+    r = check_sens_spec_ci(**inputs, ppv_npv_from_sample=True)
+    assert r.tier is Tier.INFEASIBLE
+    assert "own sample" in r.explanation and "ppv_npv_from_sample" in r.inputs_tested
+    r = check_sens_spec_ci(**inputs)
+    assert r.tier is Tier.INFEASIBLE
+    assert "own sample" not in r.explanation and "ppv_npv_from_sample" not in r.inputs_tested
+
+
 # --- Averaged over readers or folds (#83) -------------------------------------------------------
 # The issue's example: 50 with the condition; reader 1 finds 45, reader 2 finds 44. The mean
 # sensitivity, 89 of 100 = 89%, is no count out of 50 (88% or 90%). Specificity 90% is 36 of 40.
@@ -395,6 +432,12 @@ def test_cells_of_the_averaged_group_are_left_out():
     # They cannot give n_pos either: 100 of 140 is not the prevalence.
     r = study("89%", "90%", None, 40, sensitivity_averaging="averaged", prevalence="55.6%", **summed)
     assert r.tier is Tier.FEASIBLE and r.inputs_tested == ("specificity",)
+
+
+# With no size entered the cells left are tested against nothing, as without the sensitivity.
+def test_no_size_entered_beside_left_out_cells():
+    r = check_two_by_two(tp=89, fn=11, fp=4, tn=36, sensitivity=R("89%"), sensitivity_averaging="averaged")
+    assert r.tier is Tier.NOT_CHECKABLE and codes(r) == [AVERAGED]
 
 
 def test_averaging_takes_fixed_words():

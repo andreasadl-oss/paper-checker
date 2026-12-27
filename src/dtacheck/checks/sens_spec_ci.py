@@ -685,6 +685,7 @@ def check_sens_spec_ci(
         ppv_npv_from_sample,
     )
     metrics = {name: narrowing.get(name) for name in metrics}
+    from_sample = "ppv" in narrowing or "npv" in narrowing
     sizes = {"n_pos": n_pos, "n_neg": n_neg, "n_total": n_total}
     table = check_two_by_two(
         n_pos=n_pos, n_neg=n_neg, n_total=n_total, sensitivity=sensitivity, specificity=specificity,
@@ -890,6 +891,8 @@ def check_sens_spec_ci(
                 f"table that fits the reported metrics gives both limits under {ANY_ROUNDING}. "
                 f"This rests on three declarations: that the paper names this method ({method}), that the level is "
                 "95%, and that there is one result per patient. Check all three in the paper."
+                + (" It also rests on the declaration that PPV and NPV are from the study's own sample."
+                   if from_sample else "")
             ),
         }[tier]
     return SensSpecCIResult(
@@ -898,6 +901,7 @@ def check_sens_spec_ci(
             tuple(c for c in CELLS if cells[c] is not None)
             + tuple(name for name, v in metrics.items() if v is not None)
             + ("lower", "upper", "method", "level_95", "one_result_per_patient")
+            + (("ppv_npv_from_sample",) if from_sample else ())
         ),
         experimental=experimental,
         explanation=explanation,
