@@ -32,7 +32,7 @@ Two readings the table leaves open:
 flag: a PPV and NPV that are swapped (the product of the odds stays the same),
 and an error in one printed alone. In whole percents, fewer errors in a pair are
 caught (`docs/check-catalogue.md`, "What the source of PPV and NPV costs"). The
-pipeline declares nothing yet.
+pipeline declares a source by rule (ADR 0020).
 
 **Notes** (ADR 0013), when the study's own table does not give an undeclared
 value:

@@ -22,7 +22,8 @@ from one: readers with accuracies of 81/90 and 80/90 average 89.4%, no count out
 of 90. The other of the two values, and the prevalence, are still tested.
 
 `cutoff-table` and `sens-spec-ci` do not take these declarations. A cutoff table of
-averaged values can still be flagged.
+averaged values can still be flagged. In the pipeline, rules declare averages
+(ADR 0020), and such comparisons are left out of its cutoff tables.
 
 ## Considered Options
 

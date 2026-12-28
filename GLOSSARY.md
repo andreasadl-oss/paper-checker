@@ -148,8 +148,13 @@ decisions, see `README.md` and `docs/adr/`.
   fixed pattern and has *blockers* (words or conditions that stop it). A
   result names the rule and the places it rests on. When the rule does not
   hold, the unit is `not-declared`: the check does not run, and the unit is
-  counted by what stopped it. See `src/dtacheck/pipeline/rules.py` and
-  `summary_rules.py`.
+  counted by what stopped it. A check that can run undeclared does, and its
+  result lists the rule (`not_declared`). See `src/dtacheck/pipeline/rules.py`,
+  `summary_rules.py`, `interval_rules.py`, `comparison_rules.py` and
+  `named_test.py`.
+- **Word field**: a field of the paper record that quotes what the paper says
+  about how a value was made ("Wilson score method", "per lesion", "chi-squared
+  test"). No value: only a rule reads it, or a person. ADR 0020.
 - **Applicability**: share of papers where a check's inputs are present.
   Measured from the inventory (a check's `present` count in the corpus
   summary: its inputs printed in the abstract or the body, as table or

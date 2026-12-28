@@ -24,8 +24,8 @@ holds here, but a test can be stated in two ways:
 note `test-not-named`, and also `fits-no-computed-test` when no test computed
 gives it: a reason to look at the paper, but not a flag, and counted apart by
 code (ADR 0013). The note says that no name was *entered*. It does not say
-that the paper leaves it out: the pipeline does not read test names yet, so
-there every p alone is in this category. The notes `one-sided-not-stated`,
+that the paper leaves it out: the pipeline reads test names by rule (ADR
+0020), and may miss one. The notes `one-sided-not-stated`,
 `p-far-below-threshold` and `decision-error` are not attached to it (nor to a
 `may-be-trend` result), because they rest on the test being one we compute.
 

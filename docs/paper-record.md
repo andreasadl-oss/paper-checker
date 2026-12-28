@@ -50,7 +50,10 @@ Comparison
   qualifiers: [{kind: cutoff | subgroup | reader | other, value: [Printed]}]   # value: at least one
   n_pos, n_neg, n_total, tp, fp, fn, tn: [Printed]
   sensitivity, specificity, ppv, npv, accuracy, prevalence: [Printed]
-  <metric>_ci_lower, <metric>_ci_upper: [Printed]   # 95% CI, each limit apart
+  <metric>_ci_lower, <metric>_ci_upper: [Printed]   # CI, each limit apart
+  ppv_npv_prevalence: [Printed]    # the prevalence PPV and NPV were computed at; not the sample's own
+  ci_method, ci_level, analysis_unit, ppv_npv_source, readers_folds, combined,
+  accuracy_definition, design: [Printed]   # word fields: how the values were made (ADR 0020)
   <field>_scale: [Printed]   # per proportion field: places stating its values are percentages (#66)
 
 Summary
@@ -168,7 +171,8 @@ reader's values printed only in the text (`text_only.json`).
 3. Find the first occurrence that is a **token**: not preceded by a digit
    or a decimal mark; not followed by a digit, or by a decimal mark and a
    digit; and not preceded by a minus sign that the printed value leaves
-   out. So `87` matches in `87%` and `87 (80–92)`, not in `187`, `87.5` or
+   out. A quote of words (`ci_method`, `test`, `limits`, ...) may differ in
+   capitals from the print ("assuming" for "Assuming"). So `87` matches in `87%` and `87 (80–92)`, not in `187`, `87.5` or
    `0.87`.
 4. Found: the occurrence is kept as a `Verified` value, with `start`, `end`
    (into the text of the cell, paragraph, footnote or caption as the
@@ -362,6 +366,31 @@ Example: `tests/fixtures/records/table1.json`, pointing into
   printed decimals and n (`checks.grim.mean_could_fail`, ADR 0012),
   whatever is stated: 3.51 with n = 28 counts, 3.5 with n = 28 does not.
 
+### How a comparison's values were made (#75, #77, #83)
+
+**Word fields** quote the few words that say it, at every place, under each
+comparison they cover ("Wilson score method" in the statistics section belongs
+to all). They are no values: they are left out of `values()`, of agreement
+between occurrences and of variant groups. The rules of ADR 0020 test them:
+
+| Field | Says | Rule and what it declares |
+|---|---|---|
+| `ci_method` | how the CIs of sensitivity and specificity were computed | `ci-method`: `method` |
+| `ci_level` | their level | `ci-level`: `level_95` (the default) |
+| `analysis_unit` | what was counted: patients, lesions, eyes | `one-per-patient`: `one_result_per_patient` (the default) |
+| `ppv_npv_source` | how PPV and NPV were computed | `ppv-npv-from-sample` |
+| `ppv_npv_prevalence` (a value) | the prevalence they were computed at | `ppv-npv-prevalence` |
+| `readers_folds`, `combined` | several readers, folds or repeats, and how they became one value | `averaging`: `<metric>_averaging` |
+| `accuracy_definition` | what "accuracy" means | none: listed among the call's sources |
+| `design` | how participants were recruited | none: context |
+
+A paper that prints PPV or NPV at several prevalences has one comparison per
+prevalence, with the prevalence as a qualifier of kind `other`.
+
+The verified record also keeps the paper's text (`said`: each paragraph, caption,
+footnote and cell, with its sections' titles), since a word that stops a rule may
+stand far from the value.
+
 ### Hypothesis tests (#68)
 
 A **hypothesis test** is one statistical test whose result the paper
@@ -400,6 +429,9 @@ prints (not the index test): "t(58) = 0.49, p = 0.311", "F(2, 57) =
   decides between independent-t and paired-t, and keeps an F from being
   read as a one-way ANOVA and a table of counts as a chi-squared test
   (McNemar's is not computed); it is listed among the call's sources.
+- **The test's name** is a word field (`test`, #84), asked for every test. The
+  rule `named-test` reads it for a table of counts; the other checks do
+  not use it yet (#78, #79).
 - **Units** (the mapper, `_test_units`): independent-t (a t with two
   groups) or paired-t (the same, stated paired; n is the n both summaries
   print); one-way-anova (an F with two or more groups, not paired);
@@ -416,7 +448,8 @@ prints (not the index test): "t(58) = 0.49, p = 0.311", "F(2, 57) =
 - **Counted** per test in the corpus summary (`papers`, `tests`,
   `calls`), and in the inventory as one quantity per check
   (`independent_t`, `paired_t`, `one_way_anova`, `chi_squared`, `f_to_p`,
-  `z_or_q`, `statistic_to_p`). Declaration source *none* for all seven.
+  `z_or_q`, `statistic_to_p`). Declaration source *none*, but for
+  chi-squared *none or rule* (`test`).
 
 ### Regression rows (#69)
 
@@ -696,3 +729,6 @@ correctly).
     numbers. Not labelled, so not measured: the stated percent scales
     (`<field>_scale`) and which summaries a test compares (`groups`). See
     `src/dtacheck/validation/compare.py`.
+22. **How values were made, as quoted words (#75, #77, #83, #84; awaiting
+    sign-off)**: word fields beside the values, all asked for in one prompt
+    change. See "How a comparison's values were made" and ADR 0020.

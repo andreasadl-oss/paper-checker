@@ -52,10 +52,15 @@ fixed:
 
 - `two-by-two` flags a correct sensitivity or specificity that is an average
   over readers or cross-validation folds, unless you declare it (issue #83,
-  [ADR 0019](docs/adr/0019-averaged-values-are-not-tested.md)). The pipeline does
-  not read this from papers yet, so there such flags are possible. This one
+  [ADR 0019](docs/adr/0019-averaged-values-are-not-tested.md)). The pipeline
+  declares it from the paper's words
+  ([ADR 0020](docs/adr/0020-declarations-for-dta-values-by-rule.md)), but can
+  miss an average that is worded otherwise or not mentioned. This one
   matters most: it is the thesis core. `cutoff-table` flags such averages too,
-  and there it cannot be declared.
+  and there it cannot be declared (the pipeline leaves them out).
+- `sens-spec-ci` in the pipeline takes a CI as 95% and one result per patient
+  unless the paper says otherwise (ADR 0020). A paper with several lesions per
+  patient that does not say so can be flagged for a correct CI.
 - `statistic-to-p`, `z-or-q` and `f-to-p` flag a correct p that is exact,
   corrected or adjusted (#78); `independent-t`, `paired-t` and
   `one-way-anova` correct results of other models (#79); `regression` a
@@ -473,8 +478,9 @@ printed limits; the flag names the declarations it rests on. With any of the
 three missing, or `other`, the CI is NOT_CHECKABLE, never a pass or a flag,
 and a note says whether a computed method gives it (`fits-computed-method`,
 naming which) or none does (`fits-no-computed-method`): a reason to look up
-what the paper used, not an error. The pipeline does not read these facts from papers yet
-(issue #75), so there every CI is NOT_CHECKABLE. When only n_total is given and the CI fits counts
+what the paper used, not an error. The pipeline derives the three from the
+paper's words, with 95% and one result per patient as the default
+([ADR 0020](docs/adr/0020-declarations-for-dta-values-by-rule.md)). When only n_total is given and the CI fits counts
 out of more than one group size, the result keeps its tier and carries the
 note `fits-several-n`, naming those sizes. If far too many group sizes are
 possible (n_total above about 3,600 for a metric in whole percent, with no
@@ -626,8 +632,7 @@ accepted too), `fisher`, or `other` (trend, McNemar, stratified,
 survey-weighted, a simulated p, …: not checked, and neither is its χ²).
 Left out, a p alone is NOT_CHECKABLE with the note `test-not-named`, and also
 `fits-no-computed-test` when no test computed gives it: worth looking up, not
-an error. The pipeline does not read test names, so there every p alone is
-in that category. On a table larger than 2×2, a χ² that no test gives but a
+an error. The pipeline takes the name from the paper's words (ADR 0020). On a table larger than 2×2, a χ² that no test gives but a
 trend test with other scores could is NOT_CHECKABLE with the note
 `may-be-trend`, unless you enter `chi-squared`. So is a χ² that fits with a p
 of 1 df, if a trend test with scores in the table's order could give both.
@@ -849,7 +854,12 @@ ADR 0015): code tests the words quoted from the paper ("n (%)", "ranges
 from 0 to 20", "10 items, each scored 0-3") and what is printed around the value; if the rule
 does not hold, the check is not run and the row is counted as not
 declared, with what stopped it. `summary-order` takes a stated age limit or
-scale range the same way, and runs without one too. Decimal commas
+scale range the same way, and runs without one too. So do `sens-spec-ci`
+(the CI's method, level and unit of analysis; `pipeline/interval_rules.py`),
+`two-by-two` (where PPV and NPV come from, averages over readers or folds;
+`pipeline/comparison_rules.py`) and `chi-squared` (the test the paper names;
+`pipeline/named_test.py`), by ADR 0020. The corpus summary counts the papers that name a CI
+method (`method_named`) and the test (`test_named`). Decimal commas
 and middle dots are read by field kind (a comma in a count separates
 thousands or is an input error). A field's occurrences agree if their
 rounding intervals overlap ("86.0" in a "%" column and "86%" in the

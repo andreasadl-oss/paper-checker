@@ -30,8 +30,8 @@ with which, or `fits-no-computed-method`. The second is worth a look in the
 paper, but it is no flag and is not counted as one. Both can only arise on an
 undeclared interval.
 
-The declarations are declarations in the sense of ADR 0015. The pipeline does
-not make them yet (#75), so it gives NOT_CHECKABLE for every interval.
+The declarations are declarations in the sense of ADR 0015. The pipeline
+makes them by rule (ADR 0020).
 
 This record is about intervals. For a test printed as "chi-squared", see ADR
 0017.
