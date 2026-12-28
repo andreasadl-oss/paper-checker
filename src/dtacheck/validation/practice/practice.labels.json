@@ -204,6 +204,72 @@
        "col": 6
       }
      }
+    ],
+    "ppv": [
+     {
+      "text": "33%",
+      "source": {
+       "kind": "text",
+       "paragraph": "r2"
+      }
+     }
+    ],
+    "ppv_npv_prevalence": [
+     {
+      "text": "10%",
+      "source": {
+       "kind": "text",
+       "paragraph": "r2"
+      }
+     }
+    ],
+    "ci_method": [
+     {
+      "text": "Wilson",
+      "source": {
+       "kind": "footnote",
+       "table": "t2",
+       "footnote": "t2fn1"
+      }
+     }
+    ],
+    "ci_level": [
+     {
+      "text": "95% CI",
+      "source": {
+       "kind": "cell",
+       "table": "t2",
+       "row": 0,
+       "col": 5
+      }
+     }
+    ],
+    "ppv_npv_source": [
+     {
+      "text": "Assuming a prevalence of 10%",
+      "source": {
+       "kind": "text",
+       "paragraph": "r2"
+      }
+     }
+    ],
+    "readers_folds": [
+     {
+      "text": "Two readers",
+      "source": {
+       "kind": "text",
+       "paragraph": "m1"
+      }
+     }
+    ],
+    "combined": [
+     {
+      "text": "in consensus",
+      "source": {
+       "kind": "text",
+       "paragraph": "m1"
+      }
+     }
     ]
    },
    {
@@ -369,6 +435,45 @@
        "col": 6
       }
      }
+    ],
+    "ci_method": [
+     {
+      "text": "Wilson",
+      "source": {
+       "kind": "footnote",
+       "table": "t2",
+       "footnote": "t2fn1"
+      }
+     }
+    ],
+    "ci_level": [
+     {
+      "text": "95% CI",
+      "source": {
+       "kind": "cell",
+       "table": "t2",
+       "row": 0,
+       "col": 5
+      }
+     }
+    ],
+    "readers_folds": [
+     {
+      "text": "Two readers",
+      "source": {
+       "kind": "text",
+       "paragraph": "m1"
+      }
+     }
+    ],
+    "combined": [
+     {
+      "text": "in consensus",
+      "source": {
+       "kind": "text",
+       "paragraph": "m1"
+      }
+     }
     ]
    },
    {
@@ -450,6 +555,33 @@
       "source": {
        "kind": "text",
        "paragraph": "r2"
+      }
+     }
+    ],
+    "ci_level": [
+     {
+      "text": "95% CI",
+      "source": {
+       "kind": "text",
+       "paragraph": "r2"
+      }
+     }
+    ],
+    "readers_folds": [
+     {
+      "text": "Two readers",
+      "source": {
+       "kind": "text",
+       "paragraph": "m1"
+      }
+     }
+    ],
+    "combined": [
+     {
+      "text": "in consensus",
+      "source": {
+       "kind": "text",
+       "paragraph": "m1"
       }
      }
     ]
@@ -1006,6 +1138,15 @@
     "sidedness": [
      {
       "text": "two-sided",
+      "source": {
+       "kind": "text",
+       "paragraph": "m1"
+      }
+     }
+    ],
+    "test": [
+     {
+      "text": "chi-squared test",
       "source": {
        "kind": "text",
        "paragraph": "m1"

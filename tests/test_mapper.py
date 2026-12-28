@@ -33,6 +33,10 @@ DOCUMENTS = {
     "frequencies": "frequencies.xml",  # frequency rows (#49): tests/test_frequency_rows.py
 }
 
+# Declared for every interval unless the paper says otherwise (ADR 0020;
+# tests/test_ci_declarations.py).
+BY_DEFAULT = {"level_95": True, "one_result_per_patient": True}
+
 
 def verified(name: str) -> VerifiedRecord:
     record = PaperRecord.model_validate_json((FIXTURES / "records" / f"{name}.json").read_text())
@@ -127,10 +131,10 @@ def test_table_and_text_middle_dot_occurrences_agree():
         ("two-by-two", f"c1 | {sizes} | {metrics}", common, False),
         ("sens-spec-ci",
          f"c1 | sensitivity_ci_lower: t1[1,2], r1 | sensitivity_ci_upper: t1[1,2], r1 | {sizes} | {metrics}",
-         {"metric": "sensitivity", "lower": "0.70", "upper": "0.94", **common}, False),
+         {"metric": "sensitivity", "lower": "0.70", "upper": "0.94", **common, **BY_DEFAULT}, False),
         ("sens-spec-ci",
          f"c1 | specificity_ci_lower: t1[2,2], r1 | specificity_ci_upper: t1[2,2], r1 | {sizes} | {metrics}",
-         {"metric": "specificity", "lower": "0.84", "upper": "0.96", **common}, False),
+         {"metric": "specificity", "lower": "0.84", "upper": "0.96", **common, **BY_DEFAULT}, False),
     ]
 
 
@@ -158,12 +162,12 @@ def test_occurrences_that_agree_give_one_call_and_those_that_differ_a_variant_gr
              f"sensitivity_ci_upper: t1[2,1] | {a_sizes} | sensitivity: t1[2,1] | "
              "specificity: t1[2,2]",
              {"metric": "sensitivity", "lower": "66.3", "upper": "90.0", "n_pos": 50, "n_neg": 40, "n_total": 90,
-              "sensitivity": "80.0", "specificity": "85.0"}, True),
+              "sensitivity": "80.0", "specificity": "85.0", **BY_DEFAULT}, True),
             ("reader-b | variant 2/2 of sensitivity_ci_upper | sensitivity_ci_lower: t1[2,1], r1 | "
              f"sensitivity_ci_upper: r1 | {a_sizes} | sensitivity: t1[2,1] | "
              "specificity: t1[2,2]",
              {"metric": "sensitivity", "lower": "66.3", "upper": "90.5", "n_pos": 50, "n_neg": 40, "n_total": 90,
-              "sensitivity": "80.0", "specificity": "85.0"}, True),
+              "sensitivity": "80.0", "specificity": "85.0", **BY_DEFAULT}, True),
         ]),
     ]
     sizes = "n_pos: m1 | n_neg: m1 | n_total: m1 | sensitivity: t1[2,1] | specificity: t1[2,2]"
@@ -171,12 +175,12 @@ def test_occurrences_that_agree_give_one_call_and_those_that_differ_a_variant_gr
     assert [(c.check, c.label, c.values, c.percent) for c in mapped.calls] == [
         ("two-by-two", f"reader-a | {a_sizes} | {a_metrics}", a_common, True),
         ("sens-spec-ci", f"reader-a | {a_sens_ci} | {a_sizes} | {a_metrics}",
-         {"metric": "sensitivity", "lower": "73.3", "upper": "94.2", **a_common}, True),
+         {"metric": "sensitivity", "lower": "73.3", "upper": "94.2", **a_common, **BY_DEFAULT}, True),
         ("sens-spec-ci", f"reader-a | {a_spec_ci} | {a_sizes} | {a_metrics}",
-         {"metric": "specificity", "lower": "76.3", "upper": "97.2", **a_common}, True),
+         {"metric": "specificity", "lower": "76.3", "upper": "97.2", **a_common, **BY_DEFAULT}, True),
         ("two-by-two", f"reader-b | {sizes}", common, True),
         ("sens-spec-ci", f"reader-b | specificity_ci_lower: t1[2,2] | specificity_ci_upper: t1[2,2] | {sizes}",
-         {"metric": "specificity", "lower": "70.2", "upper": "94.3", **common}, True),
+         {"metric": "specificity", "lower": "70.2", "upper": "94.3", **common, **BY_DEFAULT}, True),
     ]
     # Every call to run, in unit order: reader-a's three calls, then
     # reader-b's two-by-two, its sensitivity CI group, its specificity CI.
@@ -260,7 +264,7 @@ def test_a_ci_of_another_metric_is_not_mapped():
 def test_a_ci_with_one_limit_is_still_mapped():
     # The check says what is missing (NOT_CHECKABLE); the mapper does not.
     (_, ci) = map_record(record(n_total=["90"], sensitivity=["0.85"], sensitivity_ci_lower=["0.70"])).calls
-    assert ci.values == {"metric": "sensitivity", "lower": "0.70", "n_total": 90, "sensitivity": "0.85"}
+    assert ci.values == {"metric": "sensitivity", "lower": "0.70", "n_total": 90, "sensitivity": "0.85", **BY_DEFAULT}
 
 
 def test_nothing_extracted_for_a_check_gives_no_unit():

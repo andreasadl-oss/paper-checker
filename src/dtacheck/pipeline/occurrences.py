@@ -10,7 +10,7 @@ from dtacheck.pipeline.read import Kind, agree, decided, most_precise, read, sca
 from dtacheck.schema.provenance import Verified, normalise
 from dtacheck.schema.record import FIELD_KINDS, FrequencyGroup, FrequencyRow, Item, Pointer
 
-__all__ = ["field_kind", "printed_values", "scale_beside", "scale_covers", "scale_places", "stated_percent", "where"]
+__all__ = ["covers", "field_kind", "printed_values", "scale_beside", "scale_covers", "scale_places", "stated_percent", "where"]
 
 
 def where(p: Pointer) -> str:
@@ -45,7 +45,7 @@ def field_kind(field: str) -> Kind:
         raise ValueError(f"no item type declares a kind for the field {field!r}") from None
 
 
-def _covers(scale: Verified, occurrence: Pointer) -> bool:
+def covers(scale: Verified, occurrence: Pointer) -> bool:
     """Whether a stated scale covers a value printed at `occurrence`. A
     header cell's covers a cell below it in a column it spans; a row
     label's (a body cell in the table's leading label columns, #66) covers
@@ -66,10 +66,10 @@ def _covers(scale: Verified, occurrence: Pointer) -> bool:
 
 
 def scale_covers(c: Item, scale: Verified, o: Verified) -> bool:
-    """Whether an item's stated scale covers one of its values (`_covers`).
+    """Whether an item's stated scale covers one of its values (`covers`).
     For a frequency row (#49) so does a heading above its row that prints
     its variable ("Sex, n (%)" above "Women" and "Men")."""
-    if _covers(scale, o.source):
+    if covers(scale, o.source):
         return True
     return (isinstance(c, FrequencyRow) and o.around is not None
             and o.source.kind == "cell" and scale.source.kind == "cell" and scale.source.table == o.source.table

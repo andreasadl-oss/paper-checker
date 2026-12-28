@@ -110,7 +110,7 @@ const LISTS = Object.keys(answers.drawn);
       page = await context.newPage(); watch(page);
       await page.goto(url);
       await page.click("#item-c2");
-      assert.equal(await page.locator(".value").count(), 15);
+      assert.equal(await page.locator(".value").count(), 19);
     }
     if (shot && item.id === "s4") {
       await page.click("#item-s4");

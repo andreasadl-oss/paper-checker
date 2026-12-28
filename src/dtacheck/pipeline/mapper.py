@@ -3,7 +3,10 @@
 Which printed values go into which check input is decided here, in code,
 never by the LLM (ADR 0002). The unit is a comparison (GLOSSARY.md): each
 comparison gets one `two-by-two` call, and one `sens-spec-ci` call per
-metric (sensitivity, specificity) with a CI limit extracted. Each summary
+metric (sensitivity, specificity) with a CI limit extracted. Rules (ADR 0020)
+add what these, and chi-squared, take declared: interval_rules.py,
+comparison_rules.py, named_test.py. Such a call is made without what a rule
+does not declare (`Call.withheld`). Each summary
 (a Table 1 row, #67) gets one `summary-order` call if any of its minimum,
 q1, median, q3 or maximum is extracted (one alone is called: the check
 then says nothing could be tested), and one `sd-range` call if its SD is
@@ -129,12 +132,16 @@ from typing import Callable, Iterable, Literal, Mapping
 
 from dtacheck.errors import InputError
 from dtacheck.pipeline.abstract import body_first
+from dtacheck.pipeline.comparison_rules import AVERAGING, averaging, is_averaged, one_count_per_patient, own_prevalence, ppv_npv_source, prevalence_left_out
 from dtacheck.pipeline.cutoff_sets import VALUES as CUTOFF_ROW_VALUES
 from dtacheck.pipeline.cutoff_sets import CutoffSet, cutoff_places, cutoff_sets
+from dtacheck.pipeline.interval_rules import ci_level, ci_method
+from dtacheck.pipeline.named_test import named_test
 from dtacheck.pipeline.occurrences import field_kind, scale_beside, scale_covers, scale_places, stated_percent, where
 from dtacheck.pipeline.read import agree, decided, most_precise, read, scale_contradicted
-from dtacheck.pipeline.rules import Declaration, Declared, Facts, NotDeclared, n_percent
+from dtacheck.pipeline.rules import Declaration, Declared, Facts, NotDeclared, n_percent, stopped
 from dtacheck.pipeline.summary_rules import mean_items, order_limits, own_n, spread_items, spread_limits
+from dtacheck.pipeline.words import Paper
 from dtacheck.reported import Reported
 from dtacheck.schema.provenance import Verified, VerifiedRecord, place
 from dtacheck.schema.record import (
@@ -158,17 +165,18 @@ CHECKS = ("two-by-two", "sens-spec-ci", "cutoff-table", "summary-order", "sd-ran
           "chi-squared", "f-to-p", "z-or-q", "statistic-to-p", "regression", "grim-percentage")
 # ADR 0015: a rule (rules.py, summary_rules.py) declares what these take; the
 # others take no declaration (a test's or regression row's sidedness is an
-# extracted fact, #68, #69). summary-order runs with or without stated limits,
-# so its source is each call's own (`Call.declaration_source`).
+# extracted fact, #68, #69). A check marked "none or rule" runs without its
+# declarations too, so its source is each call's own (`Call.declaration_source`).
 DECLARATION_SOURCE: Mapping[str, str] = {
     **{check: "none" for check in CHECKS}, "grim-percentage": "rule", "sd-or-se": "rule", "grim": "rule", "grimmer": "rule",
-    "summary-order": "none or rule"}
+    **dict.fromkeys(("two-by-two", "summary-order", "sens-spec-ci", "chi-squared"), "none or rule")}
 
 _SIZES = ("n_pos", "n_neg", "n_total")
 _CELLS = ("tp", "fp", "fn", "tn")
 # The inputs both checks share, in the registry's order.
 _TWO_BY_TWO = _SIZES + METRICS + _CELLS
 CI_METRICS = ("sensitivity", "specificity")  # the metrics sens-spec-ci takes a CI for
+_RESTS_ON = {"sensitivity": ("tp", "fn", "accuracy", "ppv", "npv"), "specificity": ("fp", "tn", "accuracy", "ppv", "npv")}
 
 Reason = Literal["input-error", "occurrences-differ", "missing-group-size", "missing-input", "same-cutoff", "not-declared"]
 REASONS: tuple[Reason, ...] = ("input-error", "occurrences-differ", "missing-group-size", "missing-input", "same-cutoff", "not-declared")
@@ -220,7 +228,10 @@ class Call:
     metric: str | None = None  # sens-spec-ci: the metric whose CI this is
     variant: Variant | None = None  # set for a call in a variant group
     scales: dict[str, ScaleSource] = _field(default_factory=dict)  # proportion field -> where its value's scale came from
-    declared: Declared | None = None  # the rule that declared it, and its places (ADR 0015)
+    # The rules that declared something, as one (ADR 0015; `rules`), and those
+    # that did not hold for a check that runs without them too.
+    declared: Declared | None = None
+    withheld: tuple[NotDeclared, ...] = ()
 
     @property
     def label(self) -> str:
@@ -233,6 +244,11 @@ class Call:
     @property
     def declaration_source(self) -> str:
         return "rule" if self.declared else "none"
+
+    @property
+    def rules(self) -> tuple[str, ...]:
+        """The names of the rules that declared something."""
+        return tuple(self.declared.rule.split(_AND)) if self.declared else ()
 
 
 @dataclass(frozen=True)
@@ -309,9 +325,10 @@ class _Unit:
     check cannot do without, places used that are no value (where a test
     is stated paired), an input error found before any value is read, and
     for a check that needs a declaration the rule that derives it, with the
-    fields only the rule reads: it turns them into inputs (`by_rule`). A
-    check that runs without its declaration too is called without it when
-    the rule does not hold (`undeclared_too`)."""
+    fields only the rule reads: it turns them into inputs (`by_rule`).
+    `optional`: rules whose declarations the check runs without too. Each
+    adds what it declares, or is listed as withheld; None: it does not
+    apply here."""
 
     check: str
     metric: str | None
@@ -323,7 +340,7 @@ class _Unit:
     rule: Callable[[Mapping[str, str]], Declaration] | None = None
     reads_as_percent: Callable[[], bool] | None = None  # settles a bare value below 1 under a stated "%"
     by_rule: tuple[str, ...] = ()
-    undeclared_too: bool = False
+    optional: tuple[Callable[[Mapping[str, str]], Declaration | None], ...] = ()
     # cutoff-table: inputs that are no value (each row's cutoff), and the
     # comparison each `<id>.<field>` belongs to.
     labels: dict[str, str] = _field(default_factory=dict)
@@ -336,11 +353,16 @@ class _Unit:
         return c, field
 
 
+def _on(rule: Callable[..., Declaration | None], *of: object) -> Callable[[Mapping[str, str]], Declaration | None]:
+    """A rule that reads the item and the paper only, not the call's values."""
+    return lambda _: rule(*of)
+
+
 def _units(c: Item, facts: Facts, summaries: Mapping[str, Summary[Verified]]) -> list[_Unit]:
     """Each unit of the comparison, summary, test, regression row or
     frequency row that has a value extracted, in order."""
     if isinstance(c, HypothesisTest):
-        return _test_units(c, summaries)
+        return _test_units(c, summaries, facts.paper)
     present = c.values()
     if isinstance(c, FrequencyRow):
         row = c
@@ -358,7 +380,7 @@ def _units(c: Item, facts: Facts, summaries: Mapping[str, Summary[Verified]]) ->
         return [_Unit("regression", None, inputs, {f: occ for f, occ in present.items() if f in inputs})]
 
     def unit(check: str, metric: str | None, inputs: dict[str, str], **kw: object) -> _Unit:
-        return _Unit(check, metric, inputs, {f: occ for f, occ in present.items() if f in inputs}, **kw)  # type: ignore[arg-type]
+        return _Unit(check, metric, inputs, {f: occ for f, occ in present.items() if f in inputs and occ}, **kw)  # type: ignore[arg-type]
 
     units: list[_Unit] = []
     if isinstance(c, Summary):
@@ -368,8 +390,8 @@ def _units(c: Item, facts: Facts, summaries: Mapping[str, Summary[Verified]]) ->
         # sd-or-se: a mean with its SD; grim: a mean; grimmer: both.
         s = c
         if any(f in present for f in _ORDER):
-            units.append(unit("summary-order", None, {f: f for f in _ORDER}, undeclared_too=True,
-                              rule=lambda values: order_limits(s, facts, values)))
+            units.append(unit("summary-order", None, {f: f for f in _ORDER},
+                              optional=(lambda values: order_limits(s, facts, values),)))
         if "sd" in present and ("minimum" in present or "maximum" in present):
             units.append(unit("sd-range", None, {f: f for f in _SD_RANGE}, required=_SD_RANGE_REQUIRED))
         if "mean" in present and "sd" in present:
@@ -385,16 +407,28 @@ def _units(c: Item, facts: Facts, summaries: Mapping[str, Summary[Verified]]) ->
                 units.append(unit("grimmer", None, {"mean": "mean", "sd": "sd", "n": "n"}, required=("mean", "sd", "n"),
                                   rule=lambda values: spread_items(s, facts, values)))
         return units
-    if any(f in present for f in _TWO_BY_TWO):
-        units.append(unit("two-by-two", None, {f: f for f in _TWO_BY_TWO}))
+    d, paper = c, facts.paper
+    present = {**present, "prevalence": own_prevalence(d, paper)}
+    if any(present.get(f) for f in _TWO_BY_TWO):
+        means = {"accuracy_definition": tuple(o.source for o in d.accuracy_definition)} if d.accuracy else {}
+        units.append(unit("two-by-two", None, {f: f for f in _TWO_BY_TWO}, extra=means,
+                          optional=(lambda values: ppv_npv_source(d, paper, values), lambda values: prevalence_left_out(d, paper),
+                                    *(_on(averaging, d, m, paper) for m in CI_METRICS))))
+    # A value averaged over readers or folds is no count, nor is what rests on
+    # it (ADR 0019): two-by-two sets them aside, sens-spec-ci is not given them.
+    averaged = [m for m in CI_METRICS if is_averaged(d, m, paper)]
+    aside = {f for m in averaged for f in (m, *_RESTS_ON[m])}
+    present = {f: occ for f, occ in present.items() if f not in aside}
     for m in CI_METRICS:
         lower, upper = f"{m}_ci_lower", f"{m}_ci_upper"
         if lower in present or upper in present:
-            units.append(unit("sens-spec-ci", m, {lower: "lower", upper: "upper", **{f: f for f in _TWO_BY_TWO}}))
+            units.append(unit("sens-spec-ci", m, {lower: "lower", upper: "upper", **{f: f for f in _TWO_BY_TWO}},
+                              optional=(*(_on(rule, d, m, paper) for rule in (ci_method, ci_level, one_count_per_patient)),
+                                        lambda values: ppv_npv_source(d, paper, values, sample_only=True))))
     return units
 
 
-def _test_units(h: HypothesisTest[Verified], summaries: Mapping[str, Summary[Verified]]) -> list[_Unit]:
+def _test_units(h: HypothesisTest[Verified], summaries: Mapping[str, Summary[Verified]], paper: Paper) -> list[_Unit]:
     """A hypothesis test's units (#68), in this order:
 
     - independent-t: a t with two groups, not stated paired; paired-t: the
@@ -423,9 +457,9 @@ def _test_units(h: HypothesisTest[Verified], summaries: Mapping[str, Summary[Ver
     paired = tuple(o.source for o in h.paired)
 
     def unit(check: str, metric: str | None, inputs: dict[str, str], required: tuple[str, ...] = (),
-             extra: dict[str, tuple[Pointer, ...]] | None = None, grouped: bool = False) -> _Unit:
+             extra: dict[str, tuple[Pointer, ...]] | None = None, grouped: bool = False, **kw: object) -> _Unit:
         present = {f: fields[f] for f in inputs if fields.get(f)}
-        return _Unit(check, metric, inputs, present, required, extra or {}, error if grouped else None)
+        return _Unit(check, metric, inputs, present, required, extra or {}, error if grouped else None, **kw)  # type: ignore[arg-type]
 
     units: list[_Unit] = []
     tested = {"p": "p", "sidedness": "sidedness"}
@@ -446,7 +480,8 @@ def _test_units(h: HypothesisTest[Verified], summaries: Mapping[str, Summary[Ver
         units.append(unit("one-way-anova", None, {**group, "f": "f", "p": "p"}, tuple(group), grouped=True))
     cells = {name: f"table{name.removeprefix('counts')}" for name in h.cells()}
     if any(name in own for name in cells) and not paired:
-        units.append(unit("chi-squared", None, {**cells, "chi2": "chi2", **tested}, tuple(cells)))
+        units.append(unit("chi-squared", None, {**cells, "chi2": "chi2", **tested}, tuple(cells),
+                          optional=(_on(named_test, h, paper),)))
     if "f" in own:
         units.append(unit("f-to-p", None, {"f": "f", "df1": "df1", "df2": "df2", "p": "p"}, ("df1", "df2")))
     if "z" in own:
@@ -591,15 +626,15 @@ def _map_unit(c: Item | CutoffSet, unit: _Unit
         return unmapped(*missing)
     places = {f: tuple(o.source for o in occ) for f, occ in present.items()}
 
-    def declare(chosen: dict[str, tuple[str, ScaleSource]]) -> Declared | Unmapped | None:
-        if unit.rule is None:
-            return None
-        found = unit.rule({f: v for f, (v, _) in chosen.items()})
-        if isinstance(found, Declared):
-            return found
-        if unit.undeclared_too:
-            return None
-        return Unmapped(c.id, check, metric, "not-declared", (), found.detail, not_declared=found)
+    def declare(chosen: dict[str, tuple[str, ScaleSource]]) -> list[Declaration] | Unmapped:
+        values = {f: v for f, (v, _) in chosen.items()}
+        found = [d for rule in unit.optional if (d := rule(values)) is not None]
+        if unit.rule is not None:
+            needed = unit.rule(values)
+            if isinstance(needed, NotDeclared):
+                return Unmapped(c.id, check, metric, "not-declared", (), needed.detail, not_declared=needed)
+            found.insert(0, needed)
+        return found
 
     if not differ:
         chosen = {f: v for f, v in agreed.items() if v is not None}
@@ -623,7 +658,7 @@ def _map_unit(c: Item | CutoffSet, unit: _Unit
 def _call(
     c: Item | CutoffSet, unit: _Unit,
     chosen: dict[str, tuple[str, ScaleSource]], places: dict[str, tuple[Pointer, ...]], variant: Variant | None,
-    declared: Declared | None,
+    declarations: list[Declaration],
 ) -> Call | Unmapped:
     """The call with one value per field (as read, on its decided scale),
     or an input error if the values left to the guess mix scales."""
@@ -647,8 +682,21 @@ def _call(
                 if stated := scale_places(*unit.owner(c, f), places[f]):
                     sources[f"{f}_scale"] = stated
     sources.update({k: v for k, v in unit.extra.items() if v})
+    declared = _together([d for d in declarations if isinstance(d, Declared)])
     inputs = {**_assemble(values), **(declared.inputs if declared else {})}
-    return Call(c.id, check, inputs, percent, sources, metric, variant, scales, declared)
+    return Call(c.id, check, inputs, percent, sources, metric, variant, scales, declared,
+                tuple(d for d in declarations if isinstance(d, NotDeclared)))
+
+
+_AND = " + "
+
+
+def _together(declared: list[Declared]) -> Declared | None:
+    """What several rules declared for one call, as one."""
+    if not declared:
+        return None
+    return Declared(_AND.join(d.rule for d in declared), {k: v for d in declared for k, v in d.inputs.items()},
+                    {k: v for d in declared for k, v in d.places.items()})
 
 
 # An input that is one element of a check's list: "groups[0].mean" (a
@@ -687,9 +735,15 @@ def map_record(record: VerifiedRecord) -> Mapped:
     record = body_first(record)
     summaries = {s.id: s for s in record.summaries}
     facts = Facts(record)
+    # cutoff-table takes no declaration of averages (ADR 0019), so rows of them are left out, and listed.
+    averages = {c.id for c in record.comparisons if any(is_averaged(c, m, facts.paper) for m in CI_METRICS)}
+    counted = record.model_copy(update={"comparisons": [c for c in record.comparisons if c.id not in averages]})
+    left_out = [" + ".join(ids) for s in cutoff_sets(record) if (ids := [c.id for c in s.rows if c.id in averages])]
+    why = stopped(AVERAGING, "averaged")
     scaled: list[Comparison[Verified] | FrequencyTable[Verified]] = [*record.comparisons, *record.frequency_tables]
     return Mapped(
         (*(_map_unit(c, unit) for c in record.groups for unit in _units(c, facts, summaries)),
-         *(_map_unit(s, _cutoff_unit(s)) for s in cutoff_sets(record))),
+         *(_map_unit(s, _cutoff_unit(s)) for s in cutoff_sets(counted)),
+         *(Unmapped(ids, "cutoff-table", None, "not-declared", (), why.detail, not_declared=why) for ids in left_out)),
         tuple((c.id, f, place) for c in scaled for f, place in not_covering(c, record.frequencies)),
     )

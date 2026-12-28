@@ -11,8 +11,8 @@ verified record what the body replaces:
   other count of the same item. An abstract often gives the number enrolled:
   75 there beside 30 + 40 analysed in a table is no error, but would be
   flagged as one;
-- the places that state a fact for a rule or a test (`limits`, `scoring`,
-  `paired`) are no values: all are kept. Sidedness is read as a value (two
+- the places that quote words for a rule or a test (`WORD_FIELDS`: `limits`,
+  `paired`, `ci_method`, ...) are no values: all are kept. Sidedness is read as a value (two
   places that differ make variants), so there the body's goes first too.
 
 `compare` counts, apart from every result, the values printed in both:
@@ -29,11 +29,9 @@ from dtacheck.errors import InputError
 from dtacheck.pipeline.occurrences import field_kind, scale_beside, stated_percent, where
 from dtacheck.pipeline.read import Verdict, agree, read, scale_contradicted
 from dtacheck.schema.provenance import Verified, VerifiedRecord
-from dtacheck.schema.record import HypothesisTest, Item
+from dtacheck.schema.record import WORD_FIELDS, HypothesisTest, Item
 
 __all__ = ["AbstractAgreement", "AbstractDisagreement", "body_first", "compare"]
-
-_FACTS = ("limits", "scoring", "paired")
 
 
 def _is_count(field: str) -> bool:
@@ -58,7 +56,7 @@ def _body_first(c: Item) -> Item:
 
     changed: dict[str, object] = {}
     for f in c.OCCURRENCE_FIELDS:
-        if f in _FACTS:
+        if f in WORD_FIELDS:
             continue
         occ = getattr(c, f)
         if f.endswith("_scale"):

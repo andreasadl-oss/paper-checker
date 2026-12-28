@@ -1,11 +1,11 @@
 """Hand labels against an extraction (issue #51), on the practice paper.
 
-Its answers (src/dtacheck/validation/practice/) hold 103 values, counted by
-hand. Numbers: 12 + 12 + 4 for the three test results (2 group sizes, TP FN TN
-FP, 2 metrics with 2 CI limits each; the third n, sensitivity, 2 limits),
+Its answers (src/dtacheck/validation/practice/) hold 118 values, counted by
+hand. Numbers: 14 + 12 + 4 for the three test results (2 group sizes, TP FN TN
+FP, 2 metrics with 2 CI limits each, and the first a PPV and its prevalence; the third n, sensitivity, 2 limits),
 3 + 3 + 4 + 3 for the descriptive rows, 9 for the table with percentages (2 groups
 of n and 2 columns, 3 rows), 3 + 1 + 1 + 1 for the tests, 5 + 5 for the
-regression rows: 66. Words: 3 + 3 + 4, 2 + 2 + 2 + 4, 5, 2 x 4, 2 x 2: 37.
+regression rows: 68. Words: 8 + 7 + 7, 2 + 2 + 2 + 4, 5, 2 x 4 + 1, 2 x 2: 50.
 Each test spoils a copy of the answers in one way and counts what it costs.
 """
 
@@ -53,26 +53,26 @@ def bad(s):
 
 def test_a_perfect_extraction():
     s = score()
-    assert tally(s.outcomes) == Tally(correct=103)
-    assert tally(o for o in s.outcomes if o.number) == Tally(correct=66)
+    assert tally(s.outcomes) == Tally(correct=118)
+    assert tally(o for o in s.outcomes if o.number) == Tally(correct=68)
     assert (tally(s.outcomes).accuracy, tally(s.outcomes).found) == (1, 1)
     assert not s.extra
 
 
 def test_no_extraction_misses_everything():
     s = compare_paper(Labels.model_validate(RAW), None, DOC)
-    assert tally(s.outcomes) == Tally(missed=103)
+    assert tally(s.outcomes) == Tally(missed=118)
     assert (tally(s.outcomes).accuracy, tally(s.outcomes).found) == (None, 0)
 
 
 def test_two_fields_of_one_item_swapped():
-    # TP and FN: 35 as FN, 5 as TP. 101 / 103 right.
+    # TP and FN: 35 as FN, 5 as TP. 116 / 118 right.
     def spoil(i):
         i["c1"]["tp"], i["c1"]["fn"] = i["c1"]["fn"], i["c1"]["tp"]
     s = score(spoil)
     assert bad(s) == {("c1", "tp"): "wrong", ("c1", "fn"): "wrong"}
-    assert tally(s.outcomes) == Tally(correct=101, wrong=2)
-    assert tally(s.outcomes).accuracy == 101 / 103
+    assert tally(s.outcomes) == Tally(correct=116, wrong=2)
+    assert tally(s.outcomes).accuracy == 116 / 118
 
 
 def test_a_value_in_another_item():
@@ -96,8 +96,8 @@ def test_a_missing_value_and_a_missing_item():
         del i["s1"]["n"], i["b2"]
     s = score(spoil)
     assert {o.item for o in s.outcomes if o.result == "missed"} == {"s1", "b2"}
-    assert tally(s.outcomes) == Tally(correct=95, missed=8)  # n; 5 numbers and 2 names of b2
-    assert tally(s.outcomes).accuracy == 1 and tally(s.outcomes).found == 95 / 103
+    assert tally(s.outcomes) == Tally(correct=110, missed=8)  # n; 5 numbers and 2 names of b2
+    assert tally(s.outcomes).accuracy == 1 and tally(s.outcomes).found == 110 / 118
 
 
 def test_a_missing_item_is_not_matched_to_its_neighbour():
@@ -164,7 +164,7 @@ def test_what_the_labeller_is_not_sure_of_is_left_out_and_counted():
         del i["c1"]["tp"], i["b1"]
     s = score(spoil, labels)
     assert s.not_sure == 3
-    assert tally(s.outcomes) == Tally(correct=103 - 1 - 7 - 1)
+    assert tally(s.outcomes) == Tally(correct=118 - 1 - 7 - 1)
 
 
 # --- A table of counts -------------------------------------------------------------------------
@@ -202,7 +202,7 @@ def test_what_the_labels_of_a_full_paper_lack():
         i["s9"] = i["s1"]
     s = score(spoil)
     assert [(e.item, e.field, e.what) for e in s.extra] == [("c1", "sensitivity", "place"), ("c3", "specificity", "value")]
-    assert (s.places, s.places_found) == (103, 103)
+    assert (s.places, s.places_found) == (118, 118)
 
 
 # --- The command -------------------------------------------------------------------------------
@@ -230,15 +230,16 @@ def test_two_models_side_by_side(tmp_path, capsys):
     assert out["not_labelled_yet"] == ["PMC2"]
     a, b = out["models"]["A"], out["models"]["B"]
     assert a["overall"]["accuracy"] == a["overall"]["found"] == 1
-    # B: 103 - 2 swapped - 7 of b2 = 94 right, 2 wrong, 7 missed.
-    assert b["overall"] == {"correct": 94, "wrong": 2, "missed": 7, "place_missed": 0, "accuracy": 94 / 96, "found": 96 / 103}
+    # B: 118 - 2 swapped - 7 of b2 = 109 right, 2 wrong, 7 missed.
+    assert b["overall"] == {"correct": 109, "wrong": 2, "missed": 7, "place_missed": 0, "accuracy": 109 / 111, "found": 111 / 118}
     assert b["by_field"]["comparisons"]["tp"]["wrong"] == 1
     assert b["by_kind"]["regressions"] == {"correct": 7, "wrong": 0, "missed": 7, "place_missed": 0, "accuracy": 1, "found": 0.5}
     # two-by-two takes 2 + 4 + 2 values of c1 and of c2, and n_pos and the
-    # sensitivity of c3: 18.
-    assert b["by_check"]["two-by-two"]["all"]["correct"] == 16 and b["by_check"]["two-by-two"]["inputs"]["fn"]["wrong"] == 1
+    # sensitivity of c3: 18; the PPV of c1 with its prevalence and source, and
+    # the words on readers of all three: 3 + 6. Two are swapped.
+    assert b["by_check"]["two-by-two"]["all"]["correct"] == 25 and b["by_check"]["two-by-two"]["inputs"]["fn"]["wrong"] == 1
     assert out["items"]["summaries"] == {"counted": 6, "A": 4, "B": 4}
-    assert "97.9% (94/96)" in text and "100.0% (103/103)" in text and "unweighted" in text.lower()
+    assert "98.2% (109/111)" in text and "100.0% (118/118)" in text and "unweighted" in text.lower()
 
 
 def test_an_extraction_that_failed_counts_as_missed(tmp_path, capsys):
@@ -251,7 +252,7 @@ def test_an_extraction_that_failed_counts_as_missed(tmp_path, capsys):
     (tmp_path / "none").mkdir()
     assert main(["--corpus", str(tmp_path), "--root", str(root), "compare", "pilot", f"A={tmp_path / 'none'}"]) == 0
     out = json.loads((root / "pilot" / "comparison.json").read_text())
-    assert out["models"]["A"]["no_record"] == ["PRACTICE"] and out["models"]["A"]["overall"]["missed"] == 103
+    assert out["models"]["A"]["no_record"] == ["PRACTICE"] and out["models"]["A"]["overall"]["missed"] == 118
 
 
 # --- Practice ----------------------------------------------------------------------------------

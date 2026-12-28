@@ -22,7 +22,9 @@ A rule is a function (item, facts, values) -> Declaration: `facts` is the
 paper's verified record, read once for all its units (`Facts`), and `values`
 the value the call uses for each of the item's fields, as read (one variant
 of a variant group at a time). A new rule is a function, named on its unit in
-mapper.py: here for frequency rows, in summary_rules.py for summaries.
+mapper.py: here for frequency rows, in summary_rules.py for summaries, in
+interval_rules.py and comparison_rules.py for comparisons and in named_test.py for a
+test's p (ADR 0020).
 
 **`n-percent`** (rule 1: `binary_data` for `grim-percentage`). A frequency
 row's percentage is a count over a number of participants when:
@@ -68,6 +70,7 @@ from typing import Iterable, Literal, Mapping, Union
 from dtacheck.errors import InputError
 from dtacheck.pipeline.occurrences import printed_values, scale_covers, stated_percent
 from dtacheck.pipeline.read import read, scale_contradicted
+from dtacheck.pipeline.words import Paper
 from dtacheck.reported import Interval, Reported
 from dtacheck.schema.provenance import PERCENT_FIRST, TableContext, Verified, VerifiedRecord, normalise
 from dtacheck.schema.record import CellPointer, FrequencyGroup, FrequencyRow, Pointer, Summary
@@ -83,9 +86,13 @@ Blocker = Literal[
     "not-stated", "no-pattern", "several-limits", "observed-range", "one-group", "not-eligibility", "per-item",
     "other-scale", "not-named", "limits-differ", "one-limit", "no-sd-label",
     "n-not-in-row", "not-whole", "raters", "items-differ",
+    # The rules on comparisons and tests (interval_rules.py, comparison_rules.py,
+    # named_test.py):
+    "stated-elsewhere", "methods-differ", "other-level", "clustered", "averaged", "p-changed",
+    "prevalence-stated", "several-prevalences",
 ]
 # What can stop a rule: rules 1 and 2 in the order tested, then the rules on
-# summaries.
+# summaries, on comparisons and on tests.
 _BLOCKERS: Mapping[Blocker, str] = {
     "not-in-body": "the count and the percentage are printed in a header or in the abstract",
     "cell-format": "the cell prints more than a count and its percentage",
@@ -117,6 +124,14 @@ _BLOCKERS: Mapping[Blocker, str] = {
     "not-whole": "the score may be made of other than whole numbers",
     "raters": "the scores may be averages over raters or occasions",
     "items-differ": "the places state different numbers of items",
+    "stated-elsewhere": "it is stated only for other values, or in a place that is not about the whole paper",
+    "methods-differ": "more than one method (or test) is named for the value",
+    "other-level": "the paper states another confidence level than 95%",
+    "clustered": "the paper counts something other than patients, or several results per patient",
+    "averaged": "the value is averaged over readers or folds, or may be",
+    "prevalence-stated": "the paper speaks of another prevalence for PPV and NPV",
+    "several-prevalences": "several prevalences are stated, so which is the value's is not sure",
+    "p-changed": "the p may be corrected, adjusted, weighted, simulated, or a test for trend",
 }
 BLOCKERS: tuple[Blocker, ...] = tuple(_BLOCKERS)
 
@@ -246,6 +261,7 @@ class Facts:
 
     def __init__(self, record: VerifiedRecord) -> None:
         self.record = record
+        self.paper = Paper(record)
         self._tables: dict[str, list[_Printed]] = {}
 
     def frequencies_in(self, table: str) -> list[_Printed]:

@@ -100,7 +100,7 @@ def test_summary(corpus):
     }
     no_tier = {"infeasible": zero(), "unusual_rounding": zero(), "feasible": zero(), "not_checkable": zero()}
     assert summary["checks"]["two-by-two"] == {
-        "declaration_source": "none",
+        "declaration_source": "none or rule", "rules": {}, "not_declared_by": {},
         "present": None, "extracted_not_present": None,
         "extraction_failures": {"absent": 1, "no-such-target": 0, "image-table": 0, "duplicate": 0, "not-a-scale": 0},
         "extracted": {"papers": 3, "comparisons": 3, "calls": 3},
@@ -119,7 +119,7 @@ def test_summary(corpus):
                   "scale-not-covering": {"papers": 0, "comparisons": 0, "occurrences": 0}},
     }
     assert summary["checks"]["sens-spec-ci"] == {
-        "declaration_source": "none",
+        "declaration_source": "none or rule",
         "present": None, "extracted_not_present": None,
         "extraction_failures": {"absent": 1, "no-such-target": 0, "image-table": 0, "duplicate": 0, "not-a-scale": 0},
         "extracted": {"papers": 2, "comparisons": 2, "calls": 2},
@@ -136,6 +136,10 @@ def test_summary(corpus):
         # infeasible's CI call: 77.0%, 94.0%, 87%, 91.0%
         "scale": {"values": {"sign": 4, "stated": 0, "guess": 0}, "input_errors": zero(),
                   "scale-not-covering": {"papers": 0, "comparisons": 0, "occurrences": 0}},
+        # It names no method; the level and the unit are declared by default.
+        "rules": {"ci-level": one(), "one-per-patient": one()},
+        "not_declared_by": {"not-stated": one()},
+        "method_named": {"papers": 0, "by_method": {}, "not_recognised": {"papers": 0}},
     }
 
 
@@ -186,8 +190,8 @@ def test_entry_point(corpus, capsys):
 # --- Undeclared confidence intervals (ADR 0016) ----------------------------------------------
 # table_and_text: TP 34 of n_pos 40, sensitivity 0.85, CI 0.70 to 0.94; TN 73 of
 # n_neg 80, specificity 0.91, CI 0.84 to 0.96: both Clopper-Pearson's. The
-# pipeline declares no method, level or unit of analysis (#75), so neither is
-# checked, nor counted as a pass; the notes are counted.
+# paper names no method, so neither is checked, nor counted as a pass; the
+# notes are counted.
 def test_undeclared_cis_are_results_but_not_checked(tmp_path):
     records, papers = tmp_path / "records", tmp_path / "papers"
     records.mkdir()
@@ -219,7 +223,7 @@ def test_variant_summary(variants):
     two = {"papers": 1, "comparisons": 2, "calls": 2}
     three = {"papers": 1, "comparisons": 3, "calls": 3}
     assert summary["checks"]["two-by-two"] == {
-        "declaration_source": "none",
+        "declaration_source": "none or rule", "rules": {}, "not_declared_by": {},
         "present": None, "extracted_not_present": None,
         "extraction_failures": {"absent": 0, "no-such-target": 0, "image-table": 0, "duplicate": 0, "not-a-scale": 0},
         "extracted": {"papers": 1, "comparisons": 6, "calls": 6},

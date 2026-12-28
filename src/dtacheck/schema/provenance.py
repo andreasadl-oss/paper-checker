@@ -3,7 +3,8 @@
 
 An occurrence is kept only if its printed string, normalised, occurs as a
 token in exactly the cell, paragraph, table footnote or caption it points
-to, normalised the same way. Otherwise it is dropped as an **extraction
+to, normalised the same way. A quote of words (`WORD_FIELDS`) may differ in
+capitals: "assuming ..." for a sentence that begins "Assuming". Otherwise it is dropped as an **extraction
 failure**, with a reason, and counted; the field's other occurrences stay.
 It is never repaired and never looked for elsewhere. The abstract and the
 body are read (#56); an occurrence in the abstract is marked (`abstract`),
@@ -23,6 +24,11 @@ headers above it, its row's labels, the headings above its row, the table's
 caption and footnotes. The rules that derive a declaration (issue #49,
 pipeline/rules.py) read these words themselves, so a word that stops a rule
 is seen whether or not the extractor copied it.
+
+The verified record also keeps the paper's text whole (`said`): every
+paragraph, caption, footnote and table cell with its section's titles. The
+rules on comparisons and tests (ADR 0020) search it for words that stop
+them, since a paper may say "per lesion" far from the value.
 
 **Frequency tables** (issue #49). An extractor names a table's columns and
 rows; once its places are checked, code reads the cells and makes a
@@ -52,10 +58,12 @@ from pydantic import Field, model_validator
 from dtacheck.adapters.jats import Cell, Document, Table
 from dtacheck.schema.record import (
     SCALE_FIELDS,
+    WORD_FIELDS,
     CaptionPointer,
     CellPointer,
     Comparison,
     FigureCaptionPointer,
+    FootnotePointer,
     FrequencyGroup,
     FrequencyRow,
     FrequencyTable,
@@ -74,7 +82,7 @@ from dtacheck.schema.record import (
 )
 
 __all__ = [
-    "PERCENT_FIRST", "REASONS", "Failure", "NoPair", "Reason", "TableContext", "Verified", "VerifiedRecord", "check_occurrence", "normalise", "place",
+    "PERCENT_FIRST", "REASONS", "Failure", "NoPair", "Passage", "Reason", "TableContext", "Verified", "VerifiedRecord", "check_occurrence", "normalise", "place",
     "states_percent", "verify",
 ]
 
@@ -134,11 +142,14 @@ def _is_token(target: str, start: int, end: int, printed: str) -> bool:
     return not (after[:1].isdigit() or (after[:1] == "." and after[1:2].isdigit()))
 
 
-def _find(printed: str, target: str) -> tuple[int, int] | None:
+def _find(printed: str, target: str, any_case: bool = False) -> tuple[int, int] | None:
     """The first token match of `printed` in `target`, as offsets into the
-    target as given (not normalised); None if there is none."""
+    target as given (not normalised); None if there is none. `any_case`:
+    capitals may differ."""
     needle = normalise(printed)
     hay, where = _normalise(target)
+    if any_case and len(hay.lower()) == len(hay):
+        needle, hay = needle.lower(), hay.lower()
     start = hay.find(needle) if needle else -1
     while start >= 0:
         end = start + len(needle)
@@ -184,6 +195,9 @@ class TableContext(_Model):
     headings: tuple[tuple[int, str], ...] = ()
     notes: tuple[str, ...] = ()  # the caption and the footnotes, empty ones left out
     footnotes: tuple[str, ...] = ()  # ids of the footnotes the cell or its row's labels cite
+    # Ids of those cited, but by no cell that is this one, labels its row or
+    # stands over it (a header, a heading): about other values.
+    footnotes_elsewhere: tuple[str, ...] = ()
 
 
 class Verified(Printed):
@@ -207,6 +221,12 @@ class Verified(Printed):
     # body cell what the table says around it: for the rules (issue #49).
     context: str | None = None
     around: TableContext | None = None
+
+
+class Passage(Verified):
+    """One whole place of the paper: a paragraph, caption, footnote or table
+    cell, with the titles of the sections it is in, outermost first."""
+    sections: tuple[str, ...] = ()
 
 
 class Failure(_Model):
@@ -237,7 +257,8 @@ class VerifiedRecord(_Model):
     """A paper record after the provenance check: only verified occurrences,
     and every occurrence dropped, with its reason. `frequencies` are the
     frequency rows code read from the cells of `frequency_tables`, and
-    `no_pair` the cells that gave none."""
+    `no_pair` the cells that gave none. `said` is every place of the paper
+    that prints a letter, for the rules."""
     schema_version: Literal[1] = 1  # SCHEMA_VERSION
     document: str
     comparisons: list[Comparison[Verified]]
@@ -247,6 +268,7 @@ class VerifiedRecord(_Model):
     frequency_tables: list[FrequencyTable[Verified]] = []  # counts with percentages, per table (issue #49)
     frequencies: list[FrequencyRow[Verified]] = []  # read from their cells
     no_pair: list[NoPair] = []
+    said: list[Passage] = Field(default=[], repr=False)
     failures: list[Failure] = []
 
     @property
@@ -342,17 +364,22 @@ def _around(table: Table, row: int, col: int) -> TableContext | None:
         headers += [c.text for c in table.row(r) if c.col + c.colspan > cell.col >= max(c.col, labels)
                     and (c.header or _N_EQUALS.search(c.text)) and not heading(r)]
     own = [c for c in table.row(row) if c.col + c.colspan <= labels and c.col < cell.col]
+    over = [c for c in table.cells if c.row < cell.row and (
+        c.row < table.header_rows and c.col < cell.col + cell.colspan and cell.col < c.col + c.colspan
+        or c.row >= table.header_rows and (c.header and c.col <= cell.col < c.col + c.colspan or heading(c.row)))]
+    here = {f for c in (*own, *over, cell) for f in c.footnotes}
     return TableContext(
         column_headers=tuple(dict.fromkeys(headers)), row_labels=tuple(c.text for c in own if c.text),
         headings=tuple(headings), notes=tuple(t for t in (table.caption, *(f.text for f in table.footnotes)) if t),
-        footnotes=tuple(dict.fromkeys(f for c in (*own, cell) for f in c.footnotes)))
+        footnotes=tuple(dict.fromkeys(f for c in (*own, cell) for f in c.footnotes)),
+        footnotes_elsewhere=tuple(dict.fromkeys(f for c in table.cells for f in c.footnotes if f not in here)))
 
 
-def _check(occurrence: Printed, doc: Document, scale: bool = False) -> Verified | Reason:
+def _check(occurrence: Printed, doc: Document, scale: bool = False, words: bool = False) -> Verified | Reason:
     target = _target(occurrence.source, doc)
     if target in REASONS:
         return target  # type: ignore[return-value]
-    span = _find(occurrence.text, target)
+    span = _find(occurrence.text, target, any_case=words)
     if span is None:
         return "absent"
     if scale and not states_percent(occurrence.text):
@@ -360,7 +387,8 @@ def _check(occurrence: Printed, doc: Document, scale: bool = False) -> Verified 
     return _verified(occurrence, doc, target, *span)
 
 
-def _verified(occurrence: Printed, doc: Document, target: str, start: int, end: int) -> Verified:
+def _verified(occurrence: Printed, doc: Document, target: str, start: int, end: int,
+              surroundings: bool = True) -> Verified:
     slots, header, row_label, around = None, False, False, None
     if isinstance(src := occurrence.source, CellPointer):
         table = doc.table(src.table)
@@ -368,10 +396,43 @@ def _verified(occurrence: Printed, doc: Document, target: str, start: int, end: 
         slots = (c.row, c.col, c.rowspan, c.colspan)
         header = c.header or c.row < table.header_rows
         row_label = c.row >= table.header_rows and c.col + c.colspan <= table.label_columns()
-        around = _around(table, c.row, c.col)
+        around = _around(table, c.row, c.col) if surroundings else None
     return Verified(text=occurrence.text, source=occurrence.source, start=start, end=end,
                     found=target[start:end], slots=slots, header=header, row_label=row_label,
                     abstract=_in_abstract(src, doc), context=target, around=around)
+
+
+def _said(doc: Document) -> list[Passage]:
+    """Every paragraph, caption, footnote and table cell that prints a
+    letter, in that order. A table's or figure's caption, footnotes and cells
+    have the titles of the section the table is in."""
+    by_id = {s.id: s for s in doc.sections}
+
+    def titles(section: str | None) -> tuple[str, ...]:
+        out: list[str] = []
+        while section is not None and (s := by_id.get(section)) is not None:
+            out.insert(0, s.title)
+            section = s.parent
+        return tuple(t for t in out if t)
+
+    out: list[Passage] = []
+
+    def add(source: Pointer, text: str, section: str | None) -> None:
+        if any(ch.isalpha() for ch in text):
+            whole = _verified(Printed(text=text, source=source), doc, text, 0, len(text), surroundings=False)
+            out.append(Passage(**dict(whole), sections=titles(section)))
+
+    for p in doc.paragraphs:
+        add(TextPointer(paragraph=p.id), p.text, p.section)
+    for t in doc.tables:
+        add(CaptionPointer(table=t.id), t.caption, t.section)
+        for f in t.footnotes:
+            add(FootnotePointer(table=t.id, footnote=f.id), f.text, t.section)
+        for c in t.cells:
+            add(CellPointer(table=t.id, row=c.row, col=c.col), c.text, t.section)
+    for g in doc.figures:
+        add(FigureCaptionPointer(figure=g.id), g.caption, None)
+    return out
 
 
 def check_occurrence(occurrence: Printed, document: Document) -> Verified | Reason:
@@ -538,7 +599,7 @@ def verify(record: PaperRecord, document: Document) -> VerifiedRecord:
         seen: set[tuple[Pointer, str]] = set()
         for o in occurrences:
             result: Verified | Reason = (
-                "duplicate" if place(o) in seen else _check(o, document, scale=name in SCALE_FIELDS))
+                "duplicate" if place(o) in seen else _check(o, document, scale=name in SCALE_FIELDS, words=name in WORD_FIELDS))
             seen.add(place(o))
             if isinstance(result, Verified):
                 kept.append(result)
@@ -590,4 +651,4 @@ def verify(record: PaperRecord, document: Document) -> VerifiedRecord:
         no_pair += unread
     return VerifiedRecord(document=record.document, comparisons=comparisons, summaries=summaries, tests=tests,
                           regressions=regressions, frequency_tables=tables, frequencies=frequencies, no_pair=no_pair,
-                          failures=failures)
+                          failures=failures, said=_said(document))

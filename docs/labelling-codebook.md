@@ -86,6 +86,13 @@ footnote, take it from there. The small raised letters are not part of a number.
 
 **Words.** Some lines ask for words: "two-sided", "ranges from 0 to 20", "10 items, each scored 0–2".
 Select just these words. If "All tests were two-sided" stands once in the Methods, use it for every test.
+The same goes for how results were made: "Wilson confidence intervals" under a table belongs to every test
+result of that table, "Two readers" in the Methods to every test result they read. Take words
+only for what they are about: "chi-squared test for categorical variables" names the test for sex, not for age.
+
+**Two kinds of prevalence.** "Prevalence" is the share of people in the study who have the disease. If PPV or NPV
+were computed for other people ("assuming a prevalence of 10%"), that `10%` goes in the line
+"Prevalence that PPV and NPV were computed for".
 
 **Leave empty** what the paper does not give. An empty line means "I looked, and it is not there".
 
@@ -133,6 +140,10 @@ Some answers that need care:
 | Test result 1 | Sensitivity | `87.5`, Table 2 | not `87.5%` in the text, nor `88%` in the abstract: the table comes first |
 | Test result 1 | True positives | `35` | as in the table; do not calculate it |
 | Test result 1 | Number with the disease | `40`, heading of Table 2 | from "40 cases" |
+| Test result 1 | PPV, and the prevalence it was computed for | `33%`, `10%` | only in the text; `10%` is not the prevalence in this study |
+| Test results 1 and 2 | Words naming how the CIs were computed | `Wilson` | footnote of Table 2 |
+| Test result 3 | Words naming how the CIs were computed | empty | that footnote is about Table 2 only |
+| Test results 1 to 3 | Words on several readers, and how they became one | `Two readers`, `in consensus` | said once in the Methods, for all |
 | Test result 3 | Sensitivity | `83%` | its % sign stands there |
 | Test result 3 | Number with the disease | `18` | the group is "younger than 50 years" |
 | Test result 3 | Specificity | empty | not given for this group |
@@ -140,6 +151,7 @@ Some answers that need care:
 | Descriptive row 6 | Words saying which values are possible | `ranges from 0 to 20` | in the Methods |
 | Statistical test 1 | t, degrees of freedom, p | `1.20`, `98` and `.23` | t and 98 stand only in the text; p is in the table |
 | Statistical test 4 | p-value | `.33` | the merged cell beside "Sex" |
+| Statistical test 4 | Words naming the test | `chi-squared test` | in the Methods, for categorical variables; tests 1 to 3 have none |
 | Table 1 with percentages | Variable "Sex" | rows "Women" and "Men" | not the row "Sex", which has no numbers |
 | Regression row 1 | Coefficient | `0.03` | B, not the odds ratio 1.03 |
 | Regression row 1 | 95% CI | `0.99`, `1.07` | the one printed in the row |

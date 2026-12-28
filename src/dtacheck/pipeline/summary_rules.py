@@ -67,6 +67,7 @@ from dtacheck.pipeline.rules import (
     _ns,
     stopped,
 )
+from dtacheck.pipeline.words import SENTENCE_END
 from dtacheck.reported import TWICE_ROUNDED, Reported, decimal_text
 from dtacheck.schema.provenance import Verified, normalise
 from dtacheck.schema.record import SUMMARY_VALUE_FIELDS, FrequencyGroup, Pointer, Summary
@@ -110,12 +111,9 @@ def _sentence(o: Verified) -> str:
     """The sentence (or sentences) of its place that hold the words found,
     normalised."""
     text = o.context or o.found
-    ends = [m.end() for m in _SENTENCE_END.finditer(text)]
+    ends = [m.end() for m in SENTENCE_END.finditer(text)]
     start = max((e for e in ends if e <= o.start), default=0)
     return normalise(text[start:min((e for e in ends if e >= o.end), default=len(text))])
-
-
-_SENTENCE_END = re.compile(r"(?<!\bvs)(?<!\be\.g)(?<!\bi\.e)(?<!\bapprox)[.!?]\s+(?=[^a-z\s])")
 
 
 @dataclass(frozen=True)

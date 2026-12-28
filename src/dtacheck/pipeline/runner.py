@@ -10,9 +10,12 @@ bump):
   summary, test, regression row or frequency row; for cutoff-table the ids
   of its comparisons, joined by " + "),
   `declaration_source` (ADR 0015; `none`, or `rule`: grim-percentage,
-  sd-or-se, grim, grimmer, and summary-order where a stated limit was derived),
+  sd-or-se, grim, grimmer, and where something was derived summary-order,
+  two-by-two, sens-spec-ci and chi-squared),
   `declaration` for a check a rule declares: the `rule` and the `places` of
-  each fact it rests on (rules.py), `sources` (each record field
+  each fact it rests on (rules.py; several rules joined by " + ", no place: a
+  default, ADR 0020), `not_declared` (each rule that did not hold for a check
+  that runs without it, with its `blocker`), `sources` (each record field
   used -> the places its occurrences came from, a stated scale as
   `<field>_scale`) and `scales` (each proportion field -> where its
   scale came from: sign, stated or guess; #66);
@@ -83,8 +86,16 @@ only in their cutoff) and calls (each set one):
     flags          tier-1 results only (GLOSSARY: result vs flag)
     rules, not_declared_by
                    only for a check a rule declares (ADR 0015): the results
-                   per rule, and the units not declared per blocker. For
-                   summary-order `rules` only: it runs undeclared too
+                   per rule (a result can rest on several), and per blocker
+                   the units not declared, or for a check that runs
+                   undeclared too the results a rule did not hold for
+    method_named   only for sens-spec-ci: the papers that name the method of
+                   a CI of sensitivity or specificity, per method (`other`:
+                   not computed here), and those whose words are not
+                   recognised (ADR 0020)
+    test_named     only for chi-squared: the papers and tests whose test is
+                   named, per test, those not recognised, and the tests with a
+                   p and no chi-squared statistic (`p_alone`), named or not
     cells_without_pair
                    only for grim-percentage: the papers and cells of its
                    frequency tables that print no count with a percentage
@@ -149,8 +160,10 @@ from dtacheck.pipeline.export import entries
 from dtacheck.pipeline.inventory import Inventory
 from dtacheck.pipeline.inventory import load as load_inventories
 from dtacheck.pipeline.inventory import summarise as summarise_inventories
+from dtacheck.pipeline.interval_rules import quoted_methods
 from dtacheck.pipeline.mapper import (
     CHECKS,
+    CI_METRICS,
     DECLARATION_SOURCE,
     SCALE_SOURCES,
     Call,
@@ -160,7 +173,9 @@ from dtacheck.pipeline.mapper import (
     map_record,
     where,
 )
+from dtacheck.pipeline.named_test import quoted_test
 from dtacheck.pipeline.summary_rules import mean_could_fail
+from dtacheck.pipeline.words import Paper
 from dtacheck.result import Tier
 from dtacheck.schema.provenance import REASONS, VerifiedRecord, verify
 from dtacheck.schema.record import CI_FIELDS, PaperRecord
@@ -180,8 +195,10 @@ _TWO_BY_TWO_FIELDS = (
 # count for summary-order and sd-range, not for the test, and a regression
 # row's p for regression, not for the test checks.
 _FIELDS = {
-    "two-by-two": set(_TWO_BY_TWO_FIELDS),
-    "sens-spec-ci": set(_TWO_BY_TWO_FIELDS) | {f for f in CI_FIELDS if f.split("_ci_")[0] in ("sensitivity", "specificity")},
+    "two-by-two": set(_TWO_BY_TWO_FIELDS)
+    | {"ppv_npv_source", "ppv_npv_prevalence", "readers_folds", "combined", "accuracy_definition"},
+    "sens-spec-ci": set(_TWO_BY_TWO_FIELDS) | {f for f in CI_FIELDS if f.split("_ci_")[0] in ("sensitivity", "specificity")}
+    | {"ci_method", "ci_level", "analysis_unit", "ppv_npv_source", "readers_folds", "combined"},
     # Its failures and stated scales are counted over every comparison.
     "cutoff-table": {"sensitivity", "specificity", "tp", "fp", "fn", "tn", "n_pos", "n_neg", "n_total"},
     "summary-order": {"minimum", "q1", "median", "q3", "maximum", "limits"},
@@ -192,7 +209,7 @@ _FIELDS = {
     "independent-t": {"t", "p", "sidedness"},
     "paired-t": {"t", "p", "sidedness", "paired"},
     "one-way-anova": {"f", "p"},
-    "chi-squared": {"counts[", "chi2", "p", "sidedness"},
+    "chi-squared": {"counts[", "chi2", "p", "sidedness", "test"},
     "f-to-p": {"f", "df1", "df2", "p"},
     "z-or-q": {"z", "q", "df", "p", "sidedness"},
     "statistic-to-p": {"t", "chi2", "r", "df", "p", "sidedness"},
@@ -340,6 +357,8 @@ class PaperRun:
             if call.declared is not None:
                 result["declaration"] = {"rule": call.declared.rule, "places": {
                     fact: [where(p) for p in places] for fact, places in call.declared.places.items()}}
+            if call.withheld:
+                result["not_declared"] = [{"rule": w.rule, "blocker": w.blocker, "detail": w.detail} for w in call.withheld]
             result["sources"] = {f: [where(p) for p in places] for f, places in call.sources.items()}
             result["scales"] = dict(call.scales)
             group = self._group(call) if call.variant else None
@@ -545,13 +564,17 @@ def _check_summary(check: str, runs: list[PaperRun], inventories: dict[str, Inve
         "flags": _count(unit(r, c) for r, c, o in results if o.result.tier is Tier.INFEASIBLE),
     }
     if "rule" in DECLARATION_SOURCE[check]:
-        by_rule = [(r, c, c.declared.rule) for r, c, _ in results if c.declared]
+        by_rule = [(r, c, rule) for r, c, _ in results for rule in c.rules]
         summary["rules"] = {rule: _count(unit(r, c) for r, c, k in by_rule if k == rule)
                             for rule in sorted({k for *_, k in by_rule})}
-    if DECLARATION_SOURCE[check] == "rule":
-        by_blocker = [(r, u, u.not_declared.blocker) for r, u in unmapped if u.not_declared]
-        summary["not_declared_by"] = {blocker: _count(unit(r, u) for r, u, k in by_blocker if k == blocker)
-                                      for blocker in sorted({k for *_, k in by_blocker})}
+        by_blocker = [(unit(r, u), u.not_declared.blocker) for r, u in unmapped if u.not_declared]
+        by_blocker += [(unit(r, c), w.blocker) for r, c, _ in results for w in c.withheld]
+        summary["not_declared_by"] = {blocker: _count(u for u, k in by_blocker if k == blocker)
+                                      for blocker in sorted({k for _, k in by_blocker})}
+    if check == "sens-spec-ci":
+        summary["method_named"] = _methods_named(runs)
+    if check == "chi-squared":
+        summary["test_named"] = _tests_named(runs)
     if check == "grim-percentage":
         unread = [run.name for run in runs for _ in run.record.no_pair]
         summary["cells_without_pair"] = {"papers": len(set(unread)), "cells": len(unread)}
@@ -569,6 +592,42 @@ def _check_summary(check: str, runs: list[PaperRun], inventories: dict[str, Inve
             },
         }
     return summary
+
+
+def _methods_named(runs: list[PaperRun]) -> dict[str, object]:
+    """How many papers name the method of a CI of sensitivity or
+    specificity, and which (a paper can name several)."""
+    named: dict[str, set[str]] = {}
+    for run in runs:
+        paper = Paper(run.record)
+        for c in run.record.comparisons:
+            if any(getattr(c, f"{m}_ci_{side}") for m in CI_METRICS for side in ("lower", "upper")):
+                for method in quoted_methods(c, paper):
+                    named.setdefault(method, set()).add(run.name)
+    unknown = named.pop("not-recognised", set())
+    papers: set[str] = set().union(*named.values())
+    return {"papers": len(papers), "by_method": {m: len(named[m]) for m in sorted(named)},
+            "not_recognised": {"papers": len(unknown - papers)}}
+
+
+def _tests_named(runs: list[PaperRun]) -> dict[str, object]:
+    """How many tables of counts, and papers, have the test behind their p
+    (or χ²) named, and which; and how many print a p alone, which is tested
+    only if it is named (ADR 0017)."""
+    def count(of: list[tuple[str, str]]) -> dict[str, int]:
+        return {"papers": len({name for name, _ in of}), "tests": len(of)}
+
+    tests = [(run.name, h, quoted_test(h)) for run in runs for h in run.record.tests
+             if any(h.cells().values()) and (h.p or h.chi2) and not h.paired]
+    named = [(name, h.id) for name, h, test in tests if test not in (None, "not-recognised")]
+    alone = [(name, h.id) for name, h, _ in tests if not h.chi2]
+    return {
+        **count(named),
+        "by_test": {t: count(found) for t in ("chi-squared", "fisher", "other")
+                    if (found := [(name, h.id) for name, h, test in tests if test == t])},
+        "not_recognised": count([(name, h.id) for name, h, test in tests if test == "not-recognised"]),
+        "p_alone": {**count(alone), "named": count([t for t in named if t in alone])},
+    }
 
 
 def _scale_errors(mapped: Mapped) -> list[Unmapped]:

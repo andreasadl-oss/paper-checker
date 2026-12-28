@@ -67,6 +67,38 @@ if the numbers differ, and do not make a second one. An occurrence is
   {"kind": "caption", "table": "<table id>"}
   {"kind": "figure-caption", "figure": "<figure id>"}
 
+prevalence is the share of the study's own participants who have the target condition. If PPV
+or NPV were computed at another prevalence ("assuming a prevalence of 10%", a header "PPV at
+10% prevalence"), list that one under ppv_npv_prevalence and never under prevalence. PPV and
+NPV printed at one prevalence belong to the comparison whose sensitivity and specificity they
+were computed from: do not make a comparison of their own for them. Only if the paper prints
+the same PPV or NPV at two or more prevalences, return one comparison per prevalence, with
+the prevalence as a qualifier of kind "other" and only the names, group sizes, sensitivity,
+specificity, ppv, npv and ppv_npv_prevalence filled.
+
+Words about how the values were made: for each comparison also list every place that says
+the following about its values, the text exactly the few words that say it, not the whole
+sentence. A statement made once for all values, for example in the statistics section or a
+table footnote, belongs under every comparison it covers. Copy only what is said: if nothing
+says it, leave the list empty, and never infer it. The words in quotation marks below are
+examples from other papers: never return one that this paper does not print.
+- ci_method: how the confidence intervals of sensitivity and specificity were computed, the
+  words that name the method ("Wilson score method", "Clopper-Pearson", "exact binomial",
+  "bootstrapping"). Not the method for the area under the curve or another quantity.
+- ci_level: the level of those intervals ("95% CI", "90% confidence intervals").
+- analysis_unit: what was counted, if the paper says it ("per patient", "per lesion",
+  "both eyes", "accounting for clustering").
+- ppv_npv_source: how PPV and NPV were computed ("from 2 x 2 tables", "Bayes' theorem",
+  "assuming a prevalence of 10%").
+- readers_folds: the several readers, cross-validation folds or repeats behind the index
+  test's values, with their number ("three radiologists", "5-fold cross-validation"). Not
+  those who set the reference standard.
+- combined: how their results were made into one value ("mean of the three readers",
+  "averaged over the folds", "predictions were pooled", "in consensus").
+- accuracy_definition: what "accuracy" stands for, if the paper defines it ("balanced
+  accuracy", "mean of sensitivity and specificity").
+- design: how participants were recruited ("case-control study", "consecutive patients").
+
 A qualifier is {"kind": "cutoff" | "subgroup" | "reader" | "other", "value": [occurrences
 of its printed value, e.g. the cutoff "≥ 3"]}.
 
@@ -111,7 +143,11 @@ printed with its sign ("p = .032", "< .001", "n.s."). sidedness: every place tha
 test is two-sided or one-sided ("two-sided", "one-tailed", also a statement for all tests
 such as "All tests were two-sided"), the text exactly those words; leave it empty if nothing
 says. paired: every place that states the test is paired or within-subjects ("paired t
-test"). groups: the ids of the summaries whose means and SDs the test compares, in the
+test"). test: every place that names the statistical test behind this p, for every kind of
+test, the text exactly the name ("chi-squared test", "Fisher's exact test", "chi-squared or
+Fisher's exact test", "Mann-Whitney U test"): from its table, a footnote, or the statistics
+section where that says which variables the test was used for; not a test used for other
+variables, and nothing if none is named. groups: the ids of the summaries whose means and SDs the test compares, in the
 order printed, e.g. ["s1", "s2"] (a list of ids, not occurrences, and never the names of
 the groups: "s1", not "controls"); add those summaries if they are not there yet; leave it
 empty if the paper prints none. counts: for a test of a table of counts (chi-squared, Fisher's

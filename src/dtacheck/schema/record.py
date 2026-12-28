@@ -39,13 +39,13 @@ from typing import Annotated, ClassVar, Generic, Literal, Mapping, Sequence, Typ
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 __all__ = [
-    "CI_FIELDS", "COUNT_FIELDS", "FIELDS", "FIELD_KINDS", "ITEM_TYPES", "METRICS", "PROPORTION_FIELDS", "SCALE_FIELDS", "SCHEMA_VERSION",
+    "CI_FIELDS", "COMPARISON_WORD_FIELDS", "COUNT_FIELDS", "FIELDS", "FIELD_KINDS", "ITEM_TYPES", "METRICS", "PROPORTION_FIELDS", "SCALE_FIELDS", "SCHEMA_VERSION",
     "SUMMARY_COUNT_FIELDS", "SUMMARY_FIELDS", "SUMMARY_MEASURE_FIELDS", "SUMMARY_VALUE_FIELDS", "TEST_COUNT_FIELDS",
     "TEST_FIELDS", "TEST_STATISTIC_FIELDS", "TEST_VALUE_FIELDS", "VALUE_FIELDS", "REGRESSION_FIELDS",
     "REGRESSION_MEASURE_FIELDS", "REGRESSION_VALUE_FIELDS", "FREQUENCY_FIELDS", "FREQUENCY_VALUE_FIELDS",
     "CaptionPointer", "CellPointer", "Comparison", "FigureCaptionPointer", "FootnotePointer", "FrequencyGroup", "FrequencyRow",
     "FrequencyTable", "FrequencyVariable", "HypothesisTest", "Item",
-    "Kind", "PaperRecord", "Pointer", "Printed", "Qualifier", "RegressionRow", "Summary", "TextPointer",
+    "Kind", "PaperRecord", "Pointer", "Printed", "Qualifier", "RegressionRow", "Summary", "TextPointer", "WORD_FIELDS",
 ]
 
 SCHEMA_VERSION = 1
@@ -60,7 +60,9 @@ Kind = Literal["count", "proportion", "measure", "p", "sidedness"]
 COUNT_FIELDS = ("n_pos", "n_neg", "n_total", "tp", "fp", "fn", "tn")
 METRICS = ("sensitivity", "specificity", "ppv", "npv", "accuracy", "prevalence")
 CI_FIELDS = tuple(f"{m}_ci_{side}" for m in METRICS for side in ("lower", "upper"))
-PROPORTION_FIELDS = METRICS + CI_FIELDS
+# The prevalence PPV and NPV were computed at ("assuming a prevalence of
+# 10%", ADR 0018): not the study sample's own, which is `prevalence`.
+PROPORTION_FIELDS = METRICS + CI_FIELDS + ("ppv_npv_prevalence",)
 VALUE_FIELDS = COUNT_FIELDS + PROPORTION_FIELDS
 # Every field of a comparison that lists occurrences, qualifiers and
 # stated scales aside.
@@ -69,6 +71,12 @@ FIELDS = ("index_test", "reference_standard") + VALUE_FIELDS
 # (issue #66): `sensitivity_scale` for `sensitivity`, and so on; and
 # `label`, a frequency table's places stating "n (%)" (#49).
 SCALE_FIELDS = tuple(f"{f}_scale" for f in PROPORTION_FIELDS) + ("label",)
+
+# A comparison's words (ADR 0020): what the paper says about how its values
+# were made, quoted. No values: a rule tests the words, or (`design`,
+# `accuracy_definition`) they are context for a person.
+COMPARISON_WORD_FIELDS = ("ci_method", "ci_level", "analysis_unit", "ppv_npv_source", "readers_folds", "combined",
+                          "accuracy_definition", "design")
 
 # A summary's statistics (issue #67), named as the checks' inputs
 # (`dtacheck summary-order --help`, `dtacheck sd-range --help`). None of
@@ -81,12 +89,16 @@ SUMMARY_FIELDS = ("variable",) + SUMMARY_VALUE_FIELDS
 # A hypothesis test's values (issue #68), named as the checks' inputs
 # (`dtacheck independent-t --help`, ... `statistic-to-p`): the statistic as
 # printed, its degrees of freedom, its p, and the places stating it two-
-# or one-sided. `paired` (places stating the test is paired) is no value:
-# it decides which check a t goes to. A table's counts are `counts[i][j]`.
+# or one-sided. `paired` (places stating the test is paired) and `test`
+# (places naming it) are no values: the one decides which check a t goes to,
+# the other is a rule's (ADR 0020). A table's counts are `counts[i][j]`.
 TEST_STATISTIC_FIELDS = ("t", "f", "chi2", "z", "q", "r")
 TEST_COUNT_FIELDS = ("df", "df1", "df2")
 TEST_VALUE_FIELDS = TEST_STATISTIC_FIELDS + TEST_COUNT_FIELDS + ("p", "sidedness")
-TEST_FIELDS = ("variable",) + TEST_VALUE_FIELDS + ("paired",)
+TEST_FIELDS = ("variable",) + TEST_VALUE_FIELDS + ("paired", "test")
+
+# Every field that quotes words and is no value.
+WORD_FIELDS = COMPARISON_WORD_FIELDS + ("limits", "scoring", "paired", "test")
 
 # A regression row's values (issue #69), named as `regression`'s inputs
 # (`dtacheck regression --help`), plus its CI (extracted, not mapped in
@@ -181,10 +193,20 @@ class Comparison(_Model, Generic[V]):
     `duplicate` failures (issue #65), so one sloppy line does not lose the
     paper. Different prints at one pointer (two values in one paragraph)
     are two places. A verified record has distinct places (pointer and
-    print) per field (`VerifiedRecord`)."""
+    print) per field (`VerifiedRecord`).
+
+    The word fields quote what the paper says about how the values were made
+    (ADR 0020): how the CIs of sensitivity and specificity were computed
+    (`ci_method`), at which level (`ci_level`), what was counted
+    (`analysis_unit`: patients, lesions, eyes, ...); how PPV and NPV were
+    computed (`ppv_npv_source`); the readers, folds or repeats behind the
+    values (`readers_folds`) and how they were combined (`combined`); what
+    "accuracy" means (`accuracy_definition`); and the study's design
+    (`design`). `ppv_npv_prevalence` is a value: the prevalence PPV and NPV
+    were computed at, which is not the sample's own (`prevalence`)."""
     # Per-type facts (class constants, not fields): the fields that list
     # occurrences (qualifiers aside), and each value field's kind.
-    OCCURRENCE_FIELDS: ClassVar[tuple[str, ...]] = FIELDS + tuple(f"{f}_scale" for f in PROPORTION_FIELDS)
+    OCCURRENCE_FIELDS: ClassVar[tuple[str, ...]] = FIELDS + tuple(f"{f}_scale" for f in PROPORTION_FIELDS) + COMPARISON_WORD_FIELDS
     KINDS: ClassVar[Mapping[str, Kind]] = {
         **dict.fromkeys(COUNT_FIELDS, "count"), **dict.fromkeys(PROPORTION_FIELDS, "proportion")}
 
@@ -219,6 +241,7 @@ class Comparison(_Model, Generic[V]):
     prevalence: list[V] = []
     prevalence_ci_lower: list[V] = []
     prevalence_ci_upper: list[V] = []
+    ppv_npv_prevalence: list[V] = []
 
     # Stated scales (issue #66): every place that states the field's values
     # are percentages (a header "Sensitivity (%)", a caption "values are
@@ -242,6 +265,16 @@ class Comparison(_Model, Generic[V]):
     prevalence_scale: list[V] = []
     prevalence_ci_lower_scale: list[V] = []
     prevalence_ci_upper_scale: list[V] = []
+    ppv_npv_prevalence_scale: list[V] = []
+
+    ci_method: list[V] = []
+    ci_level: list[V] = []
+    analysis_unit: list[V] = []
+    ppv_npv_source: list[V] = []
+    readers_folds: list[V] = []
+    combined: list[V] = []
+    accuracy_definition: list[V] = []
+    design: list[V] = []
 
     def scales(self) -> dict[str, list[V]]:
         """The places stating a percent scale, per proportion field that has
@@ -250,8 +283,8 @@ class Comparison(_Model, Generic[V]):
         return {name: occ for name in PROPORTION_FIELDS if (occ := getattr(self, f"{name}_scale"))}
 
     def values(self) -> dict[str, list[V]]:
-        """The occurrences of each field present (qualifiers and stated
-        scales aside), in field order."""
+        """The occurrences of each field present (qualifiers, stated
+        scales and word fields aside), in field order."""
         return {name: occ for name in FIELDS if (occ := getattr(self, name))}
 
 
@@ -311,7 +344,8 @@ class HypothesisTest(_Model, Generic[V]):
     `sidedness` lists the places stating the test two- or one-sided ("All
     tests were two-sided"): a fact with provenance, never guessed; none
     means the checks' default. `paired` lists the places stating it is
-    paired ("paired t test"). `groups` names the summaries (#67) whose
+    paired ("paired t test"), `test` those naming the test behind the p
+    ("chi-squared test"; ADR 0020). `groups` names the summaries (#67) whose
     mean, SD and n it compares, in the order printed (group 1 first): a
     link inside the record, not a printed value. `counts` is its table of
     counts, rows of cells, each cell a list of occurrences (an empty cell:
@@ -339,6 +373,7 @@ class HypothesisTest(_Model, Generic[V]):
     p: list[V] = []
     sidedness: list[V] = []
     paired: list[V] = []
+    test: list[V] = []
     counts: list[list[list[V]]] = []
 
     def scales(self) -> dict[str, list[V]]:
@@ -351,8 +386,8 @@ class HypothesisTest(_Model, Generic[V]):
         return {f"counts[{i}][{j}]": cell for i, row in enumerate(self.counts) for j, cell in enumerate(row)}
 
     def values(self) -> dict[str, list[V]]:
-        """The occurrences of each field present (qualifiers and `paired`
-        aside), in field order, then the cells of the table of counts."""
+        """The occurrences of each field present (qualifiers, `paired`
+        and `test` aside), in field order, then the cells of the table of counts."""
         fields = {name: occ for name in ("variable",) + TEST_VALUE_FIELDS if (occ := getattr(self, name))}
         return {**fields, **{name: occ for name, occ in self.cells().items() if occ}}
 

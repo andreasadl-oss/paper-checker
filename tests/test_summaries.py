@@ -226,7 +226,7 @@ def test_corpus_summary_counts_summary_order(corpus):
         "tiers": {**no_tier, "feasible": units(5), "infeasible": units(1)},  # s5: median 6 below min 8
         "notes": {},
         "flags": units(1),
-        "rules": {},  # no limit is stated for any
+        "rules": {}, "not_declared_by": {"not-stated": units(6)},  # no limit is stated for any
     }
 
 
