@@ -9,8 +9,8 @@ here. Then, per paper:
     place. The assignment that shares the most is taken, where results count
     before what an item may share with its neighbours (a group's n, a name, a
     df).
-  - What is left, *by what the items say* (`_alike`): their names, and results
-    that agree in the same field. So an item read at other places is found, and
+  - What is left, *by what the items say* (`_alike`): their names, results
+    that agree in the same field, a cell both read. So an item read at other places is found, and
     one that is missing is not replaced by its neighbour.
   - In a table with percentages its groups and its variables are matched each
     on its own.
@@ -30,7 +30,8 @@ here. Then, per paper:
   item of the kind is not wrong, only missed here.
 - **Names and quoted words** (a variable's name, a qualifier, "two-sided") are
   the same if one contains the other as whole words, not negated ("Male" is not
-  in "Female", nor "diseased" in "not diseased"). They are reported apart from the
+  in "Female", nor "disease" in "disease-free"; but "cases" is in "cases and
+  controls"). They are reported apart from the
   **numbers** (values and the rows and columns of a table with percentages).
 - What the labeller marked "not sure" is left out and counted.
 - **Full papers** also show what the extraction has and the labels lack:
@@ -183,24 +184,29 @@ def _same(name: str, a: _Place, b: _Place) -> bool:
 
 
 def _contains(a: _Place, b: _Place) -> bool:
-    x, y = normalise(a.text).casefold(), normalise(b.text).casefold()
+    x, y = (_AFTER_SIGN.sub("", normalise(p.text).casefold()) for p in (a, b))
     return _within(x, y) or _within(y, x)
 
 
-_NEGATED = re.compile(r"\b(?:non|not|no|without|never)[\s-]+(?:(?:the|a|an|any)\s+)?$")
+_AFTER_SIGN = re.compile(r"(?<=[<>=~\u2264\u2265])\s+")  # "≥ 5" is "≥5"
+# What right before or after a name makes it another one: "no history of
+# disease", "disease-free".
+_NEGATED_BEFORE = re.compile(r"\b(?:non|not|no|without|never|ex|former|absence)[\s-]+(?:\w+\s+){0,3}$")
+_NEGATED_AFTER = re.compile(r"[\s-]+(?:free|negative)\b")
+_MINUS = re.compile(r"(?:^|[^\w-])-$")
 
 
 @cache
 def _within(x: str, y: str) -> bool:
     """Whether the words x stand in y as whole words (or in the plural), not
-    negated there; a number, as a whole number."""
+    negated there; a number, as a whole number with its sign."""
     if not x:
         return False
-    plural = "(?:e?s)?" if x[-1].isalpha() else ""
-    word = rf"(?<!\w)(?!(?<=\d[.,])\d){re.escape(x)}{plural}(?!\w)(?!(?<=\d)[.,]\d)"
-    if not x[0].isalnum() and x[0] != "_":  # "≥ 5": nothing before it can be part of it
-        word = word.replace(r"(?<!\w)", "", 1)
-    return any(not _NEGATED.search(y[:m.start()]) for m in re.finditer(word, y))
+    before = r"(?<!\w)(?<!\d[.,])" if x[0].isdigit() else r"(?<!\w)" if x[0].isalpha() else ""
+    after = r"(?!\w)(?![.,]\d)" if x[-1].isdigit() else r"(?:e?s)?(?!\w)" if x[-1].isalpha() else ""
+    return any(not (_NEGATED_BEFORE.search(y[:m.start()]) or _NEGATED_AFTER.match(y, m.end())
+                    or x[0].isdigit() and _MINUS.search(y[:m.start()]))
+               for m in re.finditer(f"{before}{re.escape(x)}{after}", y))
 
 
 def _agrees(name: str, a: _Place, b: _Place) -> bool:
@@ -265,7 +271,7 @@ def _printed_once(p: _Place, document: Document) -> bool:
     """Whether the print stands only once at its place: else ("p < .001"
     twice in one paragraph) the place does not say which item it is of."""
     assert not isinstance(p.at, _Line)
-    rest, n = _target(p.at, document), 0
+    rest, n = _target(p.at, document), 0  # a place that does not exist: no match in its reason
     while n < 2 and (found := _find(_printed("p", p.text), rest)):
         rest, n = rest[found[1]:], n + 1
     return n == 1
@@ -279,54 +285,67 @@ def _shared(a: _Unit, b: _Unit, once: Callable[[_Place], bool]) -> int:
                if (p.at, _printed("p", p.text)) in theirs)
 
 
-def _names(a: _Unit, b: _Unit) -> tuple[int, bool, bool]:
-    """How many names two units have in common, whether one contradicts, and
-    whether both have as many qualifiers."""
+@dataclass(frozen=True)
+class _Names:
+    """How the names of two units compare."""
+    common: int  # names both have
+    differ: bool  # one contradicts
+    complete: bool  # neither lacks one the other has (the reference standard aside)
+
+
+def _names(a: _Unit, b: _Unit) -> _Names:
     common, differ, complete = 0, False, True
     for name in _NAMES:
-        x, y = sorted((a.entries(name), b.entries(name)), key=len)
-        alike = sum(any(_contains(p, q) for p in one for other in y for q in other) for one in x)
+        fewer, more = sorted((a.entries(name), b.entries(name)), key=len)
+        alike = sum(any(_contains(p, q) for p in one for other in more for q in other) for one in fewer)
         common += alike
-        differ |= alike < len(x)
-        complete &= len(x) == len(y) or name not in ("cutoff", "group")
-    return common, differ, complete
+        differ |= alike < len(fewer)
+        complete &= len(fewer) == len(more) or name == "reference_standard"
+    return _Names(common, differ, complete)
 
 
 def _same_names(a: _Unit, b: _Unit) -> bool:
-    common, differ, complete = _names(a, b)
-    return a is b or common > 0 and not differ and complete
+    names = _names(a, b)
+    return a is b or names.common > 0 and not names.differ and names.complete
 
 
 def _alike(a: _Unit, b: _Unit, single: bool) -> int:
-    """How much two units that share no place of their own say the same; 0 if
-    they are not the same item. They are if no name contradicts and
+    """How much two units say the same that share no place where the print
+    stands once; 0 if they are not the same item. They are the same if no name
+    contradicts and
+    - b read one of a's results' cells, whatever it read there; or
     - more of a's results agree in b than contradict, and a name or a second
       result does too or the print stands at the same place; or
-    - b read one of a's results' cells, whatever it read there; or
-    - their names, all of them, single both out (`single`), in one table.
-    If a name contradicts, two results and all of those b has must agree."""
-    common, differ, complete = _names(a, b)
+    - they have the same names, only they have them (`single`), and they are
+      not in different tables.
+    If a name contradicts (it may be another name for the same), three results
+    must agree and none contradict."""
+    apart = bool((x := _tables(a)) and (y := _tables(b)) and x.isdisjoint(y))
+    if a.part and apart:
+        return 0
+    names = _names(a, b)
     agreed = contradicted = 0
-    place = False
+    same_place = False
     own = set(_own(a))
     for name, places in a.values:
         if own.isdisjoint(places) or not (has := b.places(name)):
             continue
-        place |= any(_same(name, p, q) for p in places for q in has)
-        if any(_same(name, p, q) or _agrees(name, p, q) for p in places for q in has):
+        here = any(_same(name, p, q) for p in places for q in has)
+        same_place |= here
+        if here or any(_agrees(name, p, q) for p in places for q in has):
             agreed += 1
         else:
             contradicted += 1
     theirs = {p.at for p in _own(b)}
-    cell = any(isinstance(p.at, CellPointer) and p.at in theirs for p in own)
-    if a.part and _tables(a).isdisjoint(_tables(b)):
-        return 0
-    if differ:
-        same = agreed > 1 and not contradicted
+    same_cell = any(isinstance(p.at, CellPointer) and p.at in theirs for p in own)
+    if names.differ:
+        same = agreed >= 3 and not contradicted
     else:
-        same = (cell or agreed > contradicted and (common > 0 or agreed > 1 or place)
-                or single and common > 0 and complete and not (_tables(a) and _tables(b) and _tables(a).isdisjoint(_tables(b))))
-    return max(1, 1000 + 10 * (agreed - contradicted) + 5 * place + 2 * cell + common) if same else 0
+        by_results = agreed > contradicted and (names.common > 0 or agreed > 1 or same_place)
+        by_names = single and names.common > 0 and names.complete and not apart
+        same = same_cell or by_results or by_names
+    # Results count before places, places before names; the 1000 keeps every match above none.
+    return 1000 + 10 * (agreed - contradicted) + 5 * same_place + 2 * same_cell + names.common if same else 0
 
 
 def _tables(u: _Unit) -> set[str]:
@@ -473,7 +492,8 @@ def _outcomes(u: _Unit, v: _Unit | None, ours: list[_Unit], theirs: list[_Unit],
                 found[k] = min(hits, key=lambda e: bool(_beside(u, name, labelled, e, ours)))
                 if test is _agrees:
                     agreeing.add(k)
-                    take(name, [found[k]])
+                    if _is_number(name):  # one quote may hold two names
+                        take(name, [found[k]])
         for name in spare:
             take(name, [found[k] for k, (f, _) in enumerate(u.values) if f == name and k in found])
 
@@ -482,6 +502,11 @@ def _outcomes(u: _Unit, v: _Unit | None, ours: list[_Unit], theirs: list[_Unit],
         result, pipeline = "missed", ""
         if k in found:
             wrong = _beside(u, name, labelled, found[k], ours)
+            if not wrong and not _is_number(name) and all(j in found for j, (f, _) in enumerate(u.values) if f == name):
+                # A qualifier too many, which is another item's.
+                if stray := next((e for e in spare[name] if _beside(u, name, labelled, e, ours)), None):
+                    take(name, [stray])
+                    wrong = "; ".join(map(str, found[k] + stray))
             result = "wrong" if wrong else "correct"
             pipeline = wrong or ("; ".join(map(str, found[k])) if k in agreeing else "")
         elif pipeline := _elsewhere(u, v, name, labelled, theirs, of, known):

@@ -77,4 +77,4 @@ correctly on held-out papers, never on the pilot papers.
 ## Before the first pilot run
 
 - [ ] Model ids pinned
-- [ ] Faults 1 to 7 of the comparison (#85) fixed
+- [x] Faults 1 to 7 of the comparison (#85) fixed

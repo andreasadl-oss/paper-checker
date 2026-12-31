@@ -742,7 +742,7 @@ correctly).
     more, ADR 0024, but the comparison is to be reused between extractions)**: items are matched by the
     places they share, then by their names and agreeing results. A value is correct with the same print at the
     labelled place, or with an agreeing one elsewhere (counted apart), and wrong if the
-    field also holds a print that agrees with none labelled. A
+    field also holds a number that agrees with none labelled (or a name the labels give to another item). A
     name or quoted words are the same if one contains the other as whole words, and are reported apart from the
     numbers. Not labelled, so not measured: the stated percent scales
     (`<field>_scale`) and which summaries a test compares (`groups`). See

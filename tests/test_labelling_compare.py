@@ -298,8 +298,55 @@ def test_a_missing_item_is_not_its_neighbour_in_the_same_paragraph():  # fault 3
     assert bad(score(labels=labels, document=document)) == {}  # and the item itself is found
 
 
+def missed_as_a_whole(s, item):
+    return {o.result for o in s.outcomes if o.item == item} == {"missed"}
+
+
+def test_a_missing_item_is_not_another_with_the_same_results():  # fault 3
+    # Cutoff 10 is missing; a cutoff of 15, not labelled, has its sensitivity and specificity.
+    document = paper(("it was 83%", "it was 70.0% and 95.0% at a cutoff of 15. It was 83%"))
+
+    def spoil(i):
+        become(i, "c2", {"id": "c4", "index_test": i["c2"]["index_test"],
+                         "qualifiers": [{"kind": "cutoff", "value": [para("r2", "15")]}],
+                         "sensitivity": [para("r2", "70.0%")], "specificity": [para("r2", "95.0%")]})
+    assert missed_as_a_whole(score(spoil, document=document), "c2")
+
+
+def test_a_missing_item_is_not_one_without_a_name():  # fault 3
+    # Age in cases is missing; the marker in cases lacks its name.
+    def spoil(i):
+        become(i, "s1", {"id": "s3", "qualifiers": i["s1"]["qualifiers"], "n": i["s1"]["n"], "median": [cell("t1", 2, 1, "8.1")]})
+    assert missed_as_a_whole(score(spoil), "s1")
+
+
+def test_one_quote_may_hold_two_qualifiers():
+    document = paper(("and 60 without", "(cases younger than 50 years too) and 60 without"))
+    labels = relabelled(lambda i: i["c3"]["qualifiers"].append({"kind": "other", "value": [para("r2", "cases")]}))
+
+    def spoil(i):
+        i["c3"]["qualifiers"][1:] = [{"kind": "subgroup", "value": [para("a1", "cases younger than 50 years")]}]
+    assert bad(score(spoil, labels, document)) == {}
+
+
+def test_a_second_qualifier_of_another_item_is_wrong():  # fault 1
+    def spoil(i):
+        i["s1"]["qualifiers"].append({"kind": "other", "value": [cell("t1", 0, 2, "Controls")]})
+    assert bad(score(spoil)) == {("s1", "group"): "wrong"}
+
+
+def test_a_space_after_a_sign_makes_no_other_cutoff():
+    document = paper(("At the cutoff of 5 the", "At the cutoff of 5 (≥5) the"))
+
+    def spoil(i):
+        i["c1"]["qualifiers"][0]["value"] = [para("r2", "≥5")]
+    assert bad(score(spoil, document=document)) == {}
+
+
 @pytest.mark.parametrize("one, other", [("Male", "Female"), ("Symptomatic", "Asymptomatic"), ("Smokers", "Non-smokers"),
-                                        ("Diseased", "Not diseased"), ("Age 5", "Age 50"), ("Disease", "Without the disease")])
+                                        ("Diseased", "Not diseased"), ("Age 5", "Age 50"), ("Disease", "Without the disease"),
+                                        ("Disease", "No history of disease"), ("Disease", "Disease-free"), ("HIV", "HIV-negative"),
+                                        ("Smokers", "Former smokers"), ("Score 1", "Score -1"), ("1", "-1")])
 def test_a_name_inside_another_word_is_another_name(one, other):  # fault 4
     document = paper(("Cases (n = 40)", f"{one} / {other} / Cases (n = 40)"))
     labels = relabelled(lambda i: i["s1"]["qualifiers"][0].update(value=[cell("t1", 0, 1, one)]))
@@ -352,10 +399,12 @@ def test_a_value_missed_here_and_right_in_an_item_not_drawn():  # fault 6
         become(i, "h4", {"id": "h5", "variable": [para("r1", "smoking")], "p": [para("r1", "p = .23")]})
     s = score(spoil, labels, document)
     assert bad(s)[("h1", "p")] == "missed"
-    # Where every item is labelled, no item can rightly hold it.
-    def misplaced(i):
+
+
+def test_a_value_in_the_wrong_item_where_every_item_is_labelled():  # fault 6
+    def spoil(i):
         i["c1"]["tp"], i["c3"]["fp"] = [], i["c1"]["tp"]
-    assert bad(score(misplaced)) == {("c1", "tp"): "wrong"}
+    assert bad(score(spoil)) == {("c1", "tp"): "wrong"}
 
 
 def test_two_results_in_one_cell_in_the_other_order():  # fault 7
