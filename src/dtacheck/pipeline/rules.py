@@ -280,13 +280,13 @@ class Facts:
         return [_Printed(row, cell, counts, ns, share) for cell in cells]
 
     def reads_as_percent(self, row: FrequencyRow[Verified]) -> bool:
-        """Whether a row's bare percentage below 1 can only be a percentage,
+        """Whether a row's bare percentage up to 1 can only be a percentage,
         or is 0 of a count of 0."""
         return any(p.row.id == row.id and p.share is not None
                    for o in row.count if isinstance(o.source, CellPointer) for p in self.frequencies_in(o.source.table))
 
     def _small(self, p: _Printed) -> Reported | None:
-        """The share of a row that prints a bare value below 1 under "n (%)",
+        """The share of a row that prints a bare value up to 1 under "n (%)",
         if only a percentage is possible, or both are 0 (the module docstring)."""
         own = [int(v) for v in printed_values(p.row, "denominator")]
         sizes = p.ns or own
@@ -300,6 +300,8 @@ class Facts:
             return Reported(text + "%")
         if len(sizes) != 1:
             return None
+        if Fraction(text) == 1:  # a proportion of 1 is everyone: "2 (1)" of 150 is 1%
+            return Reported(text + "%") if p.count < sizes[0] else None
         totals = _totals(p.count, sizes[0], p.cell, self._tables[p.cell.table])
         if isinstance(totals, NotDeclared):
             return None

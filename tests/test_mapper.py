@@ -14,6 +14,7 @@ from pathlib import Path
 
 import pytest
 
+import invented
 from dtacheck.adapters.jats import parse_jats
 from dtacheck.pipeline.mapper import Call, Unmapped, map_record
 from dtacheck.schema.provenance import Verified, VerifiedRecord, verify
@@ -351,3 +352,18 @@ def test_a_field_no_item_type_declares_has_no_kind():
     for name in ("index_test", "sensitivty"):
         with pytest.raises(ValueError, match="kind"):
             field_kind(name)
+
+
+@pytest.mark.parametrize("printed, tier", [
+    ("1.00", "input-error"),  # 50 of 50, under a header that is wrong; or 1% (decided 2026-12-31)
+    ("1", "input-error"),
+    ("100", "feasible"),
+    ("1.00%", "infeasible"),  # its own sign: no count of 50 is 1%
+])
+def test_one_under_a_stated_percent_is_not_guessed(printed, tier):
+    doc = invented.document({"Results": "Of 150 patients, 50 had the disease and 100 did not."}, [
+        {"rows": [("Test", "Sensitivity (%)"), ("CT", printed)]}])
+    r = invented.run(doc, comparisons=[{"n_pos": "50 @ p1", "n_neg": "100 @ p1", "sensitivity": f"{printed} @ t1[1,1]",
+                                        "sensitivity_scale": "% @ t1[0,1]"}])
+    got = [o.result.tier.value for c, o in r.outcomes] or [u.reason for u in r.mapped.unmapped]
+    assert got == [tier]

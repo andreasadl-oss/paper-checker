@@ -108,11 +108,11 @@ result only if all give the same tier (`runner.py`).
    if they are all above 1 (a proportion is at most 1), false if all are
    at most 1 (or none is left). A mix is an input error.
 
-A value printed without its own `%` and below 1 under a stated percent
+A value printed without its own `%` and at most 1 under a stated percent
 (`read.py`, `scale_contradicted`: "0.86" under "Sensitivity (%)", "0.8"
 under "Prevalence (%)") is an input error, never resolved, alone or beside
 other places: it could be a proportion or a small percentage (decided
-2026-12-23). Only a frequency row's is read as a percentage where its printed
+2026-12-23; "1.00" 2026-12-31). Only a frequency row's is read as a percentage where its printed
 count and n leave no other reading ("1 (0.7)" of 150), or as 0 in "0 (0.0)" (rules.py). So is one without its own `%`
 that no stated scale covers though one stands in its table row, in a cell
 that is no label (`scale_beside`): it may or may not be about the value.
@@ -338,7 +338,7 @@ class _Unit:
     extra: dict[str, tuple[Pointer, ...]] = _field(default_factory=dict)
     error: tuple[tuple[str, ...], str] | None = None
     rule: Callable[[Mapping[str, str]], Declaration] | None = None
-    reads_as_percent: Callable[[], bool] | None = None  # settles a bare value below 1 under a stated "%"
+    reads_as_percent: Callable[[], bool] | None = None  # settles a bare value up to 1 under a stated "%"
     by_rule: tuple[str, ...] = ()
     optional: tuple[Callable[[Mapping[str, str]], Declaration | None], ...] = ()
     # cutoff-table: inputs that are no value (each row's cutoff), and the
@@ -592,7 +592,7 @@ def _map_unit(c: Item | CutoffSet, unit: _Unit
                          if field_kind(f) == "proportion" and scale_contradicted(values, stated[f]))
     if contradicted and not (unit.reads_as_percent and unit.reads_as_percent()):
         detail = "; ".join(
-            f"{f}: a value below 1 without its own % under a stated percent could be a proportion "
+            f"{f}: a value up to 1 without its own % under a stated percent could be a proportion "
             "or a small percentage, not guessed: "
             + ", ".join(f"{o.text!r} at {where(o.source)}" + (" (stated %)" if s else "")
                         for o, s in zip(present[f], stated[f]))

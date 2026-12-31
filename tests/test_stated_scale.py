@@ -122,10 +122,10 @@ def test_most_precise_on_the_stated_scale():
     assert most_precise(["86", "0.861"], "proportion", [True, False], stated=[True, False]) == 1
 
 
-# A value printed without its own "%" and below 1, under a stated percent,
-# is an **input error** (#66, decided 2026-12-23), alone or not: it could be
-# a proportion or a small percentage, and is never resolved. A value of 1 or
-# more under "%" is a percentage; a value with its own sign is read by it.
+# A value printed without its own "%" and at most 1, under a stated percent,
+# is an **input error** (#66, decided 2026-12-23; 1 itself 2026-12-31), alone or not: it could be
+# a proportion or a small percentage, and is never resolved. A value
+# above 1 under "%" is a percentage; a value with its own sign is read by it.
 @pytest.mark.parametrize("values, stated, contradicts", [
     (["0.86"], [True], True),                         # "0.86" alone under "Sensitivity (%)"
     (["0.8"], [True], True),                          # "0.8" alone under "Prevalence (%)"
@@ -136,7 +136,9 @@ def test_most_precise_on_the_stated_scale():
     (["0.86", "87%"], [True, False], True),
     (["0.86"], [False], False),                       # nothing stated: the guess reads it
     (["86.0", "86%"], [True, False], False),          # above 1: a percentage
-    (["1"], [True], False),                           # 1 is not below 1: 1%
+    (["1"], [True], True),                            # all of them, or 1%
+    (["1.00"], [True], True),
+    (["1.1"], [True], False),
 ])
 def test_scale_contradiction(values, stated, contradicts):
     assert scale_contradicted(values, stated) is contradicts

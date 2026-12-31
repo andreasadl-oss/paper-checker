@@ -241,7 +241,7 @@ decisions, see `README.md` and `docs/adr/`.
   below it in its columns, or along its row if it is the row label; a
   caption or table footnote: the whole table) when they carry no `%` sign;
   only when neither says, the scale is guessed from the values. A covered
-  value below 1 without its own `%` ("0.86" under `Sensitivity (%)`) is
+  value up to 1 without its own `%` ("0.86" or "1.00" under `Sensitivity (%)`) is
   an input error: a proportion or a small percentage, never guessed (only a
   frequency row's count and n can settle it: "1 (0.7)" of 150 is 0.7%; "0 (0.0)" is 0 either way). So is a
   value without its own `%` when the stated scale stands in its table row

@@ -348,6 +348,19 @@ def test_such_a_row_not_flagged_by_itself_counts_as_the_set():
     run = paper([("≥1", "90%", "60%"), ("≥2", "87%", "70%"), ("≥3", "80%", "80%")], sizes=FIFTY, more=differ,
                 text=["70% or 50%, 91% or 95%."])
     assert flags(run) == ({"cutoff-table": 1}, {"papers": 1, "items": 1})
+    assert run.to_json()["flagged_items"] == ["c2"]
+
+
+@pytest.mark.parametrize("rows, wrong", [
+    ([("≥1", "91%", "60%"), ("≥2", "87%", "70%"), ("≥3", "80%", "80%")], ["c1", "c2"]),
+    # A low value is abnormal: only the reversed order fits the other rows.
+    ([("1", "80%", "80%"), ("2", "87%", "70%"), ("3", "91%", "65%"), ("4", "92%", "60%")], ["c3", "c2"]),
+])
+def test_every_row_that_fits_no_table_is_a_flagged_item(rows, wrong):
+    # 91% and 87% are no count of 50. c2 is not run by two-by-two, as above (decided 2026-12-31).
+    differ = {1: {"ppv": [("70%", "p0"), ("50%", "p0")], "npv": [("91%", "p0"), ("95%", "p0")]}}
+    run = paper(rows, sizes=FIFTY, more=differ, text=["70% or 50%, 91% or 95%."])
+    assert run.to_json()["flagged_items"] == wrong
 
 
 def test_a_paper_counts_once_however_many_flags_it_has():

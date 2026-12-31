@@ -283,6 +283,9 @@ def test_categories_left_out_of_the_others_total_may_be_rounded_twice():
     ("0 (0.4)", "input-error"),  # no share of 0 is 0.4 on either
     ("5 (0.0)", "input-error"),  # 5/d is 0.0 on neither
     ("1 (0.7%)", "feasible"),  # its own sign, as ever
+    ("2 (1)", "feasible"),  # 2/150 = 1.3%: a proportion of 1 would be all 150
+    ("9 (1)", "infeasible"),  # 9/150 = 6%
+    ("150 (1)", "input-error"),  # everyone, or 1%
 ])
 def test_a_small_percentage_is_read_as_one_if_only_that_is_possible(cell, outcome):
     assert outcomes(CASES, [*OTHERS, ("Rare", [cell])])["Rare/1"] == outcome

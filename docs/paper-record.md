@@ -278,11 +278,11 @@ extracted as a fact of its own.
   stated, a sign never contradicts a stated scale.
 - **Contradiction** (decided 2026-12-23, replacing the rule of
   2026-12-20 that fired only against another occurrence): a value covered
-  by a stated percent, printed without its own `%` and below 1, is an
+  by a stated percent, printed without its own `%` and at most 1 (1 itself: decided 2026-12-31), is an
   input error (marked as about the scale), never resolved, alone or
   beside other places: it could be a proportion or a small percentage.
   "0.86" under "Sensitivity (%)" and "0.8" under "Prevalence (%)" are
-  both input errors; "86" under it is 86%, and "1" is 1%; "0.86%" with
+  both input errors, and so is "1.00"; "86" under it is 86%; "0.86%" with
   its own sign is 0.86%. The trade-off: a true small percentage printed
   bare under a "%" header ("0.8" meaning 0.8%) is not checked, rather
   than a proportion printed there by mistake giving a false flag. A
@@ -544,6 +544,7 @@ examples agreed on #49).
   the whole sample. "2 (0.1)" (2/20 = 0.1) stays an input error, as for every
   other stated percent. "0 (0.0)" is 0 on either scale, so it is read, and
   such a category counts when a variable's categories are added up (rule 2).
+  "2 (1)" of 150 is 1%, since a proportion of 1 is everyone.
 - **What the table says around a cell**: a verified occurrence keeps the
   whole text it was found in (`context`), and one in a body cell its column
   headers, row labels, the headings above, the table's caption and
@@ -723,13 +724,14 @@ correctly).
     2026-12-23)**: replaces the rule that a pointer into the abstract fails.
     See "The abstract beside the body (#56)". A count in the abstract is used only if the body
     prints no count for that item.
-21. **How hand labels are compared (#51; awaiting sign-off)**: items are matched by the
+21. **How hand labels are compared (#51; not signed off, 2026-12-31: its scores choose no model until
+    the faults in issue #85 are fixed)**: items are matched by the
     places they share. A value is correct with the same print at the
     labelled place, or with an agreeing one elsewhere (counted apart). A
     name or quoted words are the same if one contains the other, and are reported apart from the
     numbers. Not labelled, so not measured: the stated percent scales
     (`<field>_scale`) and which summaries a test compares (`groups`). See
     `src/dtacheck/validation/compare.py`.
-22. **How values were made, as quoted words (#75, #77, #83, #84; awaiting
-    sign-off)**: word fields beside the values, all asked for in one prompt
+22. **How values were made, as quoted words (#75, #77, #83, #84; signed
+    off 2026-12-31)**: word fields beside the values, all asked for in one prompt
     change. See "How a comparison's values were made" and ADR 0020.
