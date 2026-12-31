@@ -567,3 +567,9 @@ def test_a_wrong_count_in_an_honest_table_is_found():
         tried += 1
         flagged += got["Item 0/1"] == "infeasible"
     assert flagged > .9 * tried
+
+
+def test_a_row_of_shoulders_under_a_number_of_patients():
+    # Found in review (2026-12-31): 80 of 165 shoulders, under n = 150 patients.
+    got = outcomes(CASES, [FEVER, ("Asthma", ["45 (30.0)"]), ("Shoulders with a tear", ["80 (48.5)"])])
+    assert got["Shoulders with a tear/1"] == "other-unit"

@@ -144,7 +144,7 @@ def _set(rows: list[tuple[Fraction, Comparison[Verified]]]) -> CutoffSet | None:
 
 def cutoff_sets(record: VerifiedRecord) -> list[CutoffSet]:
     """The record's cutoff sets, in the order of their first comparisons."""
-    incomplete = {f.item for f in record.failures if f.field.startswith("qualifiers[")}
+    incomplete = set(record.lost_qualifiers)
     alike: dict[object, list[tuple[Fraction, Comparison[Verified]]]] = {}
     for c in record.comparisons:
         cutoff = _cutoff(c)

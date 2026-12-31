@@ -17,7 +17,8 @@ in the paper is dropped, and one the rule does not recognise declares nothing.
 - **A method named once in the statistics section covers every such interval**,
   unless another method is named for some of them. A table's own caption or
   footnote goes first, for that table. Two methods for one interval: nothing is
-  declared.
+  declared, also if the second stands only in the next sentence ("For estimates
+  above 90%, the exact method was used").
 - **No method named, or not recognised: no flag.** Only the note says whether a
   computed method fits (ADR 0016).
 
@@ -39,7 +40,9 @@ one in the statistics section. "Chi-squared or Fisher's exact test" is
 `chi-squared`, which accepts Fisher's p. "Fisher's" quoted from the methods of a
 paper that names both is `chi-squared` too, as which one gave this p is not
 said. Nothing is declared if the p may be corrected for several tests, weighted,
-clustered, simulated, from a model, or (table above 2×2) from a test for trend.
+clustered, simulated, from a model, or (table above 2×2) from a test for trend,
+or if the methods say that p-values were adjusted. If one of the tests quoted is
+unknown to the rule ("Fisher's or Barnard's test"), nothing is declared either.
 
 ## PPV, NPV and averages
 
@@ -53,7 +56,8 @@ clustered, simulated, from a model, or (table above 2×2) from a test for trend.
   or of repeated cross-validation, are `averaged` too: each patient counts more than
   once. Folds pooled once are `pooled`. Readers or folds without a word how they
   were combined are `unclear`, unless they agreed on one reading (consensus,
-  majority).
+  majority), quoted or said in the paragraph that describes them. A row of "All
+  readers" is not one reader's own count.
 - An averaged value gets no interval test, and its comparison joins no cutoff set
   (it is listed as `not-declared`, `averaged`).
 

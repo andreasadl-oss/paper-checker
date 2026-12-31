@@ -171,7 +171,8 @@ reader's values printed only in the text (`text_only.json`).
 3. Find the first occurrence that is a **token**: not preceded by a digit
    or a decimal mark; not followed by a digit, or by a decimal mark and a
    digit; and not preceded by a minus sign that the printed value leaves
-   out. A quote of words (`ci_method`, `test`, `limits`, ...) may differ in
+   out. Nor may a value up to 1 leave out a `%` right after it: `0.7` copied
+   from `0.7%` would be read as 70%. A quote of words (`ci_method`, `test`, `limits`, ...) may differ in
    capitals from the print ("assuming" for "Assuming"). So `87` matches in `87%` and `87 (80–92)`, not in `187`, `87.5` or
    `0.87`.
 4. Found: the occurrence is kept as a `Verified` value, with `start`, `end`
@@ -183,8 +184,8 @@ An occurrence that fails is an **extraction failure**: it is dropped and
 recorded (`Failure`: item id (GLOSSARY.md), field, printed text, pointer, reason),
 and the field keeps its other occurrences. A field whose occurrences all
 fail is absent. Nothing is repaired or searched for elsewhere. A qualifier
-none of whose occurrences passes is dropped from its item, and its
-failures name the item. `VerifiedRecord.failure_counts()` gives the
+none of whose occurrences passes is dropped from its item, and
+`VerifiedRecord.lost_qualifiers` names the item. `VerifiedRecord.failure_counts()` gives the
 failures in the paper per reason (`absent`, `no-such-target`,
 `image-table`, `duplicate`, `not-a-scale` (#66)), for the denominators beside the inventory (#47).
 

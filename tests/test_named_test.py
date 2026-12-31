@@ -168,3 +168,35 @@ def test_a_note_that_names_both_tests_of_which_one_was_quoted():
     note = {"methods": "Groups were compared.", "footnotes": ("P values are from the chi-squared test or Fisher's exact test.",),
             "quoted": ("Fisher's exact test",)}
     assert named(**note) == "chi-squared" and tier(p=".327", **note) == "feasible"
+
+
+# --- Found in review (2026-12-31) -----------------------------------------------------------------
+
+@pytest.mark.parametrize("words, expected", [
+    ("Pearson's or Fisher's exact test", "chi-squared"),
+    ("Fisher's exact test or Pearson's test", "chi-squared"),
+    ("Fisher's exact test or x2 test", "chi-squared"),
+    ("chi or Fisher's exact test", "chi-squared"),
+    ("Fisher's exact test or the z test", "chi-squared"),  # the z test of two proportions is Pearson's
+    ("Fisher's exact test or the t test", "fisher"),  # for other data
+    ("Fisher's exact test or Barnard's test", "no-pattern"),
+    ("chi-squared test or Barnard's test", "no-pattern"),
+])
+def test_every_test_of_a_quote_counts(words, expected):
+    kw = {"methods": f"Groups were compared with {words}.", "quoted": (words,)}
+    assert named(**kw) == expected
+    if expected != "fisher":
+        assert tier(p=".327", **kw) != "infeasible"  # Pearson's own p
+
+
+@pytest.mark.parametrize("more, expected", [
+    ("All P values were adjusted for age and sex.", "p-changed"),
+    ("Adjusted P values are reported.", "p-changed"),
+    ("P values were multiplied by the number of tests.", "p-changed"),
+    ("Post hoc tests were corrected by Tukey's method.", "p-changed"),
+    ("P values were not adjusted.", "chi-squared"),
+    ("Unadjusted P values are reported.", "chi-squared"),
+    ("P values were corrected for continuity.", "chi-squared"),
+])
+def test_p_values_adjusted_in_the_methods(more, expected):
+    assert named(methods=f"{CHI} {more}") == expected

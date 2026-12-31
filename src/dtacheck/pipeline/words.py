@@ -17,10 +17,16 @@ from dtacheck.pipeline.occurrences import covers
 from dtacheck.schema.provenance import Passage, Verified, VerifiedRecord
 from dtacheck.schema.record import CellPointer, Pointer
 
-__all__ = ["METHODS_SECTION", "SENTENCE_END", "Near", "Paper", "Sentence", "flat", "quotes"]
+__all__ = ["METHODS_SECTION", "SENTENCE_END", "UNIT", "Near", "Paper", "Sentence", "flat", "quotes"]
 
 SENTENCE_END = re.compile(
     r"(?<!\bvs)(?<!\be\.g)(?<!\bi\.e)(?<!\bapprox)(?<!\bal)(?<!\b[Ff]ig)(?<!\bNo)[.!?]\s+(?=[^a-z\s])")
+
+# What a patient can have several of, without the plural's "s" or "es".
+UNIT = (r"lesion|nodule|eye|sample|specimen|image|scan|segment|episode|visit|joint|vessel|isolate|swab|tumou?r|mass|polyp|"
+        r"examination|procedure|cyst|plaque|stone|fracture|node|tooth|teeth|knee|hip|breast|kidney")
+# More of them, that in the singular often name a place or a disease ("Lung disease").
+UNIT_PLURAL_ONLY = r"shoulder|elbow|wrist|ankle|aneurysm|stenose|ovarie|lung|ulcer|wound|gland"
 
 _FLAT = {**dict.fromkeys(map(ord, "\u2010\u2011\u2012\u2013\u2014\u2212\ufe63\uff0d"), "-"), ord("\u00b7"): ".",
          ord("\u2019"): "'", **dict.fromkeys(map(ord, "\u00a0\u2009\u202f\u2002\u2003"), " ")}

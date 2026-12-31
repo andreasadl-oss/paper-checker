@@ -14,6 +14,7 @@ from pathlib import Path
 
 import pytest
 
+import invented
 from dtacheck.adapters.jats import parse_jats
 from dtacheck.schema.provenance import normalise, verify
 from dtacheck.schema.record import PaperRecord
@@ -409,3 +410,19 @@ def test_record_for_another_document_is_refused():
     record = PaperRecord(document="PMC0000001", comparisons=[])
     with pytest.raises(ValueError):
         verify(record, DOC)
+
+
+@pytest.mark.parametrize("printed, target, kept", [
+    ("0.7", "0.7%", False),  # copied without its sign it would be read as 70%
+    (".7", ".7 %", False),
+    ("1", "1%", False),
+    ("0.7%", "0.7%", True),
+    ("94.0", "94.0%", True),  # read as 94% either way
+    ("0.7", "0.7 (0.6%)", True),
+])
+def test_a_small_percentage_copied_without_its_sign_fails(printed, target, kept):
+    # Found in review (2026-12-31).
+    doc = invented.document({"Results": f"The value was {target}."})
+    rec = PaperRecord.model_validate({"document": "P1", "comparisons": [{"id": "c1", "prevalence": [at(printed, text("p1"))]}]})
+    failures = verify(rec, doc).failures
+    assert [f.reason for f in failures] == ([] if kept else ["absent"])

@@ -12,7 +12,8 @@ that is only about another quantity is left out. What it covers:
 - a paragraph under a methods or statistics title: every interval in the
   paper that no nearer place names a method for.
 
-Two methods for one interval declare nothing (`methods-differ`), nor do
+Two methods for one interval declare nothing (`methods-differ`), also if the
+second stands in the next sentence, which need not say "interval"; nor do
 quoted words the rule does not recognise (`no-pattern`). A method that is
 recognised but not computed (bootstrap, GEE, Bayesian, ...) is `other`.
 
@@ -31,7 +32,7 @@ from __future__ import annotations
 import re
 
 from dtacheck.pipeline.rules import Declaration, Declared, NotDeclared, stopped
-from dtacheck.pipeline.words import Paper, Sentence, flat, quotes
+from dtacheck.pipeline.words import SENTENCE_END, UNIT, UNIT_PLURAL_ONLY, Paper, Sentence, flat, quotes
 from dtacheck.schema.provenance import Verified
 from dtacheck.schema.record import Comparison, Pointer
 
@@ -176,6 +177,18 @@ def _limits(c: Comparison[Verified], metric: str) -> list[Verified]:
     return [*getattr(c, f"{metric}_ci_lower"), *getattr(c, f"{metric}_ci_upper")]
 
 
+def _in_the_next_sentence(paper: Paper) -> list[Named]:
+    """Methods named right after a sentence on intervals, in one that does
+    not say "interval" itself ("For estimates above 90%, the exact method was
+    used"). They may be of the interval, so they stop the rule but declare nothing."""
+    out: list[Named] = []
+    for before, s in zip(paper.sentences, paper.sentences[1:]):
+        if (before.source == s.source and _INTERVAL.search(before.text) and _named(before) and not _INTERVAL.search(s.text)
+                and not re.search(r"(?i)\btest(?:s|ed)?\b|\bcompar|\bp[- ]values?\b|\bmodels?\b", s.text)):
+            out += _named(s)
+    return out
+
+
 def ci_method(c: Comparison[Verified], metric: str, paper: Paper) -> Declaration:
     """`method`: the one the paper names for this metric's interval."""
     named = named_methods(c, paper)
@@ -195,6 +208,9 @@ def ci_method(c: Comparison[Verified], metric: str, paper: Paper) -> Declaration
             return stopped(CI_METHOD, "stated-elsewhere" if elsewhere else "not-stated", repr(elsewhere[0].found) if elsewhere else "")
         used += near
     methods = sorted({n[3] for n in used})
+    sentences = {n[0] for n in used}
+    methods = sorted({*methods, *(n[3] for n in _in_the_next_sentence(paper) if metric in n[4]
+                                  and any(n[0].source == s.source for s in sentences))})
     if len(methods) > 1:
         return stopped(CI_METHOD, "methods-differ", ", ".join(methods))
     places = tuple(dict.fromkeys(q.source for q in c.ci_method if any(quotes(q, s, a, b) for s, a, b, *_ in used)))
@@ -208,9 +224,14 @@ def ci_method(c: Comparison[Verified], metric: str, paper: Paper) -> Declaration
 _LEVEL = re.compile(
     r"(?i)(?<![\d.])(\d{2}(?:\.\d+)?)\s?(?:%|per ?cent)[- ]?(?:(?:two|one)-sided |exact |wilson |wald |binomial )?"
     r"(?:C\.?I\.?s?\b|conf\b|confidence|credib\w+)|"
+    # "90% two-sided Clopper-Pearson intervals": words between, so only what can be a level.
+    r"(?<![\d.])((?:80|90|95|98|99)(?:\.\d+)?|97\.5)\s?(?:%|per ?cent)[- ]"
+    r"(?:(?!(?:and|or|of|in|with|for|using|by|had|has|were|was|is|to|on|at|the|a|sensitivity|specificity|power)\b)[\w'-]+ ){1,3}"
+    r"(?:C\.?I\.?s?\b|conf\b|confidence|credib\w+)|"
     # After it, only what can be a level, and no first limit ("CI 80% to 90%").
-    r"\b(?:C\.?I\.?s?|conf(?:idence|\.)? (?:intervals?|limits?|levels?))(?:\s?[,:(\[])?\s?(?:(?:were|was|is|are|set|at|of|the) ){0,4}[(\[]?"
-    r"((?:80|90|95|98|99)(?:\.\d+)?|97\.5)\s?%(?!\s?(?:-|to\b|and\b|[,;/]\s?\d))")
+    r"\b(?:C\.?I\.?s?|conf(?:idence|\.)? (?:intervals?|limits?|levels?)(?: \(C\.?I\.?s?\))?)(?:\s?[,:(\[])?\s?(?:(?:were|was|is|are|set|at|of|the) ){0,4}[(\[]?"
+    r"((?:80|90|95|98|99)(?:\.\d+)?|97\.5)\s?%(?!\s?(?:-|to\b|and\b|[,;/]\s?\d))|"
+    r"\bconfidence (?:levels?|coefficients?) (?:(?:was|were|is|set|at|of|=) ?){0,3}(0?\.[89]\d*)(?!\d)")
 _OTHER_LEVEL = re.compile(
     r"(?i)\b(?:bonferroni|simultaneous|(?:multiplicity|multiple[- ]\w+)[- ]adjusted|one-sided)\b[^.;]{0,40}\b(?:confidence|CIs?)\b|"
     r"\bconfidence intervals?\b[^.;]{0,40}\b(?:bonferroni|simultaneous)")
@@ -219,7 +240,7 @@ _OTHER_LEVEL = re.compile(
 def _levels(text: str) -> list[float]:
     """The levels a text gives, and 0 for an interval that is no plain one
     (one-sided, adjusted for several comparisons)."""
-    return [float(m[1] or m[2]) for m in _LEVEL.finditer(text)] + [0.0] * bool(_OTHER_LEVEL.search(text))
+    return [round(100 * float(m[4]), 6) if m[4] else float(m[1] or m[2] or m[3]) for m in _LEVEL.finditer(text)] + [0.0] * bool(_OTHER_LEVEL.search(text))
 
 
 def ci_level(c: Comparison[Verified], metric: str, paper: Paper) -> Declaration:
@@ -245,9 +266,8 @@ def ci_level(c: Comparison[Verified], metric: str, paper: Paper) -> Declaration:
 # --- One result per patient ------------------------------------------------------------------
 
 _PERSON = r"(?:patient|participant|subject|person|individual|case|wom[ae]n|m[ae]n|child)"
-_UNIT = (r"(?:lesion|nodule|eye|sample|specimen|image|scan|slide|segment|episode|visit|joint|vessel|arter(?:y|ie)|territor(?:y|ie)|"
-         r"region|quadrant|sector|side|limb|leg|foot|ear|site|biops(?:y|ie)|core|graft|isolate|swab|tumou?r|mass|polyp|examination|"
-         r"procedure|cyst|plaque|stone|fracture|node|tooth|teeth|implant|knee|hip|breast|kidney|lobe|station|frame|video)")
+_UNIT = (rf"(?:{UNIT}|{UNIT_PLURAL_ONLY}|stenosis|ovary|slide|arter(?:y|ie)|territor(?:y|ie)|region|quadrant|sector|side|limb|leg|"
+         r"foot|ear|site|biops(?:y|ie)|core|graft|implant|lobe|station|frame|video)")
 _PER_PATIENT = re.compile(rf"(?i)\b(?:per|by)[- ]{_PERSON}\b|\b{_PERSON}[- ](?:level|based|wise)\b|\bone \w+ (?:per|from each) {_PERSON}\b")
 _PER_UNIT = re.compile(
     rf"(?i)\bper[- ](?:\w+[- ])?{_UNIT}(?:e?s)?\b|\b({_UNIT})[- ]by[- ]\1\b|\b{_UNIT}[- ](?:level|wise)\b|"
@@ -262,13 +282,22 @@ _SEVERAL = re.compile(
     rf"(?:\w+ )?{_PERSON}")
 # "120 lesions in 90 patients", "120 lesions (90 patients)", "90 patients had 120 lesions": equal numbers are one each.
 _N = r"(\d{1,3}(?:[, ]\d{3})+|\d+)"
+_N_WORDS = (r"((?:(?:twen|thir|for|fif|six|seven|eigh|nine)ty(?:[- ]\w+)?|(?:\w+ )?hundred(?: and)?(?: \w+)?|"
+            r"(?:ten|eleven|twelve|\w+teen))\b)")
 _IN_PATIENTS = (
     re.compile(rf"(?i)(?<![\d.,]){_N} (?:[\w-]+ ){{0,3}}?{_UNIT}e?s?(?: (?:\w+ ){{0,3}}?(?:in|from|of|among) |\s?[(\[]\s?(?:(?:in|from|of) )?)"
                rf"(?:the )?{_N} (?:[\w-]+ ){{0,3}}?{_PERSON}"),
     re.compile(rf"(?i)(?<![\d.,]){_N} (?:[\w-]+ ){{0,3}}?{_PERSON}s?(?: (?:\w+ ){{0,2}}?(?:had|with|having|provided|contributed|yielded) |\s?[(\[]\s?)"
                rf"(?:a total of )?{_N} (?:[\w-]+ ){{0,3}}?{_UNIT}"),
+    re.compile(rf"(?i)\bin (?:the |these )?{_N} (?:[\w-]+ ){{0,3}}?{_PERSON}s?,? (?:a total of )?{_N} (?:[\w-]+ ){{0,3}}?{_UNIT}"),
+    # A number in words is not compared: "100 nodules from eighty patients".
+    re.compile(rf"(?i)(?<![\d.,]){_N} (?:[\w-]+ ){{0,3}}?{_UNIT}e?s? (?:\w+ ){{0,3}}?(?:in|from|of|among) (?:the )?{_N_WORDS} "
+               rf"(?:[\w-]+ ){{0,3}}?{_PERSON}"),
 )
-_COUNTED = re.compile(rf"(?i)^\s?(?:(?!{_PERSON})[\w-]+ )?{_UNIT}e?s\b")
+_ADJECTIVES = rf"(?:(?!(?:{_PERSON}|had|have|has|with|without|and|or|of|in|on|from|to|were|was|are|did|who|for|by)(?:s|en)?\b)[\w-]+ ){{0,4}}"
+_COUNTED = re.compile(rf"(?i)^\s?{_ADJECTIVES}{_UNIT}e?s\b")
+# "Of 100 eyes, 50 had glaucoma": what a number is a part of.
+_PART_OF = re.compile(rf"(?i)\b(?:of|among) (?:the |these )?{_N} {_ADJECTIVES}{_UNIT}e?s\b[^.;]*$")
 
 
 def _several(text: str) -> str:
@@ -288,8 +317,11 @@ def one_per_patient(c: Comparison[Verified], metric: str, paper: Paper) -> Decla
 
     for f in ("n_pos", "n_neg", "n_total", "tp", "fp", "fn", "tn"):
         for o in getattr(c, f):
-            if m := _COUNTED.search(flat((o.context or "")[o.end:])):
+            context = flat(o.context or "")
+            if m := _COUNTED.search(context[o.end:]):
                 return stop(o.found + m[0])
+            if m := _PART_OF.search(SENTENCE_END.split(context[:o.start])[-1]):
+                return stop(m[0] + o.found)
     places: list[Pointer] = []
     for o in _limits(c, metric):
         for ring in paper.around(o):

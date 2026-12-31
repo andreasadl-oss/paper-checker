@@ -506,3 +506,14 @@ def test_property_honest_scores_never_flag():
         assert set(tiers) == {"grim", "grimmer"} and not {"infeasible", "unusual_rounding"} & set(tiers.values()), (text, cell, n)
         ran += list(tiers.values()).count("feasible")
     assert ran > 300
+
+
+@pytest.mark.parametrize("text, quote, printed", [  # found in review (2026-12-31)
+    ("Participants aged 40 to 70 years at enrolment were followed for ten years.", "aged 40 to 70 years", "42–80"),
+    ("Participants were recruited from a cohort of people aged 40 to 70 years at baseline.", "aged 40 to 70 years", "40–75"),
+    ("Women aged 50 to 69 years were invited at the first screening round.", "aged 50 to 69 years", "50–74"),
+    ("Patients aged ≥18 years (≥16 years in centre B) were included.", "aged ≥18 years", "16–80"),
+])
+def test_an_age_limit_of_another_time_or_place(text, quote, printed):
+    (got,) = outcomes([("Age, years, range", [printed])], text, limits=(quote,), check="summary-order").values()
+    assert got == "feasible"

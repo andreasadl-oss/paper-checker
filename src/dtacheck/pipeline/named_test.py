@@ -11,12 +11,14 @@ methods or statistics title; one anywhere else is about other values.
 - Fisher's alone: `fisher`, but `chi-squared` if its sentence names that
   too, or it is quoted from the methods of a paper that does: which gave
   this p is not said;
+- either beside a test the rule does not know ("Fisher's or Barnard's test"):
+  nothing (`no-pattern`);
 - any other test the rule knows (trend, McNemar, a model, Mann-Whitney):
   `other`; words it does not know: nothing (`no-pattern`).
 
 A p that is not the plain test's own is declared nothing (`p-changed`):
 corrected for several tests, weighted, clustered or simulated anywhere in
-the paper; adjusted, from a model or for trend at the p itself; and in a
+the paper, or "P values were adjusted"; adjusted, from a model or for trend at the p itself; and in a
 table larger than 2x2, a test for trend anywhere (its χ² has other scores).
 """
 
@@ -33,7 +35,10 @@ __all__ = ["NAMED_TEST", "named_test", "quoted_test", "test_class"]
 
 NAMED_TEST = "named-test"
 
-_CHI = re.compile(r"(?i)\bchi[- ]?(?:squared?|2|\^2)|χ|(?<!\d )\b(?-i:X)(?:2|²)(?!\w)|\byates")
+_CHI = re.compile(r"(?i)\bchi\b|\bchi[- ]?(?:squared?|2|\^2)|χ|(?<!\d )\bx(?:2|²)(?!\w)|\byates|"
+                  r"(?<!clopper[- ])(?<!clopper and )\bpearson\b(?!'?s? (?:r\b|correlation|coefficient|product))")
+# The z test of two proportions is Pearson's test.
+_Z_TEST = re.compile(r"(?i)\bz[- ]tests?\b")
 _FISHER = re.compile(r"(?i)\bfisher|\bexact tests?\b")
 _TREND = re.compile(r"(?i)\btrends?\b|\bcochran[- ]armitage|\blinear[- ]by[- ]linear|\bordinal\b")
 # Tests of counts that are no plain chi-squared test, "chi-squared" in their name or not.
@@ -49,6 +54,8 @@ _CONTINUOUS = re.compile(
 _CUT = re.compile(r"(?i)[,;/]\s?|\s(?:or|and|and/or)\s")
 _PLAIN = re.compile(r"(?i)\b(?:(?:two|one)-(?:sided|tailed)|tests?|p|values?|were|was|compared|using|with|by|the|a|an|of|for|statistical|"
                     r"significance|groups?|between|and|in|as|appropriate)\b")
+# A part of a quote that names a test, known or not ("Barnard's").
+_A_TEST = re.compile(r"(?i)\btests?\b|\bmethods?\b|\w's?(?!\w)")
 
 # At the p itself: it is adjusted, corrected or a model's.
 _AT_THE_P = re.compile(
@@ -57,7 +64,9 @@ _AT_THE_P = re.compile(
     r"\bbonferroni|\bholm\b|\bbenjamini|\bFDR\b|\bmonte carlo|\bsimulated|\bpermutation|\bbootstrap\w*|\binteraction\b")
 # Anywhere: every p may be changed.
 _ANYWHERE = re.compile(
-    r"(?i)\bbonferroni|\bholm\b|\bhochberg|\bbenjamini|\bFDR\b|\bfalse discovery|\b(?:sidak|šidák)|"
+    r"(?i)\bbonferroni|\bholm\b|\bhochberg|\bbenjamini|\bFDR\b|\bfalse discovery|\b(?:sidak|šidák)|\btukey|\bdunn(?:ett)?\b|"
+    r"(?<!non-)\badjusted p\b|"
+    r"\bp[- ]?values? (?:(?!(?:and|or|from|not|never)\b)[\w()-]+ ){0,3}(?:adjusted|corrected|multiplied)\b(?! for continuity)|"
     r"\bmultiple (?:comparisons?|testing|tests|hypothes[ie]s)|\bmultiplicity|\bmonte carlo\b(?! cross)|"
     r"\bpermutation (?:tests?|p\b)|\brao[- ]scott|\b(?:survey|sampling)[- ]weight|\bcomplex (?:survey|sampl)|"
     r"\binverse probability|\bGEEs?\b|\bestimating equation|\bcluster(?:ed)? (?:data|effect|sampl)|\bclustering (?:was|within|of)")
@@ -93,6 +102,13 @@ def _quotes(h: HypothesisTest[Verified]) -> list[tuple[Verified, set[str]]]:
     return [(q, c) for q, c in found if c or re.search(r"[^\W\d]", _PLAIN.sub("", flat(q.found)))]
 
 
+def _unknown_part(words: str) -> bool:
+    """Whether one of several tests named is none the rule knows: the p may
+    be that one's."""
+    return any(_A_TEST.search(part) and not test_class(part) and re.search(r"[^\W\d]", _PLAIN.sub("", re.sub(r"'s?(?!\w)", "", part)))
+               for part in _CUT.split(flat(words)))
+
+
 def quoted_test(h: HypothesisTest[Verified]) -> str | None:
     """The test quoted for a p, by the check's names (chi-squared beside
     others first); "not-recognised" for words the rule does not know."""
@@ -115,7 +131,7 @@ def named_test(h: HypothesisTest[Verified], paper: Paper) -> Declaration | None:
     used = own or [(q, c) for q, c in quotes if paper.paper_wide(paper.at(q))]
     if not used:
         return stopped(NAMED_TEST, "stated-elsewhere", repr(quotes[0][0].found))
-    if odd := [q for q, c in used if not c]:
+    if odd := [q for q, c in used if not c or c & {"chi-squared", "fisher"} and _unknown_part(q.found)]:
         return stopped(NAMED_TEST, "no-pattern", repr(odd[0].found))
     classes = set().union(*(c for _, c in used))
     if "special" in classes and classes & {"chi-squared", "fisher"}:
@@ -127,7 +143,8 @@ def named_test(h: HypothesisTest[Verified], paper: Paper) -> Declaration | None:
     if words := _changed(h, paper, printed):
         return stopped(NAMED_TEST, "p-changed", repr(words))
     # Where both are named, which one gave this p is not said.
-    if "chi-squared" in classes or (any(_CHI.search(paper.at(q).text) for q, _ in own) if own else any(True for _ in paper.find(_CHI))):
+    if ("chi-squared" in classes or any(_Z_TEST.search(flat(q.found)) for q, _ in used)
+            or (any(_CHI.search(paper.at(q).text) for q, _ in own) if own else any(True for _ in paper.find(_CHI)))):
         return Declared(NAMED_TEST, {"test": "chi-squared"}, places)
     return Declared(NAMED_TEST, {"test": "fisher"}, places)
 

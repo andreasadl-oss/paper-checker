@@ -56,7 +56,7 @@ import re
 from pathlib import Path
 from typing import Any, Literal, Mapping, Sequence
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, model_validator
 
 from dtacheck.adapters.jats import Document, Figure, parse_jats
 from dtacheck.extract import inventory as llm
@@ -150,6 +150,16 @@ class Inventory(_Model):
     failures: list[Failure] = []
     llm: LLMCall
 
+    @model_validator(mode="after")
+    def _complete(self) -> Inventory:
+        """Refuses one stored before a quantity or statement was asked for:
+        it cannot say whether that is printed."""
+        for given, asked in ((self.quantities, llm.QUANTITIES), (self.statements, llm.STATEMENTS)):
+            if given is not None and (lacking := [q for q in asked if q not in given]):
+                raise ValueError(f"the inventory of {self.document} does not say whether {', '.join(lacking)} is printed: "
+                                 "it is from an older version; take the inventory again")
+        return self
+
     @property
     def roc_curve(self) -> bool:
         return any("roc" in f.kinds for f in self.figures)
@@ -195,13 +205,13 @@ def take_inventory(document: Document, *, model: llm.ModelArg, settings: Mapping
     if answer.output is not None:
         out = answer.output
 
-        def verified(item: str, places) -> list[Verified]:
+        def verified(item: str, places, words: bool = False) -> list[Verified]:
             kept: list[Verified] = []
             seen: set = set()
             for p in places:
                 # The same text at the same place twice is a duplicate; two
                 # pieces of one paragraph are two places.
-                result = "duplicate" if p in seen else check_occurrence(p, document)
+                result = "duplicate" if p in seen else check_occurrence(p, document, words)
                 seen.add(p)
                 if isinstance(result, Verified):
                     kept.append(result)
@@ -225,7 +235,7 @@ def take_inventory(document: Document, *, model: llm.ModelArg, settings: Mapping
         for q in llm.QUANTITIES:
             places = verified(q, getattr(out, q))
             quantities[q] = QuantityEntry(form=_form(places, **named[q]), places=places, **named[q])
-        statements = {s: verified(s, getattr(out, s)) for s in llm.STATEMENTS}
+        statements = {s: verified(s, getattr(out, s), words=True) for s in llm.STATEMENTS}
 
     return Inventory(
         document=document.id,

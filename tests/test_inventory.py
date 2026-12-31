@@ -24,8 +24,10 @@ import pytest
 from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 
+import invented
 from dtacheck.adapters.jats import parse_jats
 from dtacheck.pipeline.inventory import Inventory, run_inventory, take_inventory
+from dtacheck.pipeline.runner import summarise as summarise_runs
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -337,3 +339,37 @@ def test_the_inventory_entry_point(papers, tmp_path, capsys, monkeypatch):
     assert (out / "summary.json").exists()
     printed = capsys.readouterr().out
     assert "3 papers" in printed and "ROC curve without printed values: 1" in printed
+
+
+# --- Found in review (2026-12-31) -----------------------------------------------------------------
+
+def test_a_statement_may_differ_in_capitals_a_value_may_not(tmp_path):
+    # As in extraction: a quote of words is found whatever its capitals.
+    doc = invented.document({"Methods": "Each item was scored 0 to 3. P was .05."})
+    answer = {"integer_scoring": [text("p1", "each item was scored 0 to 3")], "statistic_to_p": [text("p1", "p was .05")]}
+    inv = take_inventory(doc, model=Canned(answer).model, cache_dir=tmp_path)
+    assert [p.found for p in inv.statements["integer_scoring"]] == ["Each item was scored 0 to 3"]
+    assert [(f.item, f.reason) for f in inv.failures] == [("statistic_to_p", "absent")]
+
+
+def test_an_inventory_stored_before_a_quantity_was_asked_is_refused_clearly(tmp_path):
+    inv = take_inventory(document("inventory.xml"), model=Canned(NOTHING).model, cache_dir=tmp_path)
+    old = inv.model_dump(mode="json")
+    del old["quantities"]["cutoff_tables"]
+    with pytest.raises(ValueError, match="cutoff_tables.*take the inventory again"):
+        Inventory.model_validate(old)
+
+
+def test_a_lone_median_is_no_miss_of_the_inventory(tmp_path):
+    # The inventory asks for at least two of the five numbers.
+    doc = invented.document({"Results": "Ages."}, [{"rows": [("", "Median"), ("Age", "34")]}])
+    inv = take_inventory(doc, model=Canned(NOTHING).model, cache_dir=tmp_path)
+
+    def missed(**values):
+        s = summarise_runs([invented.run(doc2, summaries=[{"variable": "Age", **values}])], [], [inv])
+        return s["checks"]["summary-order"]["extracted_not_present"]["papers"]
+
+    doc2 = doc
+    assert missed(median="34") == 0
+    doc2 = invented.document({"Results": "Ages."}, [{"rows": [("", "Median", "Max"), ("Age", "34", "50")]}])
+    assert missed(median="34", maximum="50") == 1

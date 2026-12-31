@@ -285,3 +285,62 @@ def test_a_level_after_ci_in_the_header():
     # A limit after "CI" is no level.
     for text in ("The accuracy was 85% (CI 80% to 90%).", "The accuracy was 85% (CI: 80%, 90%).", "The accuracy was 85% (CI 80%-90%)."):
         assert withheld("ci-level", results=text) == [] == withheld("ci-level", results=text, head=("Test", "Sens", "Spec"))
+
+
+# --- Found in review (2026-12-31) -----------------------------------------------------------------
+
+CLOPPER = "90.0% (78.2-96.7)"  # 45/50
+
+
+def test_an_exception_in_the_next_sentence():
+    text = f"{WILSON} For estimates of 90% or more, the exact Clopper-Pearson method was used instead."
+    assert withheld("ci-method", methods=text, sens=CLOPPER) == ["methods-differ"]
+    assert tier(methods=text, sens=CLOPPER) == "not_checkable"
+    # The next sentence is about tests, or another quantity.
+    for more in ("Differences were tested with McNemar's test.", "Bootstrapping was used for the AUC.",
+                 "Groups were compared by logistic regression."):
+        assert declared(methods=f"{WILSON} {more}")[0] == "wilson", more
+
+
+@pytest.mark.parametrize("size", [
+    "We examined 100 shoulders in 80 patients, 50 with and 50 without a tear.",
+    "We examined 100 aneurysms in 80 patients, 50 with and 50 without rupture.",
+    "We examined 100 nodules from eighty patients, 50 malignant and 50 not.",
+    "In 80 patients, 100 nodules were found, 50 malignant and 50 not.",
+    "There were 50 histologically proven malignant nodules and 50 others.",
+    "Of 100 eyes, 50 had glaucoma and 50 did not.",
+])
+def test_ways_to_count_more_than_patients(size):
+    assert withheld("one-per-patient", size=size) == ["clustered"]
+
+
+@pytest.mark.parametrize("size", [
+    "We examined 100 shoulders in 100 patients, 50 with and 50 without a tear.",
+    "Of 100 patients with nodules, 50 had cancer and 50 did not.",
+    "We took images of 100 patients, 50 with and 50 without a tear.",
+])
+def test_one_each_is_still_one_per_patient(size):
+    assert declared(size=size)[2] is True
+
+
+@pytest.mark.parametrize("sentence", [
+    "90% Clopper-Pearson confidence intervals were calculated.",
+    "Confidence intervals (CIs) were set at 90%, by the Clopper-Pearson method.",
+    "We used the Clopper-Pearson method for confidence intervals (CI) at the 90% level.",
+    "90% two-sided Clopper-Pearson CIs are given.",
+    "Clopper-Pearson confidence intervals with a confidence level of 0.90 are given.",
+])
+def test_ways_to_state_another_level(sentence):
+    # 80.1 to 96.0 is the right 90% interval of 45/50.
+    kw = {"methods": sentence, "quoted": ("Clopper-Pearson",), "sens": "90.0% (80.1-96.0)",
+          "head": ("Test", "Sensitivity (CI)", "Specificity (CI)")}
+    assert withheld("ci-level", **kw) == ["other-level"]
+    assert tier(**kw) == "not_checkable"
+
+
+@pytest.mark.parametrize("more", [
+    "A sensitivity of 90% using exact confidence intervals was expected.",
+    "The study had 80% power and a confidence level of 0.95.",
+])
+def test_percentages_that_are_no_level(more):
+    assert declared(methods=f"{WILSON} {more}")[1] is True

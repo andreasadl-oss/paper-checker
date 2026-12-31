@@ -241,6 +241,10 @@ _AGE_LIMIT = re.compile(
 _TAKING_PART = re.compile(r"(?i)\b(?:eligib\w+|inclusion|includ(?:ed?|ing)|enrol\w*|recruit\w*|invit\w+)\b")
 _NOT_TAKING_PART = re.compile(r"(?i)\b(?:exclu\w+|ineligible|not|non\w*|except|unless|either|onset|diagnos\w+|surgery|when aged|"
                               r"additional\w*|initially|further|separate\w*)\b")
+# The limit held at another time than the table's ages, or of who could be drawn.
+_ANOTHER_TIME = re.compile(r"(?i)\bfollowed (?:up )?(?:for|until|over)\b|\bfollow-up\b|\bbaseline\b|\bcohort of\b|\bregist(?:er|ry)\b|"
+                           r"\bfirst (?:screening|visit|examination|round)\b|\blater\b|\bextended\b")
+_BARE_LIMIT = re.compile(r"(?i)(?:≥|≤|>=|<=|>|<) ?\d+(?:\.\d+)? ?(?:years?|yrs?|y)\b")
 _ALSO = re.compile(r"(?i)\bor,? (?:if|those|under|over|at|with|were|age[ds]?|younger|older|\d+)\b")
 # "The patients were aged 23 to 45", "150 patients aged 23 to 45": the sample.
 _WERE = re.compile(r"(?i)(?<!\bthey )(?<!\bwho )(?<!\bcriteria )(?<!\bcriterion )\b(?:were|was|are|is) $")
@@ -330,12 +334,12 @@ def _age_limits(o: Verified, row: _Row, facts: Facts) -> Limits | NotDeclared:
         return stopped(STATED_LIMITS, "no-pattern", repr(o.text))
     if _ONE_GROUP.search(sentence) or (_PATIENTS.search(sentence) and not _EVERYONE.search(sentence) and _has_healthy(facts)):
         return stopped(STATED_LIMITS, "one-group", repr(sentence))
-    if len(list(_AGE_LIMIT.finditer(sentence))) > 1:
+    if len(list(_AGE_LIMIT.finditer(sentence))) > 1 or len(_BARE_LIMIT.findall(sentence)) > 1:
         return stopped(STATED_LIMITS, "several-limits", repr(sentence))
     (m,) = matches
     if _WERE.search(sentence[:m.start()]) or _COUNTED.search(sentence) or _OBSERVED.search(sentence) or _SAMPLE_AGE.search(sentence):
         return stopped(STATED_LIMITS, "observed-range", repr(sentence))
-    if (not _TAKING_PART.search(sentence) or _NOT_TAKING_PART.search(sentence) or _ALSO.search(sentence[m.end():])
+    if (not _TAKING_PART.search(sentence) or _NOT_TAKING_PART.search(sentence) or _ANOTHER_TIME.search(sentence) or _ALSO.search(sentence[m.end():])
             or _LASTING.search(sentence[:m.start()])):
         return stopped(STATED_LIMITS, "not-eligibility", repr(sentence))
     if hits := [t for t in (*row.labels, *row.values, *(re.sub(r"\d+[- ]\w+", "", t) for t in row.above),
