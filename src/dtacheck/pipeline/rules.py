@@ -23,8 +23,8 @@ paper's verified record, read once for all its units (`Facts`), and `values`
 the value the call uses for each of the item's fields, as read (one variant
 of a variant group at a time). A new rule is a function, named on its unit in
 mapper.py: here for frequency rows, in summary_rules.py for summaries, in
-interval_rules.py and comparison_rules.py for comparisons and in named_test.py for a
-test's p (ADR 0020).
+interval_rules.py and comparison_rules.py for comparisons and in named_test.py and
+ordinary_p.py for a test's p (ADR 0020, 0021).
 
 **`n-percent`** (rule 1: `binary_data` for `grim-percentage`). A frequency
 row's percentage is a count over a number of participants when:
@@ -87,8 +87,8 @@ Blocker = Literal[
     "other-scale", "not-named", "limits-differ", "one-limit", "no-sd-label",
     "n-not-in-row", "not-whole", "raters", "items-differ",
     # The rules on comparisons and tests (interval_rules.py, comparison_rules.py,
-    # named_test.py):
-    "stated-elsewhere", "methods-differ", "other-level", "clustered", "averaged", "p-changed",
+    # named_test.py, ordinary_p.py):
+    "stated-elsewhere", "methods-differ", "other-level", "clustered", "averaged", "p-changed", "may-be-exact",
     "prevalence-stated", "several-prevalences",
 ]
 # What can stop a rule: rules 1 and 2 in the order tested, then the rules on
@@ -131,7 +131,8 @@ _BLOCKERS: Mapping[Blocker, str] = {
     "averaged": "the value is averaged over readers or folds, or may be",
     "prevalence-stated": "the paper speaks of another prevalence for PPV and NPV",
     "several-prevalences": "several prevalences are stated, so which is the value's is not sure",
-    "p-changed": "the p may be corrected, adjusted, weighted, simulated, or a test for trend",
+    "p-changed": "the p may be corrected, adjusted, weighted, simulated, exact, or a test for trend",
+    "may-be-exact": "the p of such a test is often exact, and the paper does not say that it is asymptotic",
 }
 BLOCKERS: tuple[Blocker, ...] = tuple(_BLOCKERS)
 

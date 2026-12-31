@@ -59,6 +59,10 @@ decisions, see `README.md` and `docs/adr/`.
   each check defines it). Entered by the researcher, or in the pipeline
   extracted as a fact with provenance (two- or one-sided; no direction in
   v1); never guessed.
+- **Ordinary p**: the p read from a printed statistic's own distribution with its
+  printed degrees of freedom: not exact, not corrected (for continuity, sphericity
+  or several tests), not adjusted. A p beside a statistic can be a flag only if it
+  is declared to be this (`ordinary_p`; ADR 0021).
 - **Note**: a caveat on a result (a code and a text), e.g.
   `one-sided-not-stated`: the numbers fit only as a one-sided test the
   paper does not state; `fits-opposite-direction`: a stated direction
@@ -74,8 +78,11 @@ decisions, see `README.md` and `docs/adr/`.
   `test-not-named`: a p printed without a χ² beside a table of counts is not
   tested, because no name of its test was entered, and
   `fits-no-computed-test`: moreover, no test computed gives it, which is
-  worth looking up (ADR 0017); `may-be-trend`: an r×c χ², or the
-  p printed with it, that no test computed gives, but a trend test with
+  worth looking up (ADR 0017); a p beside its statistic that is not
+  declared the ordinary p is not tested, and has one of three:
+  `fits-ordinary-p`, `fits-non-default-p` (only another method gives it, such as
+  Bonferroni) or `fits-no-computed-test` (ADR 0021); `may-be-trend`: an r×c χ², or
+  the p printed with it, that no test computed gives, but a trend test with
   other scores could, is not tested;
   `p-set-aside`: an r×c χ² p that no test tried gives, for a table too
   large for Fisher's exact test to be enumerated, is set aside, not
@@ -150,8 +157,8 @@ decisions, see `README.md` and `docs/adr/`.
   hold, the unit is `not-declared`: the check does not run, and the unit is
   counted by what stopped it. A check that can run undeclared does, and its
   result lists the rule (`not_declared`). See `src/dtacheck/pipeline/rules.py`,
-  `summary_rules.py`, `interval_rules.py`, `comparison_rules.py` and
-  `named_test.py`.
+  `summary_rules.py`, `interval_rules.py`, `comparison_rules.py`,
+  `named_test.py` and `ordinary_p.py`.
 - **Word field**: a field of the paper record that quotes what the paper says
   about how a value was made ("Wilson score method", "per lesion", "chi-squared
   test"). No value: only a rule reads it, or a person. ADR 0020.

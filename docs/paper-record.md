@@ -430,14 +430,16 @@ prints (not the index test): "t(58) = 0.49, p = 0.311", "F(2, 57) =
   read as a one-way ANOVA and a table of counts as a chi-squared test
   (McNemar's is not computed); it is listed among the call's sources.
 - **The test's name** is a word field (`test`, #84), asked for every test. The
-  rule `named-test` reads it for a table of counts; the other checks do
-  not use it yet (#78, #79).
+  rule `named-test` reads it for a table of counts, and `ordinary-p` for a p
+  beside a t, F, χ², r, Z or Q (#78, ADR 0021); the group checks do not use it
+  yet (#79).
 - **Units** (the mapper, `_test_units`): independent-t (a t with two
   groups) or paired-t (the same, stated paired; n is the n both summaries
   print); one-way-anova (an F with two or more groups, not paired);
   chi-squared (a table of counts, not paired); f-to-p (an F; needs df1 and df2);
   z-or-q (a Z; a Q, which needs df); statistic-to-p (a t, chi2 or r;
-  needs df), one unit per statistic. A t or F with groups gives both its
+  needs df), one unit per statistic, but none for a chi2 whose whole table goes
+  to chi-squared (#78). A t or F with groups gives both its
   group check and its p check: one recomputes the statistic from the
   summaries, the other p from the statistic, and both are counted per
   check. A p with groups but no printed statistic gives no group unit: it
@@ -449,7 +451,8 @@ prints (not the index test): "t(58) = 0.49, p = 0.311", "F(2, 57) =
   `calls`), and in the inventory as one quantity per check
   (`independent_t`, `paired_t`, `one_way_anova`, `chi_squared`, `f_to_p`,
   `z_or_q`, `statistic_to_p`). Declaration source *none*, but for
-  chi-squared *none or rule* (`test`).
+  chi-squared (`test`), f-to-p, z-or-q and statistic-to-p (`ordinary_p`)
+  *none or rule*.
 
 ### Regression rows (#69)
 

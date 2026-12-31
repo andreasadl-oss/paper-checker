@@ -21,24 +21,26 @@ sidedness of h1-h4:
   sided p is .6269 (one-sided .3134; neither meets [.3105, .3115]; the
   book's R code pairs Welch's se with Student's df, harmless at equal ns:
   docs/book-errata.md, entry 8): independent-t INFEASIBLE. statistic-to-p:
-  t in [.485, .495] gives two-sided p .6225 to .6295: INFEASIBLE.
+  t in [.485, .495] gives two-sided p .6225 to .6295, so p fits nothing. But the
+  record quotes no test name, so nothing declares the ordinary p (ADR 0021), and
+  statistic-to-p, f-to-p and z-or-q are NOT_CHECKABLE for every test here, with
+  the note that says what p fits.
 - h2, symptom score before (s3) and after (s4), n = 10 pairs (the caption):
   the book's §4.2.2 worked example, 14.5 (3.03) and 13.3 (5.46), "paired"
   stated, t(9) = 0.92 (the book prints 0.92 for -0.919:
   docs/book-errata.md, entry 9), p = .382: paired-t FEASIBLE (two-sided r
   .5713 to .7479). statistic-to-p: t in [.915, .925], df 9, two-sided p
-  .3791 to .3841, which holds [.3815, .3825]: FEASIBLE.
+  .3791 to .3841, which holds [.3815, .3825]: it fits.
 - h3, marker by grade (s5-s7): the book's §4.2.3 example, F(2, 57) =
   0.3716, p = 0.6913: one-way-anova FEASIBLE; f-to-p: F in [.37155,
-  .37165] gives p .691254 to .691322, which meets [.69125, .69135]:
-  FEASIBLE.
+  .37165] gives p .691254 to .691322, which meets [.69125, .69135]: it fits.
 - h4, illness by water source: the book's §4.2.5 table [[9, 57], [117,
   325]], p = 0.02, two-sided: Pearson .0243 fits, but no χ² is printed and
   nothing reads the test's name (ADR 0017): chi-squared NOT_CHECKABLE.
 - h5, a DeLong Z = 1.80, p = .036, stated one-sided: tail of [1.795, 1.805]
-  is .03554 to .03633, which meets [.0355, .0365]: z-or-q FEASIBLE.
+  is .03554 to .03633, which meets [.0355, .0365]: it fits.
 - h6, Cochran's Q(2) = 7.81, p = .020, no sidedness: exp(-Q/2) over [7.805,
-  7.815] is .02009 to .02019, inside [.0195, .0205]: z-or-q FEASIBLE.
+  7.815] is .02009 to .02019, inside [.0195, .0205]: it fits.
 """
 
 import json
@@ -329,19 +331,20 @@ def test_corpus_summary_counts_independent_t(corpus):
     }
 
 
-@pytest.mark.parametrize("check, tiers", [
-    ("paired-t", {"feasible": units(1)}),
-    ("one-way-anova", {"feasible": units(1)}),
-    ("f-to-p", {"feasible": units(1)}),
-    ("z-or-q", {"feasible": units(2)}),  # h5's Z, h6's Q
-    ("statistic-to-p", {"infeasible": units(1), "feasible": units(1)}),  # h1's t(58) = 0.49, h2's t(9) = 0.92
+@pytest.mark.parametrize("check, tiers, notes", [
+    ("paired-t", {"feasible": units(1)}, {}),
+    ("one-way-anova", {"feasible": units(1)}, {}),
+    ("f-to-p", {"not_checkable": units(1)}, {"fits-ordinary-p": units(1)}),
+    ("z-or-q", {"not_checkable": units(2)}, {"fits-ordinary-p": units(2)}),  # h5's Z, h6's Q
+    # h1's t(58) = 0.49, h2's t(9) = 0.92
+    ("statistic-to-p", {"not_checkable": units(2)}, {"fits-no-computed-test": units(1), "fits-ordinary-p": units(1)}),
 ])
-def test_corpus_summary_counts_every_test_check(corpus, check, tiers):
+def test_corpus_summary_counts_every_test_check(corpus, check, tiers, notes):
     s = run_corpus(*corpus)["checks"][check]
-    assert s["declaration_source"] == "none"
+    assert s["declaration_source"] == ("none or rule" if notes else "none")
     assert {t: c for t, c in s["tiers"].items() if c != zero()} == tiers
     assert s["input_errors"] == zero()
-    assert s["notes"] == {}
+    assert s["notes"] == notes
     assert "scale" not in s
 
 
@@ -358,14 +361,14 @@ def test_per_paper_results(corpus):
     doc = json.loads((out / "tests.json").read_text())
     assert [(r["item"], r["check"], r["tier"]) for r in doc["results"]] == [
         ("h1", "independent-t", "infeasible"),
-        ("h1", "statistic-to-p", "infeasible"),
+        ("h1", "statistic-to-p", "not_checkable"),
         ("h2", "paired-t", "feasible"),
-        ("h2", "statistic-to-p", "feasible"),
+        ("h2", "statistic-to-p", "not_checkable"),
         ("h3", "one-way-anova", "feasible"),
-        ("h3", "f-to-p", "feasible"),
+        ("h3", "f-to-p", "not_checkable"),
         ("h4", "chi-squared", "not_checkable"),
-        ("h5", "z-or-q", "feasible"),
-        ("h6", "z-or-q", "feasible"),
+        ("h5", "z-or-q", "not_checkable"),
+        ("h6", "z-or-q", "not_checkable"),
     ]
     paired = doc["results"][2]
     assert paired["sources"]["paired"] == ["r2"] and paired["declaration_source"] == "none"
@@ -415,11 +418,11 @@ def test_present_from_the_inventory(corpus, tmp_path):
 def test_one_wrong_p_beside_a_t_is_two_flags_and_one_flagged_item():
     """Decided on #68 (2026-12-23). Means 12.0 and 10.0, SD 2.0, n = 20 each:
     t = 2 / (2 × sqrt(2/20)) = 3.16 with df 38, p = .003. Printed p = .50:
-    independent-t (from the summaries) and statistic-to-p (from the t) both
+    independent-t (from the summaries) and statistic-to-p (from the t, a t test by name) both
     flag it; the paper has one flagged item, the test."""
     from dtacheck.pipeline.runner import run_paper, summarise
 
-    text = "Means 12.0 and 10.0 (SD 2.0, n = 20 each), t = 3.16, df = 38, p = .50."
+    text = "Means 12.0 and 10.0 (SD 2.0, n = 20 each), t test, t = 3.16, df = 38, p = .50."
     xml = (f'<article><front><article-meta><article-id pub-id-type="pmcid">P</article-id></article-meta></front>'
            f'<body><sec id="s"><title>R</title><p id="p">{text}</p></sec></body></article>')
 
@@ -429,7 +432,7 @@ def test_one_wrong_p_beside_a_t_is_two_flags_and_one_flagged_item():
     record = PaperRecord.model_validate({
         "document": "P", "comparisons": [],
         "summaries": [{"id": i, "mean": at(m), "sd": at("2.0"), "n": at("20")} for i, m in (("s1", "12.0"), ("s2", "10.0"))],
-        "tests": [{"id": "h1", "groups": ["s1", "s2"], "t": at("3.16"), "df": at("38"), "p": at("p = .50")}]})
+        "tests": [{"id": "h1", "groups": ["s1", "s2"], "t": at("3.16"), "df": at("38"), "p": at("p = .50"), "test": at("t test")}]})
     summary = summarise([run_paper("P", record, parse_jats(xml.encode()))], [])
     assert {c: s["flags"]["calls"] for c, s in summary["checks"].items() if s["flags"]["calls"]} == {
         "independent-t": 1, "statistic-to-p": 1}

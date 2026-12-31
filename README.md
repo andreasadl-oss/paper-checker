@@ -61,16 +61,19 @@ fixed:
 - `sens-spec-ci` in the pipeline takes a CI as 95% and one result per patient
   unless the paper says otherwise (ADR 0020). A paper with several lesions per
   patient that does not say so can be flagged for a correct CI.
-- `statistic-to-p`, `z-or-q` and `f-to-p` flag a correct p that is exact,
-  corrected or adjusted (#78); `independent-t`, `paired-t` and
-  `one-way-anova` correct results of other models (#79); `regression` a
+- `statistic-to-p`, `z-or-q`, `f-to-p` and `chi-squared` test a p beside its
+  statistic only if you declare it the ordinary p, or name the test
+  ([ADR 0021](docs/adr/0021-a-p-beside-its-statistic-needs-a-declaration.md)). The
+  pipeline declares it from the paper's words, so a p that is corrected without
+  a word about it can still be flagged.
+- `independent-t`, `paired-t` and `one-way-anova` flag correct results of other
+  models (#79); `regression` a
   likelihood-ratio χ² (#80); `grimmer` an SD computed with denominator n
   (#81); `multiple-testing` and `roc-curve` values from methods they do not
   know (#82).
 - `chi-squared` flags a correct χ² that is survey-weighted, stratified, or
-  McNemar's on a table not stated to be paired, and a correct simulated p
-  beside a χ², when no test name is entered: a printed χ² is taken for a
-  chi-squared test of the table
+  McNemar's on a table not stated to be paired, when no test name is entered:
+  a printed χ² is taken for a chi-squared test of the table
   ([ADR 0017](docs/adr/0017-test-a-p-alone-only-by-its-named-test.md)).
 
 | Tier | Meaning |
@@ -216,7 +219,7 @@ dtacheck sd-range --sd 6.5 --minimum 10 --maximum 20 --n 20
 dtacheck sd-range --sd 5.130 --mean 11.0 --minimum 10 --maximum 20 --n 20
 dtacheck sd-or-se --mean 14.0 --spread 6.6 --labelled se --n 42 \
     --lower-bound 0 --upper-bound 72 --bounds stated
-dtacheck f-to-p --f 6.193 --df1 1 --df2 23 --p "= .021"
+dtacheck f-to-p --f 6.193 --df1 1 --df2 23 --p "= .021" --ordinary-p
 dtacheck independent-t --mean1 2060.10 --sd1 411.40 --n1 30 \
     --mean2 2115.03 --sd2 457.96 --n2 30 --p "= .311"
 dtacheck paired-t --mean1 2060.10 --sd1 411.40 --mean2 2089.85 --sd2 724.97 \
@@ -227,12 +230,13 @@ dtacheck chi-squared --row 9 57 --row 117 325 --p "= .02" --test chi-squared
 dtacheck regression --coefficient 0.52 --se 0.21 --statistic 2.48 \
     --p "= .015" --df 96
 dtacheck odds-ratio-ci --estimate 2.10 --lower 1.14 --upper 3.86 --wald
-dtacheck z-or-q --z 2.10 --p "= .036"
-dtacheck z-or-q --z 2.10 --p "= .018" --sidedness greater
-dtacheck z-or-q --q 6.00 --df 2 --p "= .050"
-dtacheck statistic-to-p --t 2.20 --df 28 --p "= .036"
-dtacheck statistic-to-p --chi2 7.81 --df 2 --p "= .020"
-dtacheck statistic-to-p --r .31 --df 48 --p "= .03"
+dtacheck z-or-q --z 2.10 --p "= .036" --ordinary-p
+dtacheck z-or-q --z 2.10 --p "= .018" --ordinary-p --sidedness greater
+dtacheck z-or-q --q 6.00 --df 2 --p "= .050" --ordinary-p
+dtacheck statistic-to-p --t 2.20 --df 28 --p "= .036" --ordinary-p
+dtacheck statistic-to-p --t 2.20 --df 28 --p "= .108"    # not declared: a note only
+dtacheck statistic-to-p --chi2 7.81 --df 2 --p "= .020" --ordinary-p
+dtacheck statistic-to-p --r .31 --df 48 --p "= .03" --ordinary-p
 dtacheck grim --mean 3.51 --n 30 --integer-data
 dtacheck grimmer --mean .90 --sd 1.87 --n 30 --integer-data
 dtacheck grim-percentage --percentage 49.1% --n 160 --binary-data
@@ -404,7 +408,7 @@ assert r.tier is Tier.INFEASIBLE
 print(r.explanation)
 
 # A p as printed is read as the claim it makes: "= .021", "< .001", "n.s.".
-r = check_f_to_p(f=Reported("6.193"), df1=1, df2=23, p=ReportedP("= .021"))
+r = check_f_to_p(f=Reported("6.193"), df1=1, df2=23, p=ReportedP("= .021"), ordinary_p=True)
 print(r.tier)                      # Tier.FEASIBLE
 print(r.experimental)              # True: outside the thesis core
 print(r.evidence()["recomputed"])  # 0.02049 to 0.02051
@@ -567,11 +571,21 @@ carries a **note**, `one-sided-not-stated`: a reporting issue to check in
 the paper's methods, not a flag. A one-sided test against the data (p
 above .5) is tried only when you state one-sided. A note is carried
 whatever the tier, a flag included (docs/adr/0013); but this note and the two
-below need a test that is computed here, so `chi-squared` leaves them out when
-it tests nothing because no test is named. Notes are
+below need a p that is tested, so a p that is not declared the ordinary one, or
+whose test is not named in `chi-squared`, has none of them. Notes are
 shown under the explanation and in JSON as `notes`, a list of `code` and
 `text`. A χ² has no sign, so it takes only `two-sided` or `one-sided`;
 an F has one tail and takes none.
+`statistic-to-p`, `z-or-q` and `f-to-p` compare a p with the statistic printed
+beside it. A correct paper may print an exact, corrected or adjusted p there, so
+p can be flagged only if you declare it the statistic's **ordinary p**
+(`--ordinary-p`): the one read from the statistic's own distribution
+([ADR 0021](docs/adr/0021-a-p-beside-its-statistic-needs-a-declaration.md)).
+Without the declaration the result is NOT_CHECKABLE, and one note says what p
+fits: `fits-ordinary-p`; `fits-non-default-p`, only another method, which it
+names (Bonferroni for 2 to 20 tests; for an F also Greenhouse-Geisser); or
+`fits-no-computed-test`, none of them. The last is worth looking up, but no
+error by itself: an exact p, for one, cannot be recomputed from a statistic.
 A p printed as a threshold (`"< .05"`, `"<= .001"`, or `"= .000"`, read
 as below .0005) may hide a far smaller p (STALT, "Smaller Than A Lowest
 Threshold", Heathers 2025 §4.7.1). Every check that recomputes a p
@@ -623,19 +637,19 @@ exact test and its mid-p, each two- and one-sided; for a larger table also
 the trend and linear-by-linear χ² with scores 1 to k (unless you enter
 `chi-squared`, below), and Fisher's test. It
 is flagged only if none reproduces the reported χ² or p.
-A printed χ² says itself that it is a chi-squared test. A p printed without
-one may come from another test, such as an adjusted model, so it is tested only
-if you enter the test the paper names
-([ADR 0017](docs/adr/0017-test-a-p-alone-only-by-its-named-test.md)):
+A printed χ² says itself that it is a chi-squared test. A p may come from
+another test, such as an adjusted model, or be corrected for several tests, so it
+is tested only if you enter the test the paper names
+([ADR 0017](docs/adr/0017-test-a-p-alone-only-by-its-named-test.md), ADR 0021):
 `test` is `chi-squared` (an ordinary one, whichever version; Fisher's p is
 accepted too), `fisher`, or `other` (trend, McNemar, stratified,
 survey-weighted, a simulated p, …: not checked, and neither is its χ²).
 Left out, a p alone is NOT_CHECKABLE with the note `test-not-named`, and also
 `fits-no-computed-test` when no test computed gives it: worth looking up, not
-an error. The pipeline takes the name from the paper's words (ADR 0020). On a table larger than 2×2, a χ² that no test gives but a
+an error. A p beside a χ² then has one of the three notes above, and the χ² alone
+is tested. The pipeline takes the name from the paper's words (ADR 0020). On a table larger than 2×2, a χ² that no test gives but a
 trend test with other scores could is NOT_CHECKABLE with the note
-`may-be-trend`, unless you enter `chi-squared`. So is a χ² that fits with a p
-of 1 df, if a trend test with scores in the table's order could give both.
+`may-be-trend`, unless you enter `chi-squared`.
 The χ² and the p are matched separately, since software prints every test in
 one table and a paper may copy from two rows. For a larger table Fisher's
 test (which has no sides there) is exact, as R's `fisher.test`: every table
@@ -858,7 +872,8 @@ scale range the same way, and runs without one too. So do `sens-spec-ci`
 (the CI's method, level and unit of analysis; `pipeline/interval_rules.py`),
 `two-by-two` (where PPV and NPV come from, averages over readers or folds;
 `pipeline/comparison_rules.py`) and `chi-squared` (the test the paper names;
-`pipeline/named_test.py`), by ADR 0020. The corpus summary counts the papers that name a CI
+`pipeline/named_test.py`), by ADR 0020, and `statistic-to-p`, `z-or-q` and `f-to-p`
+(whether p is the ordinary one; `pipeline/ordinary_p.py`), by ADR 0021. The corpus summary counts the papers that name a CI
 method (`method_named`) and the test (`test_named`). Decimal commas
 and middle dots are read by field kind (a comma in a count separates
 thousands or is an input error). A field's occurrences agree if their

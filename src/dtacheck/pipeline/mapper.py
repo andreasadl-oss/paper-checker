@@ -3,9 +3,9 @@
 Which printed values go into which check input is decided here, in code,
 never by the LLM (ADR 0002). The unit is a comparison (GLOSSARY.md): each
 comparison gets one `two-by-two` call, and one `sens-spec-ci` call per
-metric (sensitivity, specificity) with a CI limit extracted. Rules (ADR 0020)
-add what these, and chi-squared, take declared: interval_rules.py,
-comparison_rules.py, named_test.py. Such a call is made without what a rule
+metric (sensitivity, specificity) with a CI limit extracted. Rules (ADR 0020, 0021)
+add what these, and the checks of a p beside its statistic, take declared: interval_rules.py,
+comparison_rules.py, named_test.py, ordinary_p.py. Such a call is made without what a rule
 does not declare (`Call.withheld`). Each summary
 (a Table 1 row, #67) gets one `summary-order` call if any of its minimum,
 q1, median, q3 or maximum is extracted (one alone is called: the check
@@ -138,6 +138,7 @@ from dtacheck.pipeline.cutoff_sets import CutoffSet, cutoff_places, cutoff_sets
 from dtacheck.pipeline.interval_rules import ci_level, ci_method
 from dtacheck.pipeline.named_test import named_test
 from dtacheck.pipeline.occurrences import field_kind, scale_beside, scale_covers, scale_places, stated_percent, where
+from dtacheck.pipeline.ordinary_p import ordinary_p
 from dtacheck.pipeline.read import agree, decided, most_precise, read, scale_contradicted
 from dtacheck.pipeline.rules import Declaration, Declared, Facts, NotDeclared, n_percent, stopped
 from dtacheck.pipeline.summary_rules import mean_items, order_limits, own_n, spread_items, spread_limits
@@ -169,7 +170,8 @@ CHECKS = ("two-by-two", "sens-spec-ci", "cutoff-table", "summary-order", "sd-ran
 # declarations too, so its source is each call's own (`Call.declaration_source`).
 DECLARATION_SOURCE: Mapping[str, str] = {
     **{check: "none" for check in CHECKS}, "grim-percentage": "rule", "sd-or-se": "rule", "grim": "rule", "grimmer": "rule",
-    **dict.fromkeys(("two-by-two", "summary-order", "sens-spec-ci", "chi-squared"), "none or rule")}
+    **dict.fromkeys(("two-by-two", "summary-order", "sens-spec-ci", "chi-squared", "f-to-p", "z-or-q", "statistic-to-p"),
+                    "none or rule")}
 
 _SIZES = ("n_pos", "n_neg", "n_total")
 _CELLS = ("tp", "fp", "fn", "tn")
@@ -438,7 +440,8 @@ def _test_units(h: HypothesisTest[Verified], summaries: Mapping[str, Summary[Ver
       not computed);
     - f-to-p: an F (needs df1 and df2);
     - z-or-q: a Z; a Q (needs df);
-    - statistic-to-p: a t, a chi2 or an r (needs df), one unit each.
+    - statistic-to-p: a t, a chi2 or an r (needs df), one unit each; no chi2
+      whose whole table goes to chi-squared, which tests more (issue #78).
 
     A t or F with groups goes to both its group check and its p check: the
     one recomputes the statistic from the summaries, the other p from the
@@ -479,18 +482,21 @@ def _test_units(h: HypothesisTest[Verified], summaries: Mapping[str, Summary[Ver
         group = {f"{g}.{stat}": f"groups[{k}].{stat}" for k, g in enumerate(h.groups) for stat in ("mean", "sd", "n")}
         units.append(unit("one-way-anova", None, {**group, "f": "f", "p": "p"}, tuple(group), grouped=True))
     cells = {name: f"table{name.removeprefix('counts')}" for name in h.cells()}
+    whole_table = bool(cells) and all(name in own for name in cells) and not paired
     if any(name in own for name in cells) and not paired:
         units.append(unit("chi-squared", None, {**cells, "chi2": "chi2", **tested}, tuple(cells),
                           optional=(_on(named_test, h, paper),)))
     if "f" in own:
-        units.append(unit("f-to-p", None, {"f": "f", "df1": "df1", "df2": "df2", "p": "p"}, ("df1", "df2")))
+        units.append(unit("f-to-p", None, {"f": "f", "df1": "df1", "df2": "df2", "p": "p"}, ("df1", "df2"),
+                          optional=(_on(ordinary_p, h, "f", paper),)))
     if "z" in own:
-        units.append(unit("z-or-q", "z", {"z": "z", **tested}))
+        units.append(unit("z-or-q", "z", {"z": "z", **tested}, optional=(_on(ordinary_p, h, "z", paper),)))
     if "q" in own:
-        units.append(unit("z-or-q", "q", {"q": "q", "df": "df", **tested}, ("df",)))
+        units.append(unit("z-or-q", "q", {"q": "q", "df": "df", **tested}, ("df",), optional=(_on(ordinary_p, h, "q", paper),)))
     for stat in ("t", "chi2", "r"):
-        if stat in own:
-            units.append(unit("statistic-to-p", stat, {stat: stat, "df": "df", **tested}, ("df",)))
+        if stat in own and not (stat == "chi2" and whole_table):
+            units.append(unit("statistic-to-p", stat, {stat: stat, "df": "df", **tested}, ("df",),
+                              optional=(_on(ordinary_p, h, stat, paper),)))
     return units
 
 

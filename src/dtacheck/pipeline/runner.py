@@ -11,7 +11,7 @@ bump):
   of its comparisons, joined by " + "),
   `declaration_source` (ADR 0015; `none`, or `rule`: grim-percentage,
   sd-or-se, grim, grimmer, and where something was derived summary-order,
-  two-by-two, sens-spec-ci and chi-squared),
+  two-by-two, sens-spec-ci, chi-squared, f-to-p, z-or-q and statistic-to-p),
   `declaration` for a check a rule declares: the `rule` and the `places` of
   each fact it rests on (rules.py; several rules joined by " + ", no place: a
   default, ADR 0020), `not_declared` (each rule that did not hold for a check
@@ -82,7 +82,9 @@ only in their cutoff) and calls (each set one):
     results        calls that gave a result (any tier)
     checked        results other than NOT_CHECKABLE (something was tested)
     tiers          results per tier, every tier listed
-    notes          results per note code
+    notes          results per note code. For a p that is not tested, these say
+                   what it fits: `fits-no-computed-test` counts those that no
+                   method gives, apart from the flags (ADR 0021)
     flags          tier-1 results only (GLOSSARY: result vs flag)
     rules, not_declared_by
                    only for a check a rule declares (ADR 0015): the results

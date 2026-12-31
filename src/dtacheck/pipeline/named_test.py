@@ -18,22 +18,27 @@ A p that is not the plain test's own is declared nothing (`p-changed`):
 corrected for several tests, weighted, clustered or simulated anywhere in
 the paper; adjusted, from a model or for trend at the p itself; and in a
 table larger than 2x2, a test for trend anywhere (its χ² has other scores).
+
+`named_at`, `said` and `changed_p` are shared with the rule `ordinary-p`
+(ordinary_p.py), on the p beside a statistic.
 """
 
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass
+from typing import Iterator
 
-from dtacheck.pipeline.rules import Declaration, Declared, stopped
+from dtacheck.pipeline.rules import Declaration, Declared, NotDeclared, stopped
 from dtacheck.pipeline.words import Paper, flat
 from dtacheck.schema.provenance import Verified
 from dtacheck.schema.record import HypothesisTest
 
-__all__ = ["NAMED_TEST", "named_test", "quoted_test", "test_class"]
+__all__ = ["CHI_SQUARED_NAME", "NAMED_TEST", "Named", "changed_p", "named_at", "named_test", "quoted_test", "said", "test_class"]
 
 NAMED_TEST = "named-test"
 
-_CHI = re.compile(r"(?i)\bchi[- ]?(?:squared?|2|\^2)|χ|(?<!\d )\b(?-i:X)(?:2|²)(?!\w)|\byates")
+CHI_SQUARED_NAME = _CHI = re.compile(r"(?i)\bchi[- ]?(?:squared?|2|\^2)|χ|(?<!\d )\b(?-i:X)(?:2|²)(?!\w)|\byates")
 _FISHER = re.compile(r"(?i)\bfisher|\bexact tests?\b")
 _TREND = re.compile(r"(?i)\btrends?\b|\bcochran[- ]armitage|\blinear[- ]by[- ]linear|\bordinal\b")
 # Tests of counts that are no plain chi-squared test, "chi-squared" in their name or not.
@@ -103,18 +108,35 @@ def quoted_test(h: HypothesisTest[Verified]) -> str | None:
     return "other" if classes else "not-recognised" if quoted else None
 
 
+@dataclass(frozen=True)
+class Named:
+    """The quotes that name the test of a p, each with what it names: those at
+    the p itself (`own`), and those that count (`used`: these, or if there are
+    none, those about the whole paper)."""
+
+    own: list[tuple[Verified, set[str]]]
+    used: list[tuple[Verified, set[str]]]
+
+
+def named_at(h: HypothesisTest[Verified], paper: Paper, printed: list[Verified], rule: str) -> Named | NotDeclared:
+    """The quotes that name the test of the values `printed`."""
+    quotes = _quotes(h)
+    if not quotes:
+        return stopped(rule, "not-stated")
+    own = [(q, c) for q, c in quotes if any(paper.about(paper.at(q), o) for o in printed)]
+    used = own or [(q, c) for q, c in quotes if paper.paper_wide(paper.at(q))]
+    return Named(own, used) if used else stopped(rule, "stated-elsewhere", repr(quotes[0][0].found))
+
+
 def named_test(h: HypothesisTest[Verified], paper: Paper) -> Declaration | None:
     """`test`, for a table of counts with a p or a χ²."""
     printed = [*h.p, *h.chi2]
     if not printed:
         return None
-    quotes = _quotes(h)
-    if not quotes:
-        return stopped(NAMED_TEST, "not-stated")
-    own = [(q, c) for q, c in quotes if any(paper.about(paper.at(q), o) for o in printed)]
-    used = own or [(q, c) for q, c in quotes if paper.paper_wide(paper.at(q))]
-    if not used:
-        return stopped(NAMED_TEST, "stated-elsewhere", repr(quotes[0][0].found))
+    named = named_at(h, paper, printed, NAMED_TEST)
+    if isinstance(named, NotDeclared):
+        return named
+    own, used = named.own, named.used
     if odd := [q for q, c in used if not c]:
         return stopped(NAMED_TEST, "no-pattern", repr(odd[0].found))
     classes = set().union(*(c for _, c in used))
@@ -124,7 +146,7 @@ def named_test(h: HypothesisTest[Verified], paper: Paper) -> Declaration | None:
     if not classes & {"chi-squared", "fisher"}:
         return Declared(NAMED_TEST, {"test": "other"}, places)
 
-    if words := _changed(h, paper, printed):
+    if words := changed_p(h, paper, printed):
         return stopped(NAMED_TEST, "p-changed", repr(words))
     # Where both are named, which one gave this p is not said.
     if "chi-squared" in classes or (any(_CHI.search(paper.at(q).text) for q, _ in own) if own else any(True for _ in paper.find(_CHI))):
@@ -132,8 +154,18 @@ def named_test(h: HypothesisTest[Verified], paper: Paper) -> Declaration | None:
     return Declared(NAMED_TEST, {"test": "fisher"}, places)
 
 
-def _changed(h: HypothesisTest[Verified], paper: Paper, printed: list[Verified]) -> str:
-    """The words saying that the p may be no plain test's own."""
+def said(paper: Paper, pattern: re.Pattern[str]) -> Iterator[str]:
+    """Each sentence in which a pattern is found and not denied ("no
+    correction for ...", "... was not applied")."""
+    for s, m in paper.find(pattern):
+        if not _NEGATED.search(s.text[:m.start()]) and not _NOT_MADE.search(s.text[m.end():]):
+            yield s.text
+
+
+def changed_p(h: HypothesisTest[Verified], paper: Paper, printed: list[Verified], own_name: re.Pattern[str] | None = None) -> str:
+    """The words saying that the p may be no plain test's own. `own_name`:
+    the names of the test, if not one of a table of counts; then what is said
+    of accuracy counts too, since the test may be of that."""
     for o in printed:
         rings = paper.around(o)
         if o.source.kind != "cell":
@@ -143,13 +175,11 @@ def _changed(h: HypothesisTest[Verified], paper: Paper, printed: list[Verified])
                 if m := _AT_THE_P.search(n.text):
                     return n.text
                 # A cited footnote names the test of this p alone.
-                if n.source.kind == "footnote" and o.around and n.source.footnote in o.around.footnotes and (
-                        "continuous" in (c := test_class(n.text)) and not c & {"chi-squared", "fisher"}):
+                if n.source.kind == "footnote" and o.around and n.source.footnote in o.around.footnotes and (c := test_class(n.text)) and (
+                        not own_name.search(n.text) if own_name else "continuous" in c and not c & {"chi-squared", "fisher"}):
                     return n.text
     larger = len(h.counts) > 2 or any(len(row) > 2 for row in h.counts)
     for s in paper.sentences:
         if larger and _TREND.search(s.text) and re.search(r"(?i)\btests?\b|\bp\b|armitage|linear-by", s.text):
             return s.text
-        if any(not _NEGATED.search(s.text[:m.start()]) and not _NOT_MADE.search(s.text[m.end():]) for m in _ANYWHERE.finditer(s.text)) and (_P.search(s.text) or not _ACCURACY.search(s.text)):
-            return s.text
-    return ""
+    return next((text for text in said(paper, _ANYWHERE) if own_name or _P.search(text) or not _ACCURACY.search(text)), "")

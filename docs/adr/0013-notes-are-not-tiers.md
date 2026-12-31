@@ -22,7 +22,8 @@ only on a flag, and `fits-several-n` and `one-sided-not-stated` need a
 value that fits. That follows from their conditions, not from a rule about
 tiers. Likewise `one-sided-not-stated`, `p-far-below-threshold` and
 `decision-error` need a p whose test is one we compute, so a p or χ² that is
-not tested for lack of a test's name carries none of them (ADR 0017).
+not tested for lack of a test's name carries none of them (ADR 0017), nor does
+a p not declared the ordinary p of its statistic (ADR 0021).
 
 ## Considered Options
 
