@@ -51,15 +51,17 @@ SIX = (
 NOTE = "one-sided-not-stated"
 
 
-def ttest(g1, g2, t=None, p=None, sidedness=None):
-    """g1, g2: (mean, sd, n) as printed, n a whole number."""
+def ttest(g1, g2, t=None, p=None, sidedness=None, df=None):
+    """g1, g2: (mean, sd, n) as printed, n a whole number. The paper is taken to
+    name a t test, whose own p it prints; without `df`, the t has Student's.
+    When a value is tested at all: test_by_df.py."""
     (m1, s1, n1), (m2, s2, n2) = g1, g2
     return check_independent_t(
         mean1=Reported(m1), sd1=Reported(s1), n1=n1,
         mean2=Reported(m2), sd2=Reported(s2), n2=n2,
         t=None if t is None else Reported(t),
         p=None if p is None else ReportedP(p),
-        sidedness=sidedness,
+        sidedness=sidedness, df=Reported(df or str(n1 + n2 - 2)), test="student", ordinary_p=True,
     )
 
 
@@ -106,7 +108,7 @@ def test_book_example_afsharpour_is_infeasible():
     assert r.recomputed == "p: 0.3134 to 0.6270"
     assert "0.3134 to 0.6270" in r.explanation
     assert r.notes == ()
-    assert r.inputs_tested == ("mean1", "sd1", "n1", "mean2", "sd2", "n2", "p")
+    assert r.inputs_tested == ("mean1", "sd1", "n1", "mean2", "sd2", "n2", "p", "test")
 
 
 # The book's own recomputed values fit, and so does its t, either sign.
@@ -147,17 +149,11 @@ def test_rounded_means_cover_the_reported_p():
     assert r.notes == ()
 
 
-# With loose inputs, a reported t pins p down. The groups above allow |t|
-# from 0 to 1.11, so "p = .50" alone fits (|t| near 0.68). Reported with
-# "t = 0.18" ([0.175, 0.185]), p must be the two-sided tail there, df 538:
-# .8533 to .8611 (or half that, one-sided). ".86" fits, ".50" does not:
-# the means allow a difference of either sign, so a one-sided p is about
-# .43 or about .57 (t = -0.18 or 0.18), but never .50.
-@pytest.mark.parametrize("p, tier", [(".86", Tier.FEASIBLE), (".50", Tier.INFEASIBLE)])
-def test_reported_t_pins_p(p, tier):
-    groups = (("64", "11", 180), ("64", "10", 360))
-    assert ttest(*groups, p=".50").tier is Tier.FEASIBLE
-    assert ttest(*groups, t="0.18", p=p).tier is tier
+# t and p are matched apart (ADR 0022). The groups above allow |t| from 0 to
+# 1.11, so "p = .50" (|t| near 0.68) fits them, and so does "t = 0.18". That .50
+# is not the p of t(538) = 0.18 (.857) is for statistic-to-p to say.
+def test_whether_p_follows_from_t_is_not_asked():
+    assert ttest(("64", "11", 180), ("64", "10", 360), t="0.18", p=".50").tier is Tier.FEASIBLE
 
 
 # 150 ± 5 vs 155 ± 6, p = 0.01. The difference is at least 4 (|149.5..150.5
@@ -308,18 +304,18 @@ def test_t_alone_tells_student_from_welch(t, only):
     r = ttest(*SPLIT, t=t)
     assert r.tier is Tier.FEASIBLE
     assert r.matched == (only,)
-    assert r.inputs_tested == ("mean1", "sd1", "n1", "mean2", "sd2", "n2", "t")
+    assert r.inputs_tested == ("mean1", "sd1", "n1", "mean2", "sd2", "n2", "t", "df", "test")
 
 
-# t and p together must come from the same variant. "t = 1.03" fits only
-# Student, "p = .086" only Welch two-sided: each variant fails one of them.
-def test_t_and_p_must_fit_the_same_variant():
+# t and p may come from different variants: "t = 1.03" fits only Student,
+# "p = .086" only Welch two-sided, and SPSS prints both rows. Each must fit one.
+def test_t_and_p_are_matched_apart():
     r = ttest(*SPLIT, t="1.03", p=".086")
-    assert r.tier is Tier.INFEASIBLE
-    assert r.matched == ()
+    assert r.tier is Tier.FEASIBLE
+    assert r.matched == ("t: Student", "p: Welch two-sided")
     assert r.reported == "t: 1.03; p: .086"
-    assert ttest(*SPLIT, t="1.75", p=".086").matched == ("Welch two-sided",)
-    assert ttest(*SPLIT, t="1.03", p=".153").matched == ("Student one-sided",)
+    assert ttest(*SPLIT, t="1.40", p=".086").tier is Tier.INFEASIBLE
+    assert ttest(*SPLIT, t="1.03", p=".200").tier is Tier.INFEASIBLE
 
 
 # --- Fits only if truncated: tier 2 -------------------------------------------
@@ -364,7 +360,7 @@ def test_nothing_to_test_is_not_checkable(t, p):
 def test_vacuous_p_with_t_tests_t():
     r = ttest(*SPLIT, t="9.99", p="> 0")
     assert r.tier is Tier.INFEASIBLE
-    assert r.inputs_tested == ("mean1", "sd1", "n1", "mean2", "sd2", "n2", "t")
+    assert r.inputs_tested == ("mean1", "sd1", "n1", "mean2", "sd2", "n2", "t", "df", "test")
 
 
 # --- Edge cases -----------------------------------------------------------------
@@ -453,13 +449,15 @@ def test_property_honest_t_and_p_never_flag():
             for g in (g1, g2)
         ]
         t_text = round_float(float(t_value), int(rng.integers(0, 4)), mode)
+        test_df = stats.ttest_ind(g1, g2, equal_var=False).df
+        df_text = round_float(float(test_df), int(rng.integers(1, 3)), mode) if welch else None
         p_text = _printed_p(p_value, int(rng.integers(1, 5)), mode, rng)
         give = int(rng.integers(3))  # t only, p only, or both
         r = ttest(
             *groups,
             t=t_text if give != 1 else None,
             p=p_text if give != 0 else None,
-            sidedness=entered,
+            sidedness=entered, df=df_text,
         )
         case = (groups, t_text, p_text, give, welch, truth, entered)
         # A p claim that allows every p ("≤ 1.0", ">= 0.000") tests nothing: with no t, not checkable.
@@ -468,14 +466,14 @@ def test_property_honest_t_and_p_never_flag():
         assert r.tier is expected, case
         expect_note = (
             give != 0 and not vacuous_p and entered is None
-            and one_sided_note_expected(r.methods_tried, lambda m: m.endswith("two-sided"))
+            and one_sided_note_expected(r.methods_tried, lambda m: m.endswith("two-sided"), lambda m: "sided" in m)
         )
         assert sided_notes(r) == ([NOTE] if expect_note else []), case
         # Entered the wrong way round: flagged only with the note
         # that the other direction fits.
         if truth != "two-sided":
             wrong = "less" if truth == "greater" else "greater"
-            flipped = ttest(*groups, t=t_text if give != 1 else None, p=p_text if give != 0 else None, sidedness=wrong)
+            flipped = ttest(*groups, t=t_text if give != 1 else None, p=p_text if give != 0 else None, sidedness=wrong, df=df_text)
             assert flipped.tier is not Tier.INFEASIBLE or sided_notes(flipped) == ["fits-opposite-direction"], case
 
 

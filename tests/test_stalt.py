@@ -49,7 +49,7 @@ def notes(result):
 # far below the cut .05 × 10^-6 = 5e-8. FEASIBLE, with the note.
 def test_book_example_1_hides_a_p_of_1e_48():
     r = check_independent_t(
-        mean1=R("5.5"), sd1=R("2.1"), n1=125, mean2=R("10.1"), sd2=R("1.9"), n2=131, p=P("p<0.05")
+        mean1=R("5.5"), sd1=R("2.1"), n1=125, mean2=R("10.1"), sd2=R("1.9"), n2=131, p=P("p<0.05"), test="student", ordinary_p=True,
     )
     assert r.tier is Tier.FEASIBLE
     assert notes(r) == [STALT]
@@ -65,7 +65,8 @@ def test_book_example_1_hides_a_p_of_1e_48():
 # the check bounds it at 7.99e-13, as it takes t and Welch's df as independent
 # ranges (independent_t.py), which errs towards no note: 9.1 orders of magnitude
 # below .001, below the cut 1e-9. Note.
-MOHAMMADI = dict(mean1=R("16.17"), sd1=R("5.14"), n1=66, mean2=R("9.98"), sd2=R("3.50"), n2=66, p=P("< 0.001"))
+MOHAMMADI = dict(mean1=R("16.17"), sd1=R("5.14"), n1=66, mean2=R("9.98"), sd2=R("3.50"), n2=66, p=P("< 0.001"), test="student",
+                 ordinary_p=True)
 
 
 def test_book_example_2_hides_a_p_of_4e_13():
@@ -95,7 +96,8 @@ def test_k_must_be_a_whole_number_of_at_least_one(k):
 # most 2 + 2 = 4 (r = -1), so t ≥ 10 / (4 / √50) = 17.7 with df 49: p ≤ 1e-22 for every
 # correlation.
 def test_paired_t():
-    r = check_paired_t(mean1=R("20.0"), sd1=R("2.0"), mean2=R("10.0"), sd2=R("2.0"), n=50, p=P("< .001"))
+    r = check_paired_t(mean1=R("20.0"), sd1=R("2.0"), mean2=R("10.0"), sd2=R("2.0"), n=50, p=P("< .001"), test="paired-t",
+                       ordinary_p=True)
     assert r.tier is Tier.FEASIBLE
     assert notes(r) == [STALT]
 
@@ -103,7 +105,7 @@ def test_paired_t():
 # one-way-anova: three groups of 30 with means 10, 15, 20 and SD 2: F ≈ 208, p ≈ 1e-33.
 def test_one_way_anova():
     groups = [Group(R(m), R("2.0"), 30) for m in ("10.0", "15.0", "20.0")]
-    r = check_one_way_anova(groups=groups, p=P("< .001"))
+    r = check_one_way_anova(groups=groups, p=P("< .001"), test="anova", ordinary_p=True)
     assert r.tier is Tier.FEASIBLE
     assert notes(r) == [STALT]
 
@@ -120,42 +122,43 @@ def test_chi_squared():
 # a χ² of 5.00 fits no method (Pearson gives 128), so the result is INFEASIBLE, but
 # "< .001" fits, and the recomputed p lies far below it.
 def test_chi_squared_flag_on_the_statistic_keeps_the_note():
-    r = check_chi_squared(table=[[90, 10], [10, 90]], chi2=R("5.00"), p=P("< .001"))
+    r = check_chi_squared(table=[[90, 10], [10, 90]], chi2=R("5.00"), p=P("< .001"), test="chi-squared")
     assert r.tier is Tier.INFEASIBLE
     assert notes(r) == [STALT]
 
 
 # f-to-p: F(1, 100) = 120.5: p ≈ 2e-18.
 def test_f_to_p():
-    r = check_f_to_p(f=R("120.5"), df1=1, df2=100, p=P("< .001"))
+    r = check_f_to_p(f=R("120.5"), df1=1, df2=100, p=P("< .001"), ordinary_p=True)
     assert r.tier is Tier.FEASIBLE
     assert notes(r) == [STALT]
 
 
 # z-or-q: Z = 8.50, two-sided p = 1.9e-17; Q(2) = 80.0, p = e^-40 ≈ 4e-18.
 def test_z_and_q():
-    assert notes(check_z_or_q(z=R("8.50"), p=P("< .001"))) == [STALT]
-    assert notes(check_z_or_q(q=R("80.0"), df=2, p=P("< .001"))) == [STALT]
+    assert notes(check_z_or_q(z=R("8.50"), p=P("< .001"), ordinary_p=True)) == [STALT]
+    assert notes(check_z_or_q(q=R("80.0"), df=2, p=P("< .001"), ordinary_p=True)) == [STALT]
 
 
 # "= .000" is read as below .0005, a threshold: Z = 8.50 is far below it too
 # (cut .0005 × 10^-6 = 5e-10).
 def test_printed_zero_is_a_threshold():
-    r = check_z_or_q(z=R("8.50"), p=P("= .000"))
+    r = check_z_or_q(z=R("8.50"), p=P("= .000"), ordinary_p=True)
     assert notes(r) == [STALT]
     assert "threshold 0.0005" in r.threshold_gap
 
 
 # regression: B = 1.20, SE = 0.10, t = 12.0 with df 200: p ≈ 1e-25.
 def test_regression():
-    r = check_regression(coefficient=R("1.20"), se=R("0.10"), statistic=R("12.0"), p=P("< .001"), df=200)
+    r = check_regression(coefficient=R("1.20"), se=R("0.10"), statistic=R("12.0"), p=P("< .001"), df=200,
+                         statistic_name="t", ordinary_p=True)
     assert r.tier is Tier.FEASIBLE
     assert notes(r) == [STALT]
 
 
 # statistic-to-p: r = .80 with df 100: t = .8 × 10 / .6 = 13.3, p ≈ 1e-23.
 def test_statistic_to_p():
-    r = check_statistic_to_p(r=R(".80"), df=100, p=P("< .001"))
+    r = check_statistic_to_p(r=R(".80"), df=100, p=P("< .001"), ordinary_p=True)
     assert r.tier is Tier.FEASIBLE
     assert notes(r) == [STALT]
 
@@ -164,7 +167,7 @@ def test_statistic_to_p():
 # A threshold p near its recomputed value: F(1, 23) = 12.5 gives p ≈ .0018, under "< .01"
 # but only 0.7 orders of magnitude below. No note; the gap is still in the evidence.
 def test_threshold_near_its_recomputed_p_gets_no_note():
-    r = check_f_to_p(f=R("12.5"), df1=1, df2=23, p=P("< .01"))
+    r = check_f_to_p(f=R("12.5"), df1=1, df2=23, p=P("< .01"), ordinary_p=True)
     assert r.tier is Tier.FEASIBLE
     assert notes(r) == []
     assert "0.7 orders of magnitude below the threshold 0.01" in r.threshold_gap
@@ -174,7 +177,7 @@ def test_threshold_near_its_recomputed_p_gets_no_note():
 # gap. F(1, 100) = 1.00 gives p ≈ .32, not "< .001" (and across .05: the
 # decision-error note, issue 33).
 def test_no_fitting_reading_gets_no_note():
-    r = check_f_to_p(f=R("1.00"), df1=1, df2=100, p=P("< .001"))
+    r = check_f_to_p(f=R("1.00"), df1=1, df2=100, p=P("< .001"), ordinary_p=True)
     assert r.tier is Tier.INFEASIBLE
     assert STALT not in notes(r)
     assert r.threshold_gap == ""
@@ -183,7 +186,7 @@ def test_no_fitting_reading_gets_no_note():
 # A recomputed p below the smallest double (t = 100 with df 1000) underflows to 0:
 # the gap says so instead of counting orders of magnitude, and the note fires.
 def test_underflowing_p_is_far_below():
-    r = check_statistic_to_p(t=R("100.0"), df=1000, p=P("< .05"))
+    r = check_statistic_to_p(t=R("100.0"), df=1000, p=P("< .05"), ordinary_p=True)
     assert notes(r) == [STALT]
     assert r.threshold_gap.startswith(
         "every fitting reading recomputes p too small to compute (it underflows to 0), "
@@ -193,19 +196,19 @@ def test_underflowing_p_is_far_below():
 
 # A p printed as a value, not a threshold, makes no STALT claim: no gap.
 def test_exact_p_is_not_a_threshold():
-    r = check_f_to_p(f=R("6.193"), df1=1, df2=23, p=P("= .021"))
+    r = check_f_to_p(f=R("6.193"), df1=1, df2=23, p=P("= .021"), ordinary_p=True)
     assert r.threshold_gap == ""
     assert notes(r) == []
 
 
 # "≤ .001" states the threshold .001 too.
 def test_less_or_equal_is_a_threshold():
-    assert notes(check_f_to_p(f=R("120.5"), df1=1, df2=100, p=P("≤ .001"))) == [STALT]
+    assert notes(check_f_to_p(f=R("120.5"), df1=1, df2=100, p=P("≤ .001"), ordinary_p=True)) == [STALT]
 
 
 # If one fitting reading is not far below, there is no note: Z = 3.30 two-sided gives
 # p ≈ .00097 under "< .001", and no reading is below 1e-9.
 def test_every_fitting_reading_must_be_far_below():
-    r = check_z_or_q(z=R("3.30"), p=P("< .001"))
+    r = check_z_or_q(z=R("3.30"), p=P("< .001"), ordinary_p=True)
     assert r.tier is Tier.FEASIBLE
     assert notes(r) == []

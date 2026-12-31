@@ -118,16 +118,18 @@ def test_dtacheck_run_accepts_a_summary_export(tmp_path, capsys):
 
 
 def test_a_test_export_writes_groups_and_tables_as_dtacheck_run_takes_them(tmp_path, capsys):
-    # tests (tests/test_hypothesis_tests.py): h1's p fits neither as its
-    # independent-t nor as its t(58): two flags, so exit code 1.
+    # tests (tests/test_hypothesis_tests.py): h1's p fits neither its groups nor
+    # its t(58), but no test is named, so it is not declared the ordinary p (ADR
+    # 0021, 0022): no flag, so exit code 0.
     toml = to_toml(verified("tests"))
     assert 'groups = [{ mean = "1.52", sd = "2.5", n = 20 }, { mean = "1.86", sd = "2.1", n = 21 }, ' \
            '{ mean = "1.33", sd = "0.94", n = 19 }]' in toml
     assert "table = [[9, 57], [117, 325]]" in toml
     path = tmp_path / "paper.toml"
     path.write_text(toml, encoding="utf-8")
-    assert main(["run", str(path)]) == 1
-    assert capsys.readouterr().out.count(": INFEASIBLE") == 2
+    assert 'df1 = "2"\ndf2 = "57"' in toml  # as printed: a Welch df has decimals
+    assert main(["run", str(path)]) == 0
+    assert "independent-t [EXPERIMENTAL check]: FEASIBLE" in capsys.readouterr().out
 
 
 def test_a_regression_export_runs_in_dtacheck_run(tmp_path, capsys):

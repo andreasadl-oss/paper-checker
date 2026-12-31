@@ -73,6 +73,7 @@ Every result lists the rules that did not hold, and why (`not_declared`).
   user: few papers say it, so almost no interval would be tested.
 - **Search the paper for a method without a quote.** Rejected: the rules test
   quoted words (ADR 0015). The search is used only to stop a rule.
+  Two later rules are exceptions: the test of a regression model (ADR 0023) and "asymptotic" (ADR 0021).
 - **Let a word that stops a rule count only near the value.** Rejected: a paper
   often says once, in the methods, that eyes or lesions were counted.
 - **Take pooled readers as `pooled`.** Rejected: ADR 0019 means by it that each

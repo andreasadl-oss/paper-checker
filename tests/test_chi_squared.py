@@ -18,8 +18,8 @@ usually one of three, and a paper may not say which:
               that no other test gives is set aside.
 
 Software prints more tests next to these or under the same name, and they
-are tried too (issue #74; worked by hand below). A p alone is tested only
-if the paper names the test (docs/adr/0017).
+are tried too (issue #74; worked by hand below). A p is tested only if the
+paper names the test (docs/adr/0017, 0021).
 
 Counts are whole numbers, so X² is computed exactly; only the printed
 X² and p stand for intervals. A result is flagged only if no method
@@ -397,14 +397,13 @@ def test_an_unnamed_p_has_no_note_that_rests_on_the_test(table, p, code):
     assert set(notes(r)) <= {NOT_NAMED, NO_COMPUTED}
 
 
-# A printed χ² says itself that the test is a chi-squared test: it and the p
-# beside it are tested without a name.
+# A printed χ² says itself that the test is a chi-squared test: it is tested
+# without a name. The p beside it is not (tests/test_ordinary_p.py).
 def test_a_printed_chi2_needs_no_name():
-    assert chi_squared(FORTY, chi2="5.00", p=".048", test=None).tier is Tier.FEASIBLE
-    for wrong in ({"chi2": "4.50"}, {"chi2": "5.00", "p": ".031"}):
-        r = chi_squared(FORTY, **wrong, test=None)
-        assert r.tier is Tier.INFEASIBLE
-        assert r.notes == ()
+    assert chi_squared(FORTY, chi2="5.00", test=None).tier is Tier.FEASIBLE
+    r = chi_squared(FORTY, chi2="4.50", test=None)
+    assert r.tier is Tier.INFEASIBLE
+    assert r.notes == ()
 
 
 # "fisher": only Fisher's p, .0482 here, and not Pearson's .0253. With a χ²
@@ -441,11 +440,12 @@ def test_an_unknown_test_is_an_input_error():
 # 15.0, G² 14.13, N-1 14.88) it is half of Pearson's, 7.5: (O - E)/E is 1/4
 # of (3 × identity - 1), so every canonical correlation is 1/4, and 120/16 = 7.5.
 #
-# So with no test named, "5.00" alone may be a trend χ²: not checkable. With
-# p = .025 too: the tail at 5.00 with 1 df is .0253. But .082 = exp(-5/2) is
-# its tail with 2 df, so this is an ordinary χ², and wrong; .002 is Pearson's
-# p, not that of a trend χ² of 5.00. "12.80" is above 12.528, so no trend
-# gives it. Named "chi-squared", an ordinary test, every one is flagged.
+# So with no test named, "5.00" may be a trend χ²: not checkable, whatever the p
+# beside it, since that may be corrected or another test's (ADR 0021): .025 is
+# the tail at 5.00 with 1 df, .082 = exp(-5/2) that with 2 df, .002 Pearson's
+# p. "12.80" is above 12.528, so no trend gives it. Named "chi-squared", an
+# ordinary test, every one is flagged. Named "fisher", the p is tested, and
+# only one that is the trend's own (.025) leaves the χ² excused.
 TREND_NOTE = "may-be-trend"
 THIRDS = [[20, 10, 10], [10, 20, 10], [10, 10, 20]]
 
@@ -455,8 +455,8 @@ THIRDS = [[20, 10, 10], [10, 20, 10], [10, 10, 20]]
     ([[10, 20, 30], [20, 20, 10]], "5.00", ".025", True),
     ([[10, 20, 30], [20, 20, 10]], "5.00", "< .05", True),
     ([[10, 20, 30], [20, 20, 10]], "5.00", ".013", True),  # one-sided
-    ([[10, 20, 30], [20, 20, 10]], "5.00", ".082", False),
-    ([[10, 20, 30], [20, 20, 10]], "5.00", ".002", False),
+    ([[10, 20, 30], [20, 20, 10]], "5.00", ".082", True),
+    ([[10, 20, 30], [20, 20, 10]], "5.00", ".002", True),
     ([[10, 20, 30], [20, 20, 10]], "12.80", None, False),
     (THIRDS, "7.40", None, True),
     (THIRDS, "9.00", None, False),
@@ -468,9 +468,12 @@ def test_a_chi2_that_a_trend_test_could_give_is_flagged_only_when_named(table, c
     named = chi_squared(table, chi2=chi2, p=p)
     assert named.tier is Tier.INFEASIBLE
     assert "trend" in named.explanation
+    fisher = chi_squared(table, chi2=chi2, p=p, test="fisher")
+    assert (fisher.tier is Tier.NOT_CHECKABLE) == (may_be_trend and p not in (".082", ".002"))
 
 
-# A χ² that fits with a p of 1 df. [15, 25, 20] / [25, 15, 20]: E = 20
+# A χ² that fits with a p of 1 df that is tested, so with "fisher" named (without a
+# name the χ² alone is tested, and fits). [15, 25, 20] / [25, 15, 20]: E = 20
 # throughout, Pearson 4 × 25/20 = 5.00 with 2 df, p = exp(-2.5) = .082; .025 is
 # the tail with 1 df. The shares in row 1 are 3/8, 5/8, 4/8, not in order, so no
 # trend test gives 5.00: rising scores do best with the last two pooled
@@ -489,7 +492,9 @@ def test_a_chi2_that_a_trend_test_could_give_is_flagged_only_when_named(table, c
     ([[1, 2, 2], [4, 0, 0]], "5.76", ".016", Tier.NOT_CHECKABLE),
 ])
 def test_a_fitting_chi2_with_a_p_of_another_df(table, chi2, p, tier, swap):
-    r = chi_squared([list(c) for c in zip(*table)] if swap else table, chi2=chi2, p=p, test=None)
+    table = [list(c) for c in zip(*table)] if swap else table
+    assert chi_squared(table, chi2=chi2, p=p, test=None).tier is Tier.FEASIBLE
+    r = chi_squared(table, chi2=chi2, p=p, test="fisher")
     assert r.tier is tier
     assert (TREND_NOTE in notes(r)) == (tier is Tier.NOT_CHECKABLE)
 
@@ -986,6 +991,11 @@ def test_property_honest_tables_never_flag():
             unnamed += not vacuous_p
             continue
         assert r.tier is Tier.FEASIBLE, case
+        if test is None and p_text is not None and not vacuous_p:  # its p is not tested: one note says what it fits
+            (code,) = notes(r)
+            assert code in ("fits-ordinary-p", "fits-non-default-p"), case
+            unnamed += 1
+            continue
         p_tested = p_text is not None and not vacuous_p
         expect_note = p_tested and entered is None and one_sided_note_expected(
             r.methods_tried,

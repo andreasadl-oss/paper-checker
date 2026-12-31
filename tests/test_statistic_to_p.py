@@ -47,6 +47,7 @@ def check(
         df=df,
         p=None if p is None else ReportedP(p),
         sidedness=sidedness,
+        ordinary_p=True,
     )
 
 
@@ -354,7 +355,7 @@ def _rounded(x: float, rng: np.random.Generator, decimals: tuple[int, int] = (0,
 
 def _check_honest(name: str, printed: str, df: int, p: float, truth: str, entered: str | None, rng) -> None:
     p_text = printed_p(p, rng)
-    result = check_statistic_to_p(**{name: Reported(printed)}, df=df, p=ReportedP(p_text), sidedness=entered)
+    result = check_statistic_to_p(**{name: Reported(printed)}, df=df, p=ReportedP(p_text), sidedness=entered, ordinary_p=True)
     case = (name, printed, df, p, p_text, truth, entered)
     if vacuous(p_text):
         assert result.tier is Tier.NOT_CHECKABLE, case

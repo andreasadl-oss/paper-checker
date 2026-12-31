@@ -404,8 +404,8 @@ def test_an_n_that_may_be_anothers():
 
 def test_grimmer_needs_the_spread_labelled_sd():
     # The book's .90 with n = 30 (§4.6, pp. 27-28): S = 27, and Q = 127 gives
-    # an SD of 1.8817; 125 gives 1.8634: 1.88 fits, 1.87 does not.
-    for sd, outcome in (("1.88", "feasible"), ("1.87", "infeasible")):
+    # an SD of 1.8819: 1.88 fits. 1.48 fits with neither denominator (tests/test_grimmer.py).
+    for sd, outcome in (("1.88", "feasible"), ("1.48", "infeasible")):
         assert score(f"0.90 ({sd})", "30", label="Symptom score, mean (SD)", check="grimmer") == outcome
     assert score("0.90 (1.87)", "30", label="Symptom score, mean (SE)", check="grimmer") == "no-sd-label"
     assert score("0.90 (1.87)", "30", label="Symptom score, mean (SE)", check="grim") == "feasible"

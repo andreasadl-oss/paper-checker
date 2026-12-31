@@ -53,12 +53,12 @@ def result(row: dict[str, str]):
     stat, p = Reported(row["statistic"]), ReportedP(row["p"])
     kind = row["type"]
     if kind in ("t", "chi2", "r"):
-        return check_statistic_to_p(**{kind: stat}, df=int(row["df"]), p=p)
+        return check_statistic_to_p(**{kind: stat}, df=int(row["df"]), p=p, ordinary_p=True)
     if kind == "F":
-        return check_f_to_p(f=stat, df1=int(row["df"]), df2=int(row["df2"]), p=p)
+        return check_f_to_p(f=stat, df1=int(row["df"]), df2=int(row["df2"]), p=p, ordinary_p=True)
     if kind == "Q":
-        return check_z_or_q(q=stat, df=int(row["df"]), p=p)
-    return check_z_or_q(z=stat, p=p)
+        return check_z_or_q(q=stat, df=int(row["df"]), p=p, ordinary_p=True)
+    return check_z_or_q(z=stat, p=p, ordinary_p=True)
 
 
 def _theirs(row: dict[str, str]) -> bool:

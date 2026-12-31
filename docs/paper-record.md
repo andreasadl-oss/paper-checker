@@ -431,14 +431,23 @@ prints (not the index test): "t(58) = 0.49, p = 0.311", "F(2, 57) =
   read as a one-way ANOVA and a table of counts as a chi-squared test
   (McNemar's is not computed); it is listed among the call's sources.
 - **The test's name** is a word field (`test`, #84), asked for every test. The
-  rule `named-test` reads it for a table of counts; the other checks do
-  not use it yet (#78, #79).
+  rule `named-test` reads it for a table of counts, and `ordinary-p` for a p
+  beside a t, F, χ², r, Z or Q (#78, ADR 0021), and `group-test` for a t or F beside
+  its groups (#79, ADR 0022).
+- **The df says which test a t or F with groups comes from** (#79, ADR 0022), so the
+  group checks get it as printed, decimals and all ("57.4", "57,4"). f-to-p,
+  z-or-q and statistic-to-p take whole numbers only: there a decimal is an input error.
+  Without a df neither the t or F nor its p is tested.
+- **Log values:** if the paper speaks of log-transformed values or geometric means
+  anywhere, the group checks do not run (`not-declared`, rule `log-transformed`, with
+  the words).
 - **Units** (the mapper, `_test_units`): independent-t (a t with two
   groups) or paired-t (the same, stated paired; n is the n both summaries
   print); one-way-anova (an F with two or more groups, not paired);
   chi-squared (a table of counts, not paired); f-to-p (an F; needs df1 and df2);
   z-or-q (a Z; a Q, which needs df); statistic-to-p (a t, chi2 or r;
-  needs df), one unit per statistic. A t or F with groups gives both its
+  needs df), one unit per statistic, but none for a chi2 whose whole table goes
+  to chi-squared (#78). A t or F with groups gives both its
   group check and its p check: one recomputes the statistic from the
   summaries, the other p from the statistic, and both are counted per
   check. A p with groups but no printed statistic gives no group unit: it
@@ -449,8 +458,9 @@ prints (not the index test): "t(58) = 0.49, p = 0.311", "F(2, 57) =
 - **Counted** per test in the corpus summary (`papers`, `tests`,
   `calls`), and in the inventory as one quantity per check
   (`independent_t`, `paired_t`, `one_way_anova`, `chi_squared`, `f_to_p`,
-  `z_or_q`, `statistic_to_p`). Declaration source *none*, but for
-  chi-squared *none or rule* (`test`).
+  `z_or_q`, `statistic_to_p`). Declaration source *none or
+  rule*: chi-squared (`test`), f-to-p, z-or-q and statistic-to-p (`ordinary_p`),
+  independent-t, paired-t and one-way-anova (both).
 
 ### Regression rows (#69)
 
@@ -467,7 +477,8 @@ pointing into `tests/fixtures/jats/regression.xml` (invented; the book's
   itself (the coefficient as B or an odds ratio, with the SE of ln OR or
   the delta-method SE; the statistic as |t| or t², so a Wald χ² or an
   F(1, df) is fine; p from z or t). So the statistic is one field,
-  `statistic`, whatever it is called where printed, and no "kind of
+  `statistic`, whatever it is called where printed (the rule `statistic-name`
+  reads that from the paper, #80), and no "kind of
   statistic" or "kind of coefficient" is judged in extraction. On a
   hypothesis test, the statistic sits in the field of what it is printed
   as, and that field decides the checks: a regression row's t with its
@@ -497,7 +508,9 @@ pointing into `tests/fixtures/jats/regression.xml` (invented; the book's
   `calls`), and in the inventory as `regression`. An extraction failure
   counts for a check only if it is in the list the check's unit lives in
   (a regression row's `p` for `regression`, a test's for the test
-  checks). Declaration source *none*.
+  checks). Declaration source *none or rule*: `statistic_name`, from the words
+  before the statistic or its column header, and `ordinary_p` (ADR 0023,
+  `pipeline/regression_rules.py`).
 
 ### Frequency tables and rows (#49)
 

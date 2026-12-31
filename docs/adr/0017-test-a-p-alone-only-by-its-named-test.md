@@ -1,6 +1,7 @@
 # A p without a statistic is tested only against the test the paper names
 
-Decided by the user on 2026-12-26 (issue #74).
+Decided by the user on 2026-12-26 (issue #74). Changed on 2026-12-31 by ADR 0021:
+a p beside a χ² needs the test's name too.
 
 `chi-squared` compared a printed χ² and p with Pearson's, Yates's and
 Fisher's test and called them INFEASIBLE when none fitted. Correct results
@@ -14,7 +15,8 @@ impossibility only if the paper says that it used a method we know. The same
 holds here, but a test can be stated in two ways:
 
 - **A printed χ² is itself the statement** that this is a chi-squared test.
-  It, and the p printed with it, are tested and may be flagged.
+  It is tested and may be flagged. The p printed with it is not, unless the test is
+  named: it may be corrected for several tests, or adjusted (ADR 0021).
 - **A p alone is tested only if the paper names the test** (`test`):
   `chi-squared` or `fisher`. `chi-squared` covers every version computed,
   Fisher's included, as papers use the word. Otherwise, or for a test not
@@ -34,14 +36,15 @@ depends on scores a paper seldom gives. Whatever the scores, it is at most N
 times the largest squared canonical correlation, which is never above
 Pearson's χ². So a χ² above that bound that fits no test is flagged, named or
 not. At or below it, with no test named, it is NOT_CHECKABLE with the note
-`may-be-trend`, unless a p is printed with it that is not that χ²'s own tail
-with a trend test's df. Then no trend test explains the pair, and it is
-flagged. Naming the test `chi-squared` declares an ordinary one (trend is
+`may-be-trend`, whatever the p beside it: that p is not declared, so it excludes
+nothing (ADR 0021; before, a p that was not that χ²'s own tail with a trend
+test's df made it a flag). Naming the test `chi-squared` declares an ordinary one (trend is
 `other`), and lifts the exception.
 
 **Clarified on 2026-12-27**, after a review found two errors excused:
 
-- A χ² that fits an ordinary test, printed with a p that is its tail with 1 df,
+- (Since ADR 0021 only with `fisher` named, where the p is tested.) A χ² that
+  fits an ordinary test, printed with a p that is its tail with 1 df,
   is excused only if a trend test with scores **in the table's order** could
   give that χ². For two rows some scores always give Pearson's χ², but if the
   shares do not rise or fall along the table, they are not scores of a trend.
@@ -56,9 +59,8 @@ the user was unsure and wanted it simple, so it stays as built for now.
 Revisit it after the pilot, which shows how common such χ² are.
 
 What this leaves open: a χ² from a test that is neither (survey-weighted,
-stratified, McNemar's, a simulated p beside a χ²) is still flagged when no name
-is entered. The mapper does not send tables stated paired to the check. A
-trend χ² with unusual scores printed beside another test's p is flagged too.
+stratified, McNemar's) is still flagged when no name
+is entered. The mapper does not send tables stated paired to the check.
 
 ## Considered Options
 
@@ -72,9 +74,10 @@ trend χ² with unusual scores printed beside another test's p is flagged too.
   alone, 497 are caught, against 285 with the trend exception, but a correct
   trend χ² is flagged. With a p printed beside it the exception costs little:
   491 against 497 when the χ² is altered and the p is right, 253 against 254
-  when the p is altered.
+  when the p is altered. (Counted before ADR 0021, which gives up the last three.)
 - **Never flag a misfitting χ² at or below the bound, whatever its p.** Rejected:
-  the p shows its df, so this gives up those 491 for nothing.
+  the p shows its df, so this gives up those 491 for nothing. ADR 0021 accepts this
+  price for an unnamed test: an undeclared p proves nothing.
 - **Take the printed df as an input.** It would separate a trend χ² (1 df) from
   an ordinary one without a name. The paper record already holds the printed
   df, so it would cost no extra extraction. Not done for now: it is the first

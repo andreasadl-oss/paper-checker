@@ -188,10 +188,10 @@ def test_a_limit_in_the_abstract_is_compared_with_the_bodys():
 
 def test_sidedness_is_the_bodys_where_both_state_it():
     # t(28) = 2.20: p = .036 two-sided. The abstract's "one-sided" makes no variants.
-    test = {"id": "h1", "t": [at("2.20", "r1")], "df": [at("28", "r1")], "p": [at("p = .036", "r1")],
+    test = {"id": "h1", "t": [at("2.20", "r1")], "df": [at("28", "r1")], "p": [at("p = .036", "r1")], "test": [at("t test", "r1")],
             "sidedness": [at("two-sided", "r1"), at("one-sided", "a1")]}
     r = run_paper("p", PaperRecord.model_validate({"document": "P1", "comparisons": [], "tests": [test]}),
-                  document("A one-sided test.", "A two-sided test: t(28) = 2.20, p = .036."))
+                  document("A one-sided test.", "A two-sided t test: t(28) = 2.20, p = .036."))
     call, tier = only(r)
     assert (call.values["sidedness"], tier) == ("two-sided", "feasible")
     assert both(r) == (1, 0, 1, 0)

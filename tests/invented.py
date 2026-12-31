@@ -65,7 +65,7 @@ def _found(doc, words):
     raise AssertionError(f"{words!r} is not printed at {at or 'any place'}")
 
 
-def record(doc, comparisons=(), tests=(), summaries=()):
+def record(doc, comparisons=(), tests=(), summaries=(), regressions=()):
     def item(prefix, k, fields):
         out = {"id": f"{prefix}{k}"}
         for name, given in fields.items():
@@ -80,7 +80,8 @@ def record(doc, comparisons=(), tests=(), summaries=()):
     return PaperRecord.model_validate({
         "document": "P1", "comparisons": [item("c", k, c) for k, c in enumerate(comparisons, 1)],
         "summaries": [item("s", k, s) for k, s in enumerate(summaries, 1)],
-        "tests": [item("h", k, t) for k, t in enumerate(tests, 1)]})
+        "tests": [item("h", k, t) for k, t in enumerate(tests, 1)],
+        "regressions": [item("b", k, r) for k, r in enumerate(regressions, 1)]})
 
 
 def run(doc, **items):

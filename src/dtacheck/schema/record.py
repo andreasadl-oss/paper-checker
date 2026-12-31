@@ -53,8 +53,8 @@ SCHEMA_VERSION = 1
 # How a value field's printed strings are read (pipeline/read.py): a count,
 # a proportion (a DTA metric or CI limit, a frequency row's percentage), a measure (a summary's
 # statistic, a test statistic, a regression row's coefficient, SE, CI limit
-# or statistic), a p or a sidedness.
-Kind = Literal["count", "proportion", "measure", "p", "sidedness"]
+# or statistic), a p, a sidedness or a df with decimals (mapper.py).
+Kind = Literal["count", "proportion", "measure", "p", "sidedness", "df"]
 
 # Named as the checks' inputs (`dtacheck two-by-two --help`).
 COUNT_FIELDS = ("n_pos", "n_neg", "n_total", "tp", "fp", "fn", "tn")

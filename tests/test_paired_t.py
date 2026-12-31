@@ -49,12 +49,14 @@ NOTE = "one-sided-not-stated"
 
 
 def paired(m1, s1, m2, s2, n, t=None, p=None, sidedness=None):
-    """Means and SDs as printed, n a whole number."""
+    """Means and SDs as printed, n a whole number. The paper is taken to name a
+    paired t test, with its df and its own p. When a value is tested at all:
+    test_by_df.py."""
     return check_paired_t(
         mean1=Reported(m1), sd1=Reported(s1), mean2=Reported(m2), sd2=Reported(s2), n=n,
         t=None if t is None else Reported(t),
         p=None if p is None else ReportedP(p),
-        sidedness=sidedness,
+        sidedness=sidedness, df=Reported(str(n - 1)), test="paired-t", ordinary_p=True,
     )
 
 
@@ -102,7 +104,7 @@ def test_book_worked_example_is_feasible_two_sided_only():
     assert implied(r) == {"two-sided": "0.5713 to 0.7479", "one-sided": "-4.215 to -2.597"}
     assert r.notes == ()
     assert "0.5713 to 0.7479" in r.explanation
-    assert r.inputs_tested == ("mean1", "sd1", "mean2", "sd2", "n", "p")
+    assert r.inputs_tested == ("mean1", "sd1", "mean2", "sd2", "n", "p", "test")
 
 
 # The book's t, either sign. t alone cannot tell one- from two-sided, so one
@@ -113,7 +115,7 @@ def test_book_worked_example_t_either_sign(t):
     assert r.tier is Tier.FEASIBLE
     assert r.matched == ("paired t",)
     assert implied(r) == {"paired t": "0.5672 to 0.7524"}
-    assert r.inputs_tested == ("mean1", "sd1", "mean2", "sd2", "n", "t")
+    assert r.inputs_tested == ("mean1", "sd1", "mean2", "sd2", "n", "t", "df", "test")
 
 
 # --- Book example, Afsharpour et al. (2019), §4.2.2 (p. 15) ------------------------
@@ -257,10 +259,11 @@ def test_only_two_sided_fits():
 # A reported t and p must come from one reading. t = 0.92 with p = .382
 # fits two-sided. With p = .191 ([.1905, .1915]) one-sided |t| is 0.9171
 # to 0.9212, which meets t = 0.92; two-sided it is 1.41, which does not.
-@pytest.mark.parametrize("p, matched", [(".382", ("two-sided",)), (".191", ("one-sided",)), (".05", ())])
+@pytest.mark.parametrize("p, matched", [(".382", ("t: paired t", "p: two-sided")), (".191", ("t: paired t", "p: one-sided")), (".05", ("t: paired t",))])
 def test_t_and_p_must_fit_one_reading(p, matched):
     r = paired(*BOOK, t="0.92", p=p)
     assert r.matched == matched
+    assert r.tier is (Tier.FEASIBLE if len(matched) == 2 else Tier.INFEASIBLE)
     assert r.reported == f"t: 0.92; p: {p}"
 
 
@@ -416,7 +419,7 @@ def test_property_honest_paired_t_never_flags():
             continue
         assert r.tier is Tier.FEASIBLE, case
         p_tested = give != 0 and not vacuous_p
-        expect_note = p_tested and entered is None and one_sided_note_expected(r.methods_tried, lambda m: m == "two-sided")
+        expect_note = p_tested and entered is None and one_sided_note_expected(r.methods_tried, lambda m: m.endswith("two-sided"), lambda m: "sided" in m)
         assert sided_notes(r) == ([NOTE] if expect_note else []), case
         # Entered the wrong way round: flagged only with the note
         # that the other direction fits.

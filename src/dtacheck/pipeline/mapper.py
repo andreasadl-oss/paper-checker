@@ -3,9 +3,10 @@
 Which printed values go into which check input is decided here, in code,
 never by the LLM (ADR 0002). The unit is a comparison (GLOSSARY.md): each
 comparison gets one `two-by-two` call, and one `sens-spec-ci` call per
-metric (sensitivity, specificity) with a CI limit extracted. Rules (ADR 0020)
-add what these, and chi-squared, take declared: interval_rules.py,
-comparison_rules.py, named_test.py. Such a call is made without what a rule
+metric (sensitivity, specificity) with a CI limit extracted. Rules (ADR 0020 to 0023)
+add what these, the test checks and `regression` take declared: interval_rules.py,
+comparison_rules.py, named_test.py, ordinary_p.py, group_tests.py, regression_rules.py.
+Such a call is made without what a rule
 does not declare (`Call.withheld`). Each summary
 (a Table 1 row, #67) gets one `summary-order` call if any of its minimum,
 q1, median, q3 or maximum is extracted (one alone is called: the check
@@ -63,7 +64,8 @@ A unit is not mapped when:
   df2 for f-to-p; df for a Q or statistic-to-p);
 - **same-cutoff**: two comparisons of a cutoff set have the same cutoff;
 - **not-declared**: the check runs only on a declaration, and the rule that
-  would derive it (ADR 0015; rules.py) does not hold. The unit names the
+  would derive it (ADR 0015; rules.py) does not hold; or, for a group check
+  (independent-t, paired-t, one-way-anova), the paper speaks of log values (ADR 0022). The unit names the
   rule and what stopped it (`blocker`). In a variant group every variant
   must be declared, else the whole unit is not.
 
@@ -135,9 +137,12 @@ from dtacheck.pipeline.abstract import body_first
 from dtacheck.pipeline.comparison_rules import AVERAGING, averaging, is_averaged, one_count_per_patient, own_prevalence, ppv_npv_source, prevalence_left_out
 from dtacheck.pipeline.cutoff_sets import VALUES as CUTOFF_ROW_VALUES
 from dtacheck.pipeline.cutoff_sets import CutoffSet, cutoff_places, cutoff_sets
+from dtacheck.pipeline.group_tests import group_test, log_transformed
 from dtacheck.pipeline.interval_rules import ci_level, ci_method
 from dtacheck.pipeline.named_test import named_test
 from dtacheck.pipeline.occurrences import field_kind, scale_beside, scale_covers, scale_places, stated_percent, where
+from dtacheck.pipeline.ordinary_p import ordinary_p
+from dtacheck.pipeline.regression_rules import row_ordinary_p, statistic_name
 from dtacheck.pipeline.read import agree, decided, most_precise, read, scale_contradicted
 from dtacheck.pipeline.rules import Declaration, Declared, Facts, NotDeclared, n_percent, stopped
 from dtacheck.pipeline.summary_rules import mean_items, order_limits, own_n, spread_items, spread_limits
@@ -151,6 +156,7 @@ from dtacheck.schema.record import (
     FrequencyTable,
     HypothesisTest,
     Item,
+    Kind,
     Pointer,
     RegressionRow,
     Summary,
@@ -169,7 +175,8 @@ CHECKS = ("two-by-two", "sens-spec-ci", "cutoff-table", "summary-order", "sd-ran
 # declarations too, so its source is each call's own (`Call.declaration_source`).
 DECLARATION_SOURCE: Mapping[str, str] = {
     **{check: "none" for check in CHECKS}, "grim-percentage": "rule", "sd-or-se": "rule", "grim": "rule", "grimmer": "rule",
-    **dict.fromkeys(("two-by-two", "summary-order", "sens-spec-ci", "chi-squared"), "none or rule")}
+    **dict.fromkeys(("two-by-two", "summary-order", "sens-spec-ci", "chi-squared", "f-to-p", "z-or-q", "statistic-to-p",
+                     "independent-t", "paired-t", "one-way-anova", "regression"), "none or rule")}
 
 _SIZES = ("n_pos", "n_neg", "n_total")
 _CELLS = ("tp", "fp", "fn", "tn")
@@ -326,6 +333,8 @@ class _Unit:
     is stated paired), an input error found before any value is read, and
     for a check that needs a declaration the rule that derives it, with the
     fields only the rule reads: it turns them into inputs (`by_rule`).
+    `barred`: a rule that says why this paper's units of the check are not run.
+    `kinds`: fields read otherwise than the record declares.
     `optional`: rules whose declarations the check runs without too. Each
     adds what it declares, or is listed as withheld; None: it does not
     apply here."""
@@ -340,11 +349,16 @@ class _Unit:
     rule: Callable[[Mapping[str, str]], Declaration] | None = None
     reads_as_percent: Callable[[], bool] | None = None  # settles a bare value up to 1 under a stated "%"
     by_rule: tuple[str, ...] = ()
+    barred: Callable[[], NotDeclared | None] | None = None
+    kinds: Mapping[str, Kind] = _field(default_factory=dict)
     optional: tuple[Callable[[Mapping[str, str]], Declaration | None], ...] = ()
     # cutoff-table: inputs that are no value (each row's cutoff), and the
     # comparison each `<id>.<field>` belongs to.
     labels: dict[str, str] = _field(default_factory=dict)
     owners: Mapping[str, Comparison[Verified]] = _field(default_factory=dict)
+
+    def kind(self, field: str) -> Kind:
+        return self.kinds.get(field) or field_kind(field)
 
     def owner(self, c: Item | CutoffSet, field: str) -> tuple[Item, str]:
         """The item a field's occurrences are listed in, and its name there."""
@@ -377,7 +391,8 @@ def _units(c: Item, facts: Facts, summaries: Mapping[str, Summary[Verified]]) ->
         if not any(f in present for f in _REGRESSION_TESTED):
             return []
         inputs = {f: f for f in _REGRESSION}
-        return [_Unit("regression", None, inputs, {f: occ for f, occ in present.items() if f in inputs})]
+        return [_Unit("regression", None, inputs, {f: occ for f, occ in present.items() if f in inputs},
+                      optional=(_on(statistic_name, c, facts.paper), _on(row_ordinary_p, c, facts.paper)))]
 
     def unit(check: str, metric: str | None, inputs: dict[str, str], **kw: object) -> _Unit:
         return _Unit(check, metric, inputs, {f: occ for f, occ in present.items() if f in inputs and occ}, **kw)  # type: ignore[arg-type]
@@ -438,7 +453,8 @@ def _test_units(h: HypothesisTest[Verified], summaries: Mapping[str, Summary[Ver
       not computed);
     - f-to-p: an F (needs df1 and df2);
     - z-or-q: a Z; a Q (needs df);
-    - statistic-to-p: a t, a chi2 or an r (needs df), one unit each.
+    - statistic-to-p: a t, a chi2 or an r (needs df), one unit each; no chi2
+      whose whole table goes to chi-squared, which tests more (issue #78).
 
     A t or F with groups goes to both its group check and its p check: the
     one recomputes the statistic from the summaries, the other p from the
@@ -463,6 +479,16 @@ def _test_units(h: HypothesisTest[Verified], summaries: Mapping[str, Summary[Ver
 
     units: list[_Unit] = []
     tested = {"p": "p", "sidedness": "sidedness"}
+
+    def grouped(check: str, statistic: Literal["t", "paired", "f"], group: dict[str, str], more: dict[str, str],
+                extra: dict[str, tuple[Pointer, ...]] | None = None) -> _Unit:
+        """A check that recomputes the t or F from the summaries. The df, as
+        printed, says whether it is that test's (ADR 0022)."""
+        dfs = ("df1", "df2") if statistic == "f" else ("df",)
+        return unit(check, None, {**group, **more, **{d: d for d in dfs}}, tuple(group), extra, grouped=True,
+                    kinds=dict.fromkeys(dfs, "df"), barred=lambda: log_transformed(paper),
+                    optional=(_on(group_test, h, statistic, paper), _on(ordinary_p, h, "f" if statistic == "f" else "t", paper)))
+
     if "t" in own and len(h.groups) == 2:
         a, b = h.groups
         if paired:
@@ -470,27 +496,29 @@ def _test_units(h: HypothesisTest[Verified], summaries: Mapping[str, Summary[Ver
             ns = [o for g in (a, b) for o in fields.get(f"{g}.n", [])]
             fields["n"] = list({place(o): o for o in ns}.values())
             group = {f"{a}.mean": "mean1", f"{a}.sd": "sd1", f"{b}.mean": "mean2", f"{b}.sd": "sd2", "n": "n"}
-            units.append(unit("paired-t", None, {**group, "t": "t", **tested}, tuple(group),
-                              {"paired": paired}, grouped=True))
+            units.append(grouped("paired-t", "paired", group, {"t": "t", **tested}, {"paired": paired}))
         else:
             group = {f"{g}.{stat}": f"{stat}{k}" for k, g in enumerate((a, b), 1) for stat in ("mean", "sd", "n")}
-            units.append(unit("independent-t", None, {**group, "t": "t", **tested}, tuple(group), grouped=True))
+            units.append(grouped("independent-t", "t", group, {"t": "t", **tested}))
     if "f" in own and len(h.groups) >= 2 and not paired:
         group = {f"{g}.{stat}": f"groups[{k}].{stat}" for k, g in enumerate(h.groups) for stat in ("mean", "sd", "n")}
-        units.append(unit("one-way-anova", None, {**group, "f": "f", "p": "p"}, tuple(group), grouped=True))
+        units.append(grouped("one-way-anova", "f", group, {"f": "f", "p": "p"}))
     cells = {name: f"table{name.removeprefix('counts')}" for name in h.cells()}
+    whole_table = bool(cells) and all(name in own for name in cells) and not paired
     if any(name in own for name in cells) and not paired:
         units.append(unit("chi-squared", None, {**cells, "chi2": "chi2", **tested}, tuple(cells),
                           optional=(_on(named_test, h, paper),)))
     if "f" in own:
-        units.append(unit("f-to-p", None, {"f": "f", "df1": "df1", "df2": "df2", "p": "p"}, ("df1", "df2")))
+        units.append(unit("f-to-p", None, {"f": "f", "df1": "df1", "df2": "df2", "p": "p"}, ("df1", "df2"),
+                          optional=(_on(ordinary_p, h, "f", paper),)))
     if "z" in own:
-        units.append(unit("z-or-q", "z", {"z": "z", **tested}))
+        units.append(unit("z-or-q", "z", {"z": "z", **tested}, optional=(_on(ordinary_p, h, "z", paper),)))
     if "q" in own:
-        units.append(unit("z-or-q", "q", {"q": "q", "df": "df", **tested}, ("df",)))
+        units.append(unit("z-or-q", "q", {"q": "q", "df": "df", **tested}, ("df",), optional=(_on(ordinary_p, h, "q", paper),)))
     for stat in ("t", "chi2", "r"):
-        if stat in own:
-            units.append(unit("statistic-to-p", stat, {stat: stat, "df": "df", **tested}, ("df",)))
+        if stat in own and not (stat == "chi2" and whole_table):
+            units.append(unit("statistic-to-p", stat, {stat: stat, "df": "df", **tested}, ("df",),
+                              optional=(_on(ordinary_p, h, stat, paper),)))
     return units
 
 
@@ -581,15 +609,15 @@ def _map_unit(c: Item | CutoffSet, unit: _Unit
     errors: dict[str, str] = {}
     for f, occ in present.items():
         try:
-            read_values[f] = [read(o.text, field_kind(f)) for o in occ]
+            read_values[f] = [read(o.text, unit.kind(f)) for o in occ]
         except InputError as e:
             errors[f] = str(e)
     if errors:
         return unmapped("input-error", tuple(errors), "; ".join(f"{f}: {e}" for f, e in errors.items()))
-    stated = {f: stated_percent(*unit.owner(c, f)) if field_kind(f) == "proportion" else [False] * len(occ)
+    stated = {f: stated_percent(*unit.owner(c, f)) if unit.kind(f) == "proportion" else [False] * len(occ)
               for f, occ in present.items()}
     contradicted = tuple(f for f, values in read_values.items()
-                         if field_kind(f) == "proportion" and scale_contradicted(values, stated[f]))
+                         if unit.kind(f) == "proportion" and scale_contradicted(values, stated[f]))
     if contradicted and not (unit.reads_as_percent and unit.reads_as_percent()):
         detail = "; ".join(
             f"{f}: a value up to 1 without its own % under a stated percent could be a proportion "
@@ -599,7 +627,7 @@ def _map_unit(c: Item | CutoffSet, unit: _Unit
             for f in contradicted
         )
         return Unmapped(c.id, check, metric, "input-error", contradicted, detail, scale=True)
-    beside = {f: found for f in present if field_kind(f) == "proportion" and (found := scale_beside(*unit.owner(c, f)))}
+    beside = {f: found for f in present if unit.kind(f) == "proportion" and (found := scale_beside(*unit.owner(c, f)))}
     if beside:
         detail = "; ".join(f"{f}: {o.text!r} at {where(o.source)} has no % of its own, and the percent stated at "
                            f"{where(s.source)} in its row does not cover it"
@@ -610,9 +638,9 @@ def _map_unit(c: Item | CutoffSet, unit: _Unit
     sources = {f: [_source(v, s) for v, s in zip(read_values[f], stated[f])] for f in read_values}
     agreed: dict[str, tuple[str, ScaleSource] | None] = {}
     for f, values in values_on_scale.items():
-        if agree(values, field_kind(f)) == "agree":
+        if agree(values, unit.kind(f)) == "agree":
             cells = [o.source.kind == "cell" for o in present[f]]
-            k = most_precise(values, field_kind(f), cells)
+            k = most_precise(values, unit.kind(f), cells)
             agreed[f] = (values[k], sources[f][k])
         else:
             agreed[f] = None
@@ -624,6 +652,8 @@ def _map_unit(c: Item | CutoffSet, unit: _Unit
         return unmapped("occurrences-differ", differ, detail)
     if missing := _missing(unit):
         return unmapped(*missing)
+    if unit.barred and (why := unit.barred()):
+        return Unmapped(c.id, check, metric, "not-declared", (), why.detail, not_declared=why)
     places = {f: tuple(o.source for o in occ) for f, occ in present.items()}
 
     def declare(chosen: dict[str, tuple[str, ScaleSource]]) -> list[Declaration] | Unmapped:
@@ -663,7 +693,7 @@ def _call(
     """The call with one value per field (as read, on its decided scale),
     or an input error if the values left to the guess mix scales."""
     check, metric = unit.check, unit.metric
-    guessed = {f: v for f, (v, src) in chosen.items() if field_kind(f) == "proportion" and src == "guess"}
+    guessed = {f: v for f, (v, src) in chosen.items() if unit.kind(f) == "proportion" and src == "guess"}
     try:
         percent = _percent(guessed)
     except InputError as e:
@@ -675,9 +705,9 @@ def _call(
         if f in chosen:
             v, src = chosen[f]
             if f not in unit.by_rule:
-                values[name] = int(v) if field_kind(f) == "count" else v
+                values[name] = int(v) if unit.kind(f) == "count" else v
             sources[f] = places[f]
-            if field_kind(f) == "proportion":
+            if unit.kind(f) == "proportion":
                 scales[f] = src
                 if stated := scale_places(*unit.owner(c, f), places[f]):
                     sources[f"{f}_scale"] = stated

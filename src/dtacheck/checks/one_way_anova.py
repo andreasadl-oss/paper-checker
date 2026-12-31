@@ -3,8 +3,8 @@
 Question answered: does a one-way ANOVA, recomputed from each group's
 mean, SD and size, reproduce the reported F and/or p?
 
-Implements Heathers (2025) §4.2.3, "One-way ANOVA". Two variants are
-tried, and the result is flagged only if neither fits:
+Implements Heathers (2025) §4.2.3, "One-way ANOVA". Three variants are
+tried, and a value is flagged only if none fits:
 
     classic (pooled variance), as in the book:
         grand mean = sum(n_i m_i) / N,  N = sum(n_i),  k groups
@@ -17,7 +17,12 @@ tried, and the result is flagged only if neither fits:
         L = sum((1 - w_i / W)^2 / (n_i - 1)),  B = 1 + 2 (k - 2) / (k^2 - 1) L
         F = A / B;  p = upper tail of F(k - 1, (k^2 - 1) / (3 L)) at F
 
-With two groups they are Student's and Welch's two-sided t-tests (F = t^2).
+    Brown-Forsythe (unequal variances; SPSS, beside Welch's), Brown and Forsythe (1974):
+        v_i = (1 - n_i / N) sd_i^2,  D = sum(v_i),  F* = SSB / D
+        p = upper tail of F(k - 1, D^2 / sum(v_i^2 / (n_i - 1))) at F*
+
+With two groups they are Student's and (the other two) Welch's two-sided
+t-tests (F = t^2).
 
 **Rounded inputs.** Every printed mean and SD stands for its rounding
 interval (`dtacheck.recompute`). Both F numerators are a weighted spread
@@ -41,19 +46,24 @@ ends:
 SSW grows with every SD. Welch's weights w_i fall as sd_i grows; each
 share w_i / W is bounded by its own weight at one end and the others' at
 the other, which bounds L, B and df2 (and L is at least (k - 1)^2 / (N - k),
-by Cauchy-Schwarz, so df2 stays finite). F's range comes from the ends of
+by Cauchy-Schwarz, so df2 stays finite). D grows with every SD, and the
+shares v_i / D, bounded the same way, bound its df2. F's range comes from the ends of
 its numerator and denominator taken separately, which can only widen it.
 All of this is exact rational arithmetic.
 
-p falls as F rises, but the F tail is not monotone in df2, so for Welch
+p falls as F rises, but the F tail is not monotone in df2, so for these
 its smallest and largest values over df2's range are found numerically
 (a grid, then a bounded search near the best grid point) and widened by
 `_DF_SLACK`. The classic df2 is a single number.
 
-**F and p together.** When F is given, p is recomputed from the F values
-that both the inputs and the reported F allow (or from the inputs alone
-if those do not meet, which fails on F anyway), and each variant must fit
-both (`compare_joint`).
+**When a value is tested** (`dtacheck.checks._by_df`, ADR 0022). An F only if its
+printed df (`df1`, `df2`) are k - 1 and that of a variant: N - k, or
+Welch's or Brown-Forsythe's, printed with decimals or with the test named;
+else it may be the F of an ANCOVA, a two-way or a repeated-measures model. A
+p only if it is declared the ordinary one (`ordinary_p`), and the test is
+known by those df or, for a p alone, by name (`test`).
+
+**F and p are matched apart**, each by any variant, as in independent-t.
 
 An F test has one tail, so one- and two-sided p do not apply, and the
 check takes no sidedness (`dtacheck.sidedness`).
@@ -72,12 +82,13 @@ import numpy as np
 from scipy.optimize import minimize_scalar
 from scipy.stats import f as f_distribution
 
+from dtacheck.checks._by_df import checked_test, judged_by_df, printed_df
 from dtacheck.errors import InputError, whole_number
 from dtacheck.recompute import (
-    ALPHA, STALT_K, Method, PSettings, Range, Reading, RecomputationResult, compare_joint,
+    ALPHA, STALT_K, Method, PSettings, Range, Reading, RecomputationResult, compare,
 )
-from dtacheck.registry import REGISTRY
-from dtacheck.reported import ANY_ROUNDING, Group, Interval, Printed, Reported, ReportedP
+from dtacheck.registry import ANOVA_TESTS, REGISTRY
+from dtacheck.reported import Group, Interval, Reported, ReportedP
 from dtacheck.result import Note, Tier
 
 __all__ = ["Group", "OneWayAnovaResult", "check_one_way_anova"]
@@ -85,6 +96,7 @@ __all__ = ["Group", "OneWayAnovaResult", "check_one_way_anova"]
 NAME = "one-way-anova"
 CLASSIC = "classic (pooled variance)"
 WELCH = "Welch (unequal variances)"
+BROWN_FORSYTHE = "Brown-Forsythe (F*)"
 EXACT_GROUPS = 12  # up to this many groups, every corner of the box of means is tried
 BOUND_NOT_EXACT = Note(
     "bound-not-exact",
@@ -198,7 +210,7 @@ def _spread_max(weights: Sequence[Fraction], means: Sequence[Interval]) -> Fract
     return best
 
 
-# --- The two variants ---------------------------------------------------------------
+# --- The variants ---------------------------------------------------------------
 
 
 @dataclass(frozen=True)
@@ -227,6 +239,20 @@ def _classic(reading: Reading, groups: Sequence[Group]) -> _Anova:
     return _Anova(Range(f_lo, f_hi), df1, Range(df2, df2))
 
 
+def _shares(lows: Sequence[Fraction], highs: Sequence[Fraction | None]) -> list[tuple[Fraction, Fraction]]:
+    """Each value's share of their sum, at its smallest and largest, for
+    values between `lows` and `highs` (None: unbounded)."""
+    shares = []
+    for i, (own_lo, own_hi) in enumerate(zip(lows, highs)):
+        others_lo = sum((w for j, w in enumerate(lows) if j != i), Fraction(0))
+        others_hi = [w for j, w in enumerate(highs) if j != i]
+        finite_hi = [w for w in others_hi if w is not None]
+        lo = Fraction(0) if len(finite_hi) < len(others_hi) else own_lo / (own_lo + sum(finite_hi, Fraction(0)))
+        hi = Fraction(1) if own_hi is None else own_hi / (own_hi + others_lo)
+        shares.append((lo, hi))
+    return shares
+
+
 def _welch(reading: Reading, groups: Sequence[Group]) -> _Anova:
     k, total = len(groups), sum(g.n for g in groups)
     ns = [g.n for g in groups]
@@ -234,16 +260,7 @@ def _welch(reading: Reading, groups: Sequence[Group]) -> _Anova:
     sds = [_sd_ends(reading, g) for g in groups]
     w_lo = [n / hi**2 for n, (_, hi) in zip(ns, sds)]
     w_hi: list[Fraction | None] = [None if lo == 0 else n / lo**2 for n, (lo, _) in zip(ns, sds)]  # None: unbounded
-    # Each share w_i / W, at its smallest and largest.
-    shares = []
-    for i in range(k):
-        others_lo = sum((w for j, w in enumerate(w_lo) if j != i), Fraction(0))
-        others_hi = [w for j, w in enumerate(w_hi) if j != i]
-        finite_hi = [w for w in others_hi if w is not None]
-        own_hi = w_hi[i]
-        lo = Fraction(0) if len(finite_hi) < len(others_hi) else w_lo[i] / (w_lo[i] + sum(finite_hi, Fraction(0)))
-        hi = Fraction(1) if own_hi is None else own_hi / (own_hi + others_lo)
-        shares.append((lo, hi))
+    shares = _shares(w_lo, w_hi)
     lam_lo = sum(((1 - hi) ** 2 / (n - 1) for n, (_, hi) in zip(ns, shares)), Fraction(0))
     lam_lo = max(lam_lo, Fraction((k - 1) ** 2, total - k))  # Cauchy-Schwarz: sum(1 - share) = k - 1
     lam_hi = sum(((1 - lo) ** 2 / (n - 1) for n, (lo, _) in zip(ns, shares)), Fraction(0))
@@ -259,7 +276,25 @@ def _welch(reading: Reading, groups: Sequence[Group]) -> _Anova:
     return _Anova(Range(f_lo, f_hi), k - 1, df2)
 
 
-_VARIANTS: dict[str, Callable[[Reading, Sequence[Group]], _Anova]] = {CLASSIC: _classic, WELCH: _welch}
+def _brown_forsythe(reading: Reading, groups: Sequence[Group]) -> _Anova:
+    k, total = len(groups), sum(g.n for g in groups)
+    ns = [Fraction(g.n) for g in groups]
+    means = [reading(g.mean) for g in groups]
+    sds = [_sd_ends(reading, g) for g in groups]
+    v_lo = [(1 - n / total) * lo**2 for n, (lo, _) in zip(ns, sds)]
+    v_hi = [(1 - n / total) * hi**2 for n, (_, hi) in zip(ns, sds)]
+    d_lo, d_hi = sum(v_lo, Fraction(0)), sum(v_hi, Fraction(0))
+    f_lo = float(_spread_min(ns, means) / d_hi)
+    f_hi = math.inf if d_lo == 0 else float(_spread_max(ns, means) / d_lo)
+    shares = _shares(v_lo, v_hi)
+    inverse_lo = sum((lo**2 / (n - 1) for n, (lo, _) in zip(ns, shares)), Fraction(0))
+    inverse_lo = max(inverse_lo, Fraction(1, total - k))  # Cauchy-Schwarz: the shares add up to 1
+    inverse_hi = sum((hi**2 / (n - 1) for n, (_, hi) in zip(ns, shares)), Fraction(0))
+    return _Anova(Range(f_lo, f_hi), k - 1, Range(float(1 / inverse_hi), float(1 / inverse_lo)))
+
+
+_VARIANTS: dict[str, Callable[[Reading, Sequence[Group]], _Anova]] = {
+    CLASSIC: _classic, WELCH: _welch, BROWN_FORSYTHE: _brown_forsythe}
 
 
 # --- p from F --------------------------------------------------------------------------
@@ -288,24 +323,16 @@ def _tail_extreme(f: float, df1: int, df2: Range, largest: bool) -> float:
     return min(1.0, tail * (1 + _DF_SLACK)) if largest else tail * (1 - _DF_SLACK)
 
 
-def _narrowed(recomputed: Range, claimed: Interval) -> Range:
-    """The F values both the inputs and the reported F allow; if they do
-    not meet, all the inputs allow (that fails on F anyway)."""
-    lo, hi = max(recomputed.lo, float(claimed.lo)), min(recomputed.hi, float(claimed.hi))
-    return Range(lo, hi) if lo <= hi else recomputed
-
-
 def _f_method(variant: str, groups: Sequence[Group]) -> Method:
     return lambda reading: _VARIANTS[variant](reading, groups).f
 
 
-def _p_method(variant: str, groups: Sequence[Group], f: Reported | None) -> Method:
+def _p_method(variant: str, groups: Sequence[Group]) -> Method:
     def method(reading: Reading) -> Range:
         test = _VARIANTS[variant](reading, groups)
-        values = test.f if f is None else _narrowed(test.f, reading(f))
         return Range(
-            _tail_extreme(values.hi, test.df1, test.df2, largest=False),
-            _tail_extreme(values.lo, test.df1, test.df2, largest=True),
+            _tail_extreme(test.f.hi, test.df1, test.df2, largest=False),
+            _tail_extreme(test.f.lo, test.df1, test.df2, largest=True),
         )
 
     return method
@@ -313,25 +340,34 @@ def _p_method(variant: str, groups: Sequence[Group], f: Reported | None) -> Meth
 
 def check_one_way_anova(
     *, groups: Sequence[Group], f: Reported | None = None, p: ReportedP | None = None,
+    df1: Reported | None = None, df2: Reported | None = None, test: str | None = None, ordinary_p: bool = False,
     stalt_k: int = STALT_K, alpha: Fraction | float | str = ALPHA,
 ) -> OneWayAnovaResult:
-    """Does a one-way ANOVA (classic or Welch), recomputed from each group's
+    """Does a one-way ANOVA (classic, Welch or Brown-Forsythe), recomputed from each group's
     mean, SD and size, reproduce the reported `f` and/or `p`?
 
     `groups` is a sequence of `Group(mean, sd, n)`. Means, SDs and F are
     read as the intervals of true values they could have been rounded from.
-    INFEASIBLE only if no variant, with values within those intervals,
-    reproduces every reported value under any accepted rounding;
+    INFEASIBLE only if some tested value is reproduced by no variant, with
+    values within those intervals, under any accepted rounding;
     UNUSUAL_ROUNDING if one does only when a value was truncated or rounded twice;
-    NOT_CHECKABLE with fewer than two groups, or when neither F nor a p
-    claim narrower than [0, 1] is given. A group size below 2, a negative
+    NOT_CHECKABLE with fewer than two groups, or when nothing is tested. A group size below 2, a negative
     SD or F, or a percent value is an input error.
+
+    `df1` and `df2` are the F's printed degrees of freedom ("2", "36.8"),
+    `test` the test the paper names: "anova" (the classic one), "welch",
+    "brown-forsythe" or "other" (not computed here: nothing is tested).
+    `ordinary_p` declares that p is the ordinary p of its test, not corrected
+    or adjusted. F is tested only if its df are those of the classic ANOVA, or
+    of Welch's or Brown-Forsythe's (printed with decimals, or named); p only if it
+    is declared, and the test known by the df or, without an F, its name.
 
     Implements Heathers (2025) §4.2.3, One-way ANOVA.
     """
     experimental = REGISTRY[NAME].experimental
     settings = PSettings.checked(stalt_k, alpha)
     p = settings.read(p)
+    test = checked_test(test, ANOVA_TESTS)
     groups = [_validated(i, g) for i, g in enumerate(groups, start=1)]
     if f is not None:
         if f.is_percent:
@@ -351,49 +387,20 @@ def check_one_way_anova(
             ),
         )
 
-    claims: dict[str, Printed] = {}
-    if f is not None:
-        claims["F"] = f
-    if p is not None:
-        claims["p"] = p
-    variants: dict[str, dict[str, Method]] = {}
-    for variant in _VARIANTS:
-        methods: dict[str, Method] = {}
-        if f is not None:
-            methods["F"] = _f_method(variant, groups)
-        if p is not None:
-            methods["p"] = _p_method(variant, groups, f)
-        variants[variant] = methods
-    comparison = compare_joint(claims, variants)
+    k, total = len(groups), sum(g.n for g in groups)
 
-    k = len(groups)
-    what = " and ".join(claims)
-    names = ", ".join(m.method for m in comparison.methods_tried)
-    source = f"the {k} groups' means, SDs and ns" + (
-        " (p from the F values they and the reported F both allow)" if f is not None and p is not None else ""
+    def df2_of(variant: str) -> Method:
+        return lambda reading: _VARIANTS[variant](reading, groups).df2
+
+    result = judged_by_df(
+        statistic="F", printed=compare(f, {v: _f_method(v, groups) for v in _VARIANTS}) if f is not None else None,
+        p=p, methods={v: _p_method(v, groups) for v in _VARIANTS}, family={v: v for v in _VARIANTS}, default=CLASSIC,
+        df=printed_df({"df1": df1, "df2": df2}, numerator=k - 1, exact={CLASSIC: total - k},
+                      approximate={WELCH: ("welch", df2_of(WELCH)), BROWN_FORSYTHE: ("brown-forsythe", df2_of(BROWN_FORSYTHE))},
+                      test=test),
+        df_inputs=("df1", "df2"), test=test, ordinary_p=ordinary_p, settings=settings, inputs=("groups",),
+        source=f"the {k} groups' means, SDs and ns", misfit="",
     )
-    stated = (
-        f"Recomputed from {source}, over both variants: {comparison.recomputed}; "
-        f"the paper reports {comparison.reported}, which claims {comparison.reported_interval}"
-    )
-    explanation = {
-        Tier.FEASIBLE: f"{stated}. Reproduced by: {', '.join(comparison.matched)}.",
-        Tier.UNUSUAL_ROUNDING: (
-            f"{stated}. Reproduced only if a value was {comparison.how_rounded}, "
-            f"by: {', '.join(comparison.matched)}."
-        ),
-        Tier.INFEASIBLE: (
-            f"{stated}. No variant tried ({names}) reproduces the reported {what} "
-            f"under {ANY_ROUNDING}."
-        ),
-    }[comparison.tier]
-    gap, p_notes = settings.notes(p, comparison.readings())
-    return OneWayAnovaResult(
-        tier=comparison.tier,
-        inputs_tested=("groups", *(name.lower() for name in claims)),
-        experimental=experimental,
-        explanation=explanation,
-        notes=((BOUND_NOT_EXACT,) if k > EXACT_GROUPS else ()) + p_notes,
-        threshold_gap=gap,
-        **comparison.evidence(),
-    )
+    if k > EXACT_GROUPS and "inputs_tested" in result:
+        result["notes"] = (BOUND_NOT_EXACT, *result["notes"])
+    return OneWayAnovaResult(experimental=experimental, **result)

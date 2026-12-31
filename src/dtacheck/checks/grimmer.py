@@ -25,17 +25,26 @@ so the printed mean and SD are possible only if
 added it. Every S the printed mean allows is tried (whether one admits the
 SD depends only on S mod n, so at most n are worked through).
 
+The book and `scrutiny` assume the sample SD. Some software divides by n by
+default (Excel's STDEV.P, NumPy), so that population SD, n in place of
+n - 1 in the formula above, is tried too, and only an SD impossible with
+both is flagged (issue #81; `check_debit` does the same). One that fits only
+with n carries the note `fits-population-sd` (ADR 0013).
+
 Printed values stand for closed intervals, so exact halves fit whichever
 way they were rounded. FEASIBLE if some S and Q fit with both values
 rounded; UNUSUAL_ROUNDING if they fit only when the mean or the SD (or
-both) was truncated or rounded twice; else INFEASIBLE.
+both) was truncated or rounded twice; else INFEASIBLE. At each step n - 1
+is tried first, then n, so an SD that fits as rounded with n is FEASIBLE
+even if with n - 1 it would fit truncated.
 
 What can fail (ADR 0012): the mean, unless n × items >= 10^decimals (as in
 GRIM); the SD, unless it and every SD printed to the same decimals above it
 fit whatever sum the mean allows. That holds when the SD's interval for Q
 lies above the least Q for every S and is long enough to hold a reachable
 Q: 2 for n >= 5, 4 for n = 4; for n = 2 in SD terms; never for n = 3 (see
-`_Scores.sd_cannot_fail`). If neither can fail, the result is
+`_Scores.sd_cannot_fail`). It is asked for the denominator n, whose
+intervals for Q are the longer. If neither can fail, the result is
 NOT_CHECKABLE; if only the SD cannot, only the mean is tested.
 
 GRIMMER is valid only for integer data, so, like GRIM, it runs only when
@@ -46,7 +55,7 @@ This module is pure: no I/O, no LLM, exact rational arithmetic throughout.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from fractions import Fraction
 from math import ceil, floor, isqrt
 from typing import Iterator
@@ -56,13 +65,15 @@ from dtacheck.display import root_text, shown_decimals
 from dtacheck.errors import InputError, whole_number
 from dtacheck.registry import REGISTRY
 from dtacheck.reported import ANY_ROUNDING, Interval, Reported, unusual_text
-from dtacheck.result import CheckResult, Tier
+from dtacheck.result import CheckResult, Note, Tier
 
 __all__ = ["GrimmerResult", "check_grimmer"]
 
 NAME = "grimmer"
 _WITNESSES_KEPT = 10
 _N_WITHOUT_GAPS = 5  # from this n on, the least Q and its parity decide
+_SAMPLE, _POPULATION = "n - 1", "n"  # the SD's denominator
+POPULATION_SD = "fits-population-sd"
 
 
 @dataclass(kw_only=True)
@@ -73,10 +84,11 @@ class GrimmerResult(CheckResult):
     granularity: str = ""
     # Up to ten pairs of a whole-number sum S and sum of squares Q that
     # reproduce the printed mean and SD (under the readings the tier rests
-    # on), as "sum S, sum of squares Q: SD ≈ x".
+    # on), as "sum S, sum of squares Q: SD (n - 1) ≈ x", the SD's
+    # denominator in parentheses. It is n only when no pair fits with n - 1.
     witnesses: tuple[str, ...] = ()
     # The achievable SDs nearest at or below and at or above the printed
-    # one, over the sums the mean allows, in the same form.
+    # one, over the sums the mean allows and both denominators, in the same form.
     nearest_sd_below: str = ""
     nearest_sd_above: str = ""
 
@@ -86,8 +98,8 @@ def check_grimmer(
 ) -> GrimmerResult:
     """Can n participants' scores on an integer-scored scale have this mean and SD?
 
-    `mean` and `sd` are as printed (the SD with n - 1 in its denominator);
-    `n` is the number of participants; `items` the number of
+    `mean` and `sd` are as printed (the SD with either denominator,
+    n - 1 or n: both are tried); `n` is the number of participants; `items` the number of
     integer-scored items averaged into each participant's score (1 for a
     sum score or a single item). `integer_data` declares that every
     response is a whole number; without it nothing is tested
@@ -97,6 +109,8 @@ def check_grimmer(
     (once or twice) or truncate to the printed ones (this includes a mean that
     fails GRIM);
     UNUSUAL_ROUNDING if some fit only when a value was truncated or rounded twice;
+    either with the note `fits-population-sd` if the SD fits only with the
+    denominator n;
     NOT_CHECKABLE without the declaration, or when neither the mean nor the
     SD could have failed at the printed precision. n below 2, items below
     1, a negative SD, or a value printed as a percentage are input errors.
@@ -125,34 +139,46 @@ def check_grimmer(
             ),
         )
 
-    data = _Scores(n, items)
+    sample = _Scores(n, items, _SAMPLE)
+    population = replace(sample, denominator=_POPULATION)
     grain = PrintedGrain.of(mean)
-    rounded_sums = grain.fitting(grain.conventional, data.n_values)
-    either_sums = grain.fitting(grain.unusual, data.n_values)
-    sd_rounded = _non_negative(sd.conventional())
+    rounded_sums = grain.fitting(grain.conventional, sample.n_values)
+    either_sums = grain.fitting(grain.unusual, sample.n_values)
+    sd_rounded, sd_either = _non_negative(sd.conventional()), _non_negative(sd.unusual())
 
-    fits = data.fits(rounded_sums, sd_rounded)
-    if fits:
-        tier = Tier.FEASIBLE
+    for tier, sums, sds, data in (
+        (Tier.FEASIBLE, rounded_sums, sd_rounded, sample),
+        (Tier.FEASIBLE, rounded_sums, sd_rounded, population),
+        (Tier.UNUSUAL_ROUNDING, either_sums, sd_either, sample),
+        (Tier.UNUSUAL_ROUNDING, either_sums, sd_either, population),
+    ):
+        fits = data.fits(sums, sds)
+        if fits:
+            break
     else:
-        fits = data.fits(either_sums, _non_negative(sd.unusual()))
-        tier = Tier.UNUSUAL_ROUNDING if fits else Tier.INFEASIBLE
-    mean_testable = grain.fit(data.n_values).tier is not Tier.NOT_CHECKABLE
-    sd_testable = not data.sd_cannot_fail(rounded_sums, sd_rounded)
+        tier = Tier.INFEASIBLE
+    notes: tuple[Note, ...] = ()
+    if fits and data is population:
+        sample_unusual = tier is Tier.FEASIBLE and sample.fits(either_sums, sd_either)
+        notes = (_population_note(bool(sample_unusual)),)
+    mean_testable = grain.fit(sample.n_values).tier is not Tier.NOT_CHECKABLE
+    sd_testable = not population.sd_cannot_fail(rounded_sums, sd_rounded)
     if not mean_testable and not sd_testable:
         tier = Tier.NOT_CHECKABLE
 
     decimals = shown_decimals(sd)
 
-    def shown(s: int, q: int) -> str:
-        return f"sum {s}, sum of squares {q}: SD {root_text(data.variance(s, q), decimals)}"
+    def shown(scores: _Scores, s: int, q: int) -> str:
+        root = root_text(scores.variance(s, q), decimals)
+        return f"sum {s}, sum of squares {q}: SD ({scores.denominator}) {root}"
 
-    below, above = data.nearest(rounded_sums or either_sums, sd.exact().lo)
-    grain_text = f"n × items = {n} × {items} = {data.n_values}" if items > 1 else f"n = {n}"
+    below, above = _nearest((sample, population), rounded_sums or either_sums, sd.exact().lo)
+    grain_text = f"n × items = {n} × {items} = {sample.n_values}" if items > 1 else f"n = {n}"
     printed = f"a mean of {mean.text} and an SD of {sd.text}"
     sd_free = (
         f"every SD printed to {sd.decimals} decimal(s) from {sd.text} up is possible with this "
-        "mean (its rounding interval always holds a reachable sum of squares of either parity)"
+        "mean, with the SD's denominator n - 1 or n (its rounding interval always holds a reachable "
+        "sum of squares of either parity)"
     )
     if tier is Tier.NOT_CHECKABLE:
         explanation = (
@@ -176,7 +202,8 @@ def check_grimmer(
             ),
             Tier.INFEASIBLE: (
                 f"With {grain_text}, no whole-number data give {printed}, even if truncated or "
-                "rounded twice: no sum of squares that whole numbers with the mean's sum can have gives the SD."
+                "rounded twice: no sum of squares that whole numbers with the mean's sum can have gives the SD, "
+                "with its denominator n - 1 or n."
             ),
         }[tier]
         if not sd_testable:
@@ -190,24 +217,35 @@ def check_grimmer(
     return GrimmerResult(
         tier=tier,
         inputs_tested=tested,
+        notes=notes,
         experimental=experimental,
         explanation=explanation,
         reported_mean=mean.text,
         reported_sd=sd.text,
-        granularity=f"1/{data.n_values}",
-        witnesses=tuple(shown(s, q) for s, q in fits),
+        granularity=f"1/{sample.n_values}",
+        witnesses=tuple(shown(data, s, q) for s, q in fits),
         nearest_sd_below=shown(*below) if below and either_sums else "",
         nearest_sd_above=shown(*above) if above and either_sums else "",
     )
 
 
+def _population_note(sample_unusual: bool) -> Note:
+    aside = " (with n - 1, only if a value was truncated or rounded twice)" if sample_unusual else ""
+    return Note(
+        POPULATION_SD,
+        f"The SD fits only as a population SD, computed with the denominator n instead of the usual n - 1{aside}. "
+        "Some software does so by default (e.g. Excel's STDEV.P, NumPy). Check whether the paper says so.",
+    )
+
+
 @dataclass(frozen=True)
 class _Scores:
-    """The layout of the data: n participants' whole-number scores s_i,
-    each the sum of `items` items."""
+    """The layout of the data, n participants' whole-number scores s_i,
+    each the sum of `items` items, and the denominator of their SD."""
 
     n: int
     items: int
+    denominator: str  # _SAMPLE or _POPULATION
 
     @property
     def n_values(self) -> int:
@@ -215,8 +253,8 @@ class _Scores:
 
     @property
     def scale(self) -> int:
-        """(n - 1) k²: Q - S²/n = scale × SD²."""
-        return (self.n - 1) * self.items**2
+        """(n - 1) k² or n k²: Q - S²/n = scale × SD²."""
+        return (self.n - 1 if self.denominator == _SAMPLE else self.n) * self.items**2
 
     def variance(self, s: int, q: int) -> Fraction:
         return Fraction(q * self.n - s * s, self.n * self.scale)
@@ -274,9 +312,10 @@ class _Scores:
         - n >= 5: a Q interval at least 2 long (Q steps by 2);
         - n = 4: at least 4 long (reachable Q of one parity are never more
           than 4 apart; checked by search up to 6,400 above the least);
-        - n = 2: the SDs two numbers reach, t / (√2 k) with t of the
-          parity of S, step by √2 / k, or half that when the mean allows
-          sums of both parities; the SD interval must be at least that wide;
+        - n = 2: the SDs two numbers reach, t / √(2 scale) with t of the
+          parity of S, step by 2 / √(2 scale), or half that when the mean
+          allows sums of both parities; the SD interval must be at least
+          that wide;
         - n = 3: never (the gaps between reachable Q keep growing).
         """
         if not sums:
@@ -292,7 +331,7 @@ class _Scores:
             return q_length >= 4
         if self.n == 2:
             both_parities = len({s % 2 for s in sums[:2]}) == 2
-            step_squared = Fraction(1 if both_parities else 4, 2 * self.items**2)
+            step_squared = Fraction(1 if both_parities else 4, 2 * self.scale)
             return (sd.hi - sd.lo) ** 2 >= step_squared
         return False
 
@@ -315,6 +354,22 @@ class _Scores:
             if above is None or self.variance(s, q) < self.variance(*above):
                 above = (s, q)
         return below, above
+
+
+def _nearest(
+    readings: tuple[_Scores, ...], sums: range, v: Fraction
+) -> tuple[tuple[_Scores, int, int] | None, tuple[_Scores, int, int] | None]:
+    """The nearest of `_Scores.nearest` over `readings`, with the reading
+    each comes from (the first of them on a tie)."""
+    pairs = [(scores, *scores.nearest(sums, v)) for scores in readings]
+    below = [(scores, *low) for scores, low, _ in pairs if low]
+    above = [(scores, *high) for scores, _, high in pairs if high]
+
+    def variance(found: tuple[_Scores, int, int]) -> Fraction:
+        scores, s, q = found
+        return scores.variance(s, q)
+
+    return max(below, key=variance, default=None), min(above, key=variance, default=None)
 
 
 def _least(n: int, s: int) -> int:
