@@ -26,7 +26,7 @@ which checks are built (see the last section).
 - **Release gate** (ADR-0007): the hand-worked examples, including the
   book's own where they exist, pass as unit tests, plus `scrutiny`
   agreement where they overlap. In the pipeline, extraction of the check's
-  inputs must also be ≥ 95% correct on **held-out** hand-verified papers,
+  inputs must also be ≥ 95% correct on **held-out** cross-checked papers (ADR 0021),
   never on the pilot papers. Planted-error detection joins the gate later.
 - **Sidedness and notes** (ticket 23): every check that reads a p that
   can be one- or two-sided (now `z-or-q` for Z, `statistic-to-p` for t

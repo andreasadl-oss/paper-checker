@@ -106,8 +106,8 @@ pytest
 
 dtacheck is also the software of an MSc Statistics thesis. The **thesis
 core** is the set of checks the thesis validates end to end through the
-pipeline: extraction and check together, measured against hand-verified
-papers. A pilot of about 50 papers will choose the core by how often each
+pipeline: extraction and check together, measured on papers
+cross-checked by different methods (ADR 0021). A pilot of about 50 papers will choose the core by how often each
 check applies and how reliably its inputs can be extracted. Until then
 only `two-by-two` is thesis core.
 
@@ -115,8 +115,8 @@ Every other check is **experimental**. Each one passes its hand-worked
 examples (the book's own where they exist) and its property test, and
 agrees with R `scrutiny` or `statcheck` where they overlap (GRIM,
 GRIMMER, GRIM on percentages, DEBIT, `statistic-to-p`). But the thesis
-does not validate it, so its results have not been measured against
-hand-verified papers. The label is shown by `dtacheck list`, in each
+does not validate it, so its results have not been measured on
+cross-checked papers. The label is shown by `dtacheck list`, in each
 check's `--help`, next to every result, and in JSON as
 `"experimental": true`. Choosing the thesis core changes only the label,
 never what a check computes.
@@ -919,7 +919,8 @@ the inventory's counts to the corpus summary, among them the papers with
 a ROC curve that print neither 2×2 cells nor a sensitivity or
 specificity.
 
-`validation/` measures the extraction against **hand labels** (#51).
+`validation/` measures the extraction against **hand labels** (#51). No paper is labelled by
+hand any more (ADR 0021); the comparison is to be reused between extractions.
 `python -m dtacheck.validation draw pilot` draws the 25 papers to label, once,
 and which 4 of them in full; `pages pilot` writes one self-contained web page
 per paper, made from the normalised document only, never from an extraction.

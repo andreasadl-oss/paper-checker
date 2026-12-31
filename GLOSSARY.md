@@ -268,9 +268,12 @@ decisions, see `README.md` and `docs/adr/`.
 - **Gate**: the conditions a check must pass before its results count
   (see docs/check-catalogue.md).
 - **Pipeline validation**: measuring the sensitivity and specificity of the
-  *whole* pipeline (extraction + checks) against hand-verified papers. This
+  *whole* pipeline (extraction + checks) by cross-checking (ADR 0021). This
   is what makes the prevalence estimate correctable.
-- **Hand labels**: what a person, blind to the pipeline, says a paper
+- **Cross-checking**: different methods extract the same papers, code compares
+  them value by value, and what differs is settled at the paper. Their
+  *agreement* is not accuracy: they can share a mistake. ADR 0021.
+- **Hand labels** (not used since 2026-12-31, ADR 0021): what a person, blind to the pipeline, says a paper
   prints: a paper record of the items drawn for labelling, with the counts
   of all items and what the person was not sure of. See
   docs/labelling-codebook.md.
