@@ -153,6 +153,26 @@ def _ordinary_p(statistic: str, not_so: str) -> Input:
     )
 
 
+def _df(name: str, statistic: str, own: str) -> Input:
+    """A printed df that says which test a statistic comes from
+    (`dtacheck.checks._by_df`, ADR 0022)."""
+    return Input(
+        name, "reported",
+        f"{statistic}, as printed (decimals kept: 57.4); without it, or if it is not that of a test computed here "
+        f"({own}), the statistic may come from another model (an ANCOVA, a post hoc test, ...) and is not tested",
+        percent_allowed=False,
+    )
+
+
+def _named_test(choices: tuple[str, ...], what: str) -> Input:
+    return Input(
+        "test", "choice",
+        f"the test the paper names: {what}; other: any other test or model, and values analysed as logs, which are not "
+        "checked. A p without a statistic and its df is tested only if the test is named",
+        choices=choices,
+    )
+
+
 def _metric(name: str, what: str) -> Input:
     return Input(name, "reported", f"reported {what}, as printed (e.g. 87, 87.0%, .87)")
 
@@ -195,6 +215,10 @@ _FROM_SAMPLE = Input(
 
 # What `chi-squared` takes as the test a paper names; "other" is any it does not compute.
 CHI_SQUARED_TESTS = ("chi-squared", "fisher", "other")
+# What `independent-t`, `paired-t` and `one-way-anova` take as the test a paper names.
+INDEPENDENT_T_TESTS = ("student", "welch", "other")
+PAIRED_T_TESTS = ("paired-t", "other")
+ANOVA_TESTS = ("anova", "welch", "brown-forsythe", "other")
 # What `sens-spec-ci` takes as the CI method a paper names; "other" is any it does not compute.
 CI_METHODS = (
     "wald", "wilson", "clopper-pearson", "exact", "jeffreys", "mid-p", "likelihood-ratio", "agresti-coull", "logit",
@@ -510,8 +534,14 @@ _SPECS = (
             ),
             Input("p", "p", _P_HELP),
             _sidedness("that of mean1 - mean2 (greater: the alternative mean1 > mean2)"),
+            _df("df", "the t's degrees of freedom", "n1 + n2 - 2, or Welch's with decimals or by name"),
+            _named_test(INDEPENDENT_T_TESTS, "student (also a paper that says only t test); welch (unequal variances)"),
+            _ordinary_p("its test", "exact or corrected"),
         ),
-        requires="both groups' mean, SD and n; a t or a p-value to test",
+        requires=(
+            "both groups' mean, SD and n; to test a t, its df; to test a p, its declaration as the ordinary p, and "
+            "the t with its df or the name of the test"
+        ),
         settings=_P_SETTINGS,
     ),
     CheckSpec(
@@ -540,13 +570,19 @@ _SPECS = (
             ),
             Input("p", "p", _P_HELP),
             _sidedness("that of mean1 - mean2 (greater: the alternative mean1 > mean2)"),
+            _df("df", "the t's degrees of freedom", "n - 1"),
+            _named_test(PAIRED_T_TESTS, "paired-t"),
+            _ordinary_p("its test", "exact or corrected"),
         ),
-        requires="both measurements' mean and SD, the number of pairs; a t or a p-value to test",
+        requires=(
+            "both measurements' mean and SD, the number of pairs; to test a t, its df; to test a p, its declaration as "
+            "the ordinary p, and the t with its df or the name of the test"
+        ),
         settings=_P_SETTINGS,
     ),
     CheckSpec(
         name="one-way-anova",
-        description="Does a classic or Welch one-way ANOVA from group means, SDs and ns reproduce the reported F and p?",
+        description="Does a classic, Welch or Brown-Forsythe one-way ANOVA from group means, SDs and ns reproduce the reported F and p?",
         source="catalogue #13; Heathers (2025) §4.2.3, One-way ANOVA",
         thesis_core=False,
         function="dtacheck.checks.one_way_anova:check_one_way_anova",
@@ -558,8 +594,16 @@ _SPECS = (
             ),
             Input("f", "reported", "reported F statistic, as printed", percent_allowed=False),
             Input("p", "p", _P_HELP),
+            _df("df1", "the F's first (numerator) degrees of freedom", "the number of groups less 1"),
+            _df("df2", "the F's second (denominator) degrees of freedom",
+                "all participants less the number of groups, or Welch's or Brown-Forsythe's with decimals or by name"),
+            _named_test(ANOVA_TESTS, "anova (the classic one-way ANOVA); welch; brown-forsythe (F*)"),
+            _ordinary_p("its test", "corrected"),
         ),
-        requires="two or more groups' mean, SD and n; an F or a p-value to test",
+        requires=(
+            "two or more groups' mean, SD and n; to test an F, its df1 and df2; to test a p, its declaration as the "
+            "ordinary p, and the F with its df or the name of the test"
+        ),
         settings=_P_SETTINGS,
     ),
     CheckSpec(

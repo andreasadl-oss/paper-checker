@@ -28,12 +28,16 @@ independent-t, the sign of a reported t is ignored: the direction comes
 from the means, and t has the sign of d, whatever r. A stated direction that is flagged while the other one fits keeps
 the flag and carries the note `fits-opposite-direction`.
 
+**When a value is tested** (`dtacheck.checks._by_df`, ADR 0022). A t only if its
+printed df (`df`) is n - 1; else it may come from another model, such as a
+repeated-measures ANOVA. A p only if it is declared the ordinary one
+(`ordinary_p`), and the test is known by that df or by name (`test`).
+
 **Tier.** Every printed value stands for its rounding interval
 (`dtacheck.recompute`). Over r in [-1, 1], sd_diff runs from |sd1 - sd2|
 to sd1 + sd2, so the inputs allow |t| from the smallest |d| over the largest
 sd1 + sd2 to the largest |d| over the smallest |sd1 - sd2|, and p follows
-(`compare_joint`, with p recomputed from the |t| that both the inputs and
-a reported t allow). A variant fits exactly when the correlations it implies
+(recomputed from the |t| that both the inputs and a tested t allow). A variant fits exactly when the correlations it implies
 meet [-1, 1], so the result is INFEASIBLE only if, for every variant, the
 whole implied range lies outside [-1, 1].
 
@@ -69,14 +73,15 @@ from dtacheck.checks._t_tests import (
     t_range,
     t_tails,
 )
+from dtacheck.checks._by_df import checked_test, judged_by_df, printed_df
 from dtacheck.errors import InputError, whole_number
 from dtacheck.recompute import (
-    ALPHA, STALT_K, Method, PSettings, Range, Reading, RecomputationResult, compare_joint,
+    ALPHA, STALT_K, Method, PSettings, Range, Reading, RecomputationResult, compare,
 )
-from dtacheck.registry import REGISTRY
-from dtacheck.reported import ANY_ROUNDING, Interval, Printed, Reported, ReportedP
+from dtacheck.registry import PAIRED_T_TESTS, REGISTRY
+from dtacheck.reported import Interval, Reported, ReportedP
 from dtacheck.result import Tier
-from dtacheck.sidedness import notes_opposite_direction, Tail, check_sidedness, either_sign, narrowed, one_sided_note, p_range, tails
+from dtacheck.sidedness import notes_opposite_direction, Tail, check_sidedness, either_sign, narrowed, p_range, tails
 
 __all__ = ["ImpliedCorrelation", "PairedTResult", "check_paired_t"]
 
@@ -270,6 +275,9 @@ def check_paired_t(
     t: Reported | None = None,
     p: ReportedP | None = None,
     sidedness: str | None = None,
+    df: Reported | None = None,
+    test: str | None = None,
+    ordinary_p: bool = False,
     stalt_k: int = STALT_K, alpha: Fraction | float | str = ALPHA,
 ) -> PairedTResult:
     """Is there a correlation between the two measurements, in [-1, 1],
@@ -282,12 +290,17 @@ def check_paired_t(
     "one-sided" (either direction), "greater" or "less" (the direction of
     mean1 - mean2).
 
+    `df` is the t's printed degrees of freedom, `test` the test the paper
+    names: "paired-t" or "other" (not computed here: nothing is tested).
+    `ordinary_p` declares that p is the ordinary p of its test, not
+    corrected or adjusted. t is tested only if `df` is n - 1; p only if it is
+    declared, and the test known by the df or its name.
+
     Means, SDs and t are read as the intervals of true values they could
     have been rounded from; the sign of t is ignored. INFEASIBLE only if
     every variant implies a correlation outside [-1, 1] under any accepted
     rounding; UNUSUAL_ROUNDING if one fits only when a value was truncated or
-    rounded twice; NOT_CHECKABLE when neither t nor a p claim narrower than [0,
-    1] is given. The evidence gives the implied correlation range of each
+    rounded twice; NOT_CHECKABLE when nothing is tested. The evidence gives the implied correlation range of each
     variant. n below 2, a negative SD or a percent value is an input error.
 
     Implements Heathers (2025) §4.2.2, Within-subjects t-tests.
@@ -296,6 +309,7 @@ def check_paired_t(
     settings = PSettings.checked(stalt_k, alpha)
     p = settings.read(p)
     sidedness = check_sidedness(sidedness)
+    test = checked_test(test, PAIRED_T_TESTS)
     pair = _Pair(
         _not_percent("mean1", mean1), _not_percent("sd1", sd1),
         _not_percent("mean2", mean2), _not_percent("sd2", sd2), _n(n),
@@ -314,60 +328,26 @@ def check_paired_t(
             explanation="Neither a t statistic nor a p-value that rules anything out was given, so nothing is tested.",
         )
 
-    unsigned_t: Reported | None = None
-    claims: dict[str, Printed] = {}
-    if t is not None:
-        unsigned_t = t.unsigned()
-        claims["t"] = Unsigned(t.text, unsigned_t)
-    if p is not None:
-        claims["p"] = p
-    # t alone: sidedness untested
-    sides: dict[str, Tail | None] = (
-        {T_ALONE: None} if p is None else {tail.value: tail for tail in tails(sidedness)}
+    own_df = printed_df({"df": df}, exact={T_ALONE: pair.n - 1}, approximate={}, test=test)
+    unsigned_t = t.unsigned() if t is not None else None
+    tested_t = unsigned_t if own_df is not None and own_df.of else None
+    tail_of = {tail.value: tail for tail in tails(sidedness)}
+    methods = {side: _p_method(pair, tail, tested_t) for side, tail in tail_of.items()}
+    result = judged_by_df(
+        statistic="t", printed=compare(Unsigned(t.text, t.unsigned()), {T_ALONE: pair.t_values}) if t is not None else None,
+        p=p, methods=methods, family=dict.fromkeys(methods, T_ALONE), default=T_ALONE, df=own_df, df_inputs=("df",), test=test,
+        ordinary_p=ordinary_p, settings=settings, inputs=SUMMARY_INPUTS,
+        source="the means, SDs and n, with any correlation from -1 to 1 between the two measurements",
+        misfit=" with a correlation in [-1, 1]", sidedness=sidedness, tail_of=tail_of,
     )
-    variants: dict[str, dict[str, Method]] = {}
-    for side, tail in sides.items():
-        methods: dict[str, Method] = {}
-        if t is not None:
-            methods["t"] = pair.t_values
-        if tail is not None:
-            methods["p"] = _p_method(pair, tail, unsigned_t)
-        variants[side] = methods
-    comparison = compare_joint(claims, variants)
-    implied = tuple(_implied(pair, side, tail, unsigned_t, p) for side, tail in sides.items())
-    tail_of = {side: tail for side, tail in sides.items() if tail is not None}
-    tested = tuple(claims)
-
-    what = " and ".join(tested)
-    names = ", ".join(m.method for m in comparison.methods_tried)
-    stated = (
-        f"Recomputed from the means, SDs and n, over every correlation from -1 to 1 between the "
-        f"two measurements: {comparison.recomputed}; the paper reports {comparison.reported}, "
-        f"which claims {comparison.reported_interval}"
-        + (" (t compared without its sign)" if t is not None else "")
-        + ". Implied correlation: "
-        + "; ".join(map(str, implied))
-        + (f' ("{NO_T}": no t gives the reported values in that variant)' if any(i.r == NO_T for i in implied) else "")
-    )
-    explanation = {
-        Tier.FEASIBLE: f"{stated}. Reproduced by: {', '.join(comparison.matched)}.",
-        Tier.UNUSUAL_ROUNDING: (
-            f"{stated}. A correlation in [-1, 1] fits only if a value was "
-            f"{comparison.how_rounded}, by: {', '.join(comparison.matched)}."
-        ),
-        Tier.INFEASIBLE: (
-            f"{stated}. Every variant tried ({names}) needs a correlation outside [-1, 1] to "
-            f"reproduce the reported {what}, under {ANY_ROUNDING}."
-        ),
-    }[comparison.tier]
-    gap, p_notes = settings.notes(p, comparison.readings())
-    return PairedTResult(
-        tier=comparison.tier,
-        inputs_tested=SUMMARY_INPUTS + tested,
-        experimental=experimental,
-        explanation=explanation,
-        notes=one_sided_note(sidedness, comparison.methods_tried, tail_of) + p_notes,
-        threshold_gap=gap,
-        implied_correlation=implied,
-        **comparison.evidence(),
-    )
+    tested = result.get("inputs_tested", ())
+    implied: tuple[ImpliedCorrelation, ...] = ()
+    if tested:
+        # t alone: sidedness untested
+        sides: dict[str, Tail | None] = {**tail_of} if "p" in tested else {T_ALONE: None}
+        implied = tuple(_implied(pair, side, tail, tested_t, p) for side, tail in sides.items())
+        result["explanation"] += " Implied correlation: " + "; ".join(map(str, implied)) + (
+            f' ("{NO_T}": no t gives the reported values in that variant).' if any(i.r == NO_T for i in implied) else ".")
+        if result["tier"] is Tier.INFEASIBLE:
+            result["explanation"] += " In no variant is it possible: each is outside [-1, 1], or no t fits."
+    return PairedTResult(experimental=experimental, implied_correlation=implied, **result)

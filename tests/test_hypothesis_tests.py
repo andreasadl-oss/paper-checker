@@ -1,6 +1,7 @@
 """Hypothesis tests through the pipeline (issue #68): `independent-t`,
 `paired-t`, `one-way-anova`, `f-to-p`, `chi-squared`, `z-or-q` and
-`statistic-to-p`, declaration source none.
+`statistic-to-p`. Their declarations: test_named_test.py,
+test_ordinary_p_rule.py, test_group_test_rules.py.
 
 A **hypothesis test** is one reported statistical test in a paper record
 (not the index test): its statistic as printed, named as the checks' inputs
@@ -20,7 +21,8 @@ sidedness of h1-h4:
   (in Table 1 and in the text, agreeing), printed with t(58) = 0.49. Two-
   sided p is .6269 (one-sided .3134; neither meets [.3105, .3115]; the
   book's R code pairs Welch's se with Student's df, harmless at equal ns:
-  docs/book-errata.md, entry 8): independent-t INFEASIBLE. statistic-to-p:
+  docs/book-errata.md, entry 8): independent-t FEASIBLE for the t, by its
+  df (ADR 0022); the p has a note only, as no test is named. statistic-to-p:
   t in [.485, .495] gives two-sided p .6225 to .6295, so p fits nothing. But the
   record quotes no test name, so nothing declares the ordinary p (ADR 0021), and
   statistic-to-p, f-to-p and z-or-q are NOT_CHECKABLE for every test here, with
@@ -117,15 +119,15 @@ def test_calls_per_test():
              if isinstance(u, Call) and u.item.startswith("h")]
     assert calls == [
         ("h1", "independent-t", None, {"mean1": "2060.10", "sd1": "411.40", "n1": 30, "mean2": "2115.03",
-                                       "sd2": "457.96", "n2": 30, "t": "0.49", "p": "0.311", "sidedness": TWO}),
+                                       "sd2": "457.96", "n2": 30, "t": "0.49", "p": "0.311", "sidedness": TWO, "df": "58"}),
         ("h1", "statistic-to-p", "t", {"t": "0.49", "df": 58, "p": "0.311", "sidedness": TWO}),
         ("h2", "paired-t", None, {"mean1": "14.5", "sd1": "3.03", "mean2": "13.3", "sd2": "5.46", "n": 10,
-                                  "t": "0.92", "p": "p = .382", "sidedness": TWO}),
+                                  "t": "0.92", "p": "p = .382", "sidedness": TWO, "df": "9"}),
         ("h2", "statistic-to-p", "t", {"t": "0.92", "df": 9, "p": "p = .382", "sidedness": TWO}),
         ("h3", "one-way-anova", None, {"groups": [{"mean": "1.52", "sd": "2.5", "n": 20},
                                                   {"mean": "1.86", "sd": "2.1", "n": 21},
                                                   {"mean": "1.33", "sd": "0.94", "n": 19}],
-                                       "f": "0.3716", "p": "p = 0.6913"}),
+                                       "f": "0.3716", "p": "p = 0.6913", "df1": "2", "df2": "57"}),
         ("h3", "f-to-p", None, {"f": "0.3716", "df1": 2, "df2": 57, "p": "p = 0.6913"}),
         ("h4", "chi-squared", None, {"table": [[9, 57], [117, 325]], "p": "p = 0.02", "sidedness": TWO}),
         ("h5", "z-or-q", "z", {"z": "1.80", "p": "p = .036", "sidedness": "one-sided"}),
@@ -138,12 +140,12 @@ def test_a_call_names_every_place_it_used():
     labels = {(u.item, u.check): u.label for u in mapped().calls}
     assert labels["h1", "independent-t"] == (
         "h1 | s1.mean: t1[1,1] | s1.sd: t1[1,1] | s1.n: t1[0,1] | s2.mean: t1[1,2] | s2.sd: t1[1,2] | s2.n: t1[0,2]"
-        " | t: r1 | p: t1[1,3], r1 | sidedness: m1")
+        " | t: r1 | p: t1[1,3], r1 | sidedness: m1 | df: r1")
     # The pairs: the n both summaries print, once per place; and where the
     # paper says the test is paired.
     assert labels["h2", "paired-t"] == (
         "h2 | s3.mean: t2[1,1] | s3.sd: t2[1,1] | s4.mean: t2[2,1] | s4.sd: t2[2,1] | n: t2 caption"
-        " | t: r2 | p: r2 | sidedness: m1 | paired: r2")
+        " | t: r2 | p: r2 | sidedness: m1 | df: r2 | paired: r2")
     assert labels["h4", "chi-squared"] == (
         "h4 | counts[0][0]: t3[3,1] | counts[0][1]: t3[3,2] | counts[1][0]: t3[4,1] | counts[1][1]: t3[4,2]"
         " | p: r4 | sidedness: m1")
@@ -313,27 +315,30 @@ def test_corpus_summary_counts_independent_t(corpus):
     s = run_corpus(*corpus)["checks"]["independent-t"]
     no_tier = {"infeasible": zero(), "unusual_rounding": zero(), "feasible": zero(), "not_checkable": zero()}
     assert s == {
-        "declaration_source": "none",
+        "declaration_source": "none or rule",
         "present": None, "extracted_not_present": None,
         "extraction_failures": {"absent": 0, "no-such-target": 0, "image-table": 0, "duplicate": 0,
                                 "not-a-scale": 0},
         "extracted": units(1),
         "not_mapped": {"input-error": zero(), "occurrences-differ": zero(), "missing-input": zero(),
-                       "depends-on-occurrence": zero()},
+                       "not-declared": zero(), "depends-on-occurrence": zero()},
         "variant_groups": {"agree": zero(), "depends-on-occurrence": zero()},
         "mapped": units(1),
         "input_errors": zero(),
         "results": units(1),
         "checked": units(1),
-        "tiers": {**no_tier, "infeasible": units(1)},  # the book's Afsharpour p
-        "notes": {},
-        "flags": units(1),
+        # The t, by its df. No test is named, so the book's Afsharpour p has a note, no flag.
+        "tiers": {**no_tier, "feasible": units(1)},
+        "notes": {"fits-no-computed-test": units(1)},
+        "rules": {},
+        "not_declared_by": {"not-stated": units(1)},
+        "flags": zero(),
     }
 
 
 @pytest.mark.parametrize("check, tiers, notes", [
-    ("paired-t", {"feasible": units(1)}, {}),
-    ("one-way-anova", {"feasible": units(1)}, {}),
+    ("paired-t", {"feasible": units(1)}, {"fits-ordinary-p": units(1)}),
+    ("one-way-anova", {"feasible": units(1)}, {"fits-ordinary-p": units(1)}),
     ("f-to-p", {"not_checkable": units(1)}, {"fits-ordinary-p": units(1)}),
     ("z-or-q", {"not_checkable": units(2)}, {"fits-ordinary-p": units(2)}),  # h5's Z, h6's Q
     # h1's t(58) = 0.49, h2's t(9) = 0.92
@@ -341,7 +346,7 @@ def test_corpus_summary_counts_independent_t(corpus):
 ])
 def test_corpus_summary_counts_every_test_check(corpus, check, tiers, notes):
     s = run_corpus(*corpus)["checks"][check]
-    assert s["declaration_source"] == ("none or rule" if notes else "none")
+    assert s["declaration_source"] == "none or rule"
     assert {t: c for t, c in s["tiers"].items() if c != zero()} == tiers
     assert s["input_errors"] == zero()
     assert s["notes"] == notes
@@ -360,7 +365,7 @@ def test_per_paper_results(corpus):
     run_corpus(*corpus)
     doc = json.loads((out / "tests.json").read_text())
     assert [(r["item"], r["check"], r["tier"]) for r in doc["results"]] == [
-        ("h1", "independent-t", "infeasible"),
+        ("h1", "independent-t", "feasible"),
         ("h1", "statistic-to-p", "not_checkable"),
         ("h2", "paired-t", "feasible"),
         ("h2", "statistic-to-p", "not_checkable"),
@@ -386,7 +391,8 @@ def test_a_test_value_not_where_it_points_counts_for_the_checks_that_take_it(cor
     (records / "tests.json").write_text(json.dumps(d))
     checks = run_corpus(*corpus)["checks"]
     assert checks["f-to-p"]["extraction_failures"]["absent"] == 1
-    assert checks["one-way-anova"]["extraction_failures"]["absent"] == 0
+    assert checks["one-way-anova"]["extraction_failures"]["absent"] == 1  # it takes the df too
+    assert checks["chi-squared"]["extraction_failures"]["absent"] == 0
 
 
 def test_present_from_the_inventory(corpus, tmp_path):

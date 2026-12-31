@@ -20,7 +20,8 @@ the paper; adjusted, from a model or for trend at the p itself; and in a
 table larger than 2x2, a test for trend anywhere (its χ² has other scores).
 
 `named_at`, `said` and `changed_p` are shared with the rule `ordinary-p`
-(ordinary_p.py), on the p beside a statistic.
+(ordinary_p.py), on the p beside a statistic; `cut` and `named_at` with
+`group-test` (group_tests.py), on a t or F beside its groups.
 """
 
 from __future__ import annotations
@@ -34,7 +35,7 @@ from dtacheck.pipeline.words import Paper, flat
 from dtacheck.schema.provenance import Verified
 from dtacheck.schema.record import HypothesisTest
 
-__all__ = ["CHI_SQUARED_NAME", "NAMED_TEST", "Named", "changed_p", "named_at", "named_test", "quoted_test", "said", "test_class"]
+__all__ = ["CHI_SQUARED_NAME", "NAMED_TEST", "Named", "changed_p", "cut", "named_at", "named_test", "quoted_test", "said", "test_class"]
 
 NAMED_TEST = "named-test"
 
@@ -75,12 +76,17 @@ _ACCURACY = re.compile(r"(?i)\bsensitivit|\bspecificit|\bAUCs?\b|\barea under|\b
 _P = re.compile(r"(?i)\bp[- ]?values?\b|\bp\b")
 
 
+def cut(text: str) -> list[str]:
+    """The tests a quote names ("t test or chi-squared test"), one by one."""
+    return _CUT.split(text)
+
+
 def test_class(words: str) -> set[str]:
     """What the words name: "chi-squared", "fisher", "special" (a test of
     counts that is neither), "continuous"; empty if nothing the rule knows."""
     text = flat(words)
     found = set()
-    for part in _CUT.split(text):
+    for part in cut(text):
         for name, pattern in (("special", _SPECIAL), ("chi-squared", _CHI), ("fisher", _FISHER), ("continuous", _CONTINUOUS)):
             if pattern.search(part):
                 found.add(name)

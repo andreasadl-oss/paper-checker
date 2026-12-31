@@ -38,14 +38,19 @@ from rounding import round_float
 
 CLASSIC = "classic (pooled variance)"
 WELCH = "Welch (unequal variances)"
+BROWN_FORSYTHE = "Brown-Forsythe (F*)"
 
 
-def anova(groups, f=None, p=None):
-    """groups: (mean, sd, n) as printed, n a whole number."""
+def anova(groups, f=None, p=None, df2=None):
+    """groups: (mean, sd, n) as printed, n a whole number. The paper is taken to
+    name an ANOVA, whose own p it prints; without `df2`, the F has the classic
+    df. When a value is tested at all: test_by_df.py."""
+    df1, classic = max(len(groups) - 1, 1), max(sum(n for *_, n in groups) - len(groups), 1)
     return check_one_way_anova(
         groups=[Group(mean=Reported(m), sd=Reported(s), n=n) for m, s, n in groups],
         f=None if f is None else Reported(f),
         p=None if p is None else ReportedP(p),
+        df1=Reported(str(df1)), df2=Reported(df2 or str(classic)), test="anova", ordinary_p=True,
     )
 
 
@@ -66,21 +71,19 @@ BOOK = (("1.52", "2.5", 20), ("1.86", "2.1", 21), ("1.33", "0.94", 19))
 def test_book_example_is_feasible():
     r = anova(BOOK, f="0.3716", p="0.6913")
     assert r.tier is Tier.FEASIBLE
-    assert r.matched[0] == CLASSIC
+    assert r.matched[0] == f"F: {CLASSIC}" and f"p: {CLASSIC}" in r.matched
     assert r.reported == "F: 0.3716; p: 0.6913"
-    # Shown to 4 significant digits, rounded outwards. With F reported, p is
-    # recomputed from F in [0.37155, 0.37165] only: 0.691254 to 0.691322.
+    # Shown to 4 significant digits, rounded outwards.
     classic = r.methods_tried[0]
-    assert classic.method == CLASSIC
-    assert classic.recomputed == "F: 0.3425 to 0.4033; p: 0.6912 to 0.6914"
-    assert r.inputs_tested == ("groups", "f", "p")
+    assert (classic.method, classic.recomputed) == (f"F: {CLASSIC}", "0.3425 to 0.4033")
+    assert r.inputs_tested == ("groups", "f", "p", "df1", "df2", "test")
 
 
 def test_book_example_p_alone_ranges_over_the_box():
     r = anova(BOOK, p="0.6913")
     assert r.tier is Tier.FEASIBLE
-    assert r.methods_tried[0].recomputed == "p: 0.6700 to 0.7115"
-    assert r.inputs_tested == ("groups", "p")
+    assert r.methods_tried[0].recomputed == "0.6700 to 0.7115"
+    assert r.inputs_tested == ("groups", "p", "test")
 
 
 # R's unrounded output fits too, alone or together.
@@ -98,7 +101,7 @@ def test_book_groups_with_small_p_are_infeasible():
     r = anova(BOOK, p="= .021")
     assert r.tier is Tier.INFEASIBLE
     assert r.matched == ()
-    assert [m.fit for m in r.methods_tried] == [Fit.NONE, Fit.NONE]
+    assert [m.fit for m in r.methods_tried] == [Fit.NONE] * 3
     assert "p: 0.5572 to 0.7115" in r.explanation  # over both variants
 
 
@@ -160,7 +163,7 @@ CHENG = (("1.60", "0.08", 100), ("1.60", "0.07", 100), ("1.60", "0.04", 100))
 def test_identical_printed_means_allow_a_p_below_one():
     r = anova(CHENG, p="0.687")
     assert r.tier is Tier.FEASIBLE
-    assert r.methods_tried[0].recomputed == "p: 0.4064 to 1.000"
+    assert r.methods_tried[0].recomputed == "0.4064 to 1.000"
 
 
 # The same groups cannot give p = .02: the lowest is .2570 (Welch).
@@ -172,43 +175,29 @@ def test_identical_printed_means_cannot_give_a_small_p(p, tier):
 
 
 # --- F and p together ---------------------------------------------------------------
-# Fujii's height row allows F from 0.0815 to 1.0425 and p from 0.3766 to
-# 0.9699, so "p = .50" alone fits (F near 0.79). Reported with "F = 0.38"
-# ([0.375, 0.385]), p must be the F(3, 116) tail there: 0.76400 to 0.77119.
-# ".77" fits, ".50" does not.
+# They are matched apart (ADR 0022). Fujii's height row allows F from 0.0815 to
+# 1.0425 and p from 0.3766 to 0.9699, so "F = 0.38" fits, and "p = .50" (F near
+# 0.79) does too. That F(3, 116) = 0.38 has p = .77 is for f-to-p to say.
 HEIGHT = [(m, s, 30) for m, s in FUJII["height"][0]]
 
 
-def test_p_alone_ranges_widely():
-    assert anova(HEIGHT, p=".50").tier is Tier.FEASIBLE
-
-
-@pytest.mark.parametrize("p, tier", [(".77", Tier.FEASIBLE), (".50", Tier.INFEASIBLE)])
-def test_reported_f_pins_p(p, tier):
+@pytest.mark.parametrize("p, tier", [(".77", Tier.FEASIBLE), (".50", Tier.FEASIBLE), (".05", Tier.INFEASIBLE)])
+def test_f_and_p_are_matched_apart(p, tier):
     r = anova(HEIGHT, f="0.38", p=p)
     assert r.tier is tier
     assert r.reported == f"F: 0.38; p: {p}"
 
 
 # --- Fits only if truncated: tier 2 ------------------------------------------------
-# The book's groups with the calculator's F = 0.3716 ([0.37155, 0.37165]):
-# p is pinned to the F(2, 57) tail there, 0.691254 to 0.691322.
-#   "p = .6913" claims [.69125, .69135]: fits.
-#   "p = .6912" claims [.69115, .69125]: misses by .000004. If F was
-#     truncated it stands for [0.37155, 0.3717), where the tail reaches down
-#     to 0.691220; if p was truncated it claims [.6912, .6913). They meet:
-#     unusual rounding, not a flag.
-#   "p = .6911" claims [.69105, .69115], truncated [.6911, .6912): no.
-@pytest.mark.parametrize("p, tier, fit", [
-    (".6913", Tier.FEASIBLE, Fit.ROUNDED),
-    (".6912", Tier.UNUSUAL_ROUNDING, Fit.UNUSUAL),
-    (".6911", Tier.INFEASIBLE, Fit.NONE),
-])
-def test_truncated_values_are_tier_two(p, tier, fit):
-    r = anova(BOOK, f="0.3716", p=p)
-    assert r.tier is tier
-    # Welch's F ranges 0.5064 to 0.5951 here, so it never meets F = 0.3716.
-    assert [m.fit for m in r.methods_tried] == [fit, Fit.NONE]
+# The book's groups with F alone. The largest F of the box is Brown-Forsythe's:
+# F* = 2.905818 / (40/60 × 6.25 + 39/60 × 4.41 + 41/60 × 0.8836) = 0.38049,
+# 0.3509 to 0.4127 over the box (Welch's F starts at 0.5064). "F = 0.41"
+# ([0.405, 0.415]) fits; "0.42" ([0.415, 0.425]) only if the inputs were cut,
+# which lets the means move further apart; "0.43" does not.
+@pytest.mark.parametrize("f, tier", [
+    ("0.41", Tier.FEASIBLE), ("0.42", Tier.UNUSUAL_ROUNDING), ("0.43", Tier.INFEASIBLE)])
+def test_truncated_values_are_tier_two(f, tier):
+    assert anova(BOOK, f=f).tier is tier
 
 
 # --- Two variants: classic and Welch ------------------------------------------
@@ -230,8 +219,8 @@ SPLIT = (("10.00", "1.00", 10), ("11.00", "3.00", 20), ("12.00", "6.00", 30))
 
 
 @pytest.mark.parametrize("f, p, only", [
-    ("0.78", ".465", CLASSIC),
-    ("2.16", ".130", WELCH),
+    ("0.78", None, CLASSIC),
+    (None, ".130", WELCH),
     (None, ".465", CLASSIC),
     ("2.16", None, WELCH),
 ])
@@ -239,23 +228,18 @@ def test_only_one_variant_matches(f, p, only):
     r = anova(SPLIT, f=f, p=p)
     assert r.tier is Tier.FEASIBLE
     assert r.matched == (only,)
-    assert [m.method for m in r.methods_tried] == [CLASSIC, WELCH]
-
-
-# F and p must come from the same variant: the classic F with Welch's p fits neither.
-def test_f_and_p_must_fit_the_same_variant():
-    assert anova(SPLIT, f="0.78", p=".130").tier is Tier.INFEASIBLE
+    assert [m.method for m in r.methods_tried] == [CLASSIC, WELCH, BROWN_FORSYTHE]
 
 
 # With two groups, Welch's ANOVA is Welch's t-test: B = 1 and F = t^2. The
 # split example of test_independent_t.py (10.00 ± 2.00, n 10 vs 12.00 ±
 # 6.00, n 40): Student t = 1.03280, two-sided p .30688; Welch t = 1.75412,
 # df 43.843, two-sided p .08640. So F = 1.0667 (classic) or 3.0769 (Welch).
-@pytest.mark.parametrize("f, p, only", [("1.07", ".307", CLASSIC), ("3.08", ".086", WELCH)])
+@pytest.mark.parametrize("f, p, only", [("1.07", ".307", (CLASSIC,)), ("3.08", ".086", (WELCH, BROWN_FORSYTHE))])
 def test_two_groups_match_the_t_tests(f, p, only):
     r = anova((("10.00", "2.00", 10), ("12.00", "6.00", 40)), f=f, p=p)
     assert r.tier is Tier.FEASIBLE
-    assert r.matched == (only,)
+    assert r.matched == (*(f"F: {v}" for v in only), *(f"p: {v}" for v in only))
 
 
 # --- p-value forms -------------------------------------------------------------------
@@ -289,7 +273,7 @@ def test_nothing_to_test_is_not_checkable(groups, f, p):
 def test_vacuous_p_with_f_tests_f():
     r = anova(BOOK, f="3.72", p="> 0")
     assert r.tier is Tier.INFEASIBLE
-    assert r.inputs_tested == ("groups", "f")
+    assert r.inputs_tested == ("groups", "f", "df1", "df2", "test")
 
 
 # --- Edge cases ---------------------------------------------------------------------
@@ -370,6 +354,12 @@ def _printed_p(p: float, decimals: int, mode: str, rng: np.random.Generator) -> 
     return forms[int(rng.integers(len(forms)))]
 
 
+def _welch_df2(samples) -> float:
+    w = np.array([len(s) / s.var(ddof=1) for s in samples])
+    k = len(samples)
+    return float((k * k - 1) / 3 / sum((1 - w / w.sum()) ** 2 / np.array([len(s) - 1 for s in samples])))
+
+
 def test_property_honest_f_and_p_never_flag():
     rng = np.random.default_rng(20261214)
     for _ in range(800):
@@ -394,7 +384,8 @@ def test_property_honest_f_and_p_never_flag():
         f_text = round_float(float(f_value), int(rng.integers(0, 4)), mode)
         p_text = _printed_p(float(p_value), int(rng.integers(1, 5)), mode, rng)
         give = int(rng.integers(3))  # F only, p only, or both
-        r = anova(groups, f=f_text if give != 1 else None, p=p_text if give != 0 else None)
+        df2 = round_float(_welch_df2(samples), 1, mode) if welch else None
+        r = anova(groups, f=f_text if give != 1 else None, p=p_text if give != 0 else None, df2=df2)
         # "≤ 1.0" (a p near 1, rounded) allows every p: with no F, nothing is tested.
         vacuous = give == 1 and p_text.startswith("≤") and float(p_text[1:]) == 1
         expected = Tier.NOT_CHECKABLE if vacuous else Tier.FEASIBLE

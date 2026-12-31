@@ -127,7 +127,7 @@ This module is pure: no I/O, no LLM.
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from fractions import Fraction
 from typing import Sequence
 
@@ -137,9 +137,9 @@ from scipy.stats import hypergeom
 
 from dtacheck.checks._fisher_rxc import MAX_TABLES, R_TIE_TOLERANCE, fisher_rxc_p
 from dtacheck.errors import InputError, whole_number
-from dtacheck.ordinary_p import FITS_NO_COMPUTED_TEST, bonferroni, undeclared
+from dtacheck.ordinary_p import FITS_NO_COMPUTED_TEST, looked_up
 from dtacheck.recompute import (
-    ALPHA, STALT_K, Comparison, Fit, Method, MethodTried, PSettings, Range, RecomputationResult, compare, meets,
+    ALPHA, STALT_K, Comparison, Fit, Method, PSettings, Range, RecomputationResult, combined, compare, meets,
 )
 from dtacheck.registry import CHI_SQUARED_TESTS, REGISTRY
 from dtacheck.reported import ANY_ROUNDING, Interval, Reported, ReportedP
@@ -418,18 +418,11 @@ def _may_be_trend(
 
 def _undeclared_p(p: ReportedP, by_p: Comparison, methods: dict[str, Method], given: tuple[str, ...]
                   ) -> tuple[Comparison, Note]:
-    """The note on a p beside a χ² whose test is not named, and `by_p` with the
-    Bonferroni p that fit. The ordinary p is that of a test in `given`, those
-    that give the χ²; with none, Pearson's."""
+    """`looked_up` for a p beside a χ² whose test is not named. The ordinary p
+    is that of a test in `given`, those that give the χ²; with none, Pearson's."""
     own = {name: method for name, method in methods.items()
            if name.removesuffix(HALF_P).removesuffix(OPPOSITE_P) in (given or (PEARSON,))}
-    ordinary = [name for name in by_p.matched if name in own]
-    others = [name for name in by_p.matched if name not in own]
-    if not ordinary:
-        times = bonferroni(p, dict(sorted(own.items(), key=lambda m: m[0].endswith((HALF_P, OPPOSITE_P)))))
-        others += [m.method for m in times]
-        by_p = replace(by_p, methods_tried=by_p.methods_tried + times, matched=by_p.matched + tuple(m.method for m in times))
-    return by_p, undeclared(p, ordinary, others)
+    return looked_up(p, by_p, dict(sorted(own.items(), key=lambda m: m[0].endswith((HALF_P, OPPOSITE_P)))))
 
 
 def _fixed(values: Range) -> Method:
@@ -440,38 +433,6 @@ def _fixed(values: Range) -> Method:
 
 def _point(x: float) -> Method:
     return _fixed(Range(x, x))
-
-
-_TIER_ORDER = (Tier.INFEASIBLE, Tier.UNUSUAL_ROUNDING, Tier.FEASIBLE)
-
-
-def _combined(comparisons: dict[str, Comparison]) -> Comparison:
-    """One comparison per reported value ("chi2", "p"), each tried against
-    its own methods, joined: the tier is the worse of the two, the evidence
-    is labelled by value, and with both values each method is named after
-    the value it was tried on ("p: Pearson")."""
-    both = len(comparisons) > 1
-
-    def joined(field: str) -> str:
-        return "; ".join(f"{name}: {getattr(c, field)}" for name, c in comparisons.items())
-
-    def named(name: str, method: str) -> str:
-        return f"{name}: {method}" if both else method
-
-    return Comparison(
-        tier=min((c.tier for c in comparisons.values()), key=_TIER_ORDER.index),
-        reported=joined("reported"),
-        reported_interval=joined("reported_interval"),
-        recomputed=joined("recomputed"),
-        methods_tried=tuple(
-            MethodTried(named(name, m.method), m.recomputed, m.fit)
-            for name, c in comparisons.items() for m in c.methods_tried
-        ),
-        matched=tuple(named(name, m) for name, c in comparisons.items() for m in c.matched),
-        how_rounded=" and another ".join(
-            dict.fromkeys(c.how_rounded for c in comparisons.values() if c.how_rounded)
-        ),
-    )
 
 
 def check_chi_squared(
@@ -610,8 +571,8 @@ def check_chi_squared(
                 f"{by_p.reported_interval}. They do not meet, and with no χ² given nothing else is left to test.",
                 p_note, by_p,
             )
-    comparison = _combined(comparisons)
-    shown = comparison if untested is None else _combined({**comparisons, "p": untested})
+    comparison = combined(comparisons)
+    shown = comparison if untested is None else combined({**comparisons, "p": untested})
     notes = p_note
     ordinary = two_by_two or test == CHI_SQUARED
     failed = " and ".join(

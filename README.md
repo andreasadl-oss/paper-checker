@@ -66,8 +66,12 @@ fixed:
   ([ADR 0021](docs/adr/0021-a-p-beside-its-statistic-needs-a-declaration.md)). The
   pipeline declares it from the paper's words, so a p that is corrected without
   a word about it can still be flagged.
-- `independent-t`, `paired-t` and `one-way-anova` flag correct results of other
-  models (#79); `regression` a likelihood-ratio χ² (#80); `multiple-testing` and
+- `independent-t`, `paired-t` and `one-way-anova` test a t or F only if its printed
+  df is that of a test they compute
+  ([ADR 0022](docs/adr/0022-test-a-t-or-f-only-by-its-printed-df.md)). Values that
+  were transformed have the same df. The pipeline leaves out papers that speak of
+  log-transformed values; in manual mode, look for this yourself.
+- `regression` flags a likelihood-ratio χ² (#80); `multiple-testing` and
   `roc-curve` values from methods they do not know (#82).
 - `chi-squared` flags a correct χ² that is survey-weighted, stratified, or
   McNemar's on a table not stated to be paired, when no test name is entered:
@@ -137,7 +141,7 @@ never what a check computes.
 | `sd-range` | Can n values between the reported min and max have an SD this large? | §4.1.5 |
 | `independent-t` | Does a Student or Welch t-test reproduce the reported t and p? | §4.2.1 |
 | `paired-t` | Does a correlation in [-1, 1] make a paired t-test reproduce the reported t and p? | §4.2.2 |
-| `one-way-anova` | Does a classic or Welch one-way ANOVA from group summaries reproduce the reported F and p? | §4.2.3 |
+| `one-way-anova` | Does a classic, Welch or Brown-Forsythe one-way ANOVA from group summaries reproduce the reported F and p? | §4.2.3 |
 | `f-to-p` | Does the reported p follow from F and its degrees of freedom? | §4.2.4 |
 | `chi-squared` | Does any test printed as "chi-squared" (Pearson, Yates, likelihood ratio, N−1, Fisher, …) on the table of counts reproduce the reported χ² and p? | §4.2.5 |
 | `regression` | Do a coefficient, its SE, the t or z statistic and p agree (B or odds ratio)? | §4.2.6 |
@@ -219,11 +223,12 @@ dtacheck sd-or-se --mean 14.0 --spread 6.6 --labelled se --n 42 \
     --lower-bound 0 --upper-bound 72 --bounds stated
 dtacheck f-to-p --f 6.193 --df1 1 --df2 23 --p "= .021" --ordinary-p
 dtacheck independent-t --mean1 2060.10 --sd1 411.40 --n1 30 \
-    --mean2 2115.03 --sd2 457.96 --n2 30 --p "= .311"
+    --mean2 2115.03 --sd2 457.96 --n2 30 \
+    --t 0.49 --df 58 --p "= .311" --ordinary-p
 dtacheck paired-t --mean1 2060.10 --sd1 411.40 --mean2 2089.85 --sd2 724.97 \
-    --n 30 --p "= .604"
+    --n 30 --p "= .604" --test paired-t --ordinary-p
 dtacheck one-way-anova --group 1.52 2.5 20 --group 1.86 2.1 21 \
-    --group 1.33 0.94 19 --f 0.3716 --p "= .6913"
+    --group 1.33 0.94 19 --f 0.3716 --df1 2 --df2 57 --p "= .6913" --ordinary-p
 dtacheck chi-squared --row 9 57 --row 117 325 --p "= .02" --test chi-squared
 dtacheck regression --coefficient 0.52 --se 0.21 --statistic 2.48 \
     --p "= .015" --df 96
@@ -614,14 +619,26 @@ tail: on statcheck's own output for 2,404 generated t, F, χ², r, Z and Q
 results, every result with the note is a statcheck decision error, and
 every statcheck decision error without it has a reading that fits or keeps
 the conclusion, or touches alpha (`tests/test_decision_error_statcheck.py`).
+`independent-t`, `paired-t` and `one-way-anova` recompute a t or F from the
+groups' means, SDs and sizes. A correct t or F beside those may come from another
+model, such as an ANCOVA or a post hoc test, which has other degrees of freedom. So
+enter the printed df (`--df`, or `--df1` and `--df2`): the t or F is tested only
+if it is n1 + n2 − 2, n − 1 (paired) or N − k (ANOVA). Welch's and
+Brown-Forsythe's df also count, if printed with decimals ("57.4") or if you enter
+the test the paper names (`--test welch`). With another df nothing is tested. The p
+is tested only if you declare it the ordinary one (`--ordinary-p`) and its test is known, by
+that df or by name; if not, it has one of the three notes above. Do not enter a t or F
+of log-transformed values
+([ADR 0022](docs/adr/0022-test-a-t-or-f-only-by-its-printed-df.md)).
 An independent-samples t-test is tried as Student and Welch, two-sided
-and one-sided, and flagged only if no variant reproduces the reported t
-and p together; the output lists every variant with its recomputed range.
+and one-sided. t and p are matched separately, since a paper may print Student's t
+beside Welch's p, and one is flagged only if no variant reproduces it; the output lists
+every variant with its recomputed range.
 A paired t-test is checked through the correlation between the two
 measurements that its t or p implies: flagged only if every reading
 (two- or one-sided) needs a correlation outside [-1, 1].
-A one-way ANOVA is tried as the classic (pooled-variance) and as Welch's
-ANOVA, and flagged only if neither reproduces the reported F and p. Above
+A one-way ANOVA is tried as the classic (pooled-variance), as Welch's and as
+Brown-Forsythe's (F*), and an F or p is flagged only if none reproduces it. Above
 12 groups the largest F is bounded, not found exactly, so the result
 carries the note `bound-not-exact`: an F that is too large may pass (a
 flag still holds). In a
@@ -874,7 +891,10 @@ scale range the same way, and runs without one too. So do `sens-spec-ci`
 `two-by-two` (where PPV and NPV come from, averages over readers or folds;
 `pipeline/comparison_rules.py`) and `chi-squared` (the test the paper names;
 `pipeline/named_test.py`), by ADR 0020, and `statistic-to-p`, `z-or-q` and `f-to-p`
-(whether p is the ordinary one; `pipeline/ordinary_p.py`), by ADR 0021. The corpus summary counts the papers that name a CI
+(whether p is the ordinary one; `pipeline/ordinary_p.py`), by ADR 0021, and
+`independent-t`, `paired-t` and `one-way-anova` (the test and its p;
+`pipeline/group_tests.py`), by ADR 0022, which do not run on a paper that speaks of
+log-transformed values. The corpus summary counts the papers that name a CI
 method (`method_named`) and the test (`test_named`). Decimal commas
 and middle dots are read by field kind (a comma in a count separates
 thousands or is an input error). A field's occurrences agree if their

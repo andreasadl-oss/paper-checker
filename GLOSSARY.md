@@ -63,6 +63,10 @@ decisions, see `README.md` and `docs/adr/`.
   printed degrees of freedom: not exact, not corrected (for continuity, sphericity
   or several tests), not adjusted. A p beside a statistic can be a flag only if it
   is declared to be this (`ordinary_p`; ADR 0021).
+- **Printed df**: the degrees of freedom a paper prints with a t or F, e.g. 58 in
+  "t(58) = 0.49". They show which test it comes from: a t or F beside its groups' means
+  and SDs is tested only if they are those of a test computed here. Welch's and
+  Brown-Forsythe's count only with decimals or if the paper names the test (ADR 0022).
 - **Note**: a caveat on a result (a code and a text), e.g.
   `one-sided-not-stated`: the numbers fit only as a one-sided test the
   paper does not state; `fits-opposite-direction`: a stated direction
@@ -160,7 +164,7 @@ decisions, see `README.md` and `docs/adr/`.
   counted by what stopped it. A check that can run undeclared does, and its
   result lists the rule (`not_declared`). See `src/dtacheck/pipeline/rules.py`,
   `summary_rules.py`, `interval_rules.py`, `comparison_rules.py`,
-  `named_test.py` and `ordinary_p.py`.
+  `named_test.py`, `ordinary_p.py` and `group_tests.py`.
 - **Word field**: a field of the paper record that quotes what the paper says
   about how a value was made ("Wilson score method", "per lesion", "chi-squared
   test"). No value: only a rule reads it, or a person. ADR 0020.

@@ -431,8 +431,14 @@ prints (not the index test): "t(58) = 0.49, p = 0.311", "F(2, 57) =
   (McNemar's is not computed); it is listed among the call's sources.
 - **The test's name** is a word field (`test`, #84), asked for every test. The
   rule `named-test` reads it for a table of counts, and `ordinary-p` for a p
-  beside a t, F, χ², r, Z or Q (#78, ADR 0021); the group checks do not use it
-  yet (#79).
+  beside a t, F, χ², r, Z or Q (#78, ADR 0021), and `group-test` for a t or F beside
+  its groups (#79, ADR 0022).
+- **The df says which test a t or F with groups comes from** (#79, ADR 0022), so the
+  group checks get it as printed, decimals and all ("57.4", "57,4"). f-to-p,
+  z-or-q and statistic-to-p take whole numbers only: there a decimal is an input error.
+- **Log values:** if the paper speaks of log-transformed values or geometric means
+  anywhere, the group checks do not run (`not-declared`, rule `log-transformed`, with
+  the words).
 - **Units** (the mapper, `_test_units`): independent-t (a t with two
   groups) or paired-t (the same, stated paired; n is the n both summaries
   print); one-way-anova (an F with two or more groups, not paired);
@@ -450,9 +456,9 @@ prints (not the index test): "t(58) = 0.49, p = 0.311", "F(2, 57) =
 - **Counted** per test in the corpus summary (`papers`, `tests`,
   `calls`), and in the inventory as one quantity per check
   (`independent_t`, `paired_t`, `one_way_anova`, `chi_squared`, `f_to_p`,
-  `z_or_q`, `statistic_to_p`). Declaration source *none*, but for
-  chi-squared (`test`), f-to-p, z-or-q and statistic-to-p (`ordinary_p`)
-  *none or rule*.
+  `z_or_q`, `statistic_to_p`). Declaration source *none or
+  rule*: chi-squared (`test`), f-to-p, z-or-q and statistic-to-p (`ordinary_p`),
+  independent-t, paired-t and one-way-anova (both).
 
 ### Regression rows (#69)
 

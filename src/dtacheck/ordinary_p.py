@@ -23,7 +23,7 @@ a declared p only.
 `chi-squared`: the other tests of the table).
 
 `judged` does all of this for a check whose p is its one tested value;
-`undeclared` gives the note and the evidence for a check that tests
+`looked_up` gives the note and the evidence for a check that tests
 other values too.
 
 Pure: no I/O, no LLM.
@@ -42,7 +42,7 @@ from dtacheck.result import Note, Tier
 
 __all__ = [
     "FITS_NON_DEFAULT_P", "FITS_NO_COMPUTED_TEST", "FITS_ORDINARY_P", "RESTS_ON_ORDINARY_P", "TIMES",
-    "bonferroni", "judged", "undeclared",
+    "bonferroni", "judged", "looked_up", "undeclared",
 ]
 
 FITS_ORDINARY_P = "fits-ordinary-p"
@@ -84,13 +84,27 @@ def undeclared(p: ReportedP, ordinary: Sequence[str], others: Sequence[str]) -> 
     """The note on a p that is not declared, from the names of the methods
     that fit it: ordinary ones, and others."""
     if ordinary:
-        return Note(FITS_ORDINARY_P, f"the reported p {p.text!r} fits the ordinary p ({', '.join(ordinary)}). It was not "
-                    "declared to be that, so this is no pass")
+        return Note(FITS_ORDINARY_P, f"the reported p {p.text!r} fits the ordinary p ({', '.join(ordinary)}). But nothing "
+                    "entered says that it must, so this is no pass")
     if others:
         return Note(FITS_NON_DEFAULT_P, f"the reported p {p.text!r} is not the ordinary p. It fits only as: "
                     f"{', '.join(others)}. No such method was entered: look up whether the paper mentions it")
     return Note(FITS_NO_COMPUTED_TEST, f"no method computed here gives the reported p {p.text!r}. That is no error by "
                 "itself (it may be exact, adjusted or from another test), but it is worth looking up how the paper got it")
+
+
+def looked_up(p: ReportedP, compared: Comparison, own: Mapping[str, Method]) -> tuple[Comparison, Note]:
+    """The note on a p that is not tested, and the evidence: `compared` with
+    the Bonferroni p that fit. `own` are the methods, of those compared, that
+    give its ordinary p (two-sided first)."""
+    ordinary = [name for name in compared.matched if name in own]
+    others = [name for name in compared.matched if name not in own]
+    if not ordinary:
+        times = bonferroni(p, own)
+        found = tuple(m.method for m in times)
+        others += found
+        compared = replace(compared, methods_tried=compared.methods_tried + times, matched=compared.matched + found)
+    return compared, undeclared(p, ordinary, others)
 
 
 def judged(

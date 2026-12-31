@@ -49,7 +49,7 @@ def notes(result):
 # far below the cut .05 × 10^-6 = 5e-8. FEASIBLE, with the note.
 def test_book_example_1_hides_a_p_of_1e_48():
     r = check_independent_t(
-        mean1=R("5.5"), sd1=R("2.1"), n1=125, mean2=R("10.1"), sd2=R("1.9"), n2=131, p=P("p<0.05")
+        mean1=R("5.5"), sd1=R("2.1"), n1=125, mean2=R("10.1"), sd2=R("1.9"), n2=131, p=P("p<0.05"), test="student", ordinary_p=True,
     )
     assert r.tier is Tier.FEASIBLE
     assert notes(r) == [STALT]
@@ -65,7 +65,8 @@ def test_book_example_1_hides_a_p_of_1e_48():
 # the check bounds it at 7.99e-13, as it takes t and Welch's df as independent
 # ranges (independent_t.py), which errs towards no note: 9.1 orders of magnitude
 # below .001, below the cut 1e-9. Note.
-MOHAMMADI = dict(mean1=R("16.17"), sd1=R("5.14"), n1=66, mean2=R("9.98"), sd2=R("3.50"), n2=66, p=P("< 0.001"))
+MOHAMMADI = dict(mean1=R("16.17"), sd1=R("5.14"), n1=66, mean2=R("9.98"), sd2=R("3.50"), n2=66, p=P("< 0.001"), test="student",
+                 ordinary_p=True)
 
 
 def test_book_example_2_hides_a_p_of_4e_13():
@@ -95,7 +96,8 @@ def test_k_must_be_a_whole_number_of_at_least_one(k):
 # most 2 + 2 = 4 (r = -1), so t ≥ 10 / (4 / √50) = 17.7 with df 49: p ≤ 1e-22 for every
 # correlation.
 def test_paired_t():
-    r = check_paired_t(mean1=R("20.0"), sd1=R("2.0"), mean2=R("10.0"), sd2=R("2.0"), n=50, p=P("< .001"))
+    r = check_paired_t(mean1=R("20.0"), sd1=R("2.0"), mean2=R("10.0"), sd2=R("2.0"), n=50, p=P("< .001"), test="paired-t",
+                       ordinary_p=True)
     assert r.tier is Tier.FEASIBLE
     assert notes(r) == [STALT]
 
@@ -103,7 +105,7 @@ def test_paired_t():
 # one-way-anova: three groups of 30 with means 10, 15, 20 and SD 2: F ≈ 208, p ≈ 1e-33.
 def test_one_way_anova():
     groups = [Group(R(m), R("2.0"), 30) for m in ("10.0", "15.0", "20.0")]
-    r = check_one_way_anova(groups=groups, p=P("< .001"))
+    r = check_one_way_anova(groups=groups, p=P("< .001"), test="anova", ordinary_p=True)
     assert r.tier is Tier.FEASIBLE
     assert notes(r) == [STALT]
 

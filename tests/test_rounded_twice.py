@@ -96,12 +96,12 @@ EXAMPLES = {
     "chi-squared, p": lambda: check_chi_squared(table=[[10, 40], [7, 43]], p=P("= .425"), test="chi-squared"),
     # t = 1.983 / √(4/20 + 9/20) = 2.4596 -> 2.5 -> 3 (Student and Welch: equal ns).
     "independent-t": lambda: check_independent_t(
-        mean1=R("10.000"), sd1=R("2.000"), n1=20, mean2=R("11.983"), sd2=R("3.000"), n2=20, t=R("-3")),
+        mean1=R("10.000"), sd1=R("2.000"), n1=20, mean2=R("11.983"), sd2=R("3.000"), n2=20, t=R("-3"), df=R("38")),
     # The largest t is at r = 1: 1.000 √20 / (3 - 2) = 4.4721 -> 4.5 -> 5.
     "paired-t": lambda: check_paired_t(
-        mean1=R("11.000"), sd1=R("2.000"), mean2=R("10.000"), sd2=R("3.000"), n=20, t=R("5")),
+        mean1=R("11.000"), sd1=R("2.000"), mean2=R("10.000"), sd2=R("3.000"), n=20, t=R("5"), df=R("19")),
     # Two groups: F = t² = 1.703² / .65 = 4.4619 -> 4.5 -> 5.
-    "one-way-anova": lambda: check_one_way_anova(groups=TWO_GROUPS, f=R("5")),
+    "one-way-anova": lambda: check_one_way_anova(groups=TWO_GROUPS, f=R("5"), df1=R("1"), df2=R(str(sum(g.n for g in TWO_GROUPS) - 2))),
     # F(2, 6): p = (6 / (6 + 2 × 5.459))³ = .35465³ = .04460 -> .045 -> .05 (halves up).
     "f-to-p": lambda: check_f_to_p(f=R("5.459"), df1=2, df2=6, p=P("= .05"), ordinary_p=True),
     # The same p as "≥ .05", a rounded number.
@@ -289,11 +289,13 @@ def _group(say, xs):
 
 def _independent_t(say):
     a, b = _samples(say, 2)
-    test = stats.ttest_ind(a, b, equal_var=bool(say.int(0, 1)))
+    student = bool(say.int(0, 1))
+    test = stats.ttest_ind(a, b, equal_var=student)
     one, two = _group(say, a), _group(say, b)
     return check_independent_t(
         mean1=one.mean, sd1=one.sd, n1=one.n, mean2=two.mean, sd2=two.sd, n2=two.n,
-        t=R(say(test.statistic, 2)), p=P("= " + say(test.pvalue, 3)))
+        t=R(say(test.statistic, 2)), p=P("= " + say(test.pvalue, 3)), ordinary_p=True,
+        df=R(str(one.n + two.n - 2) if student else say(test.df, 1)))
 
 
 def _paired_t(say):
@@ -303,14 +305,15 @@ def _paired_t(say):
     one, two = _group(say, before), _group(say, after)
     return check_paired_t(
         mean1=one.mean, sd1=one.sd, mean2=two.mean, sd2=two.sd, n=one.n,
-        t=R(say(test.statistic, 2)), p=P("= " + say(test.pvalue, 3)))
+        t=R(say(test.statistic, 2)), df=R(str(one.n - 1)), p=P("= " + say(test.pvalue, 3)), ordinary_p=True)
 
 
 def _one_way_anova(say):
     samples = _samples(say, 3)
     test = stats.f_oneway(*samples)
     return check_one_way_anova(
-        groups=[_group(say, xs) for xs in samples], f=R(say(test.statistic, 2)), p=P("= " + say(test.pvalue, 3)))
+        groups=[_group(say, xs) for xs in samples], f=R(say(test.statistic, 2)), p=P("= " + say(test.pvalue, 3)),
+        df1=R("2"), df2=R(str(sum(map(len, samples)) - 3)), ordinary_p=True)
 
 
 def _p(say, p):

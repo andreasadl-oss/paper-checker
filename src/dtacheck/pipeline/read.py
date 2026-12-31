@@ -29,6 +29,10 @@ before a call the mapper converts each occurrence by the kind of its field
   error. No direction is read: a "greater"/"less" stated against a group
   order would need the order, so v1 never passes one.
 
+- a df where a check takes one with decimals (Welch's, issue #79): a comma
+  followed by exactly three digits separates thousands, any other is a
+  decimal comma (`57,4`). Elsewhere a df is a count.
+
 Then the provenance check's `normalise` (whitespace, minus signs, `87 %`
 -> `87%`), so the occurrences of a field compare as the provenance check
 matched them.
@@ -86,6 +90,8 @@ def read(printed: str, kind: Kind) -> str:
         if not text.isdigit():
             raise InputError(f"count {printed!r} is not a whole number")
         return text
+    if kind == "df":
+        text = _THOUSANDS.sub("", text)
     if kind == "measure":
         text = _measure_commas(printed, text)
     text = normalise(_COMMA.sub(".", text))
@@ -151,7 +157,7 @@ def _intervals(values: Sequence[str], kind: Kind) -> list[Interval] | None:
         return [ReportedP(v).conventional() for v in values]
     if kind == "sidedness":  # two or one: equal, or not (#68)
         return [Interval(Fraction(v == "two-sided"), Fraction(v == "two-sided")) for v in values]
-    if kind == "measure":  # on the scale printed; nothing guessed (#67)
+    if kind in ("measure", "df"):  # on the scale printed; nothing guessed (#67)
         if len({v.endswith("%") for v in values}) > 1:
             return None
         return [Reported(v).conventional() for v in values]

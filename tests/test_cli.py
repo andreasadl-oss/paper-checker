@@ -631,37 +631,39 @@ BOOK_T = ["--mean1", "2060.10", "--sd1", "411.40", "--n1", "30",
 
 
 def test_independent_t_from_flags_shows_variants(capsys):
-    code, out, _ = run(capsys, "independent-t", *BOOK_T, "--p", "0.311")
+    code, out, _ = run(capsys, "independent-t", *BOOK_T, "--p", "0.311", "--test", "student", "--ordinary-p")
     assert code == 1
     assert "independent-t [EXPERIMENTAL check]: INFEASIBLE" in out
     assert "reported: p: 0.311" in out
     assert "recomputed: p: 0.3134 to 0.6270" in out
-    assert "Student one-sided: p: 0.3134 to 0.3135 (fits: no)" in out
+    assert "Student one-sided: 0.3134 to 0.3135 (fits: no)" in out
     assert "not evidence of misconduct" in out
 
 
 def test_independent_t_negative_t_flag(capsys):
     code, out, _ = run(
         capsys, "independent-t", "--mean1", "10.00", "--sd1", "2.00", "--n1", "10",
-        "--mean2", "12.00", "--sd2", "6.00", "--n2", "40", "--t", "-1.75", "--p", ".086",
+        "--mean2", "12.00", "--sd2", "6.00", "--n2", "40", "--t", "-1.75", "--df", "43.8", "--p", ".086", "--ordinary-p",
     )
     assert code == 0
-    assert "FEASIBLE" in out and "Reproduced by: Welch two-sided." in out
+    assert "FEASIBLE" in out and "Reproduced by: t: Welch, p: Welch two-sided." in out
 
 
 def test_independent_t_from_toml_json(capsys, tmp_path):
     toml = (
         '[[check]]\nlabel = "Table 2, energy"\nkind = "independent-t"\n'
         'mean1 = "2060.10"\nsd1 = "411.40"\nn1 = 30\n'
-        'mean2 = "2115.03"\nsd2 = "457.96"\nn2 = 30\nt = "0.4887"\np = "= .6269"\n'
+        'mean2 = "2115.03"\nsd2 = "457.96"\nn2 = 30\nt = "0.4887"\ndf = "58"\np = "= .6269"\nordinary_p = true\n'
     )
     code, out, _ = run(capsys, "run", "--json", write(tmp_path, toml))
     assert code == 0
     [result] = json.loads(out)["results"]
     assert result["tier"] == "feasible"
-    assert result["evidence"]["matched"] == ["Student two-sided", "Welch two-sided"]
+    assert result["evidence"]["matched"] == [
+        "t: Student", "t: Welch", "p: Student two-sided", "p: Welch two-sided"]
     assert [m["method"] for m in result["evidence"]["methods_tried"]] == [
-        "Student two-sided", "Student one-sided", "Welch two-sided", "Welch one-sided"
+        "t: Student", "t: Welch",
+        "p: Student two-sided", "p: Student one-sided", "p: Welch two-sided", "p: Welch one-sided"
     ]
 
 
@@ -671,7 +673,7 @@ def test_independent_t_help(capsys):
     flat = " ".join(out.split())
     assert "§4.2.1" in flat and "EXPERIMENTAL" in flat
     assert "Required inputs: mean1, sd1, n1, mean2, sd2, n2" in flat
-    assert "Optional inputs: t, p, sidedness" in flat
+    assert "Optional inputs: t, p, sidedness, df, test, ordinary_p" in flat
     assert "mean1 - mean2" in flat
     assert "--percent" not in flat
 
@@ -692,7 +694,7 @@ BOOK_PAIRED = ["--mean1", "2060.10", "--sd1", "411.40", "--mean2", "2089.85", "-
 
 
 def test_paired_t_from_flags_shows_implied_correlation(capsys):
-    code, out, _ = run(capsys, "paired-t", *BOOK_PAIRED, "--p", "0.604")
+    code, out, _ = run(capsys, "paired-t", *BOOK_PAIRED, "--p", "0.604", "--test", "paired-t", "--ordinary-p")
     assert code == 1
     assert "paired-t [EXPERIMENTAL check]: INFEASIBLE" in out
     assert "reported: p: 0.604" in out
@@ -703,7 +705,8 @@ def test_paired_t_from_flags_shows_implied_correlation(capsys):
 
 
 def test_paired_t_stated_opposite_direction(capsys):
-    code, out, _ = run(capsys, "paired-t", *BOOK_PAIRED, "--p", "0.604", "--sidedness", "greater")
+    code, out, _ = run(capsys, "paired-t", *BOOK_PAIRED, "--p", "0.604", "--sidedness", "greater",
+                       "--test", "paired-t", "--ordinary-p")
     assert code == 0
     assert "paired-t [EXPERIMENTAL check]: FEASIBLE" in out
     assert "one-sided (greater): r 0.5298 to 0.5431" in out
@@ -713,13 +716,13 @@ def test_paired_t_stated_opposite_direction(capsys):
 def test_paired_t_from_toml_json(capsys, tmp_path):
     toml = (
         '[[check]]\nlabel = "Book worked example"\nkind = "paired-t"\n'
-        'mean1 = "14.5"\nsd1 = "3.03"\nmean2 = "13.3"\nsd2 = "5.46"\nn = 10\nt = "-0.92"\np = "= .382"\n'
+        'mean1 = "14.5"\nsd1 = "3.03"\nmean2 = "13.3"\nsd2 = "5.46"\nn = 10\nt = "-0.92"\ndf = "9"\np = "= .382"\nordinary_p = true\n'
     )
     code, out, _ = run(capsys, "run", "--json", write(tmp_path, toml))
     assert code == 0
     [result] = json.loads(out)["results"]
     assert result["tier"] == "feasible"
-    assert result["evidence"]["matched"] == ["two-sided"]
+    assert result["evidence"]["matched"] == ["t: paired t", "p: two-sided"]
     assert result["evidence"]["implied_correlation"][0] == {"variant": "two-sided", "r": "0.5713 to 0.7479"}
 
 
@@ -729,7 +732,7 @@ def test_paired_t_help(capsys):
     flat = " ".join(out.split())
     assert "§4.2.2" in flat and "EXPERIMENTAL" in flat
     assert "Required inputs: mean1, sd1, mean2, sd2, n" in flat
-    assert "Optional inputs: t, p, sidedness" in flat
+    assert "Optional inputs: t, p, sidedness, df, test, ordinary_p" in flat
     assert "mean1 - mean2" in flat
     assert "--percent" not in flat
 
@@ -744,7 +747,7 @@ BOOK_ANOVA = ["--group", "1.52", "2.5", "20", "--group", "1.86", "2.1", "21",
 
 
 def test_one_way_anova_from_flags(capsys):
-    code, out, _ = run(capsys, "one-way-anova", *BOOK_ANOVA, "--p", "= .021")
+    code, out, _ = run(capsys, "one-way-anova", *BOOK_ANOVA, "--p", "= .021", "--test", "anova", "--ordinary-p")
     assert code == 1
     assert "one-way-anova [EXPERIMENTAL check]: INFEASIBLE" in out
     assert "entered: groups=[mean=1.52 sd=2.5 n=20, mean=1.86 sd=2.1 n=21, mean=1.33 sd=0.94 n=19]" in out
@@ -759,14 +762,14 @@ def test_one_way_anova_from_toml_json(capsys, tmp_path):
         '  { mean = "1.52", sd = "2.5", n = 20 },\n'
         '  { mean = "1.86", sd = "2.1", n = 21 },\n'
         '  { mean = "1.33", sd = "0.94", n = 19 },\n'
-        ']\nf = "0.3716"\np = "0.6913"\n'
+        ']\nf = "0.3716"\ndf1 = "2"\ndf2 = "57"\np = "0.6913"\nordinary_p = true\n'
     )
     code, out, _ = run(capsys, "run", "--json", write(tmp_path, toml))
     assert code == 0
     [result] = json.loads(out)["results"]
     assert result["tier"] == "feasible"
     assert result["inputs"]["groups"][0] == {"mean": "1.52", "sd": "2.5", "n": 20}
-    assert result["evidence"]["matched"][0] == "classic (pooled variance)"
+    assert result["evidence"]["matched"][0] == "F: classic (pooled variance)"
 
 
 @pytest.mark.parametrize("toml_groups, message", [
@@ -796,7 +799,7 @@ def test_one_way_anova_help(capsys):
     assert "§4.2.3" in flat and "EXPERIMENTAL" in flat
     assert "--group MEAN SD N" in flat
     assert "Required inputs: groups" in flat
-    assert "Optional inputs: f, p" in flat
+    assert "Optional inputs: f, p, df1, df2, test, ordinary_p" in flat
     assert "--percent" not in flat
 
 
