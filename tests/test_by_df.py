@@ -166,12 +166,19 @@ def test_a_p_alone_needs_the_name_of_the_test(call, right, wrong, name):
     assert (tier(r), r.notes) == ("not_checkable", ())
 
 
-def test_a_named_p_beside_a_t_without_df():
-    # The t is not tested, but the p is that of the named test.
-    r = two("9.99", ".307", test="student", ordinary_p=True)
-    assert tier(r) == "feasible" and "t" not in r.inputs_tested
-    assert tier(two("1.03", ".500", test="student", ordinary_p=True)) == "infeasible"
-    assert tier(two("1.03", ".500", ordinary_p=True)) == "not_checkable"
+@pytest.mark.parametrize("call, value, right, wrong, name", [
+    (two, "1.03", ".307", ".500", "student"), (three, "0.78", ".465", ".700", "anova"), (paired, "0.92", ".382", ".050", "paired-t")])
+def test_a_p_beside_a_t_or_f_without_df_is_never_tested(call, value, right, wrong, name):
+    # A paper that names the t test may print the t and p of an adjusted or a post hoc test.
+    for test in (None, name):
+        r = call(value, wrong, test=test, ordinary_p=True)
+        assert (tier(r), r.inputs_tested, codes(r)) == ("not_checkable", (), ["fits-no-computed-test"])
+        assert "the p" in r.explanation.lower() and "degrees of freedom" in r.explanation
+        assert codes(call(value, right, test=test, ordinary_p=True)) == ["fits-ordinary-p"]
+
+
+def test_nor_with_half_of_an_fs_df():
+    assert tier(three("0.78", ".700", "2", test="anova", ordinary_p=True)) == "not_checkable"
 
 
 def test_another_models_df_leaves_the_p_alone_too():

@@ -28,8 +28,14 @@ The rules are in `pipeline/regression_rules.py`; the prompt is unchanged.
   declare nothing.
 - **`ordinary-p`** needs such a name, or a test the paper names for its models: Wald's, or a
   t or z test *of the coefficients*. It is stopped by the words of ADR 0021 for a t or a Z,
-  and by a likelihood-ratio or score test, Firth's or another penalised likelihood,
-  and robust or clustered standard errors.
+  by a likelihood-ratio or score test, Firth's or another penalised likelihood,
+  an analysis of deviance, and robust or clustered standard errors. "Exact p values" stop it
+  beside a z or Wald, not beside a t.
+- **An exception to ADR 0020.** The name of the models' test is found by a search of the
+  methods and of the words at the p, not in a quote, while ADR 0020 lets a search only
+  stop a rule. A regression row has no field for the name of its test, and adding one
+  would change the prompt (see below). The search asks for a full phrase ("Wald tests", "t tests of the coefficients"), not denied, and a
+  flag names its place.
 - **Added to the user's decision, to flag less.** Bootstrapped standard errors, mixed models
   and multiple imputation also stop `ordinary-p`. The name of the statistic is not
   declared if the row's own table or sentence speaks of a likelihood-ratio test, a penalised

@@ -437,6 +437,7 @@ prints (not the index test): "t(58) = 0.49, p = 0.311", "F(2, 57) =
 - **The df says which test a t or F with groups comes from** (#79, ADR 0022), so the
   group checks get it as printed, decimals and all ("57.4", "57,4"). f-to-p,
   z-or-q and statistic-to-p take whole numbers only: there a decimal is an input error.
+  Without a df neither the t or F nor its p is tested.
 - **Log values:** if the paper speaks of log-transformed values or geometric means
   anywhere, the group checks do not run (`not-declared`, rule `log-transformed`, with
   the words).

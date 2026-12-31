@@ -38,17 +38,25 @@ only if it is declared the **ordinary p** of its statistic (`ordinary_p`).
   names a test that has the printed statistic, and nothing suggests another p. One such word
   anywhere in the paper is enough to declare nothing.
 - **A rank test's Z, and Cochran's Q for related proportions,** also need a word such
-  as "asymptotic". The heterogeneity Q of a meta-analysis does not.
+  as "asymptotic", without a condition ("for n > 20"). The heterogeneity Q of a
+  meta-analysis does not. This word is searched for, at the p or in the methods: no field
+  of the extractor quotes it, and the prompt stays as it is. That is an exception to ADR
+  0020, where a search only stops a rule. It is a narrow one: the test itself must
+  still be quoted, and the word only takes away a doubt.
+- **"Exact p values are given"** often means only that p is not printed as a threshold.
+  Beside a χ², Z or Q it stops the rule. Beside a t, F or r it does not, as an exact p
+  is rare there.
 - **Welch's test named: not declared,** for a t or an F. Its df may be printed rounded, and
   then a correct p can miss. The p is still compared, and a note says what fits. The
-  user left this choice open; it is the reading that flags less.
+  user left this choice open; it is the reading that flags less. Words that hint at such
+  a test count as its name: unequal variances, corrected df, a Levene's test.
 
 ## The price
 
-Undeclared, no wrong p is flagged. Declared, 254 (r) to 292 (Q) of 300 altered p
-are (docs/check-catalogue.md). The rule rests on the words it knows: a paper that
-corrects its p and never says so can still be flagged, and so can one that
-prints a Welch df rounded without naming the test. A flag says what it rests on.
+Undeclared, no wrong p is flagged. Declared, 249 (`chi-squared`, χ² with its
+table) to 292 (Q) of 300 altered p are (docs/check-catalogue.md).
+The rule rests on the words it knows: a paper that corrects its p and never says so can
+still be flagged, and so can one that prints a Welch df rounded without naming the test. A flag says what it rests on.
 
 ## Considered Options
 

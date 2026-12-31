@@ -20,12 +20,13 @@ were flagged. Such a model has other degrees of freedom (df), and papers often p
   names the test** (`test`). An ANCOVA of 30 + 30 people has df 57; a Welch df of
   57.4 may be printed "57". 332 of 2,000 invented ANCOVAs had a df that a rounded Welch
   df also gives, and 300 of those were flagged.
-- **Another df:** nothing is tested, the p included. **No df:** the t or F is not tested.
-  The explanation says why.
+- **Another df:** nothing is tested, the p included. **No df:** neither the t or F nor the
+  p beside it is tested, also if the test is named: a paper that names the t test in its
+  methods may print an adjusted or a post hoc t here. The explanation says why.
 - **t (or F) and p are matched apart**, each with every test: a paper may print Student's
   t beside Welch's p. Whether p follows from t is for `statistic-to-p` and `f-to-p`.
 - **p** can be a flag only if it is declared the ordinary p (ADR 0021) and its test is
-  known: by the df beside the t or F, or by name. A p alone needs the name. Otherwise
+  known: by the df beside the t or F or, for a p printed alone, by name. Otherwise
   one of the three notes of ADR 0021 says what it fits. Its ordinary p is that of a
   test that gives the printed t or F (Student's or the classic ANOVA's if none does).
 - **Brown-Forsythe's F\*** is new, since SPSS prints it beside Welch's.
@@ -34,14 +35,16 @@ were flagged. Such a model has other degrees of freedom (df), and papers often p
 
 - The df goes to the check as printed. The rule `group-test`
   (`pipeline/group_tests.py`, ADR 0015) reads the name of the test from the quoted words.
-  It does not declare Welch's or Brown-Forsythe's if the paper speaks of an ANCOVA or of
-  adjusting for something. That was not part of the user's decision; it flags less.
+  It does not declare Welch's or Brown-Forsythe's if the paper speaks of an ANCOVA, a
+  covariate, a linear model or of adjusting or controlling for something. That was not
+  part of the user's decision; it flags less.
 - `ordinary-p` declares the p, as for `statistic-to-p`. So with Welch's test named, no p
   is declared.
 - **Log values have the same df as raw ones.** 253 of 300 correct t of log values were
   flagged beside raw means. So the three checks do not run if the paper says anywhere
   that values were log-transformed, or gives geometric means (rule `log-transformed`).
-  "Log-rank", "logistic", "log-likelihood" and the like do not count. In manual mode
+  "With and without log transformation" counts too. "Log-rank", "logistic",
+  "log-likelihood" and the like do not. In manual mode
   nothing declares this: a flag says to check it.
 
 ## The price
@@ -59,6 +62,7 @@ were flagged. Such a model has other degrees of freedom (df), and papers often p
 - **Let a whole-number df that fits Welch's count without its name.** Rejected by the
   user: it flags correct ANCOVAs, as above.
 - **Test a t without a df if the test is named.** Rejected: a paper that names the t
-  test in its methods may print a post hoc or an adjusted t.
+  test in its methods may print a post hoc or an adjusted t. The same holds for the p
+  beside it.
 - **Ask for a declaration that the values were not transformed.** Rejected: papers seldom
   say so, so little would be tested.

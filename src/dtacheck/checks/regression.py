@@ -91,7 +91,7 @@ This module is pure: no I/O, no LLM.
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from fractions import Fraction
 from typing import Callable
 
@@ -100,9 +100,9 @@ from scipy.stats import t as t_distribution
 
 from dtacheck.checks._t_tests import Unsigned
 from dtacheck.errors import InputError, whole_number
-from dtacheck.ordinary_p import FITS_NO_COMPUTED_TEST, RESTS_ON_ORDINARY_P, bonferroni, undeclared
+from dtacheck.ordinary_p import FITS_NO_COMPUTED_TEST, RESTS_ON_ORDINARY_P, bonferroni, looked_up
 from dtacheck.recompute import (
-    ALPHA, STALT_K, Comparison, Method, PSettings, Range, Reading, RecomputationResult, compare_joint,
+    ALPHA, STALT_K, Comparison, Method, PSettings, Range, Reading, RecomputationResult, combined, compare, compare_joint,
 )
 from dtacheck.registry import REGISTRY, STATISTIC_NAMES
 from dtacheck.reported import ANY_ROUNDING, Interval, Printed, Reported, ReportedP
@@ -306,20 +306,6 @@ def _unnamed(printed: str, matched: tuple[str, ...]) -> Note:
                 "by itself (it may be a likelihood-ratio χ²), but it is worth looking up what the paper calls it")
 
 
-def _together(comparisons: list[Comparison]) -> Comparison:
-    """The evidence of what is tested and what is not, in the order given."""
-    first = comparisons[0]
-
-    def joined(field: str) -> str:
-        return "; ".join(getattr(c, field) for c in comparisons)
-
-    return replace(
-        first, reported=joined("reported"), reported_interval=joined("reported_interval"), recomputed=joined("recomputed"),
-        methods_tried=tuple(m for c in comparisons for m in c.methods_tried),
-        matched=tuple(m for c in comparisons for m in c.matched),
-    )
-
-
 @notes_opposite_direction
 def check_regression(
     *,
@@ -444,20 +430,20 @@ def check_regression(
     named = statistic_name is not None
     notes: tuple[Note, ...] = ()
     explanation = ""
-    untested: list[Comparison] = []
+    untested: dict[str, Comparison] = {}
     tested_claims: dict[str, Printed] = {}
     variants: dict[str, dict[str, Method]] = {}
     ordinary = p_alone  # what an ordinary p may be, for what else p fits
     by_statistic = None
     if "statistic" in claims:
-        by_statistic = compare_joint({"statistic": claims["statistic"]}, {n: {"statistic": m} for n, m in of_statistic.items()})
+        by_statistic = compare(claims["statistic"], of_statistic)
         if named:
             tested_claims["statistic"] = claims["statistic"]
             variants = {n: {"statistic": m} for n, m in of_statistic.items()}
             if by_statistic.matched:
                 ordinary = {n: m for name in by_statistic.matched for n, m in p_of[name].items()}
         else:
-            untested.append(by_statistic)
+            untested["statistic"] = by_statistic
             notes += (_unnamed(claims["statistic"].text, by_statistic.matched),)
             explanation += (" The statistic was not tested against the coefficient and SE: it was not entered as a t, z or Wald "
                             "statistic (statistic_name), and a correct one may be a likelihood-ratio χ².")
@@ -470,23 +456,24 @@ def check_regression(
                 if "statistic" in tested_claims else {n: {"p": m} for n, m in p_alone.items()}
             )
         else:
-            by_p = compare_joint({"p": p}, {n: {"p": m} for n, m in ordinary.items()})
-            corrected = () if by_p.matched else tuple(
-                replace(m, recomputed=f"p: {m.recomputed}") for m in bonferroni(p, ordinary))
-            others = tuple(m.method for m in corrected)
-            untested.append(replace(by_p, methods_tried=by_p.methods_tried + corrected, matched=by_p.matched + others))
-            notes += (undeclared(p, by_p.matched, others),)
+            untested["p"], note = looked_up(p, compare(p, ordinary), ordinary)
+            notes += (note,)
             explanation += (" The p was not tested: it was not entered as the ordinary p of the statistic (ordinary_p), and a "
                             "correct p may be corrected, adjusted or from another test.")
     if not variants:
-        shown = _together(untested)
+        shown = combined(untested)
         return RegressionResult(
             tier=Tier.NOT_CHECKABLE, experimental=experimental, notes=notes,
             explanation=f"Recomputed over all variants: {shown.recomputed}; the paper reports {shown.reported}, which claims "
                         f"{shown.reported_interval}.{explanation}",
             **shown.evidence(),
         )
-    comparison = compare_joint(tested_claims, variants)
+    # One value tested alone is shown beside what is not tested; two must fit one variant together.
+    tested_alone = None
+    if len(tested_claims) == 1:
+        [(name, claim)] = tested_claims.items()
+        tested_alone = compare(claim, {n: m[name] for n, m in variants.items()})
+    comparison = combined({name: tested_alone}) if tested_alone else compare_joint(tested_claims, variants)
     p_tested = "p" in tested_claims
 
     tested = (("coefficient", "se") if has_ratio else ()) + (("statistic",) if named and has_ratio and statistic is not None else ())
@@ -537,8 +524,9 @@ def check_regression(
         explanation += f" The {given} was given without {missing}, so it is not tested."
     gap = ""
     if p_tested:
-        gap, p_notes = settings.notes(p, comparison.readings())
+        gap, p_notes = settings.notes(p, (tested_alone or comparison).readings())
         notes += one_sided_note(sidedness, comparison.methods_tried, tail_of) + p_notes
+    shown = combined({**{name: tested_alone for name in tested_claims}, **untested}) if tested_alone else comparison
     return RegressionResult(
         tier=comparison.tier,
         inputs_tested=tested,
@@ -546,5 +534,5 @@ def check_regression(
         explanation=explanation,
         notes=notes,
         threshold_gap=gap,
-        **_together([comparison, *untested]).evidence(),
+        **shown.evidence(),
     )

@@ -109,6 +109,34 @@ def test_a_name_that_does_not_give_the_ordinary_p(name, methods, quoted, blocker
     ("r", "Spearman's correlation was used for skewed data."),
     # A sentence on accuracy counts too: this p may be of AUCs.
     ("z", "AUCs were compared with a Bonferroni correction."),
+    *((n, more) for n in ("t", "f", "chi2", "r", "z") for more in (
+        "The familywise error rate was controlled.", "The family-wise error rate was kept at 5%.", "P values were corrected with the method of Hommel.",
+        "The Benjamini-Yekutieli procedure was used.", "A correction for the number of tests was applied.",
+        "Reported p values account for the three comparisons made.", "Holm's step-down procedure was followed.",
+        "We controlled the type I error over the three outcomes.", "Results are given with and without Bonferroni correction.",
+        "Multiple pairwise comparisons were allowed for.", "P values were obtained by bootstrapping.",
+        "Bootstrapped t tests confirmed the results.", "P values are based on 10,000 permutations.",
+        "The overall alpha error was controlled across the endpoints.", "Bonferroni correction was not applied to secondary outcomes.")),
+    *((n, more) for n in ("t", "f") for more in (
+        "If variances were unequal, the degrees of freedom were corrected.", "Equal variances were not assumed.",
+        "When equal variances could not be assumed, another test was used.", "The assumption of equal variances was violated for age.",
+        "Heteroscedastic tests were used where needed.", "The df were adjusted when Levene's test was significant.",
+        "Fractional degrees of freedom are rounded.", "The group variances were not equal.", "Variances differed between the groups.",
+        "Homogeneity of variance was checked with Levene's test.", "Another test was used for samples with different variances.",
+        "The t test was used with or without the assumption of equal variances.")),
+    ("t", "Cochran-Cox t tests were used."),
+    ("f", "The intra-subject factor was time."), ("f", "Paired measurements were compared with ANOVA."), ("f", "The design was a randomised block."),
+    ("f", "Scores at baseline and at 3 and 6 months were compared with ANOVA."),
+    ("f", "Time was analysed with RM-ANOVA."), ("f", "Time was analysed with rANOVA."), ("f", "Time was analysed with rmANOVA."),
+    ("f", "Occasion was the within factor."), ("f", "Occasion was a within-group factor."), ("f", "Reader was a within-person factor."),
+    ("f", "Between- and within-subjects effects were tested."), ("f", "ANOVA for repeated measurements was used."),
+    ("f", "ANOVA was used for the scores over time."), ("f", "Scores were compared at the three time points."),
+    ("f", "Reader was entered as a random factor."),
+    *((n, more) for n in ("chi2", "z") for more in (
+        "Exact two-sided p values were used for small counts.", "Exact (two-tailed) p-values were computed.", "A small-sample correction was applied.", "P values are exact.", "P values are exact (two-sided).", "Exact significance was used.",
+        "P values were computed exactly for small groups.", "For small samples exact methods were used.", "The exact distribution was used.")),
+    ("chi2", "The corrected chi-squared was used for 2x2 tables."), ("chi2", "The chi-squared statistic was corrected for small counts."),
+    ("chi2", "The Freeman-Halton test was used for small counts."), ("chi2", "Barnard's test was used for small counts."),
 ])
 def test_what_suggests_another_p_stops_the_rule(name, more):
     methods, quoted = next((m, q) for n, m, q in PLAIN if n == name)
@@ -121,9 +149,22 @@ def test_what_suggests_another_p_stops_the_rule(name, more):
     ("t", "Fisher's exact test was used for counts."),
     ("t", "Repeated-measures ANOVA was used for the scores over time."),
     ("t", "Unadjusted p values are given."),
+    ("t", "P values were not corrected for multiple testing because the study was exploratory."),
     ("f", "Tukey's test was used for pairwise comparisons."),
     ("chi2", "The test was used without continuity correction."),
     ("z", "Fisher's exact test was used for counts."),
+    *((n, more) for n in ("t", "f", "r") for more in (
+        "Exact p values are given.", "Exact p values are reported unless p < .001.", "P values are exact unless below .001.")),
+    *((n, more) for n in ("t", "f", "chi2", "r", "z") for more in (
+        "Confidence intervals are exact (Clopper-Pearson).", "Exact 95% confidence intervals were computed.",
+        "Confidence intervals were computed with exact methods.", "A p value below .05 was considered significant.",
+        "The type I error was set at 5%.", "No correction for multiple comparisons was made.",
+        "Confidence intervals of the AUC were bootstrapped.", "Multiple logistic regression was used.",
+        "Tests were two-sided.", "Hierarchical clustering was shown as a heatmap.", "Family history was recorded.", "Results were available within 30 days.")),
+    ("t", "Equal variances were assumed."), ("t", "Student's t test for equal variances was used."), ("t", "The variances were equal."),
+    ("t", "The three occasions were compared with rANOVA."),
+    ("f", "Analysis of variance was used to see whether groups differed."), ("f", "The variance in scores was large."), ("f", "Paired t tests and one-way ANOVA were used."),
+    ("chi2", "Uncorrected chi-squared statistics are given."),
 ])
 def test_what_does_not_stop_it(name, more):
     methods, quoted = next((m, q) for n, m, q in PLAIN if n == name)
@@ -133,6 +174,23 @@ def test_what_does_not_stop_it(name, more):
 def test_an_exact_p_beside_an_asymptotic_one():
     methods = "Scores were compared with the Mann-Whitney U test (normal approximation)."
     assert declared("z", methods, "Mann-Whitney U test", more="Exact p values were used for small groups.") == "p-changed"
+
+
+@pytest.mark.parametrize("words, blocker", [
+    ("asymptotic p for n > 20, exact two-sided p otherwise", "p-changed"),
+    ("exact significance for small groups and asymptotic significance otherwise", "p-changed"),
+    ("asymptotic p for n > 20", "may-be-exact"),  # and what below?
+    ("normal approximation if n > 20", "may-be-exact"),
+    ("with asymptotic confidence intervals", "may-be-exact"),
+    ("not the normal approximation", "may-be-exact"),
+    ("its distribution in large samples is known", "may-be-exact"),
+    ("asymptotic, two-sided", None),
+    ("asymptotic significance", None),
+    ("large-sample approximation", None),
+])
+def test_which_words_make_the_p_of_a_rank_test_asymptotic(words, blocker):
+    methods = f"Scores were compared with the Mann-Whitney U test ({words})."
+    assert declared("z", methods, "Mann-Whitney U test") == (blocker or True)
 
 
 def test_a_test_stated_paired_is_no_plain_anova():

@@ -21,6 +21,9 @@ corrected for several tests, weighted, clustered or simulated anywhere in
 the paper, or "P values were adjusted"; adjusted, from a model or for trend at the p itself; and in a
 table larger than 2x2, a test for trend anywhere (its χ² has other scores).
 
+"No correction was made" stops nothing; "with and without correction", or none "for
+secondary outcomes", does.
+
 `named_at`, `said`, `changed_p` and `CHANGED_ANYWHERE` are shared with the rule
 `ordinary-p` (ordinary_p.py, regression_rules.py), on the p beside a statistic; `cut` and
 `named_at` with `group-test` (group_tests.py), on a t or F beside its groups.
@@ -33,7 +36,7 @@ from dataclasses import dataclass
 from typing import Iterator
 
 from dtacheck.pipeline.rules import Declaration, Declared, NotDeclared, stopped
-from dtacheck.pipeline.words import Paper, Sentence, flat
+from dtacheck.pipeline.words import CORRECTIONS, Paper, Sentence, flat
 from dtacheck.schema.provenance import Verified
 from dtacheck.schema.record import HypothesisTest
 
@@ -42,8 +45,9 @@ __all__ = ["CHANGED_ANYWHERE", "CHI_SQUARED_NAME", "NAMED_TEST", "Named", "chang
 
 NAMED_TEST = "named-test"
 
-CHI_SQUARED_NAME = _CHI = re.compile(r"(?i)\bchi\b|\bchi[- ]?(?:squared?|2|\^2)|χ|(?<!\d )\bx(?:2|²)(?!\w)|\byates|"
-                  r"(?<!clopper[- ])(?<!clopper and )\bpearson\b(?!'?s? (?:r\b|correlation|coefficient|product))")
+CHI_SQUARED_NAME = re.compile(
+    r"(?i)\bchi\b|\bchi[- ]?(?:squared?|2|\^2)|χ|(?<!\d )\bx(?:2|²)(?!\w)|\byates|"
+    r"(?<!clopper[- ])(?<!clopper and )\bpearson\b(?!'?s? (?:r\b|correlation|coefficient|product))")
 # The z test of two proportions is Pearson's test.
 _Z_TEST = re.compile(r"(?i)\bz[- ]tests?\b")
 _FISHER = re.compile(r"(?i)\bfisher|\bexact tests?\b")
@@ -68,21 +72,32 @@ _A_TEST = re.compile(r"(?i)\btests?\b|\bmethods?\b|\w's?(?!\w)")
 _AT_THE_P = re.compile(
     _TREND.pattern + r"|\b(?<!not )(?<!un)adjusted\b|(?<!yates )(?<!yates' )(?<!yates's )(?<!continuity[- ])\bcorrected\b|"
     r"(?<![Tt][12][- ])\bweighted\b|\bmcnemar|\bmantel|\bstratified|\bregression|\bmultivaria\w+|\bmodels?\b|\bGEEs?\b|"
-    r"\bbonferroni|\bholm\b|\bbenjamini|\bFDR\b|\bmonte carlo|\bsimulated|\bpermutation|\bbootstrap\w*|\binteraction\b")
+    + CORRECTIONS + r"|\bmonte carlo|\bsimulated|\bpermutation|\bbootstrap\w*|\binteraction\b")
 # Anywhere: every p may be changed.
-CHANGED_ANYWHERE = _ANYWHERE = re.compile(
-    r"(?i)\bbonferroni|\bholm\b|\bhochberg|\bbenjamini|\bFDR\b|\bfalse discovery|\b(?:sidak|šidák)|"
+_TESTS = r"(?:comparisons?|testing|tests|hypothes[ie]s|endpoints?|outcomes|contrasts|analyses)\b"
+_KIND = r"(?:(?:pair-?wise|statistical|significance|hypothesis|group|simultaneous|planned|repeated|multiple|two|three|four|five|six|\d+) )"
+_CORRECTED = r"\b(?:correct|adjust|account|control|allow|compensat)\w*"
+CHANGED_ANYWHERE = re.compile(
+    r"(?i)" + CORRECTIONS + r"|"
+    # "A correction for the number of tests", "account for the three comparisons".
+    + _CORRECTED + rf" (?:(?:was|were|made|applied|used) )*for (?:the )?(?:number of |{_KIND}){{1,3}}(?:\w+ )?{_TESTS}|"
+    r"\b(?:control|inflat)\w* (?:for |of |the |an |overall )*(?:type[- ](?:I|1|one)|alpha)[- ]error|\btype[- ](?:I|1|one)[- ]error (?:rate )?(?:inflation|(?:was |is )?controlled)|\balpha[- ](?:error (?:was |is )?controlled|inflation)|"
+    # A p from resampling; not a CI.
+    r"\bbootstrap\w* (?:[\w-]+ ){0,2}(?:p\b|tests?\b)|\bp[- ]?values? (?:[\w,-]+ ){0,6}(?:bootstrap|permut|resampl|simulat)|\brandomi[sz]ation tests?\b|"
+    rf"\bp[- ]?values? (?:\w+ ){{0,3}}(?:account|allow|control)\w* for\b|"
     r"(?<!non-)\badjusted p\b|"
     r"\bp[- ]?values? (?:(?!(?:and|or|from|not|never)\b)[\w()-]+ ){0,3}(?:adjusted|corrected|multiplied)\b(?! for continuity)|"
-    r"\bmultiple (?:comparisons?|testing|tests|hypothes[ie]s)|\bmultiplicity|\bmonte carlo\b(?! cross)|"
+    rf"\bmultiple {_KIND}?{_TESTS}|\bmultiplicity|\bmonte carlo\b(?! cross)|"
     r"\bpermutation (?:tests?|p\b)|\brao[- ]scott|\b(?:survey|sampling)[- ]weight|\bcomplex (?:survey|sampl)|"
-    r"\binverse probability|\bGEEs?\b|\bestimating equation|\bcluster(?:ed)? (?:data|effect|sampl)|\bclustering (?:was|within|of)")
+    r"\binverse probability|\bGEEs?\b|\bestimating equation|\bcluster(?:ed)? (?:data|effect|sampl)|(?<!hierarchical )\bclustering (?:was|within|of)")
 # Post hoc tests, for a table of counts; `ordinary-p` has its own list by statistic (they leave an F's p alone).
 _POST_HOC = re.compile(r"(?i)\btukey|\bdunn(?:ett)?\b")
 # A correction that was not made: "no correction for ...", "... was not applied".
-_NEGATED = re.compile(r"(?i)\b(?:no|not|without|neither|never)\b(?! (?:all|only)\b)(?: (?!(?:so|but|and|therefore|thus|hence|as|because)\b)[\w'-]+){0,6} ?$")
+_NEGATED = re.compile(r"(?i)\b(?:no|not|(?<!with and )(?<!with or )without|neither|never)\b(?! (?:all|only)\b)(?: (?!(?:so|but|and|therefore|thus|hence|as|because)\b)[\w'-]+){0,6} ?$")
 _NOT_MADE = re.compile(r"(?i)^[^.;,]{0,40}?\b(?:was|were|is|are) (?:not|never) (?:\w+ )?"
                        r"(?:applied|made|performed|used|done|carried|considered|corrected|adjusted|necessary|needed|required)\b")
+# Not made for some values, so made for others.
+_PARTLY = re.compile(r"(?i)\b(?:for|to|in|on) (?:the |any )?(?:secondary|explorat\w+|sub-?groups?|some|other|remaining)\b|\b(?:except|unless)\b")
 # A sentence on accuracy or agreement says nothing about the p of a table of counts.
 _ACCURACY = re.compile(r"(?i)\bsensitivit|\bspecificit|\bAUCs?\b|\barea under|\baccurac|\bagreement|\bkappa")
 _P = re.compile(r"(?i)\bp[- ]?values?\b|\bp\b")
@@ -99,7 +114,7 @@ def test_class(words: str) -> set[str]:
     text = flat(words)
     found = set()
     for part in cut(text):
-        for name, pattern in (("special", _SPECIAL), ("chi-squared", _CHI), ("fisher", _FISHER), ("continuous", _CONTINUOUS)):
+        for name, pattern in (("special", _SPECIAL), ("chi-squared", CHI_SQUARED_NAME), ("fisher", _FISHER), ("continuous", _CONTINUOUS)):
             if pattern.search(part):
                 found.add(name)
                 if name == "special":
@@ -175,7 +190,7 @@ def named_test(h: HypothesisTest[Verified], paper: Paper) -> Declaration | None:
         return stopped(NAMED_TEST, "p-changed", repr(words))
     # Where both are named, which one gave this p is not said.
     if ("chi-squared" in classes or any(_Z_TEST.search(flat(q.found)) for q, _ in used)
-            or (any(_CHI.search(paper.at(q).text) for q, _ in own) if own else any(True for _ in paper.find(_CHI)))):
+            or (any(CHI_SQUARED_NAME.search(paper.at(q).text) for q, _ in own) if own else any(True for _ in paper.find(CHI_SQUARED_NAME)))):
         return Declared(NAMED_TEST, {"test": "chi-squared"}, places)
     return Declared(NAMED_TEST, {"test": "fisher"}, places)
 
@@ -184,7 +199,8 @@ def stated(paper: Paper, pattern: re.Pattern[str]) -> Iterator[tuple[Sentence, r
     """Every match of a pattern that its sentence does not deny ("no
     correction for ...", "... was not applied")."""
     for s, m in paper.find(pattern):
-        if not _NEGATED.search(s.text[:m.start()]) and not _NOT_MADE.search(s.text[m.end():]):
+        denied = _NEGATED.search(s.text[:m.start()]) or _NOT_MADE.search(s.text[m.end():])
+        if not denied or _PARTLY.search(s.text):
             yield s, m
 
 
@@ -213,6 +229,6 @@ def changed_p(h: HypothesisTest[Verified], paper: Paper, printed: list[Verified]
     for s in paper.sentences:
         if larger and _TREND.search(s.text) and re.search(r"(?i)\btests?\b|\bp\b|armitage|linear-by", s.text):
             return s.text
-    patterns = (_ANYWHERE,) if own_name else (_ANYWHERE, _POST_HOC)
+    patterns = (CHANGED_ANYWHERE,) if own_name else (CHANGED_ANYWHERE, _POST_HOC)
     return next((text for pattern in patterns for text in said(paper, pattern)
                  if own_name or _P.search(text) or not _ACCURACY.search(text)), "")

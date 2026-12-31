@@ -61,7 +61,7 @@ printed df (`df1`, `df2`) are k - 1 and that of a variant: N - k, or
 Welch's or Brown-Forsythe's, printed with decimals or with the test named;
 else it may be the F of an ANCOVA, a two-way or a repeated-measures model. A
 p only if it is declared the ordinary one (`ordinary_p`), and the test is
-known by those df or by name (`test`).
+known by those df or, for a p alone, by name (`test`).
 
 **F and p are matched apart**, each by any variant, as in independent-t.
 
@@ -360,7 +360,7 @@ def check_one_way_anova(
     `ordinary_p` declares that p is the ordinary p of its test, not corrected
     or adjusted. F is tested only if its df are those of the classic ANOVA, or
     of Welch's or Brown-Forsythe's (printed with decimals, or named); p only if it
-    is declared, and the test known by the df or its name.
+    is declared, and the test known by the df or, without an F, its name.
 
     Implements Heathers (2025) §4.2.3, One-way ANOVA.
     """

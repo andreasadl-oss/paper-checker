@@ -111,6 +111,38 @@ def test_a_welch_df_printed_as_a_whole_number_needs_the_name():
     assert outcome(paper("Welch's t test was used.", ("Welch's t test",), printed, more=more))[1] == "not_checkable"
 
 
+WELCH_44 = ("Welch's t test was used.", "Welch's t test", "t(44) = 2.60, p = .012")
+
+
+@pytest.mark.parametrize("more", [
+    "Outcomes were compared controlling for baseline.", "Outcomes were controlled for age.", "Scores were compared accounting for baseline.",
+    "Baseline was a covariate.", "The covariates were age and sex.", "Change was analysed with baseline score as a covariable.",
+    "Outcomes were adjusted for baseline.", "Outcomes were adjusted to the baseline score.", "Baseline-adjusted scores were compared.",
+    "The adjusted difference was computed.", "Scores were compared with and without adjustment for age.", "To control for age, a second comparison was made.",
+    "The final scores were compared in a linear model with baseline as predictor.", "Differences were corrected for baseline.",
+    "Age was taken into account.", "Least-squares means were compared.", "Allowing for baseline, scores were compared.",
+])
+def test_words_for_an_adjusted_comparison(more):
+    assert named(*WELCH_44, more=more) == "methods-differ"
+
+
+@pytest.mark.parametrize("more", [
+    "No covariates were used.", "Scores were not adjusted for baseline.", "Women accounted for 60% of the sample.",
+    "P values were adjusted for multiple comparisons.", "P values were corrected for the number of tests.", "Two controls for each case were included.",
+    "Quality control for the assay was daily.",
+])
+def test_words_that_adjust_no_comparison(more):
+    assert named(*WELCH_44, more=more) == "welch"
+
+
+@pytest.mark.parametrize("methods, quoted", [
+    ("The t test with equal variances not assumed was used.", "t test with equal variances not assumed"),
+    ("The heteroscedastic t test was used.", "heteroscedastic t test"),
+])
+def test_other_names_of_welchs_test(methods, quoted):
+    assert named(methods, quoted) == "welch"
+
+
 def test_two_tests_named_for_one_value():
     r = paper("Groups were compared with the t test and by ANCOVA.", ("t test", "ANCOVA"))
     call, tier = outcome(r)
@@ -145,6 +177,12 @@ LOGS = [
     "As CRP was not normally distributed, log transformation was used.", "No outliers were removed; CRP was log-transformed.",
     "Skewed data were log-transformed, but age was not.",
     "Values were logged.",
+    "Results were similar with and without log transformation.", "The analysis was run with or without log-transformation.",
+    "LN-transformed CRP was used.", "CRP was LN transformed.", "CRP was converted to logs.", "Values were converted to their natural logs.", "We took logs of CRP.",
+    "Logs of the concentrations were compared.", "Logs were taken before testing.", "Natural-log transformation was used.", "The natural log was used.",
+    "The logarithm of CRP was compared.", "CRP was compared on the log scale.", "Titres were analysed on a log10 scale.",
+    "Values were transformed to their natural log.", "Values were loge-transformed.", "Data were transformed logarithmically.",
+    "Data that were not log-transformed are given as means.", "Values are GMT with 95% CI.", "Log transformation did not change the results.",
 ]
 NO_LOGS = [
     "Survival was compared with the log-rank test.", "Survival was compared with the log rank test.", "Survival was compared with the log\u2013rank test.",
@@ -153,6 +191,8 @@ NO_LOGS = [
     "A log-binomial model was used.", "Screening logs were kept.", "The LN was removed.",
     "Data were not log-transformed.", "No log transformation was applied.", "Log transformation was not needed.", "Values had not been log-transformed.",
     "Logarithmic transformation was not used.", "A technology was tested.",
+    "There was no need for log transformation.", "Visits were recorded in logs.", "Patients kept a log of symptoms.", "An online log was filled in daily.", "Server logs were analysed.", "LN metastasis was recorded.", "Acuity was converted to logMAR.", "Acuity is in log MAR units.",
+    "Data were analysed without log transformation.",
 ]
 
 

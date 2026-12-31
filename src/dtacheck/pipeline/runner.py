@@ -11,7 +11,8 @@ bump):
   of its comparisons, joined by " + "),
   `declaration_source` (ADR 0015; `none`, or `rule`: grim-percentage,
   sd-or-se, grim, grimmer, and where something was derived summary-order,
-  two-by-two, sens-spec-ci, chi-squared, f-to-p, z-or-q and statistic-to-p),
+  two-by-two, sens-spec-ci, chi-squared, f-to-p, z-or-q, statistic-to-p,
+  independent-t, paired-t, one-way-anova and regression),
   `declaration` for a check a rule declares: the `rule` and the `places` of
   each fact it rests on (rules.py; several rules joined by " + ", no place: a
   default, ADR 0020), `not_declared` (each rule that did not hold for a check
@@ -71,7 +72,8 @@ only in their cutoff) and calls (each set one):
     not_mapped     per reason the check can have: input-error, occurrences-differ,
                    missing-group-size (two-by-two, sens-spec-ci), missing-input
                    (sd-range, sd-or-se, grim, grimmer, the test checks),
-                   not-declared (grim-percentage, sd-or-se, grim, grimmer: the rule did not hold); and
+                   not-declared (grim-percentage, sd-or-se, grim, grimmer: the rule did not hold;
+                   independent-t, paired-t, one-way-anova: log values; cutoff-table: averages); and
                    same-cutoff (cutoff-table);
                    depends-on-occurrence
     variant_groups groups whose variants agree (counted in mapped too) and

@@ -168,7 +168,7 @@ def _named_test(choices: tuple[str, ...], what: str) -> Input:
     return Input(
         "test", "choice",
         f"the test the paper names: {what}; other: any other test or model, and values analysed as logs, which are not "
-        "checked. A p without a statistic and its df is tested only if the test is named",
+        "checked. A p alone is tested only if the test is named; one beside a statistic, only by the statistic's df",
         choices=choices,
     )
 

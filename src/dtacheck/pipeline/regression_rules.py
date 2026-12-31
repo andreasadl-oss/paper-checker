@@ -16,10 +16,10 @@ Wald's, or as a t or z test *of the coefficients*, at the p or under a methods t
 "t test" alone is one of two groups. What stops it (`p-changed`):
 
 - anywhere in the paper: what stops it for a test's t or Z (ordinary_p.py,
-  named_test.py); a likelihood-ratio or score test; Firth's or another
+  named_test.py); a likelihood-ratio or score test, an analysis of deviance; Firth's or another
   penalised likelihood; robust, clustered or bootstrapped standard errors; a
   mixed model or multiple imputation (their df are not the residual df). A
-  diagnostic likelihood ratio is none of these;
+  diagnostic likelihood ratio (LR+, "positive") is none of these;
 - at the p: adjusted, corrected, weighted, for trend, of an interaction.
   "Adjusted" over an odds ratio or a model is not about p.
 
@@ -55,14 +55,24 @@ _LAST_NUMBER = re.compile(r"[-+]?(?:\d+\.?\d*|\.\d+)\D*$")
 # A label that rules out one df, or says Wald in a way the rule does not know.
 _SEVERAL_DF = re.compile(r"\bF\b|(?i:\bwald\b)|\( ?(?i:df ?= ?)?\d")
 
+# A likelihood ratio is one of a test of the model, unless its sentence says that it is a diagnostic one, or speaks of
+# "likelihood ratios" and of no model, test or p.
+_OF_A_MODEL = r"(?:tests?|testing|comparisons?|statistics?|criteri(?:on|a)|p|p[- ]?values?|models?|deviance|significance|predictors?|coefficients?|variables?)\b"
 _LIKELIHOOD = (
-    r"\blikelihood[- ]ratios? (?:\(\w+\) )?(?:tests?\b|statistics?\b|p\b|chi|[χx] ?[2²])|\bLR (?:tests?\b|statistics?\b|p\b|chi|[χx] ?[2²])|"
-    r"\bLRTs?\b|\bprofiled? (?:penali[sz]ed )?(?:log[- ])?likelihood|\bfirth|\bpenali[sz]ed|\bbias[- ]reduced|\bridge\b|\blasso\b|"
-    r"\belastic[- ]net|\bscore tests?\b")
+    r"\blikelihood[- ]ratios?(?:[- ]based)? (?:\(\w+\) )?(?:tests?\b|statistics?\b|comparisons?\b|criteri|p\b|chi|[χx] ?[2²])|"
+    r"\bLR[- ](?:tests?\b|statistics?\b|p\b|chi|[χx] ?[2²]|based)|\bLRTs?\b|"
+    r"\A(?!.*(?:\b(?:positive|negative|diagnostic|pooled|summary|sensitivit\w+|specificit\w+|predictive|(?:pre|post)-?test)\b|\bLR ?[+-]|\blikelihood ratio (?:\(\w+\) )?(?:was|of|=) ?\d))"
+    rf"(?:.*\blikelihood[- ]ratio\b|(?=.*\b{_OF_A_MODEL}).*\blikelihood[- ]ratios\b)|"
+    # Not one printed as the fit of the model ("deviance = 240.1").
+    r"\b(?:deviance|log[- ]?likelihood|2 ?LL)\b(?! ?(?:=|:|was|is|of)? ?-?\d)|\btype[- ](?:III|II|I|3|2|1) (?:tests?|analys|sums?)\b|\bnested models?|"
+    r"\bprofiled? (?:penali[sz]ed )?(?:log[- ])?likelihood|\bfirth|\bpenali[sz]ed|\bbias[- ]reduced|\bridge\b|\blasso\b|"
+    r"\belastic[- ]net|\bscore (?:tests?|statistics?|chi)\b|\brao'?s? score")
 _BOOTSTRAP = r"|\bbootstrap"
 _ANYWHERE = re.compile(
     r"(?i)" + _LIKELIHOOD + _BOOTSTRAP +
-    r"|\bcluster|\bsandwich|\bhuber|\brobust (?:standard|SEs?\b|s\.e|variance|covariance|error|estimat|regression|inference|wald|logistic|linear|poisson)|"
+    r"|\bnest(?:ed|ing)\b(?! case)|\bheterosc?k?edastic|\bHC[0-3]\b|\bnewey|\b(?:standard errors?|SEs?|variances?) (?:\w+ ){0,3}robust|"
+    r"\bdegrees? of freedom (?:were|was|are|is|equal\w*|based)\b|\bREML\b|\brestricted maximum|\bexact (?:conditional |logistic )|"
+    r"\bcluster|\bsandwich|\bhuber|\brobust (?:standard|SEs?\b|s\.e|variance|covariance|error|estimat|regression|inference|wald|logistic|linear|poisson)|"
     r"\bjack-?knife|\bmixed[- ](?:effects?|models?|linear|logistic|regression)|\brandom[- ](?:effects?|intercepts?|slopes?)|\bmultilevel|"
     r"\bhierarchical|\bkenward|\bmultipl[ey][- ]imput|\brubin'?s? rule|\bbayes|\bpermutation|\bsurvey[- ]weight")
 _NOT_B_OVER_SE = re.compile("(?i)" + _LIKELIHOOD + _BOOTSTRAP + r"|\bstandardi[sz]ed\b|\bstd\.? (?:β|beta|b\b|coef)")
@@ -142,8 +152,11 @@ def row_ordinary_p(row: RegressionRow[Verified], paper: Paper) -> Declaration | 
         # Without a statistic, p rests on B / SE alone.
         if words := next((w for o in (*row.coefficient, *row.se) if (w := _at(o, paper, _NOT_B_OVER_SE))), ""):
             return stopped(ORDINARY_P, "p-changed", repr(words))
+    # "Exact p values" stop a Z, but not a t (ordinary_p.py).
+    is_t = isinstance(name, Declared) and name.inputs["statistic_name"] == "t"
+    anywhere = (_ANYWHERE, CHANGED_ANYWHERE, OTHER_P["t"], *(() if is_t else (OTHER_P["z"],)))
     words = next((w for o in row.p if (w := _at(o, paper, _AT_THE_P))), "") or next(
-        (w for pattern in (_ANYWHERE, CHANGED_ANYWHERE, OTHER_P["t"], OTHER_P["z"]) for w in said(paper, pattern)), "")
+        (w for pattern in anywhere for w in said(paper, pattern)), "")
     if words:
         return stopped(ORDINARY_P, "p-changed", repr(words))
     return Declared(ORDINARY_P, {"ordinary_p": True}, {"ordinary_p": places})

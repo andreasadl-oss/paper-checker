@@ -31,7 +31,8 @@ the flag and carries the note `fits-opposite-direction`.
 **When a value is tested** (`dtacheck.checks._by_df`, ADR 0022). A t only if its
 printed df (`df`) is n - 1; else it may come from another model, such as a
 repeated-measures ANOVA. A p only if it is declared the ordinary one
-(`ordinary_p`), and the test is known by that df or by name (`test`).
+(`ordinary_p`), and the test is known by that df or, for a p alone, by name
+(`test`).
 
 **Tier.** Every printed value stands for its rounding interval
 (`dtacheck.recompute`). Over r in [-1, 1], sd_diff runs from |sd1 - sd2|
@@ -294,7 +295,7 @@ def check_paired_t(
     names: "paired-t" or "other" (not computed here: nothing is tested).
     `ordinary_p` declares that p is the ordinary p of its test, not
     corrected or adjusted. t is tested only if `df` is n - 1; p only if it is
-    declared, and the test known by the df or its name.
+    declared, and the test known by the df or, without a t, its name.
 
     Means, SDs and t are read as the intervals of true values they could
     have been rounded from; the sign of t is ignored. INFEASIBLE only if

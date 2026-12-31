@@ -12,8 +12,10 @@ freedom. So:
   the SDs, and be printed with decimals or have its test named: a whole
   number below n1 + n2 - 2 may be an ANCOVA's too.
 - **p**: tested only if it is declared the ordinary p of its test, and the
-  test is known: by such a df beside the t or F, or by name (`test`). If not,
-  a note says what it fits (`dtacheck.ordinary_p`).
+  test is known: by such a df beside the t or F or, for a p printed alone, by
+  name (`test`). Beside a t or F without a df the name is not enough: the
+  paper may name the t test and print an adjusted one here. If p is not
+  tested, a note says what it fits (`dtacheck.ordinary_p`).
 - **Another df than that of any test here, or `test` "other"**: nothing is tested.
 
 The t (or F) and the p are compared apart, each with every test: a paper may
@@ -127,7 +129,7 @@ def judged_by_df(
     notes: tuple[Note, ...] = ()
     if p is not None:
         by_p = compare(p, methods)
-        if ordinary_p and (known or test is not None):
+        if ordinary_p and (known or printed is None and test is not None):
             tested["p"] = by_p
         else:
             fitting = printed.matched if printed is not None else ()
@@ -135,6 +137,8 @@ def judged_by_df(
             notes = (note,)
             untested.append(
                 "The p was not tested: " + (
+                    f"the {statistic} beside it has no degrees of freedom to show its test, and a correct p may be another model's."
+                    if ordinary_p and printed is not None else
                     "the test it comes from was not entered (test), and a correct p may be another test's or model's."
                     if ordinary_p else
                     "it was not entered as the ordinary p of its test, and a correct p may be an exact, corrected or "

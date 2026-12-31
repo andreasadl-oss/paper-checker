@@ -66,7 +66,8 @@ decisions, see `README.md` and `docs/adr/`.
 - **Printed df**: the degrees of freedom a paper prints with a t or F, e.g. 58 in
   "t(58) = 0.49". They show which test it comes from: a t or F beside its groups' means
   and SDs is tested only if they are those of a test computed here. Welch's and
-  Brown-Forsythe's count only with decimals or if the paper names the test (ADR 0022).
+  Brown-Forsythe's count only with decimals or if the paper names the test. Without a
+  printed df the p beside the t or F is not tested either (ADR 0022).
 - **Note**: a caveat on a result (a code and a text), e.g.
   `one-sided-not-stated`: the numbers fit only as a one-sided test the
   paper does not state; `fits-opposite-direction`: a stated direction

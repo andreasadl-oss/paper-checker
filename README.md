@@ -35,9 +35,11 @@ way.**
   was printed.
 - Every accepted variant is tried before anything is flagged: Student
   and Welch, Pearson, Yates and Fisher, one- and two-sided, and so on.
-  Where the methods can never be listed in full, as for confidence
-  intervals and for a p printed without its statistic beside a table of
-  counts, a value is tested only against the method the paper names.
+  Where the methods can never be listed in full, a value is tested only
+  if the paper names its method or you declare what it is: confidence
+  intervals; a p, alone or beside its statistic; and the statistic of a
+  regression row. A t or F beside its groups' means and SDs is tested only
+  if its printed degrees of freedom are those of a test tried here.
 - Checks that only make sense for some data (GRIM, GRIMMER, DEBIT,
   percentage sums, …) run only when you declare that the data qualify.
   They never guess.
@@ -630,8 +632,9 @@ enter the printed df (`--df`, or `--df1` and `--df2`): the t or F is tested only
 if it is n1 + n2 − 2, n − 1 (paired) or N − k (ANOVA). Welch's and
 Brown-Forsythe's df also count, if printed with decimals ("57.4") or if you enter
 the test the paper names (`--test welch`). With another df nothing is tested. The p
-is tested only if you declare it the ordinary one (`--ordinary-p`) and its test is known, by
-that df or by name; if not, it has one of the three notes above. Do not enter a t or F
+is tested only if you declare it the ordinary one (`--ordinary-p`) and its test is known: by
+that df or, for a p printed without a t or F, by name (`--test`). If not, it has one of the
+three notes above. So without a df neither the t or F nor the p beside it is tested. Do not enter a t or F
 of log-transformed values
 ([ADR 0022](docs/adr/0022-test-a-t-or-f-only-by-its-printed-df.md)).
 An independent-samples t-test is tried as Student and Welch, two-sided

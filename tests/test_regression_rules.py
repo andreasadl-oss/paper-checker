@@ -167,8 +167,29 @@ def test_a_test_named_outside_the_methods_is_about_other_values():
     "Standard errors were bootstrapped.",
     "P values were adjusted with the Bonferroni method.",
     "All p values were corrected for multiple testing.",
-    "Exact p values are reported.",
     "Tukey's test was used post hoc.",
+    "P values are from likelihood ratio comparisons.",
+    "Likelihood-ratio-based p values are given.",
+    "P values were derived from the likelihood ratio.",
+    "P values were calculated using likelihood ratio (LR) tests.",
+    "Predictors were tested with the likelihood ratio.",
+    "LR-based p values are given.",
+    "Sensitivity and positive likelihood ratios are given, and models were compared with likelihood ratio tests.",
+    "P values were obtained by analysis of deviance.",
+    "P values are from comparing nested models by their deviance.",
+    "P values follow the change in \u22122 log-likelihood.",
+    "P values are from the change in deviance.",
+    "Significance was tested with \u22122LL differences.",
+    "Type III tests gave the p values.",
+    "Rao's score statistic was used.",
+    "P values used Kenward-Roger df.",
+    "Degrees of freedom were the number of schools minus one.",
+    "P values account for the nesting of pupils in schools.",
+    "A generalised linear mixed model was used.",
+    "Models were fitted by restricted maximum likelihood.",
+    "The standard errors are robust.",
+    "Heteroskedasticity-consistent standard errors (HC3) were used.",
+    "Exact logistic regression was used for rare events.",
 ])
 def test_one_such_word_anywhere_stops_the_ordinary_p(words):
     call, result = in_table("t", p=".300", more=[words])
@@ -183,9 +204,26 @@ def test_one_such_word_anywhere_stops_the_ordinary_p(words):
     "No correction for multiple testing was made.",
     "Odds ratios were adjusted for age.",
     "The findings were robust.",
+    "Positive and negative likelihood ratios were computed.",
+    "Likelihood ratios were calculated with 95% confidence intervals.",
+    "The likelihood ratio of a positive test was 4.2.",
+    "Sensitivity, specificity and likelihood ratio are given.",
+    "LR+ and LR\u2212 are given.",
+    "The summary likelihood ratio was high.",
+    "The LR+ was 4.2 and the LR- 0.3.",
+    "The negative likelihood ratio (LR\u2212) was 0.3 for the index test.",
+    "This was a nested case-control study.",
+    "Patients had type 2 diabetes.",
 ])
 def test_words_that_say_nothing_about_p(words):
     assert declared(in_table("t", more=[words])[0]) == ("t", True)
+
+
+def test_exact_stops_a_z_or_wald_row_but_not_a_t():
+    words = "Exact p values are reported."  # of a t: not rounded to a threshold
+    assert declared(in_table("t", more=[words])[0]) == ("t", True)
+    for header in ("z", "Wald"):
+        assert blockers(in_table(header, more=[words])[0])["ordinary-p"] == "p-changed"
 
 
 @pytest.mark.parametrize("change", [
@@ -216,6 +254,11 @@ def test_words_at_the_row_stop_the_name(change):
     call, _ = in_table("t", **change)
     assert declared(call) == (None, None)
     assert blockers(call)["statistic-name"] == "not-b-over-se"
+
+
+@pytest.mark.parametrize("note", ["\u22122 log likelihood = 240.1; Nagelkerke R² = .21.", "Residual deviance: 240.1 on 96 df.", "\u22122LL 240.1."])
+def test_a_measure_of_the_models_fit_does_not(note):
+    assert declared(in_table("Wald", footnotes=(note,))[0]) == ("wald", True)
 
 
 def test_an_unstandardized_coefficient_does_not():
