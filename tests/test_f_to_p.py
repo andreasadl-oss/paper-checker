@@ -39,7 +39,7 @@ from rounding import round_float
 
 def f_to_p(f: str, df1: int, df2: int, p: str | None):
     return check_f_to_p(
-        f=Reported(f), df1=df1, df2=df2, p=None if p is None else ReportedP(p)
+        f=Reported(f), df1=df1, df2=df2, p=None if p is None else ReportedP(p), ordinary_p=True
     )
 
 
@@ -265,7 +265,7 @@ def test_property_honest_f_and_p_never_flag():
         df1, df2 = k - 1, int(sizes.sum()) - k
         f_text = round_float(float(f_value), int(rng.integers(0, 4)), str(rng.choice([ROUND_HALF_UP, ROUND_HALF_EVEN])))
         p_text = _printed_p(float(p_value), rng)
-        r = check_f_to_p(f=Reported(f_text), df1=df1, df2=df2, p=ReportedP(p_text))
+        r = check_f_to_p(f=Reported(f_text), df1=df1, df2=df2, p=ReportedP(p_text), ordinary_p=True)
         # ">= 0.000" (a tiny p rounded to zero) allows every p: nothing to test.
         vacuous = p_text.startswith(">=") and float(p_text[2:]) == 0
         expected = Tier.NOT_CHECKABLE if vacuous else Tier.FEASIBLE

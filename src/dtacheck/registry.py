@@ -143,6 +143,36 @@ def _sidedness(direction: str, choices: tuple[str, ...] = SIDEDNESS) -> Input:
     return Input("sidedness", "choice", text, choices=choices)
 
 
+def _ordinary_p(statistic: str, not_so: str) -> Input:
+    """The declaration a check needs before it tests a p printed beside its
+    statistic (`dtacheck.ordinary_p`, ADR 0021)."""
+    return Input(
+        "ordinary_p", "declaration",
+        f"declare that p is the ordinary p of {statistic}, read from its own distribution: not {not_so}, and not "
+        "adjusted for several tests; without it p is never flagged, and a note says which method it fits, if any",
+    )
+
+
+def _df(name: str, statistic: str, own: str) -> Input:
+    """A printed df that says which test a statistic comes from
+    (`dtacheck.checks._by_df`, ADR 0022)."""
+    return Input(
+        name, "reported",
+        f"{statistic}, as printed (decimals kept: 57.4); without it, or if it is not that of a test computed here "
+        f"({own}), the statistic may come from another model (an ANCOVA, a post hoc test, ...) and is not tested",
+        percent_allowed=False,
+    )
+
+
+def _named_test(choices: tuple[str, ...], what: str) -> Input:
+    return Input(
+        "test", "choice",
+        f"the test the paper names: {what}; other: any other test or model, and values analysed as logs, which are not "
+        "checked. A p alone is tested only if the test is named; one beside a statistic, only by the statistic's df",
+        choices=choices,
+    )
+
+
 def _metric(name: str, what: str) -> Input:
     return Input(name, "reported", f"reported {what}, as printed (e.g. 87, 87.0%, .87)")
 
@@ -183,8 +213,14 @@ _FROM_SAMPLE = Input(
     "they do not narrow the tables",
 )
 
+# What `regression` takes as the name of its statistic.
+STATISTIC_NAMES = ("t", "z", "wald")
 # What `chi-squared` takes as the test a paper names; "other" is any it does not compute.
 CHI_SQUARED_TESTS = ("chi-squared", "fisher", "other")
+# What `independent-t`, `paired-t` and `one-way-anova` take as the test a paper names.
+INDEPENDENT_T_TESTS = ("student", "welch", "other")
+PAIRED_T_TESTS = ("paired-t", "other")
+ANOVA_TESTS = ("anova", "welch", "brown-forsythe", "other")
 # What `sens-spec-ci` takes as the CI method a paper names; "other" is any it does not compute.
 CI_METHODS = (
     "wald", "wilson", "clopper-pearson", "exact", "jeffreys", "mid-p", "likelihood-ratio", "agresti-coull", "logit",
@@ -474,8 +510,9 @@ _SPECS = (
                 '(below .0005), or "n.s." (read as p >= alpha, .05 unless --alpha is set; for a '
                 'stated threshold enter the claim, e.g. "> .10")',
             ),
+            _ordinary_p("this F", "corrected for sphericity (Greenhouse-Geisser, Huynh-Feldt)"),
         ),
-        requires="f, df1 and df2; a p-value to test",
+        requires="f, df1 and df2; a p-value to test and its declaration as the ordinary p",
         settings=_P_SETTINGS,
     ),
     CheckSpec(
@@ -499,8 +536,14 @@ _SPECS = (
             ),
             Input("p", "p", _P_HELP),
             _sidedness("that of mean1 - mean2 (greater: the alternative mean1 > mean2)"),
+            _df("df", "the t's degrees of freedom", "n1 + n2 - 2, or Welch's with decimals or by name"),
+            _named_test(INDEPENDENT_T_TESTS, "student (also a paper that says only t test); welch (unequal variances)"),
+            _ordinary_p("its test", "exact or corrected"),
         ),
-        requires="both groups' mean, SD and n; a t or a p-value to test",
+        requires=(
+            "both groups' mean, SD and n; to test a t, its df; to test a p, its declaration as the ordinary p, and "
+            "the t with its df or the name of the test"
+        ),
         settings=_P_SETTINGS,
     ),
     CheckSpec(
@@ -529,13 +572,19 @@ _SPECS = (
             ),
             Input("p", "p", _P_HELP),
             _sidedness("that of mean1 - mean2 (greater: the alternative mean1 > mean2)"),
+            _df("df", "the t's degrees of freedom", "n - 1"),
+            _named_test(PAIRED_T_TESTS, "paired-t"),
+            _ordinary_p("its test", "exact or corrected"),
         ),
-        requires="both measurements' mean and SD, the number of pairs; a t or a p-value to test",
+        requires=(
+            "both measurements' mean and SD, the number of pairs; to test a t, its df; to test a p, its declaration as "
+            "the ordinary p, and the t with its df or the name of the test"
+        ),
         settings=_P_SETTINGS,
     ),
     CheckSpec(
         name="one-way-anova",
-        description="Does a classic or Welch one-way ANOVA from group means, SDs and ns reproduce the reported F and p?",
+        description="Does a classic, Welch or Brown-Forsythe one-way ANOVA from group means, SDs and ns reproduce the reported F and p?",
         source="catalogue #13; Heathers (2025) §4.2.3, One-way ANOVA",
         thesis_core=False,
         function="dtacheck.checks.one_way_anova:check_one_way_anova",
@@ -547,8 +596,16 @@ _SPECS = (
             ),
             Input("f", "reported", "reported F statistic, as printed", percent_allowed=False),
             Input("p", "p", _P_HELP),
+            _df("df1", "the F's first (numerator) degrees of freedom", "the number of groups less 1"),
+            _df("df2", "the F's second (denominator) degrees of freedom",
+                "all participants less the number of groups, or Welch's or Brown-Forsythe's with decimals or by name"),
+            _named_test(ANOVA_TESTS, "anova (the classic one-way ANOVA); welch; brown-forsythe (F*)"),
+            _ordinary_p("its test", "corrected"),
         ),
-        requires="two or more groups' mean, SD and n; an F or a p-value to test",
+        requires=(
+            "two or more groups' mean, SD and n; to test an F, its df1 and df2; to test a p, its declaration as the "
+            "ordinary p, and the F with its df or the name of the test"
+        ),
         settings=_P_SETTINGS,
     ),
     CheckSpec(
@@ -571,7 +628,7 @@ _SPECS = (
             _sidedness("", choices=(TWO_SIDED, ONE_SIDED)),
             Input(
                 "test", "choice",
-                "the test the paper names; without it a p with no chi-squared statistic is never flagged. "
+                "the test the paper names; without it a p is never flagged. "
                 "chi-squared: an ordinary chi-squared test, whichever version (Fisher's p is accepted too, since "
                 "software prints it in the same table); fisher: Fisher's exact test; other: any other test, which "
                 "is not checked (chi-squared for trend, McNemar, stratified Mantel-Haenszel, survey-weighted, "
@@ -614,8 +671,19 @@ _SPECS = (
                 "the sign of the coefficient (greater: B > 0, or OR > 1); without a coefficient and SE, "
                 "the sign of a statistic printed negative (one printed without a sign leaves it open)"
             ),
+            Input(
+                "statistic_name", "choice",
+                "what the paper calls the statistic: t, z or wald (any Wald statistic, B / SE or its square); leave it out "
+                "for anything else ('statistic', chi-squared, likelihood ratio, F). Without it the statistic is never "
+                "flagged for not being B / SE, and a note says whether it is",
+                choices=STATISTIC_NAMES,
+            ),
+            _ordinary_p("the statistic", "from a likelihood-ratio test, robust or bootstrapped"),
         ),
-        requires="the statistic and p, or the coefficient and SE with the statistic or p",
+        requires=(
+            "the statistic and p, or the coefficient and SE with the statistic or p; to test them, the statistic's name "
+            "(for a statistic beside a coefficient and SE) and the declaration of p as the ordinary p"
+        ),
         settings=_P_SETTINGS,
     ),
     CheckSpec(
@@ -672,8 +740,9 @@ _SPECS = (
                 "the sign of Z as printed (greater: Z > 0); a Z printed without a minus sign may be |Z|, "
                 "so it leaves the direction open; with Q only two-sided applies"
             ),
+            _ordinary_p("this Z or Q", "exact, as a rank test's or Cochran's Q's may be"),
         ),
-        requires="either z, or q with df; a p-value to test",
+        requires="either z, or q with df; a p-value to test and its declaration as the ordinary p",
         settings=_P_SETTINGS,
     ),
     CheckSpec(
@@ -709,8 +778,9 @@ _SPECS = (
                 "printed without a minus sign may be |t|, so it leaves the direction open; with "
                 "chi-squared only two-sided applies"
             ),
+            _ordinary_p("this t, chi-squared or r", "exact (Fisher's) or continuity-corrected (Yates's) beside a chi-squared"),
         ),
-        requires="one of t, chi2 or r, with df; a p-value to test",
+        requires="one of t, chi2 or r, with df; a p-value to test and its declaration as the ordinary p",
         settings=_P_SETTINGS,
     ),
     CheckSpec(
@@ -743,7 +813,10 @@ _SPECS = (
         function="dtacheck.checks.grimmer:check_grimmer",
         inputs=(
             Input("mean", "reported", "reported mean, as printed", required=True, percent_allowed=False),
-            Input("sd", "reported", "reported SD (n - 1 denominator), as printed", required=True, percent_allowed=False),
+            Input(
+                "sd", "reported", "reported SD, as printed (denominator n - 1 or n: both are tried)",
+                required=True, percent_allowed=False,
+            ),
             Input("n", "count", "number of participants the mean and SD describe (at least 2)", required=True),
             Input(
                 "items", "count",

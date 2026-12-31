@@ -51,6 +51,12 @@ reading is tried, with the note, where statcheck needs "one-tailed" in the
 text; "= .000" is read as p below .0005, where statcheck counts it an
 error by default.
 
+**When the p is tested** (`dtacheck.ordinary_p`, ADR 0021). Only if it is
+declared the ordinary p of the statistic (`ordinary_p`). Otherwise the result
+is NOT_CHECKABLE, and a note says whether p fits the ordinary p, only another
+method (Bonferroni; Fisher's or an exact p cannot be recomputed
+from the statistic), or none.
+
 This module is pure: no I/O, no LLM.
 """
 
@@ -66,8 +72,9 @@ from scipy.stats import chi2 as chi2_distribution
 from scipy.stats import t as t_distribution
 
 from dtacheck.errors import InputError, whole_number
+from dtacheck.ordinary_p import judged
 from dtacheck.recompute import (
-    ALPHA, STALT_K, Method, PSettings, Range, RecomputationResult, compare, explained, untested_p,
+    ALPHA, STALT_K, Method, PSettings, Range, RecomputationResult, compare, untested_p,
     upper_tail,
 )
 from dtacheck.registry import REGISTRY
@@ -115,6 +122,7 @@ def check_statistic_to_p(
     df: int | None = None,
     p: ReportedP | None = None,
     sidedness: str | None = None,
+    ordinary_p: bool = False,
     stalt_k: int = STALT_K, alpha: Fraction | float | str = ALPHA,
 ) -> StatisticToPResult:
     """Does the reported `p` follow from `t`, `chi2` or `r` with `df`
@@ -135,6 +143,10 @@ def check_statistic_to_p(
     statistic, a statistic without `df`, a df below 1, a negative χ², a printed
     |r| of 1 or more, a percent statistic, or a sidedness other than "two-sided"
     with χ² is an input error.
+
+    `ordinary_p` declares that p is the statistic's ordinary p (not exact,
+    corrected or adjusted). Without it p is not tested: NOT_CHECKABLE, with a
+    note that says what p fits (`dtacheck.ordinary_p`).
 
     Implements Heathers (2025) §4.3, StatCheck.
     """
@@ -190,13 +202,7 @@ def check_statistic_to_p(
     comparison = compare(p, methods)
     gives = readings_text(comparison.methods_tried, tail_of) if tail_of else comparison.recomputed
     stated = f"{statistic} gives p from {gives}; the reported p {p.text!r} claims {comparison.reported_interval}"
-    gap, p_notes = settings.notes(p, comparison.readings())
-    return StatisticToPResult(
-        tier=comparison.tier,
-        inputs_tested=(name, "df", "p"),
-        experimental=experimental,
-        explanation=explained(stated, comparison, "the statistic or p"),
-        notes=one_sided_note(sidedness, comparison.methods_tried, tail_of) + p_notes,
-        threshold_gap=gap,
-        **comparison.evidence(),
-    )
+    return StatisticToPResult(experimental=experimental, **judged(
+        p=p, methods=methods, comparison=comparison, declared=ordinary_p, inputs=(name, "df", "p"), stated=stated,
+        values="the statistic or p", settings=settings, notes=one_sided_note(sidedness, comparison.methods_tried, tail_of),
+    ))

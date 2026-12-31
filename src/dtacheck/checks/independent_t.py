@@ -39,14 +39,19 @@ tails are honest readings of either direction, and the p range says so.
 A stated direction that is flagged while the other one fits keeps
 the flag and carries the note `fits-opposite-direction`.
 
-**t and p together.** The sign of a reported t is ignored: which group
-comes first is arbitrary, and the direction comes from the means. When t
-is given, p is recomputed from the signed t values the inputs allow whose
-|t| the reported t also allows (or from the inputs alone if those do not
-meet, which fails that variant on t anyway), and each variant must fit
-both values (`compare_joint`). With t alone, sidedness is untested and
-only Student and Welch are tried. Treating df and t as independent ranges
-widens p slightly; that leans towards feasibility.
+**When a value is tested** (`dtacheck.checks._by_df`, ADR 0022). A t only if
+its printed df (`df`) is Student's (n1 + n2 - 2), or Welch's, printed with
+decimals or with Welch's test named; else it may be the t of an ANCOVA, a
+paired or a post hoc test. A p only if it is declared the ordinary one
+(`ordinary_p`), and the test is known by that df or, for a p alone, by name
+(`test`).
+
+**t and p are matched apart**, each by any of these tests: a paper may print
+Student's t beside Welch's p (SPSS shows both). Whether p follows from the
+printed t is `statistic-to-p`'s question. The sign of a reported t is
+ignored: which group comes first is arbitrary, and the direction comes from
+the means. Treating df and t as independent ranges widens p slightly;
+that leans towards feasibility.
 
 This module is pure: no I/O, no LLM.
 """
@@ -62,19 +67,19 @@ from dtacheck.checks._t_tests import (
     Unsigned,
     abs_difference,
     difference,
-    printed_size,
     signed_t_range,
     t_range,
     t_tails,
 )
+from dtacheck.checks._by_df import checked_test, judged_by_df, printed_df
 from dtacheck.errors import InputError, whole_number
 from dtacheck.recompute import (
-    ALPHA, STALT_K, Method, PSettings, Range, Reading, RecomputationResult, compare_joint,
+    ALPHA, STALT_K, Method, PSettings, Range, Reading, RecomputationResult, compare,
 )
-from dtacheck.registry import REGISTRY
-from dtacheck.reported import ANY_ROUNDING, Interval, Printed, Reported, ReportedP
+from dtacheck.registry import INDEPENDENT_T_TESTS, REGISTRY
+from dtacheck.reported import Interval, Reported, ReportedP
 from dtacheck.result import Tier
-from dtacheck.sidedness import notes_opposite_direction, Tail, check_sidedness, narrowed, one_sided_note, p_range, tails
+from dtacheck.sidedness import notes_opposite_direction, Tail, check_sidedness, p_range, tails
 
 __all__ = ["IndependentTResult", "check_independent_t"]
 
@@ -172,11 +177,10 @@ def _t_method(family: str, one: _Group, two: _Group) -> Method:
     return lambda reading: _FAMILIES[family](reading, one, two).t
 
 
-def _p_method(family: str, tail: Tail, one: _Group, two: _Group, t: Reported | None) -> Method:
+def _p_method(family: str, tail: Tail, one: _Group, two: _Group) -> Method:
     def method(reading: Reading) -> Range:
         test = _FAMILIES[family](reading, one, two)
-        t_values = [test.signed] if t is None else narrowed(test.signed, printed_size(reading(t)))
-        return p_range(tail, t_values, t_tails(test.df))
+        return p_range(tail, [test.signed], t_tails(test.df))
 
     return method
 
@@ -193,6 +197,9 @@ def check_independent_t(
     t: Reported | None = None,
     p: ReportedP | None = None,
     sidedness: str | None = None,
+    df: Reported | None = None,
+    test: str | None = None,
+    ordinary_p: bool = False,
     stalt_k: int = STALT_K, alpha: Fraction | float | str = ALPHA,
 ) -> IndependentTResult:
     """Does any standard independent-samples t-test (Student or Welch, one-
@@ -205,12 +212,18 @@ def check_independent_t(
     "one-sided" (either direction), "greater" or "less" (the direction of
     mean1 - mean2).
 
+    `df` is the t's printed degrees of freedom ("58", "57.4"), `test` the
+    test the paper names: "student", "welch" or "other" (not computed
+    here: nothing is tested). `ordinary_p` declares that p is the ordinary p
+    of its test, not corrected or adjusted. t is tested only if `df` is that
+    of Student's test, or of Welch's (printed with decimals, or named); p
+    only if it is declared, and the test known by the df or, without a t, its name.
+
     Means, SDs and t are read as the intervals of true values they could
-    have been rounded from; the sign of t is ignored. INFEASIBLE only if no
-    variant fits every reported value under any accepted rounding;
+    have been rounded from; the sign of t is ignored. INFEASIBLE only if some
+    tested value fits no variant under any accepted rounding;
     UNUSUAL_ROUNDING if one fits only when a value was truncated or rounded twice;
-    NOT_CHECKABLE when neither t nor a p claim narrower than [0, 1] is
-    given. A group size below 2, a negative SD or a percent value is an
+    NOT_CHECKABLE when nothing is tested. A group size below 2, a negative SD or a percent value is an
     input error.
 
     Implements Heathers (2025) §4.2.1, Independent-sample t-tests.
@@ -219,6 +232,7 @@ def check_independent_t(
     settings = PSettings.checked(stalt_k, alpha)
     p = settings.read(p)
     sidedness = check_sidedness(sidedness)
+    test = checked_test(test, INDEPENDENT_T_TESTS)
     one = _Group(_not_percent("mean1", mean1), _not_percent("sd1", sd1), _n("n1", n1))
     two = _Group(_not_percent("mean2", mean2), _not_percent("sd2", sd2), _n("n2", n2))
     for name, sd in (("sd1", sd1), ("sd2", sd2)):
@@ -235,54 +249,19 @@ def check_independent_t(
             explanation="Neither a t statistic nor a p-value that rules anything out was given, so nothing is tested.",
         )
 
-    unsigned_t: Reported | None = None
-    claims: dict[str, Printed] = {}
-    if t is not None:
-        unsigned_t = t.unsigned()
-        claims["t"] = Unsigned(t.text, unsigned_t)
-    if p is not None:
-        claims["p"] = p
-    variants: dict[str, dict[str, Method]] = {}
     tail_of: dict[str, Tail] = {}
+    family_of: dict[str, str] = {}
+    methods: dict[str, Method] = {}
     for family in _FAMILIES:
-        if p is None:  # t alone: sidedness is untested
-            variants[family] = {"t": _t_method(family, one, two)}
-            continue
         for tail in tails(sidedness):
-            methods = {"p": _p_method(family, tail, one, two, unsigned_t)}
-            if unsigned_t is not None:
-                methods = {"t": _t_method(family, one, two), **methods}
             name = f"{family} {tail.value}"
-            variants[name], tail_of[name] = methods, tail
-    comparison = compare_joint(claims, variants)
-    tested = tuple(claims)
-
-    what = " and ".join(tested)
-    names = ", ".join(m.method for m in comparison.methods_tried)
-    source = "the group means, SDs and ns" + (" (p from the t they and the reported t both allow)" if t is not None and p is not None else "")
-    stated = (
-        f"Recomputed from {source}, over all variants: {comparison.recomputed}; "
-        f"the paper reports {comparison.reported}, which claims {comparison.reported_interval}"
-        + (" (t compared without its sign)" if t is not None else "")
-    )
-    explanation = {
-        Tier.FEASIBLE: f"{stated}. Reproduced by: {', '.join(comparison.matched)}.",
-        Tier.UNUSUAL_ROUNDING: (
-            f"{stated}. Reproduced only if a value was {comparison.how_rounded}, "
-            f"by: {', '.join(comparison.matched)}."
-        ),
-        Tier.INFEASIBLE: (
-            f"{stated}. No variant tried ({names}) reproduces the reported {what} "
-            f"under {ANY_ROUNDING}."
-        ),
-    }[comparison.tier]
-    gap, p_notes = settings.notes(p, comparison.readings())
-    return IndependentTResult(
-        tier=comparison.tier,
-        inputs_tested=GROUP_INPUTS + tested,
-        experimental=experimental,
-        explanation=explanation,
-        notes=one_sided_note(sidedness, comparison.methods_tried, tail_of) + p_notes,
-        threshold_gap=gap,
-        **comparison.evidence(),
-    )
+            methods[name], tail_of[name], family_of[name] = _p_method(family, tail, one, two), tail, family
+    return IndependentTResult(experimental=experimental, **judged_by_df(
+        statistic="t",
+        printed=compare(Unsigned(t.text, t.unsigned()), {f: _t_method(f, one, two) for f in _FAMILIES}) if t is not None else None,
+        p=p, methods=methods, family=family_of, default="Student",
+        df=printed_df({"df": df}, exact={"Student": n1 + n2 - 2},
+                      approximate={"Welch": ("welch", lambda reading: _welch(reading, one, two).df)}, test=test),
+        df_inputs=("df",), test=test, ordinary_p=ordinary_p, settings=settings, inputs=GROUP_INPUTS,
+        source="the group means, SDs and ns", misfit="", sidedness=sidedness, tail_of=tail_of,
+    ))

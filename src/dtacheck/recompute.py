@@ -99,6 +99,7 @@ __all__ = [
     "Range",
     "Reading",
     "RecomputationResult",
+    "combined",
     "compare",
     "compare_joint",
     "decision_error",
@@ -398,6 +399,38 @@ def compare_joint(
     truncated or rounded twice, so does the variant. The evidence labels
     each value with its name: "t: 2.10; p: .041"."""
     return _compare(claims, methods, labelled=True)
+
+
+_TIER_ORDER = (Tier.INFEASIBLE, Tier.UNUSUAL_ROUNDING, Tier.FEASIBLE)
+
+
+def combined(comparisons: dict[str, Comparison]) -> Comparison:
+    """One comparison per reported value ("t", "p"), each tried against
+    its own methods, joined: the tier is the worse of the two, the evidence
+    is labelled by value, and with both values each method is named after
+    the value it was tried on ("p: Pearson")."""
+    both = len(comparisons) > 1
+
+    def joined(field: str) -> str:
+        return "; ".join(f"{name}: {getattr(c, field)}" for name, c in comparisons.items())
+
+    def named(name: str, method: str) -> str:
+        return f"{name}: {method}" if both else method
+
+    return Comparison(
+        tier=min((c.tier for c in comparisons.values()), key=_TIER_ORDER.index),
+        reported=joined("reported"),
+        reported_interval=joined("reported_interval"),
+        recomputed=joined("recomputed"),
+        methods_tried=tuple(
+            MethodTried(named(name, m.method), m.recomputed, m.fit)
+            for name, c in comparisons.items() for m in c.methods_tried
+        ),
+        matched=tuple(named(name, m) for name, c in comparisons.items() for m in c.matched),
+        how_rounded=" and another ".join(
+            dict.fromkeys(c.how_rounded for c in comparisons.values() if c.how_rounded)
+        ),
+    )
 
 
 def side_of(recomputed: Range, threshold: float) -> Literal["below", "above"] | None:

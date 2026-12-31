@@ -11,7 +11,8 @@ bump):
   of its comparisons, joined by " + "),
   `declaration_source` (ADR 0015; `none`, or `rule`: grim-percentage,
   sd-or-se, grim, grimmer, and where something was derived summary-order,
-  two-by-two, sens-spec-ci and chi-squared),
+  two-by-two, sens-spec-ci, chi-squared, f-to-p, z-or-q, statistic-to-p,
+  independent-t, paired-t, one-way-anova and regression),
   `declaration` for a check a rule declares: the `rule` and the `places` of
   each fact it rests on (rules.py; several rules joined by " + ", no place: a
   default, ADR 0020), `not_declared` (each rule that did not hold for a check
@@ -71,7 +72,8 @@ only in their cutoff) and calls (each set one):
     not_mapped     per reason the check can have: input-error, occurrences-differ,
                    missing-group-size (two-by-two, sens-spec-ci), missing-input
                    (sd-range, sd-or-se, grim, grimmer, the test checks),
-                   not-declared (grim-percentage, sd-or-se, grim, grimmer: the rule did not hold); and
+                   not-declared (grim-percentage, sd-or-se, grim, grimmer: the rule did not hold;
+                   independent-t, paired-t, one-way-anova: log values; cutoff-table: averages); and
                    same-cutoff (cutoff-table);
                    depends-on-occurrence
     variant_groups groups whose variants agree (counted in mapped too) and
@@ -82,7 +84,9 @@ only in their cutoff) and calls (each set one):
     results        calls that gave a result (any tier)
     checked        results other than NOT_CHECKABLE (something was tested)
     tiers          results per tier, every tier listed
-    notes          results per note code
+    notes          results per note code. For a p that is not tested, these say
+                   what it fits: `fits-no-computed-test` counts those that no
+                   method gives, apart from the flags (ADR 0021)
     flags          tier-1 results only (GLOSSARY: result vs flag)
     rules, not_declared_by
                    only for a check a rule declares (ADR 0015): the results
@@ -206,9 +210,9 @@ _FIELDS = {
     "sd-or-se": {"mean", "sd", "n", "limits"},
     "grim": {"mean", "n", "scoring"},
     "grimmer": {"mean", "sd", "n", "scoring"},
-    "independent-t": {"t", "p", "sidedness"},
-    "paired-t": {"t", "p", "sidedness", "paired"},
-    "one-way-anova": {"f", "p"},
+    "independent-t": {"t", "df", "p", "sidedness", "test"},
+    "paired-t": {"t", "df", "p", "sidedness", "paired", "test"},
+    "one-way-anova": {"f", "df1", "df2", "p", "test"},
     "chi-squared": {"counts[", "chi2", "p", "sidedness", "test"},
     "f-to-p": {"f", "df1", "df2", "p"},
     "z-or-q": {"z", "q", "df", "p", "sidedness"},
@@ -238,6 +242,7 @@ _NOT_MAPPED = {
     "sd-range": ("input-error", "occurrences-differ", "missing-input"),
     **dict.fromkeys(("sd-or-se", "grim", "grimmer"), ("input-error", "occurrences-differ", "missing-input", "not-declared")),
     **dict.fromkeys(_TEST_CHECKS, ("input-error", "occurrences-differ", "missing-input")),
+    **dict.fromkeys(("independent-t", "paired-t", "one-way-anova"), ("input-error", "occurrences-differ", "missing-input", "not-declared")),
     "regression": ("input-error", "occurrences-differ"),
     "grim-percentage": ("input-error", "occurrences-differ", "not-declared"),
 }

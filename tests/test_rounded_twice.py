@@ -96,23 +96,23 @@ EXAMPLES = {
     "chi-squared, p": lambda: check_chi_squared(table=[[10, 40], [7, 43]], p=P("= .425"), test="chi-squared"),
     # t = 1.983 / √(4/20 + 9/20) = 2.4596 -> 2.5 -> 3 (Student and Welch: equal ns).
     "independent-t": lambda: check_independent_t(
-        mean1=R("10.000"), sd1=R("2.000"), n1=20, mean2=R("11.983"), sd2=R("3.000"), n2=20, t=R("-3")),
+        mean1=R("10.000"), sd1=R("2.000"), n1=20, mean2=R("11.983"), sd2=R("3.000"), n2=20, t=R("-3"), df=R("38")),
     # The largest t is at r = 1: 1.000 √20 / (3 - 2) = 4.4721 -> 4.5 -> 5.
     "paired-t": lambda: check_paired_t(
-        mean1=R("11.000"), sd1=R("2.000"), mean2=R("10.000"), sd2=R("3.000"), n=20, t=R("5")),
+        mean1=R("11.000"), sd1=R("2.000"), mean2=R("10.000"), sd2=R("3.000"), n=20, t=R("5"), df=R("19")),
     # Two groups: F = t² = 1.703² / .65 = 4.4619 -> 4.5 -> 5.
-    "one-way-anova": lambda: check_one_way_anova(groups=TWO_GROUPS, f=R("5")),
+    "one-way-anova": lambda: check_one_way_anova(groups=TWO_GROUPS, f=R("5"), df1=R("1"), df2=R(str(sum(g.n for g in TWO_GROUPS) - 2))),
     # F(2, 6): p = (6 / (6 + 2 × 5.459))³ = .35465³ = .04460 -> .045 -> .05 (halves up).
-    "f-to-p": lambda: check_f_to_p(f=R("5.459"), df1=2, df2=6, p=P("= .05")),
+    "f-to-p": lambda: check_f_to_p(f=R("5.459"), df1=2, df2=6, p=P("= .05"), ordinary_p=True),
     # The same p as "≥ .05", a rounded number.
-    "f-to-p, at least": lambda: check_f_to_p(f=R("5.459"), df1=2, df2=6, p=P(">= .05")),
+    "f-to-p, at least": lambda: check_f_to_p(f=R("5.459"), df1=2, df2=6, p=P(">= .05"), ordinary_p=True),
     # Z = 2.0085: two-sided p = .04459 -> .045 -> .05.
-    "z-or-q": lambda: check_z_or_q(z=R("2.0085"), p=P("= .05")),
+    "z-or-q": lambda: check_z_or_q(z=R("2.0085"), p=P("= .05"), ordinary_p=True),
     # χ²(1) = 2.0085² = 4.0341: the same p.
-    "z-or-q, q": lambda: check_z_or_q(q=R("4.0341"), df=1, p=P("= .05")),
-    "statistic-to-p": lambda: check_statistic_to_p(chi2=R("4.0341"), df=1, p=P("= .05")),
+    "z-or-q, q": lambda: check_z_or_q(q=R("4.0341"), df=1, p=P("= .05"), ordinary_p=True),
+    "statistic-to-p": lambda: check_statistic_to_p(chi2=R("4.0341"), df=1, p=P("= .05"), ordinary_p=True),
     # B / SE = 1.000 / 0.407 = 2.4570 -> 2.5 -> 3.
-    "regression": lambda: check_regression(coefficient=R("1.000"), se=R("0.407"), statistic=R("3")),
+    "regression": lambda: check_regression(coefficient=R("1.000"), se=R("0.407"), statistic=R("3"), statistic_name="t"),
     # B, the midpoint of -1.000 and 5.920: 2.46 -> 2.5 -> 3.
     "odds-ratio-ci": lambda: check_odds_ratio_ci(
         estimate=R("3"), lower=R("-1.000"), upper=R("5.920"), wald=True),
@@ -154,7 +154,7 @@ def test_a_mix_names_both():
 # χ² and p are tried apart, so each has its own reading: the χ² rounded twice
 # (above), the p, .00211387 (which rounds to .0021139), truncated to .0021138.
 def test_chi_squared_names_each_values_own_reading():
-    r = check_chi_squared(table=[[20, 20], [7, 33]], chi2=R("9.5"), p=P("= .0021138"))
+    r = check_chi_squared(table=[[20, 20], [7, 33]], chi2=R("9.5"), p=P("= .0021138"), test="chi-squared")
     assert r.tier is Tier.UNUSUAL_ROUNDING
     assert "a value was rounded twice and another truncated instead of rounded" in r.explanation
 
@@ -289,11 +289,13 @@ def _group(say, xs):
 
 def _independent_t(say):
     a, b = _samples(say, 2)
-    test = stats.ttest_ind(a, b, equal_var=bool(say.int(0, 1)))
+    student = bool(say.int(0, 1))
+    test = stats.ttest_ind(a, b, equal_var=student)
     one, two = _group(say, a), _group(say, b)
     return check_independent_t(
         mean1=one.mean, sd1=one.sd, n1=one.n, mean2=two.mean, sd2=two.sd, n2=two.n,
-        t=R(say(test.statistic, 2)), p=P("= " + say(test.pvalue, 3)))
+        t=R(say(test.statistic, 2)), p=P("= " + say(test.pvalue, 3)), ordinary_p=True,
+        df=R(str(one.n + two.n - 2) if student else say(test.df, 1)))
 
 
 def _paired_t(say):
@@ -303,14 +305,15 @@ def _paired_t(say):
     one, two = _group(say, before), _group(say, after)
     return check_paired_t(
         mean1=one.mean, sd1=one.sd, mean2=two.mean, sd2=two.sd, n=one.n,
-        t=R(say(test.statistic, 2)), p=P("= " + say(test.pvalue, 3)))
+        t=R(say(test.statistic, 2)), df=R(str(one.n - 1)), p=P("= " + say(test.pvalue, 3)), ordinary_p=True)
 
 
 def _one_way_anova(say):
     samples = _samples(say, 3)
     test = stats.f_oneway(*samples)
     return check_one_way_anova(
-        groups=[_group(say, xs) for xs in samples], f=R(say(test.statistic, 2)), p=P("= " + say(test.pvalue, 3)))
+        groups=[_group(say, xs) for xs in samples], f=R(say(test.statistic, 2)), p=P("= " + say(test.pvalue, 3)),
+        df1=R("2"), df2=R(str(sum(map(len, samples)) - 3)), ordinary_p=True)
 
 
 def _p(say, p):
@@ -319,23 +322,24 @@ def _p(say, p):
 
 def _f_to_p(say):
     df1, df2, f = say.int(1, 5), say.int(5, 100), say.rng.uniform(0.2, 6)
-    return check_f_to_p(f=R(say(f, 2)), df1=df1, df2=df2, p=_p(say, stats.f.sf(f, df1, df2)))
+    return check_f_to_p(f=R(say(f, 2)), df1=df1, df2=df2, p=_p(say, stats.f.sf(f, df1, df2)), ordinary_p=True)
 
 
 def _z_or_q(say):
     z = say.rng.uniform(-3, 3)
-    return check_z_or_q(z=R(say(z, 2)), p=_p(say, 2 * stats.norm.sf(abs(z))))
+    return check_z_or_q(z=R(say(z, 2)), p=_p(say, 2 * stats.norm.sf(abs(z))), ordinary_p=True)
 
 
 def _statistic_to_p(say):
     df, t = say.int(3, 100), say.rng.uniform(-3, 3)
-    return check_statistic_to_p(t=R(say(t, 2)), df=df, p=_p(say, 2 * stats.t.sf(abs(t), df)))
+    return check_statistic_to_p(t=R(say(t, 2)), df=df, p=_p(say, 2 * stats.t.sf(abs(t), df)), ordinary_p=True)
 
 
 def _regression(say):
     b, se = say.rng.uniform(-2, 2), say.rng.uniform(0.3, 1)
     return check_regression(
-        coefficient=R(say(b, 2)), se=R(say(se, 2)), statistic=R(say(b / se, 2)), p=_p(say, 2 * stats.norm.sf(abs(b / se))))
+        coefficient=R(say(b, 2)), se=R(say(se, 2)), statistic=R(say(b / se, 2)), p=_p(say, 2 * stats.norm.sf(abs(b / se))),
+        statistic_name="z", ordinary_p=True)
 
 
 def _odds_ratio_ci(say):

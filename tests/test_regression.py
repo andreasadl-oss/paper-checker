@@ -55,6 +55,7 @@ NOTE = "one-sided-not-stated"
 
 
 def regression(coefficient=None, se=None, statistic=None, p=None, df=None, sidedness=None):
+    """Every value declared, so that it is tested (tests/test_regression_declared.py: undeclared)."""
     return check_regression(
         coefficient=None if coefficient is None else Reported(coefficient),
         se=None if se is None else Reported(se),
@@ -62,6 +63,7 @@ def regression(coefficient=None, se=None, statistic=None, p=None, df=None, sided
         p=None if p is None else ReportedP(p),
         df=df,
         sidedness=sidedness,
+        statistic_name="wald", ordinary_p=True,
     )
 
 

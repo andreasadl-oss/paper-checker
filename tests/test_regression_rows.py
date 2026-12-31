@@ -1,12 +1,12 @@
-"""Regression rows through the pipeline (issue #69): `regression`,
-declaration source none.
+"""Regression rows through the pipeline (issue #69): `regression`. What it
+takes declared, rules derive (issue #80; tests/test_regression_rules.py).
 
 A **regression row** is one coefficient of a fitted model as a paper
 prints it: the coefficient (B, or an odds ratio where B would be), its SE,
 its CI, the test statistic (t, z, or a Wald χ² or F(1, df) = t²), the
 residual df, p, and every place that states the tests two- or one-sided
 (`sidedness`, a fact with provenance, never guessed). Fields are named as
-the check's inputs, so no "kind of statistic" or "kind of coefficient" is
+the check's inputs, so in extraction no "kind of statistic" or "kind of coefficient" is
 judged: the check tries every reading (B or OR; |t| or t²; z or t).
 Verified like a comparison's values, mapped in code.
 
@@ -112,16 +112,18 @@ def test_one_regression_call_per_row():
     calls = [(u.item, u.check, u.metric, u.values) for u in mapped().units if isinstance(u, Call)]
     assert calls == [
         ("b1", "regression", None, {"coefficient": "0.52", "se": "0.21", "statistic": "2.48", "df": 96,
-                                    "p": ".015", "sidedness": TWO}),
+                                    "p": ".015", "sidedness": TWO, "statistic_name": "t", "ordinary_p": True}),
         ("b2", "regression", None, {"coefficient": "0.74", "se": "0.31", "statistic": "2.39", "df": 96,
-                                    "p": ".15", "sidedness": TWO}),
+                                    "p": ".15", "sidedness": TWO, "statistic_name": "t", "ordinary_p": True}),
         ("b3", "regression", None, {"coefficient": "2.10", "se": "0.31", "statistic": "2.39", "p": ".017",
-                                    "sidedness": TWO}),
+                                    "sidedness": TWO, "statistic_name": "z", "ordinary_p": True}),
         ("b4", "regression", None, {"coefficient": "1.45", "p": ".008", "sidedness": TWO}),
         ("b5", "regression", None, {"coefficient": "0.693", "se": "0.250", "statistic": "7.684", "p": "p = .006",
-                                    "sidedness": TWO}),
+                                    "sidedness": TWO, "statistic_name": "wald", "ordinary_p": True}),
     ]
-    assert all(c.declaration_source == "none" and c.scales == {} and not c.percent for c in mapped().calls)
+    # b4 prints no statistic, and the paper names no test of its models.
+    assert [c.declaration_source for c in mapped().calls] == ["rule", "rule", "rule", "none", "rule"]
+    assert all(c.scales == {} and not c.percent for c in mapped().calls)
 
 
 def test_a_call_names_every_place_it_used_and_not_the_ci():
@@ -188,7 +190,7 @@ def test_corpus_summary_counts_regression(corpus):
     s = run_corpus(*corpus)["checks"]["regression"]
     no_tier = {"infeasible": zero(), "unusual_rounding": zero(), "feasible": zero(), "not_checkable": zero()}
     assert s == {
-        "declaration_source": "none",
+        "declaration_source": "none or rule",
         "present": None, "extracted_not_present": None,
         "extraction_failures": {"absent": 0, "no-such-target": 0, "image-table": 0, "duplicate": 0,
                                 "not-a-scale": 0},
@@ -202,6 +204,8 @@ def test_corpus_summary_counts_regression(corpus):
         "tiers": {**no_tier, "feasible": units(3), "infeasible": units(1), "not_checkable": units(1)},
         "notes": {},
         "flags": units(1),
+        "rules": {"ordinary-p": units(4), "statistic-name": units(4)},
+        "not_declared_by": {"not-stated": units(1)},
     }
 
 

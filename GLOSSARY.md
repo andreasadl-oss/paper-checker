@@ -59,6 +59,15 @@ decisions, see `README.md` and `docs/adr/`.
   each check defines it). Entered by the researcher, or in the pipeline
   extracted as a fact with provenance (two- or one-sided; no direction in
   v1); never guessed.
+- **Ordinary p**: the p read from a printed statistic's own distribution with its
+  printed degrees of freedom: not exact, not corrected (for continuity, sphericity
+  or several tests), not adjusted. A p beside a statistic can be a flag only if it
+  is declared to be this (`ordinary_p`; ADR 0021).
+- **Printed df**: the degrees of freedom a paper prints with a t or F, e.g. 58 in
+  "t(58) = 0.49". They show which test it comes from: a t or F beside its groups' means
+  and SDs is tested only if they are those of a test computed here. Welch's and
+  Brown-Forsythe's count only with decimals or if the paper names the test. Without a
+  printed df the p beside the t or F is not tested either (ADR 0022).
 - **Note**: a caveat on a result (a code and a text), e.g.
   `one-sided-not-stated`: the numbers fit only as a one-sided test the
   paper does not state; `fits-opposite-direction`: a stated direction
@@ -74,8 +83,13 @@ decisions, see `README.md` and `docs/adr/`.
   `test-not-named`: a p printed without a χ² beside a table of counts is not
   tested, because no name of its test was entered, and
   `fits-no-computed-test`: moreover, no test computed gives it, which is
-  worth looking up (ADR 0017); `may-be-trend`: an r×c χ², or the
-  p printed with it, that no test computed gives, but a trend test with
+  worth looking up (ADR 0017); a p beside its statistic that is not
+  declared the ordinary p is not tested, and has one of three:
+  `fits-ordinary-p`, `fits-non-default-p` (only another method gives it, such as
+  Bonferroni) or `fits-no-computed-test` (ADR 0021); `fits-b-over-se`: a regression
+  row's statistic that is not named t, z or Wald, so not tested, is the coefficient
+  over its SE (if not: `fits-no-computed-test`; ADR 0023); `may-be-trend`: an r×c χ², or
+  the p printed with it, that no test computed gives, but a trend test with
   other scores could, is not tested;
   `p-set-aside`: an r×c χ² p that no test tried gives, for a table too
   large for Fisher's exact test to be enumerated, is set aside, not
@@ -87,7 +101,9 @@ decisions, see `README.md` and `docs/adr/`.
   `fits-from-rounded-inputs`: it fits at the sample's, but only from rounded
   sensitivity and specificity; `fits-if-swapped`: the table fits with PPV
   and NPV exchanged; `fits-balanced-accuracy`: the accuracy fits only as
-  balanced accuracy (ADR 0018); `averaged-not-tested` /
+  balanced accuracy (ADR 0018); `fits-population-sd`: the SD of integer
+  data fits only when computed with the denominator n, not the usual n − 1
+  (`grimmer`); `averaged-not-tested` /
   `pooled-or-averaged-unclear`: a sensitivity or specificity is not tested,
   because it is / may be an average (ADR 0019). `p-far-below-threshold`: a p printed as a
   threshold ("< .05") hides a recomputed p more than k orders of
@@ -150,8 +166,8 @@ decisions, see `README.md` and `docs/adr/`.
   hold, the unit is `not-declared`: the check does not run, and the unit is
   counted by what stopped it. A check that can run undeclared does, and its
   result lists the rule (`not_declared`). See `src/dtacheck/pipeline/rules.py`,
-  `summary_rules.py`, `interval_rules.py`, `comparison_rules.py` and
-  `named_test.py`.
+  `summary_rules.py`, `interval_rules.py`, `comparison_rules.py`,
+  `named_test.py`, `ordinary_p.py`, `group_tests.py` and `regression_rules.py`.
 - **Word field**: a field of the paper record that quotes what the paper says
   about how a value was made ("Wilson score method", "per lesion", "chi-squared
   test"). No value: only a rule reads it, or a person. ADR 0020.
@@ -205,7 +221,9 @@ decisions, see `README.md` and `docs/adr/`.
 - **Regression row**: one coefficient of a fitted model in a paper record:
   its coefficient (B, or an odds ratio where B would be), SE, CI,
   statistic (t, z, Wald or F, as printed), residual df and p, and the
-  places stating it two- or one-sided. The unit `regression` runs on. See
+  places stating it two- or one-sided. The unit `regression` runs on. Its
+  statistic can be a flag only if the paper calls it t, z or Wald
+  (`statistic_name`), and its p only as the ordinary p (ADR 0023). See
   docs/paper-record.md.
 - **Frequency table**: one table of counts with percentages in a paper
   record: which columns are which group (with its n), which rows are the

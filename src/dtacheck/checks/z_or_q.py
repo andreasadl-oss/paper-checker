@@ -35,6 +35,12 @@ gives a p interval between its ends, which is compared with the claim the
 printed p makes (`dtacheck.reported.ReportedP`, `dtacheck.recompute`). Z
 is flagged only if no reading tried fits.
 
+**When the p is tested** (`dtacheck.ordinary_p`, ADR 0021). Only if it is
+declared the ordinary p of the statistic (`ordinary_p`). Otherwise the result
+is NOT_CHECKABLE, and a note says whether p fits the ordinary p, only another
+method (Bonferroni; an exact p of a rank test or of
+Cochran's Q cannot be recomputed from its statistic), or none.
+
 This module is pure: no I/O, no LLM.
 """
 
@@ -48,8 +54,9 @@ from scipy.stats import chi2 as chi2_distribution
 from scipy.stats import norm
 
 from dtacheck.errors import InputError, whole_number
+from dtacheck.ordinary_p import judged
 from dtacheck.recompute import (
-    ALPHA, STALT_K, Method, PSettings, RecomputationResult, compare, explained, untested_p,
+    ALPHA, STALT_K, Method, PSettings, RecomputationResult, compare, untested_p,
     upper_tail,
 )
 from dtacheck.registry import REGISTRY
@@ -85,6 +92,7 @@ def check_z_or_q(
     df: int | None = None,
     p: ReportedP | None = None,
     sidedness: str | None = None,
+    ordinary_p: bool = False,
     stalt_k: int = STALT_K, alpha: Fraction | float | str = ALPHA,
 ) -> ZOrQResult:
     """Does the reported `p` follow from `z`, or from `q` with `df` degrees
@@ -103,6 +111,10 @@ def check_z_or_q(
     p is given, or the p claim allows every p. Both `z` and `q`, `q` without
     `df`, `df` with `z`, a df below 1, a negative Q, a percent statistic, or a
     sidedness other than "two-sided" with `q` is an input error.
+
+    `ordinary_p` declares that p is the statistic's ordinary p (not exact,
+    corrected or adjusted). Without it p is not tested: NOT_CHECKABLE, with a
+    note that says what p fits (`dtacheck.ordinary_p`).
 
     Implements Heathers (2025) §4.2.7, Other recalculable statistics.
     """
@@ -153,14 +165,7 @@ def check_z_or_q(
         f"{statistic} gives p from {gives}; "
         f"the reported p {p.text!r} claims {comparison.reported_interval}"
     )
-    explanation = explained(stated, comparison, "the statistic or p")
-    gap, p_notes = settings.notes(p, comparison.readings())
-    return ZOrQResult(
-        tier=comparison.tier,
-        inputs_tested=inputs,
-        experimental=experimental,
-        explanation=explanation,
-        notes=one_sided_note(sidedness, comparison.methods_tried, tail_of) + p_notes,
-        threshold_gap=gap,
-        **comparison.evidence(),
-    )
+    return ZOrQResult(experimental=experimental, **judged(
+        p=p, methods=methods, comparison=comparison, declared=ordinary_p, inputs=inputs, stated=stated,
+        values="the statistic or p", settings=settings, notes=one_sided_note(sidedness, comparison.methods_tried, tail_of),
+    ))

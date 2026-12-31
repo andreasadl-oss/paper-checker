@@ -35,9 +35,11 @@ way.**
   was printed.
 - Every accepted variant is tried before anything is flagged: Student
   and Welch, Pearson, Yates and Fisher, one- and two-sided, and so on.
-  Where the methods can never be listed in full, as for confidence
-  intervals and for a p printed without its statistic beside a table of
-  counts, a value is tested only against the method the paper names.
+  Where the methods can never be listed in full, a value is tested only
+  if the paper names its method or you declare what it is: confidence
+  intervals; a p, alone or beside its statistic; and the statistic of a
+  regression row. A t or F beside its groups' means and SDs is tested only
+  if its printed degrees of freedom are those of a test tried here.
 - Checks that only make sense for some data (GRIM, GRIMMER, DEBIT,
   percentage sums, …) run only when you declare that the data qualify.
   They never guess.
@@ -61,16 +63,25 @@ fixed:
 - `sens-spec-ci` in the pipeline takes a CI as 95% and one result per patient
   unless the paper says otherwise (ADR 0020). A paper with several lesions per
   patient that does not say so can be flagged for a correct CI.
-- `statistic-to-p`, `z-or-q` and `f-to-p` flag a correct p that is exact,
-  corrected or adjusted (#78); `independent-t`, `paired-t` and
-  `one-way-anova` correct results of other models (#79); `regression` a
-  likelihood-ratio χ² (#80); `grimmer` an SD computed with denominator n
-  (#81); `multiple-testing` and `roc-curve` values from methods they do not
-  know (#82).
+- `statistic-to-p`, `z-or-q`, `f-to-p` and `chi-squared` test a p beside its
+  statistic only if you declare it the ordinary p, or name the test
+  ([ADR 0021](docs/adr/0021-a-p-beside-its-statistic-needs-a-declaration.md)). The
+  pipeline declares it from the paper's words, so a p that is corrected without
+  a word about it can still be flagged.
+- `independent-t`, `paired-t` and `one-way-anova` test a t or F only if its printed
+  df is that of a test they compute
+  ([ADR 0022](docs/adr/0022-test-a-t-or-f-only-by-its-printed-df.md)). Values that
+  were transformed have the same df. The pipeline leaves out papers that speak of
+  log-transformed values; in manual mode, look for this yourself.
+- `regression` tests the statistic against coefficient / SE only if you say that the
+  paper calls it t, z or Wald, and p only if you declare it the ordinary p
+  ([ADR 0023](docs/adr/0023-a-regression-row-is-a-flag-only-as-declared.md)). A
+  likelihood-ratio χ² printed as "Wald", or robust standard errors that the paper
+  does not mention, can still give a flag.
+- `multiple-testing` and `roc-curve` flag values from methods they do not know (#82).
 - `chi-squared` flags a correct χ² that is survey-weighted, stratified, or
-  McNemar's on a table not stated to be paired, and a correct simulated p
-  beside a χ², when no test name is entered: a printed χ² is taken for a
-  chi-squared test of the table
+  McNemar's on a table not stated to be paired, when no test name is entered:
+  a printed χ² is taken for a chi-squared test of the table
   ([ADR 0017](docs/adr/0017-test-a-p-alone-only-by-its-named-test.md)).
 
 | Tier | Meaning |
@@ -136,7 +147,7 @@ never what a check computes.
 | `sd-range` | Can n values between the reported min and max have an SD this large? | §4.1.5 |
 | `independent-t` | Does a Student or Welch t-test reproduce the reported t and p? | §4.2.1 |
 | `paired-t` | Does a correlation in [-1, 1] make a paired t-test reproduce the reported t and p? | §4.2.2 |
-| `one-way-anova` | Does a classic or Welch one-way ANOVA from group summaries reproduce the reported F and p? | §4.2.3 |
+| `one-way-anova` | Does a classic, Welch or Brown-Forsythe one-way ANOVA from group summaries reproduce the reported F and p? | §4.2.3 |
 | `f-to-p` | Does the reported p follow from F and its degrees of freedom? | §4.2.4 |
 | `chi-squared` | Does any test printed as "chi-squared" (Pearson, Yates, likelihood ratio, N−1, Fisher, …) on the table of counts reproduce the reported χ² and p? | §4.2.5 |
 | `regression` | Do a coefficient, its SE, the t or z statistic and p agree (B or odds ratio)? | §4.2.6 |
@@ -216,25 +227,27 @@ dtacheck sd-range --sd 6.5 --minimum 10 --maximum 20 --n 20
 dtacheck sd-range --sd 5.130 --mean 11.0 --minimum 10 --maximum 20 --n 20
 dtacheck sd-or-se --mean 14.0 --spread 6.6 --labelled se --n 42 \
     --lower-bound 0 --upper-bound 72 --bounds stated
-dtacheck f-to-p --f 6.193 --df1 1 --df2 23 --p "= .021"
+dtacheck f-to-p --f 6.193 --df1 1 --df2 23 --p "= .021" --ordinary-p
 dtacheck independent-t --mean1 2060.10 --sd1 411.40 --n1 30 \
-    --mean2 2115.03 --sd2 457.96 --n2 30 --p "= .311"
+    --mean2 2115.03 --sd2 457.96 --n2 30 \
+    --t 0.49 --df 58 --p "= .311" --ordinary-p
 dtacheck paired-t --mean1 2060.10 --sd1 411.40 --mean2 2089.85 --sd2 724.97 \
-    --n 30 --p "= .604"
+    --n 30 --p "= .604" --test paired-t --ordinary-p
 dtacheck one-way-anova --group 1.52 2.5 20 --group 1.86 2.1 21 \
-    --group 1.33 0.94 19 --f 0.3716 --p "= .6913"
+    --group 1.33 0.94 19 --f 0.3716 --df1 2 --df2 57 --p "= .6913" --ordinary-p
 dtacheck chi-squared --row 9 57 --row 117 325 --p "= .02" --test chi-squared
 dtacheck regression --coefficient 0.52 --se 0.21 --statistic 2.48 \
-    --p "= .015" --df 96
+    --p "= .015" --df 96 --statistic-name t --ordinary-p
 dtacheck odds-ratio-ci --estimate 2.10 --lower 1.14 --upper 3.86 --wald
-dtacheck z-or-q --z 2.10 --p "= .036"
-dtacheck z-or-q --z 2.10 --p "= .018" --sidedness greater
-dtacheck z-or-q --q 6.00 --df 2 --p "= .050"
-dtacheck statistic-to-p --t 2.20 --df 28 --p "= .036"
-dtacheck statistic-to-p --chi2 7.81 --df 2 --p "= .020"
-dtacheck statistic-to-p --r .31 --df 48 --p "= .03"
+dtacheck z-or-q --z 2.10 --p "= .036" --ordinary-p
+dtacheck z-or-q --z 2.10 --p "= .018" --ordinary-p --sidedness greater
+dtacheck z-or-q --q 6.00 --df 2 --p "= .050" --ordinary-p
+dtacheck statistic-to-p --t 2.20 --df 28 --p "= .036" --ordinary-p
+dtacheck statistic-to-p --t 2.20 --df 28 --p "= .108"    # not declared: a note only
+dtacheck statistic-to-p --chi2 7.81 --df 2 --p "= .020" --ordinary-p
+dtacheck statistic-to-p --r .31 --df 48 --p "= .03" --ordinary-p
 dtacheck grim --mean 3.51 --n 30 --integer-data
-dtacheck grimmer --mean .90 --sd 1.87 --n 30 --integer-data
+dtacheck grimmer --mean .90 --sd 1.48 --n 30 --integer-data
 dtacheck grim-percentage --percentage 49.1% --n 160 --binary-data
 dtacheck grim-percentage --percentage 49.1% --max-n 161 --binary-data
 dtacheck grim-percentage --percentage 29.0% --count 45 --max-n 150 --denominators 155 300 --binary-data
@@ -404,7 +417,7 @@ assert r.tier is Tier.INFEASIBLE
 print(r.explanation)
 
 # A p as printed is read as the claim it makes: "= .021", "< .001", "n.s.".
-r = check_f_to_p(f=Reported("6.193"), df1=1, df2=23, p=ReportedP("= .021"))
+r = check_f_to_p(f=Reported("6.193"), df1=1, df2=23, p=ReportedP("= .021"), ordinary_p=True)
 print(r.tier)                      # Tier.FEASIBLE
 print(r.experimental)              # True: outside the thesis core
 print(r.evidence()["recomputed"])  # 0.02049 to 0.02051
@@ -567,11 +580,21 @@ carries a **note**, `one-sided-not-stated`: a reporting issue to check in
 the paper's methods, not a flag. A one-sided test against the data (p
 above .5) is tried only when you state one-sided. A note is carried
 whatever the tier, a flag included (docs/adr/0013); but this note and the two
-below need a test that is computed here, so `chi-squared` leaves them out when
-it tests nothing because no test is named. Notes are
+below need a p that is tested, so a p that is not declared the ordinary one, or
+whose test is not named in `chi-squared`, has none of them. Notes are
 shown under the explanation and in JSON as `notes`, a list of `code` and
 `text`. A χ² has no sign, so it takes only `two-sided` or `one-sided`;
 an F has one tail and takes none.
+`statistic-to-p`, `z-or-q`, `f-to-p` and `regression` compare a p with the statistic printed
+beside it. A correct paper may print an exact, corrected or adjusted p there, so
+p can be flagged only if you declare it the statistic's **ordinary p**
+(`--ordinary-p`): the one read from the statistic's own distribution
+([ADR 0021](docs/adr/0021-a-p-beside-its-statistic-needs-a-declaration.md)).
+Without the declaration p is not tested, and one note says what p
+fits: `fits-ordinary-p`; `fits-non-default-p`, only another method, which it
+names (Bonferroni for 2 to 20 tests; for an F also Greenhouse-Geisser); or
+`fits-no-computed-test`, none of them. The last is worth looking up, but no
+error by itself: an exact p, for one, cannot be recomputed from a statistic.
 A p printed as a threshold (`"< .05"`, `"<= .001"`, or `"= .000"`, read
 as below .0005) may hide a far smaller p (STALT, "Smaller Than A Lowest
 Threshold", Heathers 2025 §4.7.1). Every check that recomputes a p
@@ -602,14 +625,27 @@ tail: on statcheck's own output for 2,404 generated t, F, χ², r, Z and Q
 results, every result with the note is a statcheck decision error, and
 every statcheck decision error without it has a reading that fits or keeps
 the conclusion, or touches alpha (`tests/test_decision_error_statcheck.py`).
+`independent-t`, `paired-t` and `one-way-anova` recompute a t or F from the
+groups' means, SDs and sizes. A correct t or F beside those may come from another
+model, such as an ANCOVA or a post hoc test, which has other degrees of freedom. So
+enter the printed df (`--df`, or `--df1` and `--df2`): the t or F is tested only
+if it is n1 + n2 − 2, n − 1 (paired) or N − k (ANOVA). Welch's and
+Brown-Forsythe's df also count, if printed with decimals ("57.4") or if you enter
+the test the paper names (`--test welch`). With another df nothing is tested. The p
+is tested only if you declare it the ordinary one (`--ordinary-p`) and its test is known: by
+that df or, for a p printed without a t or F, by name (`--test`). If not, it has one of the
+three notes above. So without a df neither the t or F nor the p beside it is tested. Do not enter a t or F
+of log-transformed values
+([ADR 0022](docs/adr/0022-test-a-t-or-f-only-by-its-printed-df.md)).
 An independent-samples t-test is tried as Student and Welch, two-sided
-and one-sided, and flagged only if no variant reproduces the reported t
-and p together; the output lists every variant with its recomputed range.
+and one-sided. t and p are matched separately, since a paper may print Student's t
+beside Welch's p, and one is flagged only if no variant reproduces it; the output lists
+every variant with its recomputed range.
 A paired t-test is checked through the correlation between the two
 measurements that its t or p implies: flagged only if every reading
 (two- or one-sided) needs a correlation outside [-1, 1].
-A one-way ANOVA is tried as the classic (pooled-variance) and as Welch's
-ANOVA, and flagged only if neither reproduces the reported F and p. Above
+A one-way ANOVA is tried as the classic (pooled-variance), as Welch's and as
+Brown-Forsythe's (F*), and an F or p is flagged only if none reproduces it. Above
 12 groups the largest F is bounded, not found exactly, so the result
 carries the note `bound-not-exact`: an F that is too large may pass (a
 flag still holds). In a
@@ -623,19 +659,19 @@ exact test and its mid-p, each two- and one-sided; for a larger table also
 the trend and linear-by-linear χ² with scores 1 to k (unless you enter
 `chi-squared`, below), and Fisher's test. It
 is flagged only if none reproduces the reported χ² or p.
-A printed χ² says itself that it is a chi-squared test. A p printed without
-one may come from another test, such as an adjusted model, so it is tested only
-if you enter the test the paper names
-([ADR 0017](docs/adr/0017-test-a-p-alone-only-by-its-named-test.md)):
+A printed χ² says itself that it is a chi-squared test. A p may come from
+another test, such as an adjusted model, or be corrected for several tests, so it
+is tested only if you enter the test the paper names
+([ADR 0017](docs/adr/0017-test-a-p-alone-only-by-its-named-test.md), ADR 0021):
 `test` is `chi-squared` (an ordinary one, whichever version; Fisher's p is
 accepted too), `fisher`, or `other` (trend, McNemar, stratified,
 survey-weighted, a simulated p, …: not checked, and neither is its χ²).
 Left out, a p alone is NOT_CHECKABLE with the note `test-not-named`, and also
 `fits-no-computed-test` when no test computed gives it: worth looking up, not
-an error. The pipeline takes the name from the paper's words (ADR 0020). On a table larger than 2×2, a χ² that no test gives but a
+an error. A p beside a χ² then has one of the three notes above, and the χ² alone
+is tested. The pipeline takes the name from the paper's words (ADR 0020). On a table larger than 2×2, a χ² that no test gives but a
 trend test with other scores could is NOT_CHECKABLE with the note
-`may-be-trend`, unless you enter `chi-squared`. So is a χ² that fits with a p
-of 1 df, if a trend test with scores in the table's order could give both.
+`may-be-trend`, unless you enter `chi-squared`.
 The χ² and the p are matched separately, since software prints every test in
 one table and a paper may copy from two rows. For a larger table Fisher's
 test (which has no sides there) is exact, as R's `fisher.test`: every table
@@ -645,7 +681,7 @@ reproduces is set aside, never flagged, and the result carries the note
 `p-set-aside`. In a
 file, give the table as a list of rows:
 `table = [[9, 57], [117, 325]]`.
-A regression row is checked as statistic = coefficient / SE and p from
+A regression row is compared as statistic = coefficient / SE and p from
 the statistic (z and t, one- and two-sided; t uses the residual df if
 given, and otherwise any df, so p may lie anywhere from the z tail to the
 t(1) tail). The statistic is read as t or z and, unless printed
@@ -656,7 +692,15 @@ coefficient, SE, statistic and p may be left out, as long as something
 is left to compare: the statistic and p, or the coefficient and SE with
 either. The coefficient is read as B and as an odds ratio (with the SE
 of ln OR, or Stata's delta-method SE of the OR), so a table that mixes
-the two is never flagged for it. A CI is checked for symmetry around its
+the two is never flagged for it.
+Some programs print a likelihood-ratio χ² in the statistic column, which the row
+cannot give. So the statistic is tested against coefficient / SE only if you
+enter what the paper calls it, `--statistic-name` `t`, `z` or `wald`; leave it out
+for "statistic", "χ²" or anything else. Then a note says whether it
+fits: `fits-b-over-se`, or `fits-no-computed-test`, which is worth looking up but no error
+by itself. p needs `--ordinary-p`, as above
+([ADR 0023](docs/adr/0023-a-regression-row-is-a-flag-only-as-declared.md)).
+A CI is checked for symmetry around its
 estimate: on the log scale for an odds ratio (OR = √(lower × upper)), on
 the printed scale for B. Only a Wald CI is symmetric, so the CI check
 runs only when you declare it Wald (`--wald`, or `wald = true` in a
@@ -672,11 +716,14 @@ or `integer_data = true` in a file): never on age, BMI or lab values. Give
 default, 1, is a single item or a sum score). When n × items is large
 enough that every printed mean is possible, the result is NOT_CHECKABLE,
 not a pass.
-GRIMMER takes the mean and SD (n − 1 denominator) of integer data, with
+GRIMMER takes the mean and SD of integer data, with
 the same declaration and `items`. The mean must pass GRIM, and some whole
 sum of squares must give the SD: one with the parity of the sum, at
 least as large as n whole numbers with that sum can have, and, for n ≤ 4,
-one they actually reach. Every sum the mean allows is tried. When neither
+one they actually reach. Every sum the mean allows is tried. The SD may
+have the denominator n − 1 or n, and only an SD impossible with both is
+flagged; one that fits only with n (the default of Excel's STDEV.P and
+NumPy) gets the note `fits-population-sd`. When neither
 the mean nor the SD could have failed, the result is NOT_CHECKABLE; when
 only the SD could not, the output says only the mean was tested.
 GRIM on percentages reads a share of n participants as a whole count out
@@ -858,7 +905,13 @@ scale range the same way, and runs without one too. So do `sens-spec-ci`
 (the CI's method, level and unit of analysis; `pipeline/interval_rules.py`),
 `two-by-two` (where PPV and NPV come from, averages over readers or folds;
 `pipeline/comparison_rules.py`) and `chi-squared` (the test the paper names;
-`pipeline/named_test.py`), by ADR 0020. The corpus summary counts the papers that name a CI
+`pipeline/named_test.py`), by ADR 0020, and `statistic-to-p`, `z-or-q` and `f-to-p`
+(whether p is the ordinary one; `pipeline/ordinary_p.py`), by ADR 0021,
+`independent-t`, `paired-t` and `one-way-anova` (the test and its p;
+`pipeline/group_tests.py`), by ADR 0022, which do not run on a paper that speaks of
+log-transformed values, and `regression` (what the statistic is called, and whether p is
+the ordinary one; `pipeline/regression_rules.py`), by ADR 0023. The corpus summary counts
+the papers that name a CI
 method (`method_named`) and the test (`test_named`). Decimal commas
 and middle dots are read by field kind (a comma in a count separates
 thousands or is an input error). A field's occurrences agree if their
