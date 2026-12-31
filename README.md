@@ -64,9 +64,8 @@ fixed:
 - `statistic-to-p`, `z-or-q` and `f-to-p` flag a correct p that is exact,
   corrected or adjusted (#78); `independent-t`, `paired-t` and
   `one-way-anova` correct results of other models (#79); `regression` a
-  likelihood-ratio χ² (#80); `grimmer` an SD computed with denominator n
-  (#81); `multiple-testing` and `roc-curve` values from methods they do not
-  know (#82).
+  likelihood-ratio χ² (#80); `multiple-testing` and `roc-curve`
+  values from methods they do not know (#82).
 - `chi-squared` flags a correct χ² that is survey-weighted, stratified, or
   McNemar's on a table not stated to be paired, and a correct simulated p
   beside a χ², when no test name is entered: a printed χ² is taken for a
@@ -234,7 +233,7 @@ dtacheck statistic-to-p --t 2.20 --df 28 --p "= .036"
 dtacheck statistic-to-p --chi2 7.81 --df 2 --p "= .020"
 dtacheck statistic-to-p --r .31 --df 48 --p "= .03"
 dtacheck grim --mean 3.51 --n 30 --integer-data
-dtacheck grimmer --mean .90 --sd 1.87 --n 30 --integer-data
+dtacheck grimmer --mean .90 --sd 1.48 --n 30 --integer-data
 dtacheck grim-percentage --percentage 49.1% --n 160 --binary-data
 dtacheck grim-percentage --percentage 49.1% --max-n 161 --binary-data
 dtacheck grim-percentage --percentage 29.0% --count 45 --max-n 150 --denominators 155 300 --binary-data
@@ -672,11 +671,14 @@ or `integer_data = true` in a file): never on age, BMI or lab values. Give
 default, 1, is a single item or a sum score). When n × items is large
 enough that every printed mean is possible, the result is NOT_CHECKABLE,
 not a pass.
-GRIMMER takes the mean and SD (n − 1 denominator) of integer data, with
+GRIMMER takes the mean and SD of integer data, with
 the same declaration and `items`. The mean must pass GRIM, and some whole
 sum of squares must give the SD: one with the parity of the sum, at
 least as large as n whole numbers with that sum can have, and, for n ≤ 4,
-one they actually reach. Every sum the mean allows is tried. When neither
+one they actually reach. Every sum the mean allows is tried. The SD may
+have the denominator n − 1 or n, and only an SD impossible with both is
+flagged; one that fits only with n (the default of Excel's STDEV.P and
+NumPy) gets the note `fits-population-sd`. When neither
 the mean nor the SD could have failed, the result is NOT_CHECKABLE; when
 only the SD could not, the output says only the mean was tested.
 GRIM on percentages reads a share of n participants as a whole count out

@@ -105,7 +105,8 @@ versions give the same file; review the diff before committing.
   tiers in the module docstring, and assert it for every row. Any row
   where the two **legitimately** differ (a different rounding assumption)
   is listed in the test with the reason. An unexplained disagreement is a
-  bug in one of them: find out which before committing.
+  bug in one of them: find out which before committing. `grimmer` differs
+  on 17 rows because it also accepts an SD with the denominator n (issue #81).
 - Put rows **on both sides of every boundary** the tiers depend on, such
   as n = 10^decimals and n = 10^decimals − 1 for NOT_CHECKABLE. Random
   draws rarely land exactly on one.

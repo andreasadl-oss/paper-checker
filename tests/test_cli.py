@@ -1143,15 +1143,22 @@ def test_grim_help(capsys):
 
 # --- GRIMMER -----------------------------------------------------------------------------
 # Inputs from test_grimmer.py: the book's §4.6 mean .90 with n = 30 fits an SD
-# of 1.88 (sum of squares 127) but not 1.87 (the only whole sum of squares,
-# 126, is even and the sum, 27, odd).
+# of 1.88 (sum of squares 127) but not 1.48 (the only whole sums of squares,
+# 88 over n - 1 and 90 over n, are even and the sum, 27, odd). 1.87 fits only over n.
 def test_grimmer_from_flags_shows_nearest_sds(capsys):
-    code, out, _ = run(capsys, "grimmer", "--mean", ".90", "--sd", "1.87", "--n", "30", "--integer-data")
+    code, out, _ = run(capsys, "grimmer", "--mean", ".90", "--sd", "1.48", "--n", "30", "--integer-data")
     assert code == 1
     assert "grimmer [EXPERIMENTAL check]: INFEASIBLE" in out
-    assert "nearest_sd_below: sum 27, sum of squares 125: SD ≈ 1.8634" in out
-    assert "nearest_sd_above: sum 27, sum of squares 127: SD ≈ 1.8819" in out
+    assert "nearest_sd_below: sum 27, sum of squares 87: SD (n - 1) ≈ 1.4704" in out
+    assert "nearest_sd_above: sum 27, sum of squares 91: SD (n) ≈ 1.4911" in out
     assert "not evidence of misconduct" in out
+
+
+def test_grimmer_shows_the_note_on_a_population_sd(capsys):
+    code, out, _ = run(capsys, "grimmer", "--mean", ".90", "--sd", "1.87", "--n", "30", "--integer-data")
+    assert code == 0
+    assert "grimmer [EXPERIMENTAL check]: FEASIBLE" in out
+    assert "[fits-population-sd]" in out
 
 
 def test_grimmer_from_toml_json(capsys, tmp_path):
@@ -1164,7 +1171,7 @@ def test_grimmer_from_toml_json(capsys, tmp_path):
     [result] = json.loads(out)["results"]
     assert result["tier"] == "feasible"
     assert result["experimental"] is True
-    assert result["evidence"]["witnesses"] == ["sum 27, sum of squares 127: SD ≈ 1.8819"]
+    assert result["evidence"]["witnesses"] == ["sum 27, sum of squares 127: SD (n - 1) ≈ 1.8819"]
 
 
 def test_grimmer_without_declaration_is_not_checkable(capsys):
