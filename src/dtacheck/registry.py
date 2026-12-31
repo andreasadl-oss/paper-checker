@@ -756,7 +756,10 @@ _SPECS = (
         function="dtacheck.checks.grimmer:check_grimmer",
         inputs=(
             Input("mean", "reported", "reported mean, as printed", required=True, percent_allowed=False),
-            Input("sd", "reported", "reported SD (n - 1 denominator), as printed", required=True, percent_allowed=False),
+            Input(
+                "sd", "reported", "reported SD, as printed (denominator n - 1 or n: both are tried)",
+                required=True, percent_allowed=False,
+            ),
             Input("n", "count", "number of participants the mean and SD describe (at least 2)", required=True),
             Input(
                 "items", "count",

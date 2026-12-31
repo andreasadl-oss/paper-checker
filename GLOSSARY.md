@@ -94,7 +94,9 @@ decisions, see `README.md` and `docs/adr/`.
   `fits-from-rounded-inputs`: it fits at the sample's, but only from rounded
   sensitivity and specificity; `fits-if-swapped`: the table fits with PPV
   and NPV exchanged; `fits-balanced-accuracy`: the accuracy fits only as
-  balanced accuracy (ADR 0018); `averaged-not-tested` /
+  balanced accuracy (ADR 0018); `fits-population-sd`: the SD of integer
+  data fits only when computed with the denominator n, not the usual n − 1
+  (`grimmer`); `averaged-not-tested` /
   `pooled-or-averaged-unclear`: a sensitivity or specificity is not tested,
   because it is / may be an average (ADR 0019). `p-far-below-threshold`: a p printed as a
   threshold ("< .05") hides a recomputed p more than k orders of
