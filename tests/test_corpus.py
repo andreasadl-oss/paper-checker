@@ -6,7 +6,9 @@ have no leading zero) and the XML is
 hand-written (ADR 0010).
 """
 
+import http.client
 import json
+import ssl
 from datetime import datetime, timezone
 
 import pytest
@@ -141,6 +143,16 @@ def test_figure_hrefs_from_figures_and_table_images():
     assert figure_hrefs(ARTICLE) == ["fig1", "tab1.png"]
 
 
+# Europe PMC's XML names one image twice in its figure, as a JPEG and as a
+# small GIF: one image, the JPEG. The same name in another figure is another.
+def test_one_image_in_two_formats_is_fetched_once():
+    article = b"""<article xmlns:xlink="http://www.w3.org/1999/xlink"><body>
+    <fig><alternatives><graphic xlink:href="g1.gif"/><graphic xlink:href="g1.jpg"/></alternatives></fig>
+    <fig><graphic xlink:href="g2a.jpg"/><graphic xlink:href="g2b.jpg"/></fig>
+    <fig><graphic xlink:href="g1.png"/></fig></body></article>"""
+    assert figure_hrefs(article) == ["g1.jpg", "g2a.jpg", "g2b.jpg", "g1.png"]
+
+
 def listing(files):
     """PMC's open-data bucket: `files` (key -> body), listed two keys a page."""
     def answer(params):
@@ -179,6 +191,9 @@ def test_figure_urls_from_the_open_data_bucket():
         "fig1.tif": new + "fig1.jpg", "fig 4": new + "fig%204.jpg",
         "old": OPEN_DATA + "PMC1.9/old.jpg"}
     assert figure_urls(http, "PMC2", ["fig1"]) == {}
+    http = FakeHttp(listing({"PMC1.1/Fig1.JPG": b""}))  # upper and lower case
+    assert figure_urls(http, "PMC1", ["fig1", "Fig1.jpg"]) == dict.fromkeys(
+        ["fig1", "Fig1.jpg"], OPEN_DATA + "PMC1.1/Fig1.JPG")
 
 
 def test_download_writes_xml_and_figures(tmp_path):
@@ -227,6 +242,47 @@ def test_download_figures_missing_at_the_source(tmp_path):
     assert r.figures["fig1"] == "cached"
     [r] = download(FakeHttp(answers, fail={OPEN_DATA}), ["PMC1"], tmp_path / "b", figures=True)
     assert r.xml == "downloaded" and set(r.figures.values()) == {"failed"} and len(r.errors) == 1
+
+
+# Two images that differ only in their extension: one that failed is not taken
+# as done because the other is there, and neither overwrites the other.
+def test_download_images_that_differ_in_extension(tmp_path):
+    article = ARTICLE.replace(b'"fig1"', b'"tab1.jpg"')
+    answers = {fulltext_url("PMC1"): article} | listing({"PMC1.1/tab1.jpg": b"JPEG", "PMC1.1/tab1.png": b"PNG"})
+    [r] = download(FakeHttp(answers, fail={figure_url("PMC1", "tab1.png")}), ["PMC1"], tmp_path, figures=True)
+    assert r.figures == {"tab1.jpg": "downloaded", "tab1.png": "failed"}
+    [r] = download(FakeHttp(answers), ["PMC1"], tmp_path, figures=True)
+    assert r.figures == {"tab1.jpg": "cached", "tab1.png": "downloaded"}
+    folder = tmp_path / "PMC1" / "figures"
+    assert {f.name: f.read_bytes() for f in folder.iterdir()} == {"tab1.jpg": b"JPEG", "tab1.png": b"PNG"}
+
+
+# An image is never taken from another figure: not at the source (g1.png is
+# missing, g1.jpg is another figure's), nor on disk (g1.png is there, g1 is not).
+def test_download_never_takes_another_figures_image(tmp_path):
+    def article(*hrefs):
+        figs = "".join(f'<fig><graphic xlink:href="{h}"/></fig>' for h in hrefs)
+        return f'<article xmlns:xlink="http://www.w3.org/1999/xlink"><body>{figs}</body></article>'.encode()
+
+    answers = {fulltext_url("PMC1"): article("g1.jpg", "g1.png")} | listing({"PMC1.1/g1.jpg": b"1"})
+    [r] = download(FakeHttp(answers), ["PMC1"], tmp_path, figures=True)
+    assert r.figures == {"g1.jpg": "downloaded", "g1.png": "failed"}
+    answers = {fulltext_url("PMC2"): article("g1", "g1.png")} | listing({"PMC2.1/g1.jpg": b"1", "PMC2.1/g1.png": b"2"})
+    [r] = download(FakeHttp(answers, fail={figure_url("PMC2", "g1.jpg")}), ["PMC2"], tmp_path, figures=True)
+    assert r.figures == {"g1": "failed", "g1.png": "downloaded"}
+    [r] = download(FakeHttp(answers), ["PMC2"], tmp_path, figures=True)
+    assert r.figures == {"g1": "downloaded", "g1.png": "cached"}
+
+
+# Two versions of an article may use one name for different images: the XML's
+# own version goes first, if the XML states it, else the newest.
+@pytest.mark.parametrize("stated, image", [("PMC1.1", b"v1"), ("PMC1.3", b"v2"), (None, b"v2")])
+def test_download_takes_the_images_of_the_xmls_version(tmp_path, stated, image):
+    article = ARTICLE.replace(b"<body>", b'<front><article-id pub-id-type="pmcid-ver">%s</article-id></front><body>'
+                              % stated.encode()) if stated else ARTICLE
+    answers = {fulltext_url("PMC1"): article} | listing({"PMC1.1/fig1.jpg": b"v1", "PMC1.2/fig1.jpg": b"v2"})
+    download(FakeHttp(answers), ["PMC1"], tmp_path, figures=True)
+    assert (tmp_path / "PMC1" / "figures" / "fig1.jpg").read_bytes() == image
 
 
 # Figures are opt-in: nothing in the pipeline reads an image (#57).
@@ -314,6 +370,22 @@ def test_polite_http_honours_retry_after(monkeypatch):
     monkeypatch.setattr("urllib.request.urlopen", urlopen)
     assert http.get("https://example.invalid/a") == b"ok"
     assert slept == [7.0]
+
+
+# A connection cut in mid-body is retried, then reported like any failure: it
+# must not stop the run.
+@pytest.mark.parametrize("error", [http.client.IncompleteRead(b"abc", 97), ssl.SSLEOFError(8, "EOF")])
+def test_polite_http_retries_a_cut_connection(monkeypatch, error):
+    class Cut:
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def read(self): raise error
+
+    calls = []
+    monkeypatch.setattr("urllib.request.urlopen", lambda *a, **k: calls.append(1) or Cut())
+    with pytest.raises(HttpError):
+        PoliteHttp(retries=2, sleep=lambda s: None).get("https://example.org/x")
+    assert len(calls) == 3
 
 
 # --- Command line ----------------------------------------------------------------------
