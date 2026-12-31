@@ -3,9 +3,10 @@
 Which printed values go into which check input is decided here, in code,
 never by the LLM (ADR 0002). The unit is a comparison (GLOSSARY.md): each
 comparison gets one `two-by-two` call, and one `sens-spec-ci` call per
-metric (sensitivity, specificity) with a CI limit extracted. Rules (ADR 0020 to 0022)
-add what these, and the test checks, take declared: interval_rules.py,
-comparison_rules.py, named_test.py, ordinary_p.py, group_tests.py. Such a call is made without what a rule
+metric (sensitivity, specificity) with a CI limit extracted. Rules (ADR 0020 to 0023)
+add what these, the test checks and `regression` take declared: interval_rules.py,
+comparison_rules.py, named_test.py, ordinary_p.py, group_tests.py, regression_rules.py.
+Such a call is made without what a rule
 does not declare (`Call.withheld`). Each summary
 (a Table 1 row, #67) gets one `summary-order` call if any of its minimum,
 q1, median, q3 or maximum is extracted (one alone is called: the check
@@ -141,6 +142,7 @@ from dtacheck.pipeline.interval_rules import ci_level, ci_method
 from dtacheck.pipeline.named_test import named_test
 from dtacheck.pipeline.occurrences import field_kind, scale_beside, scale_covers, scale_places, stated_percent, where
 from dtacheck.pipeline.ordinary_p import ordinary_p
+from dtacheck.pipeline.regression_rules import row_ordinary_p, statistic_name
 from dtacheck.pipeline.read import agree, decided, most_precise, read, scale_contradicted
 from dtacheck.pipeline.rules import Declaration, Declared, Facts, NotDeclared, n_percent, stopped
 from dtacheck.pipeline.summary_rules import mean_items, order_limits, own_n, spread_items, spread_limits
@@ -174,7 +176,7 @@ CHECKS = ("two-by-two", "sens-spec-ci", "cutoff-table", "summary-order", "sd-ran
 DECLARATION_SOURCE: Mapping[str, str] = {
     **{check: "none" for check in CHECKS}, "grim-percentage": "rule", "sd-or-se": "rule", "grim": "rule", "grimmer": "rule",
     **dict.fromkeys(("two-by-two", "summary-order", "sens-spec-ci", "chi-squared", "f-to-p", "z-or-q", "statistic-to-p",
-                     "independent-t", "paired-t", "one-way-anova"), "none or rule")}
+                     "independent-t", "paired-t", "one-way-anova", "regression"), "none or rule")}
 
 _SIZES = ("n_pos", "n_neg", "n_total")
 _CELLS = ("tp", "fp", "fn", "tn")
@@ -389,7 +391,8 @@ def _units(c: Item, facts: Facts, summaries: Mapping[str, Summary[Verified]]) ->
         if not any(f in present for f in _REGRESSION_TESTED):
             return []
         inputs = {f: f for f in _REGRESSION}
-        return [_Unit("regression", None, inputs, {f: occ for f, occ in present.items() if f in inputs})]
+        return [_Unit("regression", None, inputs, {f: occ for f, occ in present.items() if f in inputs},
+                      optional=(_on(statistic_name, c, facts.paper), _on(row_ordinary_p, c, facts.paper)))]
 
     def unit(check: str, metric: str | None, inputs: dict[str, str], **kw: object) -> _Unit:
         return _Unit(check, metric, inputs, {f: occ for f, occ in present.items() if f in inputs and occ}, **kw)  # type: ignore[arg-type]

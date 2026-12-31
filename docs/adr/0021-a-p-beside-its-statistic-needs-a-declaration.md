@@ -40,8 +40,8 @@ only if it is declared the **ordinary p** of its statistic (`ordinary_p`).
 - **A rank test's Z, and Cochran's Q for related proportions,** also need a word such
   as "asymptotic". The heterogeneity Q of a meta-analysis does not.
 - **Welch's test named: not declared,** for a t or an F. Its df may be printed rounded, and
-  then a correct p can miss. This was not part of the user's decision; it is the
-  reading that flags less.
+  then a correct p can miss. The p is still compared, and a note says what fits. The
+  user left this choice open; it is the reading that flags less.
 
 ## The price
 

@@ -23,9 +23,9 @@ paper's verified record, read once for all its units (`Facts`), and `values`
 the value the call uses for each of the item's fields, as read (one variant
 of a variant group at a time). A new rule is a function, named on its unit in
 mapper.py: here for frequency rows, in summary_rules.py for summaries, in
-interval_rules.py and comparison_rules.py for comparisons and in named_test.py and
-ordinary_p.py for a test's p (ADR 0020, 0021), and in group_tests.py for a t or F beside
-its groups (ADR 0022).
+interval_rules.py and comparison_rules.py for comparisons, in named_test.py and
+ordinary_p.py for a test's p (ADR 0020, 0021), in group_tests.py for a t or F beside its
+groups (ADR 0022) and in regression_rules.py for regression rows (ADR 0023).
 
 **`n-percent`** (rule 1: `binary_data` for `grim-percentage`). A frequency
 row's percentage is a count over a number of participants when:
@@ -87,10 +87,10 @@ Blocker = Literal[
     "not-stated", "no-pattern", "several-limits", "observed-range", "one-group", "not-eligibility", "per-item",
     "other-scale", "not-named", "limits-differ", "one-limit", "no-sd-label",
     "n-not-in-row", "not-whole", "raters", "items-differ",
-    # The rules on comparisons and tests (interval_rules.py, comparison_rules.py,
-    # named_test.py, ordinary_p.py, group_tests.py):
+    # The rules on comparisons, tests and regression rows (interval_rules.py,
+    # comparison_rules.py, named_test.py, ordinary_p.py, group_tests.py, regression_rules.py):
     "stated-elsewhere", "methods-differ", "other-level", "clustered", "averaged", "p-changed", "may-be-exact", "log-transformed",
-    "prevalence-stated", "several-prevalences",
+    "prevalence-stated", "several-prevalences", "not-b-over-se",
 ]
 # What can stop a rule: rules 1 and 2 in the order tested, then the rules on
 # summaries, on comparisons and on tests.
@@ -135,6 +135,7 @@ _BLOCKERS: Mapping[Blocker, str] = {
     "p-changed": "the p may be corrected, adjusted, weighted, simulated, exact, or a test for trend",
     "may-be-exact": "the p of such a test is often exact, and the paper does not say that it is asymptotic",
     "log-transformed": "the paper speaks of log values, and a t or F of those is not that of the means and SDs",
+    "not-b-over-se": "the statistic may not be the coefficient over the printed SE (likelihood ratio, penalised, bootstrapped, standardised)",
 }
 BLOCKERS: tuple[Blocker, ...] = tuple(_BLOCKERS)
 

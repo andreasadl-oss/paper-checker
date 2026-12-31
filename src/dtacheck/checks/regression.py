@@ -31,6 +31,23 @@ is sometimes tested with F(1, df) = t². Each t² variant is named with
 Trying t² costs power: a wrong statistic can happen to match some
 reading squared.
 
+**What may be a flag** (issue #80, ADR 0023). Some programs print a
+likelihood-ratio χ² (Firth's logistic regression among them) in the
+statistic column, and its p beside it. It is not (B / SE)², and cannot be
+recomputed from the row. So each value is tested only if declared, and else
+compared, with a note that says what it fits:
+
+- the statistic against B / SE, if `statistic_name` says that the paper calls
+  it t, z or Wald. Else: `fits-b-over-se`, or `fits-no-computed-test`. The name
+  does not narrow the readings: t² is tried for each.
+- p, if it is declared the ordinary p (`ordinary_p`, `dtacheck.ordinary_p`).
+  Else: `fits-ordinary-p`, `fits-non-default-p` (Bonferroni) or
+  `fits-no-computed-test`.
+
+Both declared, one reading must give both. Otherwise p may follow from the
+printed statistic alone or from the coefficient and SE alone; but beside a named
+statistic that fits, an undeclared p is compared under the readings that fit it.
+
 **p.** p is the tail of the statistic: z (normal) and t, each two-sided
 (2 tail(|t|)) and one-sided in the data's direction (tail(|t|)), unless
 an entered sidedness says otherwise (`dtacheck.sidedness`): `one-sided`
@@ -74,7 +91,7 @@ This module is pure: no I/O, no LLM.
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from fractions import Fraction
 from typing import Callable
 
@@ -83,17 +100,19 @@ from scipy.stats import t as t_distribution
 
 from dtacheck.checks._t_tests import Unsigned
 from dtacheck.errors import InputError, whole_number
+from dtacheck.ordinary_p import FITS_NO_COMPUTED_TEST, RESTS_ON_ORDINARY_P, bonferroni, undeclared
 from dtacheck.recompute import (
-    ALPHA, STALT_K, Method, PSettings, Range, Reading, RecomputationResult, compare_joint,
+    ALPHA, STALT_K, Comparison, Method, PSettings, Range, Reading, RecomputationResult, compare_joint,
 )
-from dtacheck.registry import REGISTRY
+from dtacheck.registry import REGISTRY, STATISTIC_NAMES
 from dtacheck.reported import ANY_ROUNDING, Interval, Printed, Reported, ReportedP
-from dtacheck.result import Tier
+from dtacheck.result import Note, Tier
 from dtacheck.sidedness import notes_opposite_direction, SF, Tail, check_sidedness, either_sign, narrowed, one_sided_note, p_range, tails
 
-__all__ = ["RegressionResult", "check_regression"]
+__all__ = ["FITS_B_OVER_SE", "RegressionResult", "check_regression"]
 
 NAME = "regression"
+FITS_B_OVER_SE = "fits-b-over-se"
 READ_B = "coefficient = B"
 READ_OR = "coefficient = OR (SE of ln OR)"
 READ_DELTA = "coefficient = OR (delta-method SE)"
@@ -278,6 +297,29 @@ def _not_percent(name: str, r: Reported | None) -> None:
         raise InputError(f"{name} is not a percent (got {r.text!r})")
 
 
+def _unnamed(printed: str, matched: tuple[str, ...]) -> Note:
+    """The note on a statistic that is not named: whether it fits B / SE."""
+    if matched:
+        return Note(FITS_B_OVER_SE, f"the reported statistic {printed!r} fits the coefficient and SE ({', '.join(matched)}). "
+                    "It was not named t, z or Wald, so this is no pass")
+    return Note(FITS_NO_COMPUTED_TEST, f"the coefficient and SE do not give the reported statistic {printed!r}. That is no error "
+                "by itself (it may be a likelihood-ratio χ²), but it is worth looking up what the paper calls it")
+
+
+def _together(comparisons: list[Comparison]) -> Comparison:
+    """The evidence of what is tested and what is not, in the order given."""
+    first = comparisons[0]
+
+    def joined(field: str) -> str:
+        return "; ".join(getattr(c, field) for c in comparisons)
+
+    return replace(
+        first, reported=joined("reported"), reported_interval=joined("reported_interval"), recomputed=joined("recomputed"),
+        methods_tried=tuple(m for c in comparisons for m in c.methods_tried),
+        matched=tuple(m for c in comparisons for m in c.matched),
+    )
+
+
 @notes_opposite_direction
 def check_regression(
     *,
@@ -287,6 +329,8 @@ def check_regression(
     p: ReportedP | None = None,
     df: int | None = None,
     sidedness: str | None = None,
+    statistic_name: str | None = None,
+    ordinary_p: bool = False,
     stalt_k: int = STALT_K, alpha: Fraction | float | str = ALPHA,
 ) -> RegressionResult:
     """Do a regression row's `coefficient`, `se`, test `statistic` (t or z)
@@ -302,11 +346,19 @@ def check_regression(
     that fits only one-sided carries the note `one-sided-not-stated`. Every
     printed value is read as the interval it could have been rounded from. A statistic printed negative must fit a
     reading that is negative there; one printed without a sign is compared
-    as |t|. INFEASIBLE only if no variant fits
-    every reported value under any accepted rounding; UNUSUAL_ROUNDING if
+    as |t|.
+
+    `statistic_name` is what the paper calls the statistic ("t", "z" or
+    "wald"); without it the statistic is not tested against the coefficient
+    and SE. `ordinary_p` declares p to be the statistic's ordinary p; without
+    it p is not tested. A value that is not tested has a note that says what
+    it fits.
+
+    INFEASIBLE only if no variant fits
+    every tested value under any accepted rounding; UNUSUAL_ROUNDING if
     one fits only when a value was truncated or rounded twice; NOT_CHECKABLE
-    unless the statistic and p, or the coefficient and SE with the statistic or
-    p, are given. A negative SE, a percent value or a df below 1 is an input
+    if none is tested: neither is declared, or not enough is given (the
+    statistic and p, or the coefficient and SE with the statistic or p). A negative SE, a percent value or a df below 1 is an input
     error.
 
     Implements Heathers (2025) §4.2.6, Checking regression statistics.
@@ -315,6 +367,8 @@ def check_regression(
     settings = PSettings.checked(stalt_k, alpha)
     p = settings.read(p)
     sidedness = check_sidedness(sidedness)
+    if statistic_name is not None and statistic_name not in STATISTIC_NAMES:
+        raise InputError(f"statistic_name must be one of {', '.join(STATISTIC_NAMES)} (got {statistic_name!r})")
     for name, value in (("coefficient", coefficient), ("se", se), ("statistic", statistic)):
         _not_percent(name, value)
     if se is not None and se.is_negative:
@@ -335,86 +389,131 @@ def check_regression(
             ),
         )
 
-    unsigned = None if statistic is None else statistic.unsigned()
+    # One way only: a statistic printed negative keeps its sign.
     claims: dict[str, Printed] = {}
-    if unsigned is not None and statistic is not None:
-        # One way only: a statistic printed negative keeps its sign.
-        claims["statistic"] = statistic if statistic.is_negative else Unsigned(statistic.text, unsigned)
+    if statistic is not None and has_ratio:
+        claims["statistic"] = statistic if statistic.is_negative else Unsigned(statistic.text, statistic.unsigned())
     if p is not None:
         claims["p"] = p
 
-    readings: dict[str, Method] = {}
-    if has_ratio and coefficient is not None and se is not None:
+    signed: dict[str, Method] = {}
+    abs_ratio: dict[str, Method] = {}
+    if has_ratio:
+        assert coefficient is not None and se is not None
         or_possible = coefficient.conventional().hi > 0 and not coefficient.is_negative
-        readings = {
-            name: _ratio_method(term, coefficient, se)
-            for name, term in _READINGS.items()
-            if name == READ_B or or_possible
-        }
+        for reading, term in _READINGS.items():
+            if reading == READ_B or or_possible:
+                abs_ratio[reading] = _ratio_method(term, coefficient, se)
+                signed[reading] = _signed_ratio_method(_SIGNED_READINGS[reading], coefficient, se)
     # With df unknown, p at a given t lies between the z tail (df -> infinity)
     # and the t(1) tail: the t tail is monotone in df.
     t_name = DF_NOT_GIVEN if df is None else f"t({df})"
     t_sfs: list[SF] = [_z_tail, _t_tail(1)] if df is None else [_t_tail(df)]
-    tails_of: dict[str, tuple[list[SF], Tail]] = {}
     z_sfs: list[SF] = [_z_tail]
-    for name, sfs in (("z", z_sfs), (t_name, t_sfs)):
-        for tail in tails(sidedness):
-            tails_of[f"{name} {tail.value}"] = (sfs, tail)
     tail_of: dict[str, Tail] = {}
+
+    def p_methods(label: str, source: _Pieces) -> dict[str, Method]:
+        """p from the t values of `source`, from z and t under each tail."""
+        methods = {}
+        for dist, sfs in (("z", z_sfs), (t_name, t_sfs)):
+            for tail in tails(sidedness):
+                name = _joined(label, f"{dist} {tail.value}")
+                methods[name] = _p_method(source, tail, sfs)
+                tail_of[name] = tail
+        return methods
 
     # A statistic printed without a minus sign may be t² (SPSS's Wald χ², an F(1, df)).
     forms = [_AS_T] + ([_AS_SQUARE] if statistic is not None and not statistic.is_negative else [])
-    variants: dict[str, dict[str, Method]] = {}
-    if readings:
-        for reading, ratio in readings.items():
-            assert coefficient is not None and se is not None
-            signed = _signed_ratio_method(_SIGNED_READINGS[reading], coefficient, se)
-            for form in forms if unsigned is not None else [_AS_T]:
-                methods: dict[str, Method] = {}
-                if statistic is not None and statistic.is_negative:
-                    methods["statistic"] = signed
-                elif unsigned is not None:
-                    methods["statistic"] = _statistic_method(ratio, form)
-                if p is None:
-                    variants[_joined(reading, form.name)] = methods
-                    continue
-                source = _signed_from_ratio(signed, statistic, form)
-                for dist, (sfs, tail) in tails_of.items():
-                    name = _joined(reading, form.name, dist)
-                    variants[name] = {**methods, "p": _p_method(source, tail, sfs)}
-                    tail_of[name] = tail
-    else:
+    of_statistic: dict[str, Method] = {}  # the statistic, by reading of the coefficient and the statistic
+    p_of: dict[str, dict[str, Method]] = {}  # and under each, p from the t values both allow
+    if "statistic" in claims:
         assert statistic is not None
-        claims.pop("statistic")
+        for reading in signed:
+            for form in forms:
+                name = _joined(reading, form.name)
+                of_statistic[name] = signed[reading] if statistic.is_negative else _statistic_method(abs_ratio[reading], form)
+                p_of[name] = p_methods(name, _signed_from_ratio(signed[reading], statistic, form))
+    # p from the printed statistic alone, and from the coefficient and SE alone.
+    p_alone: dict[str, Method] = {}
+    if statistic is not None:
         for form in forms:
-            for dist, (sfs, tail) in tails_of.items():
-                name = _joined(form.name, dist)
-                variants[name] = {"p": _p_method(_signed_from_statistic(statistic, form), tail, sfs)}
-                tail_of[name] = tail
-    comparison = compare_joint(claims, variants)
+            p_alone |= p_methods(form.name, _signed_from_statistic(statistic, form))
+    for reading in signed:
+        p_alone |= p_methods(reading, _signed_from_ratio(signed[reading], None, _AS_T))
 
-    tested = (("coefficient", "se") if readings else ()) + (("statistic",) if statistic is not None else ())
+    named = statistic_name is not None
+    notes: tuple[Note, ...] = ()
+    explanation = ""
+    untested: list[Comparison] = []
+    tested_claims: dict[str, Printed] = {}
+    variants: dict[str, dict[str, Method]] = {}
+    ordinary = p_alone  # what an ordinary p may be, for what else p fits
+    by_statistic = None
+    if "statistic" in claims:
+        by_statistic = compare_joint({"statistic": claims["statistic"]}, {n: {"statistic": m} for n, m in of_statistic.items()})
+        if named:
+            tested_claims["statistic"] = claims["statistic"]
+            variants = {n: {"statistic": m} for n, m in of_statistic.items()}
+            if by_statistic.matched:
+                ordinary = {n: m for name in by_statistic.matched for n, m in p_of[name].items()}
+        else:
+            untested.append(by_statistic)
+            notes += (_unnamed(claims["statistic"].text, by_statistic.matched),)
+            explanation += (" The statistic was not tested against the coefficient and SE: it was not entered as a t, z or Wald "
+                            "statistic (statistic_name), and a correct one may be a likelihood-ratio χ².")
+    ordinary = dict(sorted(ordinary.items(), key=lambda m: tail_of[m[0]] is not Tail.TWO_SIDED))  # as `bonferroni` takes them
     if p is not None:
+        if ordinary_p:
+            tested_claims["p"] = p
+            variants = (
+                {n: {"statistic": of_statistic[name], "p": m} for name in of_statistic for n, m in p_of[name].items()}
+                if "statistic" in tested_claims else {n: {"p": m} for n, m in p_alone.items()}
+            )
+        else:
+            by_p = compare_joint({"p": p}, {n: {"p": m} for n, m in ordinary.items()})
+            corrected = () if by_p.matched else tuple(
+                replace(m, recomputed=f"p: {m.recomputed}") for m in bonferroni(p, ordinary))
+            others = tuple(m.method for m in corrected)
+            untested.append(replace(by_p, methods_tried=by_p.methods_tried + corrected, matched=by_p.matched + others))
+            notes += (undeclared(p, by_p.matched, others),)
+            explanation += (" The p was not tested: it was not entered as the ordinary p of the statistic (ordinary_p), and a "
+                            "correct p may be corrected, adjusted or from another test.")
+    if not variants:
+        shown = _together(untested)
+        return RegressionResult(
+            tier=Tier.NOT_CHECKABLE, experimental=experimental, notes=notes,
+            explanation=f"Recomputed over all variants: {shown.recomputed}; the paper reports {shown.reported}, which claims "
+                        f"{shown.reported_interval}.{explanation}",
+            **shown.evidence(),
+        )
+    comparison = compare_joint(tested_claims, variants)
+    p_tested = "p" in tested_claims
+
+    tested = (("coefficient", "se") if has_ratio else ()) + (("statistic",) if named and has_ratio and statistic is not None else ())
+    if p_tested:
+        if statistic is not None and "statistic" not in tested:
+            tested += ("statistic",)
         tested += ("p",) + (("df",) if df is not None else ())
     names = ", ".join(m.method for m in comparison.methods_tried)
     source_text = (
-        "the coefficient and SE" + (" (p from the t they and the reported statistic both allow)" if unsigned is not None and p is not None else "")
-        if readings
-        else "the reported statistic"
+        "the reported statistic" if not has_ratio
+        else "the coefficient and SE" if statistic is None or not p_tested
+        else "the coefficient and SE (p from the t they and the reported statistic both allow)" if named
+        else "the reported statistic, or the coefficient and SE"
     )
     stated = (
         f"Recomputed from {source_text}, over all variants: {comparison.recomputed}; "
         f"the paper reports {comparison.reported}, which claims {comparison.reported_interval}"
         + (
             ""
-            if not readings or statistic is None
+            if "statistic" not in tested_claims or statistic is None
             else " (statistic compared with its sign)"
             if statistic.is_negative
             else " (statistic compared without its sign)"
         )
     )
-    what = " and ".join(claims)
-    explanation = {
+    what = " and ".join(tested_claims)
+    outcome = {
         Tier.FEASIBLE: f"{stated}. Reproduced by: {', '.join(comparison.matched)}.",
         Tier.UNUSUAL_ROUNDING: (
             f"{stated}. Reproduced only if a value was {comparison.how_rounded}, "
@@ -425,17 +524,27 @@ def check_regression(
             f"under {ANY_ROUNDING}."
         ),
     }[comparison.tier]
-    if not readings and (coefficient is not None or se is not None):
+    if comparison.tier is Tier.INFEASIBLE:
+        if "statistic" in tested_claims:
+            outcome += f" This rests on the statistic being named {statistic_name}: check that the paper calls it that."
+        if p_tested and p is not None and (by_statistic is None or not named or by_statistic.matched):
+            fits = ", ".join(m.method for m in bonferroni(p, ordinary))
+            outcome += f" {RESTS_ON_ORDINARY_P}" + (f" The p would fit as: {fits}." if fits else "")
+    explanation = outcome + explanation
+    if not has_ratio and (coefficient is not None or se is not None):
         given = "coefficient" if coefficient is not None else "SE"
         missing = "its SE" if coefficient is not None else "its coefficient"
         explanation += f" The {given} was given without {missing}, so it is not tested."
-    gap, p_notes = settings.notes(p, comparison.readings())
+    gap = ""
+    if p_tested:
+        gap, p_notes = settings.notes(p, comparison.readings())
+        notes += one_sided_note(sidedness, comparison.methods_tried, tail_of) + p_notes
     return RegressionResult(
         tier=comparison.tier,
         inputs_tested=tested,
         experimental=experimental,
         explanation=explanation,
-        notes=one_sided_note(sidedness, comparison.methods_tried, tail_of) + p_notes,
+        notes=notes,
         threshold_gap=gap,
-        **comparison.evidence(),
+        **_together([comparison, *untested]).evidence(),
     )

@@ -63,7 +63,7 @@ _LOG = re.compile(
 # Said not to be done: only right beside the word. In "data were not normally
 # distributed and were log-transformed" the "not" is of something else.
 _NOT_BEFORE = re.compile(r"(?i)\b(?:no|not|never|without)(?: (?:be|been|any|further|a|apply|use))*\s*$")
-_NOT_AFTER = re.compile(r"(?i)^(?:mic)?[- ]?transformations? (?:was|were) not\b")
+_NOT_AFTER = re.compile(r"(?i)^(?:ic)?[- ]?transformations? (?:was|were) not\b")
 
 
 def _named(words: str, statistic: str) -> set[str]:

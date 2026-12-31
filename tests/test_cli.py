@@ -873,6 +873,7 @@ def test_regression_from_flags(capsys):
     code, out, _ = run(
         capsys, "regression", "--coefficient", "0.52", "--se", "0.21",
         "--statistic", "-3.48", "--p", "= .015", "--df", "96",
+        "--statistic-name", "t", "--ordinary-p",
     )
     assert code == 1
     assert "regression [EXPERIMENTAL check]: INFEASIBLE" in out
@@ -884,6 +885,7 @@ def test_regression_from_toml_json(capsys, tmp_path):
     toml = (
         '[[check]]\nlabel = "Table 3, age"\nkind = "regression"\n'
         'coefficient = "2.10"\nse = "0.31"\nstatistic = "2.39"\np = "= .017"\n'
+        'statistic_name = "z"\nordinary_p = true\n'
     )
     code, out, _ = run(capsys, "run", "--json", write(tmp_path, toml))
     assert code == 0
@@ -892,12 +894,18 @@ def test_regression_from_toml_json(capsys, tmp_path):
     assert result["evidence"]["matched"][0] == "coefficient = OR (SE of ln OR), z two-sided"
 
 
+def test_regression_undeclared_is_noted_not_flagged(capsys):
+    code, out, _ = run(capsys, "regression", "--coefficient", "0.52", "--se", "0.21", "--statistic", "3.48", "--p", "= .015")
+    assert code == 0
+    assert "NOT_CHECKABLE" in out and "[fits-no-computed-test]" in out and "[fits-ordinary-p]" in out
+
+
 def test_regression_help(capsys):
     code, out, _ = run(capsys, "regression", "--help")
     assert code == 0
     flat = " ".join(out.split())
     assert "§4.2.6" in flat and "EXPERIMENTAL" in flat
-    assert "Optional inputs: coefficient, se, statistic, p, df, sidedness" in flat
+    assert "Optional inputs: coefficient, se, statistic, p, df, sidedness, statistic_name, ordinary_p" in flat
     assert "greater: B > 0, or OR > 1" in flat
     assert "--percent" not in flat
 

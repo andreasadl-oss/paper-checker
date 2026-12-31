@@ -475,7 +475,8 @@ pointing into `tests/fixtures/jats/regression.xml` (invented; the book's
   itself (the coefficient as B or an odds ratio, with the SE of ln OR or
   the delta-method SE; the statistic as |t| or t², so a Wald χ² or an
   F(1, df) is fine; p from z or t). So the statistic is one field,
-  `statistic`, whatever it is called where printed, and no "kind of
+  `statistic`, whatever it is called where printed (the rule `statistic-name`
+  reads that from the paper, #80), and no "kind of
   statistic" or "kind of coefficient" is judged in extraction. On a
   hypothesis test, the statistic sits in the field of what it is printed
   as, and that field decides the checks: a regression row's t with its
@@ -505,7 +506,9 @@ pointing into `tests/fixtures/jats/regression.xml` (invented; the book's
   `calls`), and in the inventory as `regression`. An extraction failure
   counts for a check only if it is in the list the check's unit lives in
   (a regression row's `p` for `regression`, a test's for the test
-  checks). Declaration source *none*.
+  checks). Declaration source *none or rule*: `statistic_name`, from the words
+  before the statistic or its column header, and `ordinary_p` (ADR 0023,
+  `pipeline/regression_rules.py`).
 
 ### Frequency tables and rows (#49)
 

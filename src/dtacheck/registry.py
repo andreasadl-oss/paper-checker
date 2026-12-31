@@ -213,6 +213,8 @@ _FROM_SAMPLE = Input(
     "they do not narrow the tables",
 )
 
+# What `regression` takes as the name of its statistic.
+STATISTIC_NAMES = ("t", "z", "wald")
 # What `chi-squared` takes as the test a paper names; "other" is any it does not compute.
 CHI_SQUARED_TESTS = ("chi-squared", "fisher", "other")
 # What `independent-t`, `paired-t` and `one-way-anova` take as the test a paper names.
@@ -669,8 +671,19 @@ _SPECS = (
                 "the sign of the coefficient (greater: B > 0, or OR > 1); without a coefficient and SE, "
                 "the sign of a statistic printed negative (one printed without a sign leaves it open)"
             ),
+            Input(
+                "statistic_name", "choice",
+                "what the paper calls the statistic: t, z or wald (any Wald statistic, B / SE or its square); leave it out "
+                "for anything else ('statistic', chi-squared, likelihood ratio, F). Without it the statistic is never "
+                "flagged for not being B / SE, and a note says whether it is",
+                choices=STATISTIC_NAMES,
+            ),
+            _ordinary_p("the statistic", "from a likelihood-ratio test, robust or bootstrapped"),
         ),
-        requires="the statistic and p, or the coefficient and SE with the statistic or p",
+        requires=(
+            "the statistic and p, or the coefficient and SE with the statistic or p; to test them, the statistic's name "
+            "(for a statistic beside a coefficient and SE) and the declaration of p as the ordinary p"
+        ),
         settings=_P_SETTINGS,
     ),
     CheckSpec(

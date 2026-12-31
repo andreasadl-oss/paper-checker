@@ -150,7 +150,8 @@ def test_printed_zero_is_a_threshold():
 
 # regression: B = 1.20, SE = 0.10, t = 12.0 with df 200: p ≈ 1e-25.
 def test_regression():
-    r = check_regression(coefficient=R("1.20"), se=R("0.10"), statistic=R("12.0"), p=P("< .001"), df=200)
+    r = check_regression(coefficient=R("1.20"), se=R("0.10"), statistic=R("12.0"), p=P("< .001"), df=200,
+                         statistic_name="t", ordinary_p=True)
     assert r.tier is Tier.FEASIBLE
     assert notes(r) == [STALT]
 
