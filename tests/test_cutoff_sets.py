@@ -8,10 +8,12 @@ outcomes can be read off the values. A stricter cutoff may not raise TP nor
 lower TN; the runner tries both directions.
 """
 
+import json
 import tomllib
 
 import pytest
 
+import invented
 from dtacheck.adapters.jats import parse_jats
 from dtacheck.pipeline.cutoff_sets import cutoff_sets
 from dtacheck.pipeline.export import to_toml
@@ -346,6 +348,19 @@ def test_such_a_row_not_flagged_by_itself_counts_as_the_set():
     run = paper([("≥1", "90%", "60%"), ("≥2", "87%", "70%"), ("≥3", "80%", "80%")], sizes=FIFTY, more=differ,
                 text=["70% or 50%, 91% or 95%."])
     assert flags(run) == ({"cutoff-table": 1}, {"papers": 1, "items": 1})
+    assert run.to_json()["flagged_items"] == ["c2"]
+
+
+@pytest.mark.parametrize("rows, wrong", [
+    ([("≥1", "91%", "60%"), ("≥2", "87%", "70%"), ("≥3", "80%", "80%")], ["c1", "c2"]),
+    # A low value is abnormal: only the reversed order fits the other rows.
+    ([("1", "80%", "80%"), ("2", "87%", "70%"), ("3", "91%", "65%"), ("4", "92%", "60%")], ["c3", "c2"]),
+])
+def test_every_row_that_fits_no_table_is_a_flagged_item(rows, wrong):
+    # 91% and 87% are no count of 50. c2 is not run by two-by-two, as above (decided 2026-12-31).
+    differ = {1: {"ppv": [("70%", "p0"), ("50%", "p0")], "npv": [("91%", "p0"), ("95%", "p0")]}}
+    run = paper(rows, sizes=FIFTY, more=differ, text=["70% or 50%, 91% or 95%."])
+    assert run.to_json()["flagged_items"] == wrong
 
 
 def test_a_paper_counts_once_however_many_flags_it_has():
@@ -354,3 +369,74 @@ def test_a_paper_counts_once_however_many_flags_it_has():
     per_check, headline = flags(two, paper(FITS, name="PMC2"), paper(FLAGGED, name="PMC3"))
     assert per_check == {"two-by-two": 2, "cutoff-table": 2}
     assert headline == {"papers": 2, "items": 3}
+
+
+# --- Found in review (2026-12-31) -----------------------------------------------------------------
+
+def averaged(rows, averages):
+    """The paper with the rows numbered in `averages` labelled as means over readers."""
+    doc = invented.document({"Results": "Test Z against histology in 100 cases, 100 controls."}, [
+        {"rows": [("Cutoff", "Se", "Sp"), *((f"{c} (mean of 3 readers)" if k in averages else c, a, b)
+                                            for k, (c, a, b) in enumerate(rows, 1))]}])
+    return invented.run(doc, comparisons=[
+        {"index_test": "Test Z @ p1", "reference_standard": "histology @ p1", "n_pos": "100 @ p1", "n_neg": "100 @ p1",
+         "qualifiers": [("cutoff", f"{c} @ t1[{k},0]")], "sensitivity": f"{a} @ t1[{k},1]", "specificity": f"{b} @ t1[{k},2]",
+         **({"combined": f"mean @ t1[{k},0]", "readers_folds": f"3 readers @ t1[{k},0]"} if k in averages else {})}
+        for k, (c, a, b) in enumerate(rows, 1)])
+
+
+def counts(run):
+    s = summarise([run], [])["checks"]["cutoff-table"]
+    return (s["extracted"]["cutoff_sets"], s["mapped"]["cutoff_sets"],
+            {k: v["cutoff_sets"] for k, v in s["not_mapped"].items() if v["cutoff_sets"]})
+
+
+def test_a_set_with_an_averaged_row_is_one_set():
+    run = averaged(FITS, {3})
+    assert results(run) == [("c1 + c2", "feasible")] and not not_mapped(run)
+    assert counts(run) == (1, 1, {})
+    (call,) = [c for c in run.mapped.calls if c.check == "cutoff-table"]
+    assert [(w.rule, w.blocker) for w in call.withheld] == [("averaging", "averaged")] and "c3" in call.withheld[0].detail
+
+
+@pytest.mark.parametrize("averages, ids", [({1, 2, 3}, "c1 + c2 + c3"), ({2, 3}, "c2 + c3")])
+def test_a_set_with_too_few_rows_left_is_counted_as_not_declared(averages, ids):
+    run = averaged(FITS, averages)
+    assert not results(run) and not_mapped(run) == [(ids, "not-declared", ())]
+    assert counts(run) == (1, 0, {"not-declared": 1})
+
+
+def test_a_cutoff_listed_twice_stays_in_its_set():
+    run = averaged(FLAGGED, set())
+    given = json.loads(run.record.model_dump_json(include={"document", "comparisons"}))
+    for extra in ("≥3", "≥33"):  # the same place again; one that is not there
+        rec = invented_record(given, extra)
+        again = run_paper("p", rec, averaged_document())
+        assert [f.reason for f in again.record.failures] in (["duplicate"], ["absent"])
+        assert results(again) == [("c1 + c2 + c3", "infeasible")]
+
+
+def averaged_document():
+    return invented.document({"Results": "Test Z against histology in 100 cases, 100 controls."}, [
+        {"rows": [("Cutoff", "Se", "Sp"), *FLAGGED]}])
+
+
+def invented_record(given, extra):
+    """The record with one more occurrence of c3's cutoff."""
+    def plain(x):
+        if isinstance(x, dict):
+            return {"text": x["text"], "source": x["source"]} if "text" in x else {k: plain(v) for k, v in x.items()}
+        return [plain(v) for v in x] if isinstance(x, list) else x
+
+    out = plain(given)
+    places = out["comparisons"][2]["qualifiers"][0]["value"]
+    places.append({**places[0], "text": extra})
+    return PaperRecord.model_validate(out)
+
+
+def test_the_better_order_is_kept_also_after_an_unusual_rounding():
+    # Low is abnormal and no sign is printed. As printed the order needs
+    # truncation (30 and 30: 0.8 up to 25/30, 0.9 down to 27/30); reversed it fits.
+    sizes = {"n_pos": "30", "n_neg": "30"}
+    assert results(paper([("5", "0.8", "0.9"), ("6", "0.9", "0.8")], sizes=sizes)) == [("c1 + c2", "feasible")]
+    assert results(paper([("<5", "0.8", "0.9"), ("<6", "0.9", "0.8")], sizes=sizes))[0][1] == "feasible"

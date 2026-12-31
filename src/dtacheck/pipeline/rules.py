@@ -71,7 +71,7 @@ from typing import Iterable, Literal, Mapping, Union
 from dtacheck.errors import InputError
 from dtacheck.pipeline.occurrences import printed_values, scale_covers, stated_percent
 from dtacheck.pipeline.read import read, scale_contradicted
-from dtacheck.pipeline.words import Paper
+from dtacheck.pipeline.words import UNIT, UNIT_PLURAL_ONLY, Paper
 from dtacheck.reported import Interval, Reported
 from dtacheck.schema.provenance import PERCENT_FIRST, TableContext, Verified, VerifiedRecord, normalise
 from dtacheck.schema.record import CellPointer, FrequencyGroup, FrequencyRow, Pointer, Summary
@@ -191,9 +191,7 @@ _PERCENT_OF = re.compile(r"(?i)\bpercent\w*[^.;]*\b(?:based on|calculated|relati
                          r"of (?:the|all|total)(?! (?:the )?(?:participants|patients|subjects|cases|controls))|out of|per)\b"
                          r"|\bdenominator|\brow percent")
 _MISSING_DATA = re.compile(r"(?i)\b(?:available|missing|complete data)\b")
-_UNIT = re.compile(
-    r"(?i)\b(?:lesion|nodule|eye|sample|specimen|image|scan|segment|episode|visit|joint|vessel|isolate|swab|tumou?r|"
-    r"mass(?:es)?|polyp|examination|procedure|cyst|plaque|stone|fracture|node|tooth|teeth|knee|hip|breast|kidney)s?\b")
+_UNIT = re.compile(rf"(?i)\b(?:(?:{UNIT}|masse)s?|(?:{UNIT_PLURAL_ONLY})s)\b")
 _LEFT_OUT = re.compile(
     r"(?i)\b(?:missing|unknown|unclear|unspecified|undetermined|indeterminate|unavailable|unrecorded|declined|refused|"
     r"no (?:data|answer|information|response)|n/?a|nr|nd|not \w+)\b")
@@ -286,13 +284,13 @@ class Facts:
         return [_Printed(row, cell, counts, ns, share) for cell in cells]
 
     def reads_as_percent(self, row: FrequencyRow[Verified]) -> bool:
-        """Whether a row's bare percentage below 1 can only be a percentage,
+        """Whether a row's bare percentage up to 1 can only be a percentage,
         or is 0 of a count of 0."""
         return any(p.row.id == row.id and p.share is not None
                    for o in row.count if isinstance(o.source, CellPointer) for p in self.frequencies_in(o.source.table))
 
     def _small(self, p: _Printed) -> Reported | None:
-        """The share of a row that prints a bare value below 1 under "n (%)",
+        """The share of a row that prints a bare value up to 1 under "n (%)",
         if only a percentage is possible, or both are 0 (the module docstring)."""
         own = [int(v) for v in printed_values(p.row, "denominator")]
         sizes = p.ns or own
@@ -306,6 +304,8 @@ class Facts:
             return Reported(text + "%")
         if len(sizes) != 1:
             return None
+        if Fraction(text) == 1:  # a proportion of 1 is everyone: "2 (1)" of 150 is 1%
+            return Reported(text + "%") if p.count < sizes[0] else None
         totals = _totals(p.count, sizes[0], p.cell, self._tables[p.cell.table])
         if isinstance(totals, NotDeclared):
             return None

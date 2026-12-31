@@ -128,17 +128,23 @@ def normalise(text: str) -> str:
     return _normalise(text)[0]
 
 
+# "0.7" and "0.7%" are both read, as 70% and 0.7%; "94.0" only as 94%.
+_SMALL = re.compile(r"[<>=~\u2264\u2265 ]*(?:0?\.\d+|0|1(?:\.0*)?)")
+
+
 def _is_token(target: str, start: int, end: int, printed: str) -> bool:
     """Whether target[start:end] (normalised) stands alone as printed: no
     digit or decimal mark right before it, no digit or decimal mark plus
     digit right after it, and no minus sign right before it that the printed
-    value leaves out. A "-" right after a digit joins a range ("82-90")."""
+    value leaves out, nor, for a value up to 1, a "%" right after it. A "-" right after a digit joins a range ("82-90")."""
     before = target[start - 1] if start else ""
     if before.isdigit() or before == ".":
         return False
     if before == "-" and not printed.startswith("-") and not (start >= 2 and target[start - 2].isdigit()):
         return False
     after = target[end:end + 2]
+    if after[:1] == "%" and _SMALL.fullmatch(printed):
+        return False
     return not (after[:1].isdigit() or (after[:1] == "." and after[1:2].isdigit()))
 
 
@@ -270,6 +276,8 @@ class VerifiedRecord(_Model):
     no_pair: list[NoPair] = []
     said: list[Passage] = Field(default=[], repr=False)
     failures: list[Failure] = []
+    # The items with a qualifier none of whose places passed, so that is no longer listed.
+    lost_qualifiers: list[str] = []
 
     @property
     def groups(self) -> list[Item]:
@@ -435,12 +443,13 @@ def _said(doc: Document) -> list[Passage]:
     return out
 
 
-def check_occurrence(occurrence: Printed, document: Document) -> Verified | Reason:
+def check_occurrence(occurrence: Printed, document: Document, words: bool = False) -> Verified | Reason:
     """One occurrence checked on its own, as `verify` checks each: the
-    verified occurrence, or why it fails. For anything else that points
+    verified occurrence, or why it fails. `words`: a quote of words, which
+    may differ in capitals. For anything else that points
     into a document the same way (the inventory, #47). Its surroundings
     (`context`, `around`), which only the rules read, are left out."""
-    result = _check(occurrence, document)
+    result = _check(occurrence, document, words=words)
     return result.model_copy(update={"context": None, "around": None}) if isinstance(result, Verified) else result
 
 
@@ -593,6 +602,7 @@ def verify(record: PaperRecord, document: Document) -> VerifiedRecord:
     if record.document != document.id:
         raise ValueError(f"the record is for {record.document!r}, the document is {document.id!r}")
     failures: list[Failure] = []
+    lost: list[str] = []  # items that lost a qualifier
 
     def check(c: Item | FrequencyTable, name: str, occurrences: list[Printed]) -> list[Verified]:
         kept: list[Verified] = []
@@ -622,10 +632,14 @@ def verify(record: PaperRecord, document: Document) -> VerifiedRecord:
 
     def qualifiers(c: Item | FrequencyTable, of: str, given: list[Qualifier[Printed]]) -> list[Qualifier[Verified]]:
         # A qualifier none of whose occurrences passes is dropped from the
-        # list; its failures keep the item id, so a mapper can tell the
-        # item is incomplete.
-        return [Qualifier[Verified](kind=q.kind, value=v) for k, q in enumerate(given)
-                if (v := check(c, f"{of}qualifiers[{k}]", q.value))]
+        # list, and the item named, so a mapper can tell it is incomplete.
+        kept = []
+        for k, q in enumerate(given):
+            if v := check(c, f"{of}qualifiers[{k}]", q.value):
+                kept.append(Qualifier[Verified](kind=q.kind, value=v))
+            elif c.id not in lost:
+                lost.append(c.id)
+        return kept
 
     def checked_table(t: FrequencyTable[Printed]) -> FrequencyTable[Verified]:
         return FrequencyTable[Verified](
@@ -651,4 +665,4 @@ def verify(record: PaperRecord, document: Document) -> VerifiedRecord:
         no_pair += unread
     return VerifiedRecord(document=record.document, comparisons=comparisons, summaries=summaries, tests=tests,
                           regressions=regressions, frequency_tables=tables, frequencies=frequencies, no_pair=no_pair,
-                          failures=failures, said=_said(document))
+                          failures=failures, lost_qualifiers=lost, said=_said(document))

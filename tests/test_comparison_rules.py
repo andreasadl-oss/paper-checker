@@ -364,3 +364,71 @@ def test_averaged_rows_left_out_of_a_cutoff_table_are_listed():
             for k, (cut, a, b) in enumerate((("≥ 2", "80.0%", "70.0%"), ("≥ 3", "70.0%", "80.0%")), 1)]
     (left,) = [u for u in run(doc, comparisons=rows).mapped.unmapped if u.check == "cutoff-table"]
     assert (left.item, left.reason, left.not_declared.blocker) == ("c1 + c2", "not-declared", "averaged")
+
+
+# --- Found in review (2026-12-31) -----------------------------------------------------------------
+
+AVERAGED = f"{READERS} Sensitivity and specificity were averaged over the three readers."
+AVERAGED_Q = {"readers_folds": "Three radiologists", "combined": "averaged over the three readers"}
+
+
+@pytest.mark.parametrize("label", ["All readers", "Overall", "Readers", "Three readers", "Radiologists", "Junior radiologists"])
+def test_a_row_of_several_readers_is_no_single_reader(label):
+    assert averaging(methods=AVERAGED, label=label, qualifiers=[("reader", label)], **AVERAGED_Q)[0] == "averaged"
+    kw = {"methods": READERS, "readers_folds": "Three radiologists"}
+    assert averaging(label=label, qualifiers=[("reader", label)], **kw)[0] == "unclear"
+
+
+@pytest.mark.parametrize("label", ["Reader 1", "Radiologist A", "Senior radiologist", "First reader", "JS"])
+def test_a_row_of_one_reader_is_one_count(label):
+    assert averaging(methods=AVERAGED, label=label, qualifiers=[("reader", label)], **AVERAGED_Q)[0] is None
+
+
+@pytest.mark.parametrize("more", [
+    "Two other radiologists read the CT scans in consensus.",
+    "Lesions were segmented by two radiologists in consensus.",
+    "Before the study, the radiologists agreed on the criteria in a consensus meeting.",
+])
+def test_a_consensus_on_something_else(more):
+    assert averaging(methods=f"{READERS} {more}", readers_folds="Three radiologists")[0] == "unclear"
+
+
+def test_a_consensus_on_the_readings():
+    text = f"{READERS} They were blinded to the biopsy. Disagreements were resolved by consensus."
+    assert averaging(methods=text, readers_folds="Three radiologists")[0] is None
+
+
+@pytest.mark.parametrize("head", ["Sensitivity (mean)", "Sensitivity (mean ± SD)", "Sensitivity, mean", "Median sensitivity"])
+def test_a_mean_named_after_the_metric(head):
+    assert averaging(head=("Test", head, "Specificity"))[:2] == ("averaged", None)
+
+
+def test_readings_taken_together_are_pooled():
+    text = f"{READERS} The results of the readers were taken together."
+    assert averaging(methods=text, readers_folds="Three radiologists", combined="taken together")[0] == "averaged"
+
+
+@pytest.mark.parametrize("more", [
+    "The prevalence was set at 10%.",
+    "Values are based on a prevalence of 10%.",
+    "PPV and NPV are given for a prevalence of 10%.",
+    "PPV and NPV were recalculated with the local prevalence (10%).",
+    "PPV and NPV were weighted by the prevalence in the target population.",
+])
+def test_another_prevalence_the_extractor_missed(more):
+    kw = {"methods": f"{TABLE} {more}", "ppv_npv_source": "calculated from 2 × 2 tables"}
+    assert source(**kw) == ({}, ["prevalence-stated"], "feasible")
+
+
+def test_another_prevalence_in_a_footnote():
+    kw = {"methods": TABLE, "ppv_npv_source": "calculated from 2 × 2 tables"}
+    assert source(footnotes=("PPV and NPV at 10% prevalence.",), **kw)[1] == ["prevalence-stated"]
+
+
+@pytest.mark.parametrize("more", [
+    "Predictive values depend on the prevalence.",
+    "The prevalence was 50% in our cohort.",
+])
+def test_a_prevalence_that_changes_no_ppv(more):
+    kw = {"methods": f"{TABLE} {more}", "ppv_npv_source": "calculated from 2 × 2 tables"}
+    assert source(ppv="81.8%", npv="88.9%", **kw) == ({"ppv_npv_from_sample": True}, [], "feasible")

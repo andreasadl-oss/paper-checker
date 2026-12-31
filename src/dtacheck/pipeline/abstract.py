@@ -61,7 +61,9 @@ def _body_first(c: Item) -> Item:
         occ = getattr(c, f)
         if f.endswith("_scale"):
             printed = getattr(c, f.removesuffix("_scale"))
-            changed[f] = kept(occ, drop=any(not o.abstract for o in printed))
+            # The scales go with the value used: the abstract's stay with the
+            # abstract's value, whatever the body says of its own.
+            changed[f] = kept(occ, drop=True) if any(not o.abstract for o in printed) else occ
         else:
             changed[f] = of(f, occ)
     if isinstance(c, HypothesisTest):

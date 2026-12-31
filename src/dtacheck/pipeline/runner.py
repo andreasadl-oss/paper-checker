@@ -132,8 +132,8 @@ with at least one flag, once each, and the `items` with at least one flag,
 once each. Flags are not added up over checks: one wrong p beside a t is
 flagged by independent-t and by statistic-to-p, but is one mistake in one
 test. A cutoff set counts as one item more only if its rows cannot be
-ordered; a set flagged only for a row that fits no 2x2 table by itself adds
-none where `two-by-two` has flagged one of its comparisons.
+ordered. Each row of it that fits no 2x2 table by itself counts as its
+comparison, once, whether or not `two-by-two` flagged that too (decided 2026-12-31).
 
 Also the inventory's own counts (`inventory`, see inventory.py; null
 without one), the extraction failures, overall and per check (occurrences in the
@@ -235,7 +235,7 @@ _SCALED = ("comparisons", "frequency_tables")  # the lists whose items have a pr
 _NOT_MAPPED = {
     "two-by-two": ("input-error", "occurrences-differ", "missing-group-size"),
     "sens-spec-ci": ("input-error", "occurrences-differ", "missing-group-size"),
-    "cutoff-table": ("input-error", "occurrences-differ", "missing-group-size", "same-cutoff"),
+    "cutoff-table": ("input-error", "occurrences-differ", "missing-group-size", "same-cutoff", "not-declared"),
     "summary-order": ("input-error", "occurrences-differ"),
     "sd-range": ("input-error", "occurrences-differ", "missing-input"),
     **dict.fromkeys(("sd-or-se", "grim", "grimmer"), ("input-error", "occurrences-differ", "missing-input", "not-declared")),
@@ -341,15 +341,13 @@ class PaperRun:
         return next((g for g in self.groups if (g.group.item, g.group.check, g.group.metric) == key), None)
 
     def flagged_items(self) -> list[str]:
-        """The items with at least one flag, once each, in unit order. A
-        cutoff set flagged only for rows that fit no 2x2 table is left out if
-        one of its comparisons is flagged itself (the module docstring)."""
+        """The items with at least one flag, once each: in unit order, then the
+        comparisons that only a cutoff set shows to fit no 2x2 table (the
+        module docstring)."""
         flagged = [(c, o) for c, o in self.outcomes if o.result.tier is Tier.INFEASIBLE]
         items = list(dict.fromkeys(c.item for c, o in flagged if not _only_rows(o)))
         for c, o in flagged:
-            rows = {f.removesuffix(".cutoff") for f in c.sources if f.endswith(".cutoff")}
-            if _only_rows(o) and not rows & set(items):
-                items.append(c.item)
+            items += [i for i in _rows_without_table(c, o) if i not in items]
         return items
 
     def to_json(self) -> dict[str, object]:
@@ -413,15 +411,27 @@ def _run(call: Call) -> Outcome | str:
     entry = entries([call])[0]
     try:
         outcome = evaluate(entry)
-        if call.check == "cutoff-table" and outcome.result.tier is Tier.INFEASIBLE:
+        if call.check == "cutoff-table" and outcome.result.tier in (Tier.INFEASIBLE, Tier.UNUSUAL_ROUNDING):
             rows = entry.values["rows"]
             assert isinstance(rows, list)
             other = evaluate(replace(entry, values={**entry.values, "rows": rows[::-1]}))
+            if outcome.result.tier is Tier.UNUSUAL_ROUNDING:
+                return other if other.result.tier is Tier.FEASIBLE else outcome
             if other.result.tier is not Tier.INFEASIBLE or _only_rows(outcome) < _only_rows(other):
                 return other
         return outcome
     except InputError as e:
         return str(e)
+
+
+def _rows_without_table(call: Call, o: Outcome) -> list[str]:
+    """The comparisons whose row in a cutoff table fits no 2x2 table."""
+    if not isinstance(o.result, CutoffTableResult):
+        return []
+    ids = [f.removesuffix(".cutoff") for f in call.sources if f.endswith(".cutoff")]
+    if o.entry.values["rows"] != call.values["rows"]:
+        ids.reverse()  # the reversed order gave the better tier
+    return [ids[int(name.split()[1]) - 1] for name in o.result.rows_without_table]  # "row 2 (>= 5)"
 
 
 def _only_rows(o: Outcome) -> bool:
@@ -507,6 +517,15 @@ _PRESENT_STATED = {"sd-or-se": ("scale_range", "eligibility_limits"),
 _LACKING = ("missing-group-size", "missing-input", "not-declared")
 
 
+_FIVE_NUMBERS = ("minimum", "q1", "median", "q3", "maximum")
+
+
+def _lone(u: Call | Unmapped | VariantGroup) -> bool:
+    """Whether a summary-order unit has one of the five numbers only: the
+    inventory asks for at least two."""
+    return u.check == "summary-order" and isinstance(u, Call) and sum(f in u.values for f in _FIVE_NUMBERS) < 2
+
+
 def _is_present(check: str, inventory: Inventory) -> bool:
     stated = _PRESENT_STATED.get(check)
     return any(inventory.printed(q) for q in _PRESENT[check]) and (
@@ -544,7 +563,7 @@ def _check_summary(check: str, runs: list[PaperRun], inventories: dict[str, Inve
         "present": None if present is None else {"papers": len(present)},
         "extracted_not_present": None if present is None else _count(
             unit(r, u) for r, u in extracted
-            if r.name not in present and not (isinstance(u, Unmapped) and u.reason in _LACKING)),
+            if r.name not in present and not (isinstance(u, Unmapped) and u.reason in _LACKING) and not _lone(u)),
         "extraction_failures": {r: sum(f.reason == r for f in failures) for r in REASONS},
         "extracted": _count(unit(r, u) for r, u in extracted),
         "not_mapped": {

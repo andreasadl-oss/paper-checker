@@ -227,3 +227,15 @@ def test_the_corpus_summary_counts_them_apart():
                      {"paper": "three", "both": 0, "agree": 0, "disagree": 0, "undecidable": 0}]}
     assert summary["flags"] == {"papers": 0, "items": 0}
     assert summary["checks"]["two-by-two"]["results"]["calls"] == 3
+
+
+def test_the_abstracts_own_scale_stays_with_the_abstracts_value():
+    # Found in review (2026-12-31). "0.7" under "Prevalence (%)" in the
+    # abstract, which the body does not print: 0.7% or 70% is an input
+    # error (#66), also if the body says its own values are percentages.
+    table = ('<table-wrap id="ta"><table><thead><tr><th>Prevalence (%)</th></tr></thead><tbody><tr><td>0.7</td></tr>'
+             '</tbody></table></table-wrap>')
+    for body in ([], [at("percentages", "r1")]):
+        c = comparison(prevalence=[cell("0.7", 1, 0, "ta")], prevalence_scale=[cell("%", 0, 0, "ta"), *body])
+        r = run(c, abstract="Test Q.", abstract_table=table, body="All values are percentages.")
+        assert not r.outcomes and {u.reason for u in r.mapped.unmapped} == {"input-error"}

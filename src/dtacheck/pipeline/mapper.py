@@ -110,11 +110,11 @@ result only if all give the same tier (`runner.py`).
    if they are all above 1 (a proportion is at most 1), false if all are
    at most 1 (or none is left). A mix is an input error.
 
-A value printed without its own `%` and below 1 under a stated percent
+A value printed without its own `%` and at most 1 under a stated percent
 (`read.py`, `scale_contradicted`: "0.86" under "Sensitivity (%)", "0.8"
 under "Prevalence (%)") is an input error, never resolved, alone or beside
 other places: it could be a proportion or a small percentage (decided
-2026-12-23). Only a frequency row's is read as a percentage where its printed
+2026-12-23; "1.00" 2026-12-31). Only a frequency row's is read as a percentage where its printed
 count and n leave no other reading ("1 (0.7)" of 150), or as 0 in "0 (0.0)" (rules.py). So is one without its own `%`
 that no stated scale covers though one stands in its table row, in a cell
 that is no label (`scale_beside`): it may or may not be about the value.
@@ -127,7 +127,7 @@ scale (a contradiction, or a guess that cannot read the values) is marked
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from dataclasses import field as _field
 from fractions import Fraction
 from typing import Callable, Iterable, Literal, Mapping
@@ -347,7 +347,7 @@ class _Unit:
     extra: dict[str, tuple[Pointer, ...]] = _field(default_factory=dict)
     error: tuple[tuple[str, ...], str] | None = None
     rule: Callable[[Mapping[str, str]], Declaration] | None = None
-    reads_as_percent: Callable[[], bool] | None = None  # settles a bare value below 1 under a stated "%"
+    reads_as_percent: Callable[[], bool] | None = None  # settles a bare value up to 1 under a stated "%"
     by_rule: tuple[str, ...] = ()
     barred: Callable[[], NotDeclared | None] | None = None
     kinds: Mapping[str, Kind] = _field(default_factory=dict)
@@ -620,7 +620,7 @@ def _map_unit(c: Item | CutoffSet, unit: _Unit
                          if unit.kind(f) == "proportion" and scale_contradicted(values, stated[f]))
     if contradicted and not (unit.reads_as_percent and unit.reads_as_percent()):
         detail = "; ".join(
-            f"{f}: a value below 1 without its own % under a stated percent could be a proportion "
+            f"{f}: a value up to 1 without its own % under a stated percent could be a proportion "
             "or a small percentage, not guessed: "
             + ", ".join(f"{o.text!r} at {where(o.source)}" + (" (stated %)" if s else "")
                         for o, s in zip(present[f], stated[f]))
@@ -768,12 +768,22 @@ def map_record(record: VerifiedRecord) -> Mapped:
     # cutoff-table takes no declaration of averages (ADR 0019), so rows of them are left out, and listed.
     averages = {c.id for c in record.comparisons if any(is_averaged(c, m, facts.paper) for m in CI_METRICS)}
     counted = record.model_copy(update={"comparisons": [c for c in record.comparisons if c.id not in averages]})
-    left_out = [" + ".join(ids) for s in cutoff_sets(record) if (ids := [c.id for c in s.rows if c.id in averages])]
-    why = stopped(AVERAGING, "averaged")
+    sets = cutoff_sets(counted)
+    units = [_map_unit(s, _cutoff_unit(s)) for s in sets]
+    left_out: list[Unmapped] = []
+    for s in cutoff_sets(record):
+        if not (ids := [c.id for c in s.rows if c.id in averages]):
+            continue
+        why = stopped(AVERAGING, "averaged", " + ".join(ids))
+        rest = {c.id for c in s.rows} - averages
+        # One set is one unit: that of the rows left, if they still make a set.
+        if (k := next((k for k, t in enumerate(sets) if rest & {c.id for c in t.rows}), None)) is None:
+            left_out.append(Unmapped(" + ".join(ids), "cutoff-table", None, "not-declared", (), why.detail, not_declared=why))
+        elif isinstance(call := units[k], Call):
+            units[k] = replace(call, withheld=(*call.withheld, why))
     scaled: list[Comparison[Verified] | FrequencyTable[Verified]] = [*record.comparisons, *record.frequency_tables]
     return Mapped(
         (*(_map_unit(c, unit) for c in record.groups for unit in _units(c, facts, summaries)),
-         *(_map_unit(s, _cutoff_unit(s)) for s in cutoff_sets(counted)),
-         *(Unmapped(ids, "cutoff-table", None, "not-declared", (), why.detail, not_declared=why) for ids in left_out)),
+         *units, *left_out),
         tuple((c.id, f, place) for c in scaled for f, place in not_covering(c, record.frequencies)),
     )

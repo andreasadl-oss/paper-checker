@@ -23,8 +23,9 @@ value (its row label, header, sentence, caption), else under a methods title:
   each is counted several times;
 - readers or folds quoted, but no word how they were combined, or both of
   the above, or a "±" or SD after the value: `unclear`;
-- one reader's own value, or one reading agreed by several (consensus,
-  majority): nothing, it is one count.
+- one reader's own value ("Reader 1", not "All readers"), or one reading
+  agreed by several (consensus, majority; if not quoted, in the paragraph
+  that describes them): nothing, it is one count.
 
 Averaging that the extractor did not quote still gives `unclear`: a missed
 quote must not flag a correct mean (ADR 0019).
@@ -76,6 +77,12 @@ _COMPUTED_AT = re.compile(
     r"(?:(?!(?:and|or|was|were|is|are)\b)[\w.,%'-]+ ){0,4}?prevalence|\b(?:hypothetical|assumed|theoretical) (?:\w+ )?prevalence|"
     r"\bprevalence (?:(?:was|is|were|to|be|of) |\d[\d.]*\s?%? ){0,3}(?:assumed|set|fixed|taken|hypothe\w+)\b")
 _OTHERS_STUDY = re.compile(r"(?i)\b(?:earlier|previous|prior|other|published|past) (?:\w+ )?(?:stud(?:y|ies)|reports?|work|trials?|series)\b")
+# Set for the whole paper, PPV named in the sentence or not.
+_SET = re.compile(r"(?i)\bprevalence (?:(?:was|is|were|to|be|of) |\d[\d.]*\s?%? ){0,3}(?:assumed|set|fixed|taken)\b(?! from (?:our|the|this))|"
+                  r"\bbased on (?:an? |the )?(?:[\w.,%-]+ ){0,2}prevalence\b")
+_WEIGHTED_BY = re.compile(r"(?i)\b(?:weighted|scaled|recalculated|recomputed) (?:\w+ ){0,3}prevalence")
+# "PPV depends on the prevalence": true of any PPV.
+_DEPENDS = re.compile(r"(?i)\b(?:depend\w*|influenced|affected|var(?:y|ies)|function of|sensitive to)\b")
 # "5 per 1000", "1 in 20", "(per 1000)": no percentage.
 _PER_THOUSAND = re.compile(r"(?i)\bper\s?(?:\d|thousand|million|ten thousand|hundred thousand)|\u2030")
 _OUT_OF = re.compile(r"(?i)^\s?(?:/|(?:\w+ )?(?:per|in|of|out of)\b)\s?(?:every )?\d")
@@ -99,12 +106,23 @@ def ppv_npv_source(c: Comparison[Verified], paper: Paper, values: Mapping[str, s
                if _PREDICTIVE.search(s.text) and any(quotes(q, s, *m.span()) for m in _FROM_TABLE.finditer(s.text))]
     if not stating:
         return stopped(FROM_SAMPLE, "no-pattern", repr(c.ppv_npv_source[0].found))
-    for s, m in paper.find(_OTHER_PREVALENCE):
-        if not re.search(r"(?i)\bkappa|\bPABAK", s.text):
+    for s in paper.sentences:
+        if _other_prevalence(s.text):
             return stopped(FROM_SAMPLE, "prevalence-stated", repr(s.text))
     if not all(any(paper.about(s, o) or paper.paper_wide(s) for _, s in stating) for o in printed):
         return stopped(FROM_SAMPLE, "stated-elsewhere", repr(stating[0][0].found))
     return Declared(FROM_SAMPLE, {"ppv_npv_from_sample": True}, {"PPV and NPV": tuple(q.source for q, _ in stating)})
+
+
+def _other_prevalence(text: str) -> bool:
+    """Whether a sentence says that PPV and NPV may be for another
+    prevalence than the sample's, also where the extractor quoted none."""
+    if re.search(r"(?i)\bkappa|\bPABAK", text):
+        return False
+    if _OTHER_PREVALENCE.search(text) or _SET.search(text):
+        return True
+    return bool(_PREDICTIVE.search(text) and (_COMPUTED_AT.search(text) or _WEIGHTED_BY.search(text))
+                and not _OBSERVED.search(text) and not (_DEPENDS.search(text) and not re.search(r"\d", text)))
 
 
 def _said(q: Verified, paper: Paper) -> str:
@@ -174,7 +192,7 @@ def prevalence_left_out(c: Comparison[Verified], paper: Paper) -> NotDeclared | 
 # --- Averages --------------------------------------------------------------------------------
 
 _AVERAGE = re.compile(r"(?i)\b(?:means?|averag\w+)\b|\bmacro-?averag")
-_POOL = re.compile(r"(?i)\bpool\w*|\bcombin\w+|\baggregat\w+|\bconcatenat\w+|\bsummed\b|\bmicro-?averag\w*|\bmerged\b")
+_POOL = re.compile(r"(?i)\b(?:taken|put|grouped|lumped) together\b|\bpool\w*|\bcombin\w+|\baggregat\w+|\bconcatenat\w+|\bsummed\b|\bmicro-?averag\w*|\bmerged\b")
 # One reading was settled on; not that readers disagreed, or a guideline.
 _AGREED = re.compile(
     r"(?i)\bconsensus\b(?! (?:statement|guideline|criteria|conference|document))|\bmajority\b|\badjudicat\w*|\barbitrat\w*|"
@@ -192,7 +210,18 @@ _VALUES = re.compile(r"(?i)\bsensitivit|\bspecificit|\bmetrics?\b|\bperformance|
 # A label that is only this ("Average", "Mean of readers"), and a header or
 # label that averages a metric. Not "Mean platelet volume", an index test.
 _AVERAGE_LABEL = re.compile(r"(?i)\W*(?:(?:overall|grand) )?(?:means?|averages?)\b(?: (?:of|over|across|for))?(?: (?:the|all|\w+))?(?: [\w-]+)?\W*")
-_AVERAGE_METRIC = re.compile(r"(?i)\b(?:mean|averaged?) (?:\w+ )?(?:sensitivit|specificit|accurac|performance|metric)")
+_AVERAGE_METRIC = re.compile(r"(?i)\b(?:mean|averaged?|median) (?:\w+ )?(?:sensitivit|specificit|accurac|performance|metric)|"
+                             r"\b(?:sensitivit|specificit|accurac)\w+(?: |, | ?\()(?:mean|averaged?|median)\b")
+# A qualifier "reader" that is more than one: not "Reader 1", "Senior radiologist".
+_SEVERAL_READERS = re.compile(
+    r"(?i)\b(?:all|both|overall|pooled|total|combined|average|mean|"
+    r"(?:readers|observers|raters|reviewers|examiners|assessors|clinicians|physicians|experts|operators|\w+ologists|"
+    r"sonographers|surgeons|residents|nurses|dentists|technicians)(?!'))\b")
+# Readers who agreed on something other than the readings scored here.
+_NOT_THE_READING = re.compile(
+    r"(?i)\b(?:other|another|different|additional|further|separate) (?:\w+ )?(?:readers?|observers?|raters?|reviewers?|experts?|"
+    r"\w+ologists?|clinicians?|physicians?)\b|\b(?:before|prior to|training|pilot|criteria|meeting|protocol)\b|"
+    r"\b(?:segment|annotat|delineat|contour|outlin)\w*")
 _SPREAD = re.compile(r"^\s?%?\s?(?:±|\+/-|[(\[]\s?(?:±|SD\b))")
 
 
@@ -259,7 +288,10 @@ def averaging(c: Comparison[Verified], metric: str, paper: Paper) -> Declaration
             return declared(*found)
     for q in (o for q in c.qualifiers if q.kind == "reader" for o in q.value):
         how = combined_as(flat(q.context or q.found), folds=False, repeats_or_readers=True)
-        return declared(how, q.source) if how in ("averaged", "unclear") else None
+        if how in ("averaged", "unclear"):
+            return declared(how, q.source)
+        if how == "one" or not _SEVERAL_READERS.search(flat(q.found)):
+            return None
 
     def level(s: Sentence) -> int | None:
         """0 at the value (at a place that prints it), 1 for the whole
@@ -280,7 +312,10 @@ def averaging(c: Comparison[Verified], metric: str, paper: Paper) -> Declaration
                 return None
             return declared(hows.pop() if len(hows) == 1 else "unclear", *(q.source for q, _ in here))  # type: ignore[arg-type]
     readers = [(q, s) for q, s, _ in quoted if q in c.readers_folds and _several(flat(q.found))]
-    if readers and not any(_READERS.search(s.text) and combined_as(s.text, False, True) == "one" for s in paper.sentences if not _REFERENCE.search(s.text)):
+    # They agreed on one reading, said where they are described.
+    if readers and not any(s.source == r.source and combined_as(s.text, False, True) == "one"
+                           and not _REFERENCE.search(s.text) and not _NOT_THE_READING.search(s.text)
+                           for s in paper.sentences for _, r in readers):
         return declared("unclear", *(q.source for q, _ in readers))
     for s in paper.sentences:  # what the extractor did not quote
         if (_AVERAGE.search(s.text) and _several(s.text) and _VALUES.search(s.text) and level(s) is not None):
