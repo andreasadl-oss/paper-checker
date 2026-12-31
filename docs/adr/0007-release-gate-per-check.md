@@ -7,3 +7,7 @@ on the pilot papers used for development. The same held-out set feeds the
 misclassification correction behind the prevalence estimate (ADR-0004).
 Planted-error detection joins the gate later: a check must catch errors
 deliberately planted into otherwise consistent reported values.
+
+**Update 2026-12-31 (user decision).** The held-out papers are not verified by
+hand but cross-checked by different methods (ADR 0024). The 95% and the
+held-out set stay.

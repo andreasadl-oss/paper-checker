@@ -6,6 +6,7 @@ test touches the network.
 
 from __future__ import annotations
 
+import http.client
 import time
 import urllib.error
 import urllib.parse
@@ -69,7 +70,7 @@ class PoliteHttp:
                 if e.code != 429 and e.code < 500 or attempt == self.retries:
                     raise HttpError(full, e.code, str(e.reason)) from e
                 backoff = max(backoff, min(_retry_after(e), self.max_wait))
-            except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
+            except (OSError, http.client.HTTPException) as e:
                 if attempt == self.retries:
                     raise HttpError(full, None, str(e)) from e
             self._sleep(backoff)

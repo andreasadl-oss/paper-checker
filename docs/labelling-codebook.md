@@ -1,5 +1,8 @@
 # How to label a paper
 
+> **Not in use since 2026-12-31.** No paper is labelled by hand (ADR 0024). Kept
+> because the comparison code and its tests use the practice paper.
+
 Your labels are the yardstick. A computer program reads numbers out of papers, and
 we compare what it read with what you read. So:
 

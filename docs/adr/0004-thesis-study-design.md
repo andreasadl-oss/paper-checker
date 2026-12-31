@@ -46,6 +46,16 @@ ADR-0009.
    pipeline reads no ROC images by default; ROC presence comes from
    figure labels and captions, and the curve type (empirical or smoothed)
    is labelled by hand on the pilot (#47).
+
+   **Update 2026-12-23 (user decision; written here 2026-12-31).** The
+   model margin above is replaced: the **cheapest** candidate at most 2
+   percentage points below the **best** one is chosen, open-weights or not.
+   The ROC entry rule stays. Both are in `docs/preregistration-draft.md`.
+
+   **Update 2026-12-31 (user decision).** No hand labels: "hand-verified"
+   in decision 1 now means cross-checked by different methods, with every
+   flag and note investigated (ADR 0024). Needs the supervisor's agreement
+   for the thesis run.
 5. **Statistics.** Headline: prevalence corrected for pipeline
    misclassification. Supporting chapters: **pipeline validation** and
    **detectability** theory.
