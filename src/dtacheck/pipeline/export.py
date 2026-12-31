@@ -3,10 +3,11 @@
 Manual mode's format (README, "Many checks for one paper"), so pipeline
 output and hand labels share one format, and any paper can be re-run or
 corrected by hand with `dtacheck run`. Each `[[check]]` entry is one of the
-mapper's calls, its label naming the item (a comparison, summary, test or regression
-row) and the occurrences used;
+mapper's calls, its label naming the item (a comparison, summary, test, regression
+row or frequency row) and the occurrences used;
 each variant of a variant group is its own entry, labelled `variant i/n
-of <field>`. Units the mapper could not map, and variants that are input
+of <field>`. A declaration a rule derived (ADR 0015) is written with a
+comment naming the rule and its places. Units the mapper could not map, and variants that are input
 errors, are listed as comments at the end.
 """
 
@@ -17,6 +18,7 @@ from typing import Iterable
 
 from dtacheck.cli import Entry
 from dtacheck.pipeline.mapper import Call, Unmapped, VariantGroup, map_record
+from dtacheck.pipeline.occurrences import where
 from dtacheck.registry import REGISTRY
 from dtacheck.schema.provenance import VerifiedRecord
 
@@ -57,6 +59,11 @@ def to_toml(record: VerifiedRecord) -> str:
         lines = ["[[check]]", f"label = {_string(c.label)}", f"kind = {_string(c.check)}"]
         if c.percent:
             lines.append("percent = true")
+        if c.declared:
+            rests = "; ".join(f"{fact}: {', '.join(where(p) for p in places)}" for fact, places in c.declared.places.items())
+            lines.append(f"# declared by rule {c.declared.rule} ({rests})")
+        if c.check == "cutoff-table":
+            lines.append("# loosest cutoff first; the pipeline flags it only if the reversed order does not fit either")
         lines += [f"{name} = {_value(v)}" for name, v in c.values.items()]
         blocks.append("\n".join(lines) + "\n")
     not_mapped: list[Unmapped] = []
@@ -69,6 +76,6 @@ def to_toml(record: VerifiedRecord) -> str:
         lines = ["# Not mapped:"]
         for u in not_mapped:
             unit = u.check + (f" {u.metric}" if u.metric else "") + (f", {u.variant.label}" if u.variant else "")
-            lines.append(f"# {u.item}, {unit}: {u.reason} ({', '.join(u.fields)})")
+            lines.append(f"# {u.item}, {unit}: {u.reason} ({u.not_declared.blocker if u.not_declared else ', '.join(u.fields)})")
         blocks.append("\n".join(lines) + "\n")
     return "\n".join(blocks)

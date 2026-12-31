@@ -34,8 +34,10 @@ way.**
   statistic is flagged only if no inputs within those intervals give what
   was printed.
 - Every accepted variant is tried before anything is flagged: Student
-  and Welch, Pearson, Yates and Fisher, one- and two-sided, Wald, Wilson
-  and Clopper–Pearson, and so on.
+  and Welch, Pearson, Yates and Fisher, one- and two-sided, and so on.
+  Where the methods can never be listed in full, as for confidence
+  intervals and for a p printed without its statistic beside a table of
+  counts, a value is tested only against the method the paper names.
 - Checks that only make sense for some data (GRIM, GRIMMER, DEBIT,
   percentage sums, …) run only when you declare that the data qualify.
   They never guess.
@@ -43,10 +45,38 @@ way.**
   rounds the reported values conventionally, and fails if the check ever
   flags them.
 
+**Known gap: false flags are possible.** The guarantee holds only for the
+methods a check tries, and its property test covers only those. These cases
+are known, and still open. Do not count such flags as errors until they are
+fixed:
+
+- `two-by-two` flags a correct sensitivity or specificity that is an average
+  over readers or cross-validation folds, unless you declare it (issue #83,
+  [ADR 0019](docs/adr/0019-averaged-values-are-not-tested.md)). The pipeline
+  declares it from the paper's words
+  ([ADR 0020](docs/adr/0020-declarations-for-dta-values-by-rule.md)), but can
+  miss an average that is worded otherwise or not mentioned. This one
+  matters most: it is the thesis core. `cutoff-table` flags such averages too,
+  and there it cannot be declared (the pipeline leaves them out).
+- `sens-spec-ci` in the pipeline takes a CI as 95% and one result per patient
+  unless the paper says otherwise (ADR 0020). A paper with several lesions per
+  patient that does not say so can be flagged for a correct CI.
+- `statistic-to-p`, `z-or-q` and `f-to-p` flag a correct p that is exact,
+  corrected or adjusted (#78); `independent-t`, `paired-t` and
+  `one-way-anova` correct results of other models (#79); `regression` a
+  likelihood-ratio χ² (#80); `grimmer` an SD computed with denominator n
+  (#81); `multiple-testing` and `roc-curve` values from methods they do not
+  know (#82).
+- `chi-squared` flags a correct χ² that is survey-weighted, stratified, or
+  McNemar's on a table not stated to be paired, and a correct simulated p
+  beside a χ², when no test name is entered: a printed χ² is taken for a
+  chi-squared test of the table
+  ([ADR 0017](docs/adr/0017-test-a-p-alone-only-by-its-named-test.md)).
+
 | Tier | Meaning |
 |---|---|
 | `INFEASIBLE` (1) | No reading fits. The only flag. |
-| `UNUSUAL_ROUNDING` (2) | Fits only if some value was truncated rather than rounded. Not a flag. |
+| `UNUSUAL_ROUNDING` (2) | Fits only if some value was truncated rather than rounded, or rounded twice (93.846 to 93.85 to 93.9). Not a flag. |
 | `FEASIBLE` (3) | Fits under conventional rounding. The evidence shows how: a witness table, the variant that matched. |
 | `NOT_CHECKABLE` | Nothing was tested: an input or a declaration is missing, or no value could have failed at the printed precision. Never a pass. |
 
@@ -96,7 +126,7 @@ never what a check computes.
 | Check | Asks | Source |
 |---|---|---|
 | `two-by-two` | Does a whole-number 2×2 table reproduce every reported metric (sensitivity, specificity, PPV, NPV, accuracy, prevalence)? | §4.4.3 |
-| `sens-spec-ci` | Does a Wald, Wilson (with or without continuity correction) or Clopper–Pearson 95% CI from a fitting 2×2 table give the reported CI for sensitivity or specificity? | DTA addition |
+| `sens-spec-ci` | Does the CI method the paper names, from a fitting 2×2 table, give the reported 95% CI for sensitivity or specificity? | DTA addition |
 | `auc-grain` | Can an empirical AUC on n_pos and n_neg participants take the reported value (GRIM for the AUC)? | DTA addition |
 | `cutoff-table` | Can sensitivity and specificity at several cutoffs of one test be true, with TP never rising and TN never falling at stricter cutoffs? | DTA addition |
 | `percentage-sum` | Can the percentages of mutually exclusive categories sum to 100%? | §4.1.1 |
@@ -108,7 +138,7 @@ never what a check computes.
 | `paired-t` | Does a correlation in [-1, 1] make a paired t-test reproduce the reported t and p? | §4.2.2 |
 | `one-way-anova` | Does a classic or Welch one-way ANOVA from group summaries reproduce the reported F and p? | §4.2.3 |
 | `f-to-p` | Does the reported p follow from F and its degrees of freedom? | §4.2.4 |
-| `chi-squared` | Does a Pearson, Yates or Fisher test on the table of counts reproduce the reported χ² and p? | §4.2.5 |
+| `chi-squared` | Does any test printed as "chi-squared" (Pearson, Yates, likelihood ratio, N−1, Fisher, …) on the table of counts reproduce the reported χ² and p? | §4.2.5 |
 | `regression` | Do a coefficient, its SE, the t or z statistic and p agree (B or odds ratio)? | §4.2.6 |
 | `odds-ratio-ci` | Is a Wald CI symmetric around its estimate (on the log scale for an odds ratio)? | §4.2.6, extended |
 | `z-or-q` | Does the reported p follow from a Z, or a Q and its df? | §4.2.7 |
@@ -136,7 +166,7 @@ and its source:
 ```
 two-by-two        [thesis core]  Is there a whole-number 2x2 table that reproduces every reported metric?
                   source: catalogue #1; Heathers (2025) §4.4.3, Reconstructing contingency tables
-sens-spec-ci      [EXPERIMENTAL]  Does a Wald, Wilson (with or without continuity correction) or Clopper-Pearson 95% CI from a fitting 2x2 table give the reported CI for sensitivity or specificity?
+sens-spec-ci      [EXPERIMENTAL]  Does the CI method the paper names, from a fitting 2x2 table, give the reported 95% CI for sensitivity or specificity?
 ...
 ```
 
@@ -154,7 +184,7 @@ dtacheck two-by-two --n-pos 50 --n-neg 40 --sensitivity 87% --specificity 91%
 command line: two-by-two [thesis core]: INFEASIBLE
   entered: n_pos=50, n_neg=40, sensitivity=87%, specificity=91%
   tested: sensitivity, specificity
-  No whole-number 2x2 table reproduces every reported value, under conventional rounding or truncation.
+  No whole-number 2x2 table reproduces every reported value, under conventional rounding, truncation or rounding twice.
   n_witnesses: 0
 
 An INFEASIBLE (tier 1) result means no reading of the numbers fits. It is a reason to verify, not evidence of misconduct.
@@ -168,8 +198,13 @@ label shown with the result. One example for every check:
 ```bash
 dtacheck two-by-two --n-pos 50 --n-neg 40 --sensitivity 86% --specificity 90%
 dtacheck two-by-two --tp 43 --fp 4 --fn 7 --tn 36 --sensitivity 86% --specificity 90%
+dtacheck two-by-two --n-pos 100 --n-neg 100 --sensitivity 90% --specificity 80% \
+    --ppv 33.3% --ppv-npv-prevalence 10%
+dtacheck two-by-two --n-pos 50 --n-neg 40 --sensitivity 89% --specificity 90% \
+    --sensitivity-averaging averaged
 dtacheck sens-spec-ci --metric sensitivity --lower 68.9% --upper 91.1% \
-    --n-pos 50 --n-neg 40 --sensitivity 80%
+    --n-pos 50 --n-neg 40 --sensitivity 80% \
+    --method wald --level-95 --one-result-per-patient
 dtacheck auc-grain --auc .873 --n-pos 10 --n-neg 10 --empirical-auc
 dtacheck cutoff-table --n-pos 40 --n-neg 60 --cutoff ">= 5" 90.0% 50.0% \
     --cutoff ">= 6" 85.0% 66.7% --cutoff ">= 7" 87.5% 80.0%
@@ -188,7 +223,7 @@ dtacheck paired-t --mean1 2060.10 --sd1 411.40 --mean2 2089.85 --sd2 724.97 \
     --n 30 --p "= .604"
 dtacheck one-way-anova --group 1.52 2.5 20 --group 1.86 2.1 21 \
     --group 1.33 0.94 19 --f 0.3716 --p "= .6913"
-dtacheck chi-squared --row 9 57 --row 117 325 --p "= .02"
+dtacheck chi-squared --row 9 57 --row 117 325 --p "= .02" --test chi-squared
 dtacheck regression --coefficient 0.52 --se 0.21 --statistic 2.48 \
     --p "= .015" --df 96
 dtacheck odds-ratio-ci --estimate 2.10 --lower 1.14 --upper 3.86 --wald
@@ -202,6 +237,7 @@ dtacheck grim --mean 3.51 --n 30 --integer-data
 dtacheck grimmer --mean .90 --sd 1.87 --n 30 --integer-data
 dtacheck grim-percentage --percentage 49.1% --n 160 --binary-data
 dtacheck grim-percentage --percentage 49.1% --max-n 161 --binary-data
+dtacheck grim-percentage --percentage 29.0% --count 45 --max-n 150 --denominators 155 300 --binary-data
 dtacheck debit --mean 0.01 --sd 0.75 --n 2988 --binary-data
 dtacheck scatter-count --markers 26 --n 25 --one-sample
 dtacheck scatter-stats --marker 1 10 --marker 2 20 --marker 3 30 --overlap 4 40 0 0 \
@@ -267,7 +303,7 @@ Paper: Invented example study
 Table 2, row 3: two-by-two [thesis core]: INFEASIBLE
   entered: n_pos=50, n_neg=40, sensitivity=87%, specificity=91.0%
   tested: sensitivity, specificity
-  No whole-number 2x2 table reproduces every reported value, under conventional rounding or truncation.
+  No whole-number 2x2 table reproduces every reported value, under conventional rounding, truncation or rounding twice.
   n_witnesses: 0
 
 Table 1, ethnicity: percentage-sum [EXPERIMENTAL check]: FEASIBLE
@@ -296,7 +332,7 @@ JSON for your own scripts. Shortened, for the file above:
 
 ```json
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "paper": "Invented example study",
   "results": [
     {
@@ -324,7 +360,8 @@ JSON for your own scripts. Shortened, for the file above:
 
 - `schema_version` is the version of this shape. It goes up when a field
   is renamed, removed or changes meaning; a new field can appear without
-  it.
+  it. Version 2 renamed the fields for values that fit only if truncated or
+  rounded twice to `*_if_unusual`, and changed the text of such a `fit`.
 - Each result has the same fields, whatever the check: `inputs` as you
   entered them, `tier`, `inputs_tested`, `experimental`, `explanation`
   and `notes` (each a `code` and a `text`). `evidence` holds the
@@ -395,17 +432,59 @@ n_total) are INFEASIBLE, with the sum in the explanation: that is an
 inconsistency in the paper, not an input error. The result lists the
 cells given (`given_cells`) beside the tables that fit.
 
+A PPV or NPV need not come from the study's own table: case-control studies
+often compute it by Bayes' rule at another prevalence. So `two-by-two` tests it as
+strictly as you can say where it comes from
+([ADR 0018](docs/adr/0018-ppv-and-npv-by-their-declared-source.md)):
+
+- `ppv_npv_from_sample`: both were counted in this sample. They must fit its
+  table.
+- `ppv_npv_prevalence = "10%"`: the prevalence the paper states for them. They
+  must follow by Bayes' rule.
+- Neither: a PPV and NPV must at least share one prevalence. One of them alone
+  cannot fail and is not tested.
+
+If an undeclared value does not fit the study's own table, a note says why it may
+still be right: `fits-other-prevalence` (with the prevalence it implies),
+`fits-from-rounded-inputs` or `fits-if-swapped` (PPV and NPV exchanged?). Look the
+source up and declare it. An accuracy that fits only as (sensitivity +
+specificity) / 2 is accepted, with the note `fits-balanced-accuracy`.
+`sens-spec-ci` and `cutoff-table` use PPV and NPV only with
+`ppv_npv_from_sample`, and an accuracy only if it cannot be a balanced one.
+
+A sensitivity from several readers or cross-validation folds is one count only
+if the counts were pooled. Say so with `sensitivity_averaging` (and
+`specificity_averaging`): `pooled` is tested as usual; `averaged` and `unclear`
+are not, nor are the accuracy, PPV, NPV and cells that rest on the value. They carry
+the notes `averaged-not-tested` and `pooled-or-averaged-unclear`.
+
 A 95% CI for sensitivity or specificity (`sens-spec-ci`) is entered with
 `metric`, its limits `lower` and `upper`, and the 2×2 inputs, which must
-include that metric. From every 2×2 table that fits the reported metrics,
-the CI is recomputed as Wald, Wilson, Wilson with continuity correction
-(R's `prop.test`) and Clopper–Pearson, and flagged only if no table and
-method give both printed limits. Other methods (Agresti–Coull, Jeffreys,
-mid-p, bootstrap) are not tried, so a flag says which methods it rests
-on. Only 95% CIs are checked: enter no other level (a 90% CI is narrower
-and would be flagged). When only n_total is given and the CI fits counts
+include that metric. It is tested only if you declare three things
+([ADR 0016](docs/adr/0016-flag-an-interval-only-by-its-named-method.md)):
+
+- `method`: the method the paper names. `wald`, `wilson`,
+  `clopper-pearson`, `exact` (a paper that says only "exact"), `jeffreys`,
+  `mid-p`, `likelihood-ratio`, `agresti-coull` and `logit` are computed,
+  each in every form that common software prints; `other` is any method not
+  computed (bootstrap, Bayesian, GEE, …).
+- `level_95`: it is a 95% CI. Other levels are not checked.
+- `one_result_per_patient`: the data are one result per patient. Several
+  lesions or eyes per patient need a clustered interval, usually wider.
+
+From every 2×2 table that fits the reported metrics, the CI is recomputed by
+the named method, and flagged only if no table and no form of it give both
+printed limits; the flag names the declarations it rests on. With any of the
+three missing, or `other`, the CI is NOT_CHECKABLE, never a pass or a flag,
+and a note says whether a computed method gives it (`fits-computed-method`,
+naming which) or none does (`fits-no-computed-method`): a reason to look up
+what the paper used, not an error. The pipeline derives the three from the
+paper's words, with 95% and one result per patient as the default
+([ADR 0020](docs/adr/0020-declarations-for-dta-values-by-rule.md)). When only n_total is given and the CI fits counts
 out of more than one group size, the result keeps its tier and carries the
-note `fits-several-n`, naming those sizes. If no table fits the metrics at all, the CI is NOT_CHECKABLE and the
+note `fits-several-n`, naming those sizes. If far too many group sizes are
+possible (n_total above about 3,600 for a metric in whole percent, with no
+prevalence), nothing is tried: NOT_CHECKABLE with the note `search-too-large`. If no table fits the metrics at all, the CI is NOT_CHECKABLE and the
 flag belongs to `two-by-two`.
 
 An AUC (`auc-grain`) is entered as printed, with n_pos and n_neg, or
@@ -430,7 +509,9 @@ A table of accuracy at several cutoffs of one test, on the same patients
 (`cutoff-table`), is entered row by row, **loosest cutoff first**:
 `--cutoff ">= 5" 90.0% 50.0%` per row, or in a file
 `rows = [{ cutoff = ">= 5", sensitivity = "90.0%", specificity = "50.0%" }, ...]`
-(a row may also give `ppv`, `npv` or `accuracy`), with n_pos and n_neg, or
+(a row may also give `ppv`, `npv` or `accuracy`, and the cells `tp`, `fp`,
+`fn`, `tn` the paper prints at that cutoff, any subset, in a file only),
+with n_pos and n_neg, or
 n_total and the prevalence, the same for every row. A stricter cutoff can
 only move patients from test-positive to test-negative, so TP can only
 fall or stay and TN only rise or stay. Each row's tables are those
@@ -440,7 +521,9 @@ cannot be ordered. The cutoffs are labels only: the check never reads them
 or guesses the direction of positivity. When the rows fit in the reversed
 order, the flag carries the note `fits-reversed-order`: they may have been
 entered strictest first. A row whose own values fit no table is named, and
-the result is INFEASIBLE.
+the result is INFEASIBLE; when its printed cells disagree with n_pos or
+n_neg, the explanation gives the sum. The cells never give the group
+sizes here: enter those once for the table.
 An SD's bound (`sd-range`) is the exact largest sample SD of n values
 between the min and max; given the mean too, the largest with that mean,
 which is tighter the nearer the mean is to an end.
@@ -479,11 +562,13 @@ flagged; when the other direction fits, the flag carries the note
 an error. Left out (the paper states nothing), two-sided is tried, and so is
 one-sided in the direction of the data (p at most .5), as the book reads
 a p; if only the one-sided reading fits (or fits rounded where the
-two-sided one needs truncation), the result keeps its tier and
+two-sided one needs truncation or rounding twice), the result keeps its tier and
 carries a **note**, `one-sided-not-stated`: a reporting issue to check in
 the paper's methods, not a flag. A one-sided test against the data (p
 above .5) is tried only when you state one-sided. A note is carried
-whatever the tier, a flag included (docs/adr/0013). Notes are
+whatever the tier, a flag included (docs/adr/0013); but this note and the two
+below need a test that is computed here, so `chi-squared` leaves them out when
+it tests nothing because no test is named. Notes are
 shown under the explanation and in JSON as `notes`, a list of `code` and
 `text`. A χ² has no sign, so it takes only `two-sided` or `one-sided`;
 an F has one tail and takes none.
@@ -530,15 +615,33 @@ carries the note `bound-not-exact`: an F that is too large may pass (a
 flag still holds). In a
 file, give the groups as a list:
 `groups = [{ mean = "1.52", sd = "2.5", n = 20 }, ...]`.
-A χ² test on a table of counts is tried as Pearson's, Yates-corrected
-(2×2 only) and Fisher's exact test, each two- and one-sided for a 2×2
-table, and flagged only if none reproduces the reported χ² or p. The
-χ² and the p are matched separately, since software prints every test in
+A χ² test on a table of counts is tried as every test that common software
+prints under that name: Pearson's, the likelihood ratio (G²) and N−1
+(MedCalc's; also Mantel–Haenszel); for a 2×2 table also Yates-corrected,
+corrected Mantel–Haenszel, the unpooled z² of two proportions, and Fisher's
+exact test and its mid-p, each two- and one-sided; for a larger table also
+the trend and linear-by-linear χ² with scores 1 to k (unless you enter
+`chi-squared`, below), and Fisher's test. It
+is flagged only if none reproduces the reported χ² or p.
+A printed χ² says itself that it is a chi-squared test. A p printed without
+one may come from another test, such as an adjusted model, so it is tested only
+if you enter the test the paper names
+([ADR 0017](docs/adr/0017-test-a-p-alone-only-by-its-named-test.md)):
+`test` is `chi-squared` (an ordinary one, whichever version; Fisher's p is
+accepted too), `fisher`, or `other` (trend, McNemar, stratified,
+survey-weighted, a simulated p, …: not checked, and neither is its χ²).
+Left out, a p alone is NOT_CHECKABLE with the note `test-not-named`, and also
+`fits-no-computed-test` when no test computed gives it: worth looking up, not
+an error. The pipeline takes the name from the paper's words (ADR 0020). On a table larger than 2×2, a χ² that no test gives but a
+trend test with other scores could is NOT_CHECKABLE with the note
+`may-be-trend`, unless you enter `chi-squared`. So is a χ² that fits with a p
+of 1 df, if a trend test with scores in the table's order could give both.
+The χ² and the p are matched separately, since software prints every test in
 one table and a paper may copy from two rows. For a larger table Fisher's
 test (which has no sides there) is exact, as R's `fisher.test`: every table
 with the observed margins is enumerated, up to 3,000,000 tables (about a
-second). Above that it is not tried, so a p that Pearson does not
-reproduce is set aside, never flagged, and the result carries the note
+second). Above that it is not tried, so a p that no other test
+reproduces is set aside, never flagged, and the result carries the note
 `p-set-aside`. In a
 file, give the table as a list of rows:
 `table = [[9, 57], [117, 325]]`.
@@ -580,12 +683,19 @@ GRIM on percentages reads a share of n participants as a whole count out
 of n (`"49.1%"`, or the proportion `".491"`). Give n, or, when n is not
 reported, `max_n` (at most 100,000): the result then lists every n up to
 it that some count fits, and apart, those that fit only if the share was
-truncated. Once n (or `max_n`) reaches 1/unit of the printed precision
+truncated or rounded twice. Once n (or `max_n`) reaches 1/unit of the printed precision
 (100 for `"49%"`, 1,000 for `"49.1%"`), every value is possible and the
 result is NOT_CHECKABLE; the n are still listed. Like GRIM, it runs only
 when you declare the data binary (`--binary-data`, or `binary_data = true`
 in a file): the percentage is a count out of n, never a mean percentage,
 a percent change, or a weighted or imputed share.
+When the paper prints the count too ("45 (30.0%)"), give it as `count`:
+only the denominator is then open. Say which ones you accept: `n` accepts
+n alone; `max_n` accepts every whole number from the count up to it (some
+participants may be missing, so enter the group's size); `denominators`
+(`[155, 300]` in a file) adds others, such as the row total of a row
+percentage or the whole sample. It is flagged only if the count over none
+of them gives the printed percentage.
 DEBIT takes the mean (a proportion, `"0.41"`) and SD of a variable coded
 0/1, with n. Some whole count of ones must give the mean, and its SD must
 round to the printed one with the denominator n − 1 or n (papers rarely
@@ -718,8 +828,8 @@ with `--figures`, because the URL they come from is not yet verified
 written under `data/private/corpus/`, which is never committed (ADR 0010,
 0011).
 `adapters/jats.py` turns a JATS article into the normalised document
-that extraction reads and provenance points into: sections and
-paragraphs with ids and character offsets, table cells addressed by
+that extraction reads and provenance points into, the abstract and the
+body: sections and paragraphs with ids and character offsets, table cells addressed by
 (table, row, column) with their headers, spans and footnotes, and tables
 printed only as images, figures and supplements listed but not read. Its tests use hand-written
 JATS only (`tests/fixtures/jats/`).
@@ -728,12 +838,28 @@ JATS only (`tests/fixtures/jats/`).
 docs/paper-record.md) into check calls: the **mappers** decide in code
 which printed values go into which check input (ADR 0002), one set of
 calls per comparison, for `two-by-two` and `sens-spec-ci`, and per
+set of comparisons that differ only in their cutoff, for `cutoff-table`
+(both directions of the cutoff are tried, #49), and per
 summary (a Table 1 row of descriptive statistics, #67), for
-`summary-order` and `sd-range`, and per hypothesis test (a reported t, F,
+`summary-order`, `sd-range`, `sd-or-se`, `grim` and `grimmer`, and per hypothesis test (a reported t, F,
 χ², Z, Q or r with its df, p and stated sidedness, #68), for
 `independent-t`, `paired-t`, `one-way-anova`, `chi-squared`, `f-to-p`,
 `z-or-q` and `statistic-to-p`, and per regression row (a coefficient with
-its SE, statistic, df and p, #69), for `regression`. Decimal commas
+its SE, statistic, df and p, #69), for `regression`, and per frequency
+row (a count with its percentage, "45 (30.0)", which code reads from the
+cells of a table whose groups and variables the extractor names, #49), for
+`grim-percentage`. `grim-percentage`, `sd-or-se`, `grim` and `grimmer`
+need a declaration, which a **rule** derives (`pipeline/rules.py`, `pipeline/summary_rules.py`,
+ADR 0015): code tests the words quoted from the paper ("n (%)", "ranges
+from 0 to 20", "10 items, each scored 0-3") and what is printed around the value; if the rule
+does not hold, the check is not run and the row is counted as not
+declared, with what stopped it. `summary-order` takes a stated age limit or
+scale range the same way, and runs without one too. So do `sens-spec-ci`
+(the CI's method, level and unit of analysis; `pipeline/interval_rules.py`),
+`two-by-two` (where PPV and NPV come from, averages over readers or folds;
+`pipeline/comparison_rules.py`) and `chi-squared` (the test the paper names;
+`pipeline/named_test.py`), by ADR 0020. The corpus summary counts the papers that name a CI
+method (`method_named`) and the test (`test_named`). Decimal commas
 and middle dots are read by field kind (a comma in a count separates
 thousands or is an input error). A field's occurrences agree if their
 rounding intervals overlap ("86.0" in a "%" column and "86%" in the
@@ -745,13 +871,35 @@ more fields differ, no call is made ("occurrences differ"). A record can
 be written as a `paper.toml` that `dtacheck run` accepts, labels pointing
 back to the comparison, the variant, and the places each value was
 printed.
+`extract/` fills those records: `python -m dtacheck.extract PAPERS --model M`
+writes one per paper under `data/private/pipeline/records/`. There are two
+ways to connect an account, always your own:
+
+- **An API key.** `--model anthropic:<model id>` with `ANTHROPIC_API_KEY`
+  set, `--model gemini:<model id>` with `GEMINI_API_KEY` set, or
+  `--model mistral:<model id>` with `MISTRAL_API_KEY` set. Each paper is
+  billed, unless your account has a free tier.
+- **Your Claude subscription.** Install
+  [Claude Code](https://code.claude.com/docs/en/overview), start `claude`
+  once and log in, then use `--model claude-code:<model id>` (e.g.
+  `claude-code:claude-sonnet-5-6`). dtacheck starts your own `claude`
+  command and never sees your login. If the usage limit stops a run, start
+  the same command again later: papers already read come from the cache.
+
+The subscription route is **outside what the thesis validates** (ADR 0008):
+our instructions replace Claude Code's, but it adds a few lines of its own
+and changes between versions.
+
 `python -m dtacheck.pipeline RECORDS PAPERS` runs a directory of records
 against their JATS documents and writes per-paper JSON results (the
 `--json` schema, each result with its declaration source, ADR 0015) and
-a corpus summary (counts per check: extracted, not mapped by reason,
+a corpus summary (papers with at least one flag, flagged items, and
+counts per check: extracted, not mapped by reason,
 variant groups, mapped, checked, per tier, per note, flags) under `data/private/pipeline/results/`,
 with an experimental count of fields whose occurrences agree, disagree
-or cannot be compared (#63; a pipeline diagnostic, never a flag).
+or cannot be compared (#63; a pipeline diagnostic, never a flag), and a
+count of the values the abstract prints otherwise than the body (#56; the
+body's value is used, the abstract's only where the body prints none).
 `python -m dtacheck.pipeline.inventory PAPERS --model M` takes each
 paper's **inventory** (#47; GLOSSARY): what it contains, apart from
 extraction, for the denominators. Tables printed only as images,
@@ -759,15 +907,28 @@ supplements and figures (ROC curve, scatter plot, flow diagram, other,
 from their labels and captions; no image is read) come from the JATS
 structure; where the check inputs (2×2 cells, sensitivity and
 specificity, their CIs, group sizes, AUC, Table 1 summaries, test
-statistics, regression rows) and the statements the
-rule-declared checks need are printed comes from a separate LLM call
+statistics, regression rows, counts with percentages, results at several
+cutoffs) and the statements the rule-declared checks need are printed comes from a separate LLM call
 with its own prompt, each place checked like provenance, the form
 (table, text, only an image, only a supplement, absent) decided in code.
 Inventories go under `data/private/pipeline/inventory/`; given to the
-runner with `--inventory`, they fill each check's `present` count and add
+runner with `--inventory`, they fill each check's `present` count (over the
+papers with both an inventory and a record; the others are listed with the
+reason), count what was extracted though the inventory missed it, and add
 the inventory's counts to the corpus summary, among them the papers with
 a ROC curve that print neither 2×2 cells nor a sensitivity or
 specificity.
+
+`validation/` measures the extraction against **hand labels** (#51).
+`python -m dtacheck.validation draw pilot` draws the 25 papers to label, once,
+and which 4 of them in full; `pages pilot` writes one self-contained web page
+per paper, made from the normalised document only, never from an extraction.
+On it a person counts the items of each kind, the page names 4 of each at
+random (all in a full paper), and the labels are exported as a paper record.
+`compare pilot NAME=RECORDS ...` scores one or more models against them, per field, kind
+and check: accuracy = correct / (correct + wrong), found = (correct + wrong) / all.
+All of it stays under `data/private/labelling/`. How to label, with a practice
+paper: [`docs/labelling-codebook.md`](docs/labelling-codebook.md).
 
 ## Credits
 

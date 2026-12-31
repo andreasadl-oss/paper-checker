@@ -14,28 +14,29 @@ import json
 from pydantic import BaseModel, ConfigDict
 
 from dtacheck.adapters.jats import Cell, Document, Table
-from dtacheck.schema.record import Comparison, HypothesisTest, Printed, RegressionRow, Summary
+from dtacheck.schema.record import Comparison, FrequencyTable, HypothesisTest, Printed, RegressionRow, Summary
 
 __all__ = ["INSTRUCTIONS", "ExtractionOutput", "document_sha", "prompt_sha", "render", "user_prompt"]
 
 
 class ExtractionOutput(BaseModel):
     """What the model returns: the paper record's comparisons, summaries,
-    tests and regression rows (#43's, #67's, #68's and #69's models,
-    unchanged). The document id is not asked for;
+    tests, regression rows and frequency tables (#43's, #67's, #68's, #69's
+    and #49's models, unchanged). The document id is not asked for;
     it is the normalised document's own (`Document.id`)."""
     model_config = ConfigDict(extra="forbid", frozen=True)
     comparisons: list[Comparison[Printed]]
     summaries: list[Summary[Printed]] = []
     tests: list[HypothesisTest[Printed]] = []
     regressions: list[RegressionRow[Printed]] = []
+    frequency_tables: list[FrequencyTable[Printed]] = []
 
 
 INSTRUCTIONS = """\
 You extract the numbers a diagnostic test accuracy study prints into a paper record. You
 copy; you do not judge, check, compute, round or convert anything.
 
-The document is the body of one paper: its paragraphs (each with an id), its tables (each
+The document is the abstract and the body of one paper: their paragraphs (each with an id), its tables (each
 cell with its row and column, counted from 0, header rows included), table footnotes (each
 with an id), and table and figure captions.
 
@@ -52,8 +53,10 @@ n_pos (participants with the target condition by the reference standard), n_neg
 specificity, ppv, npv, accuracy, prevalence, and the lower and upper limits of their 95%
 confidence intervals (for example sensitivity_ci_lower and sensitivity_ci_upper).
 
-Each field is a list of occurrences: every place in the document where that value is
-printed for that comparison, each place once. An occurrence is
+Each field is a list of occurrences: every place in the document, the abstract included, where
+that value is printed for that comparison, each place once. A result the abstract repeats
+belongs to the comparison (or other item) the body prints it for: add the place there, also
+if the numbers differ, and do not make a second one. An occurrence is
 - text: the value exactly as printed at that place. Copy the characters: keep the decimal
   mark and a % sign as printed, do not turn a percentage into a proportion. Give each CI
   limit on its own: from "0.70 to 0.94" the lower limit is "0.70" and the upper "0.94".
@@ -63,6 +66,38 @@ printed for that comparison, each place once. An occurrence is
   {"kind": "footnote", "table": "<table id>", "footnote": "<footnote id>"}
   {"kind": "caption", "table": "<table id>"}
   {"kind": "figure-caption", "figure": "<figure id>"}
+
+prevalence is the share of the study's own participants who have the target condition. If PPV
+or NPV were computed at another prevalence ("assuming a prevalence of 10%", a header "PPV at
+10% prevalence"), list that one under ppv_npv_prevalence and never under prevalence. PPV and
+NPV printed at one prevalence belong to the comparison whose sensitivity and specificity they
+were computed from: do not make a comparison of their own for them. Only if the paper prints
+the same PPV or NPV at two or more prevalences, return one comparison per prevalence, with
+the prevalence as a qualifier of kind "other" and only the names, group sizes, sensitivity,
+specificity, ppv, npv and ppv_npv_prevalence filled.
+
+Words about how the values were made: for each comparison also list every place that says
+the following about its values, the text exactly the few words that say it, not the whole
+sentence. A statement made once for all values, for example in the statistics section or a
+table footnote, belongs under every comparison it covers. Copy only what is said: if nothing
+says it, leave the list empty, and never infer it. The words in quotation marks below are
+examples from other papers: never return one that this paper does not print.
+- ci_method: how the confidence intervals of sensitivity and specificity were computed, the
+  words that name the method ("Wilson score method", "Clopper-Pearson", "exact binomial",
+  "bootstrapping"). Not the method for the area under the curve or another quantity.
+- ci_level: the level of those intervals ("95% CI", "90% confidence intervals").
+- analysis_unit: what was counted, if the paper says it ("per patient", "per lesion",
+  "both eyes", "accounting for clustering").
+- ppv_npv_source: how PPV and NPV were computed ("from 2 x 2 tables", "Bayes' theorem",
+  "assuming a prevalence of 10%").
+- readers_folds: the several readers, cross-validation folds or repeats behind the index
+  test's values, with their number ("three radiologists", "5-fold cross-validation"). Not
+  those who set the reference standard.
+- combined: how their results were made into one value ("mean of the three readers",
+  "averaged over the folds", "predictions were pooled", "in consensus").
+- accuracy_definition: what "accuracy" stands for, if the paper defines it ("balanced
+  accuracy", "mean of sensitivity and specificity").
+- design: how participants were recruited ("case-control study", "consecutive patients").
 
 A qualifier is {"kind": "cutoff" | "subgroup" | "reader" | "other", "value": [occurrences
 of its printed value, e.g. the cutoff "≥ 3"]}.
@@ -88,7 +123,14 @@ sd (standard deviation); median; q1 and q3 (the first and third quartiles: from 
 28.0-40.0" q1 is "28.0" and q3 "40.0"); minimum and maximum (from "range 23-45" the
 minimum is "23" and the maximum "45"). Occurrences as above, each statistic on its own;
 an interquartile range printed as one number (its width) is not a quartile, so leave it
-out. A standard error is not an sd.
+out. A standard error is not an sd. limits: every place that states which values the
+variable can have, the text exactly those words: the possible range of a scale or score
+("ranges from 0 to 20", "possible range 0-20"), or an eligibility limit on the variable
+("aged 18 or older", "aged 18 to 75 years"). Not the range of the values observed.
+scoring: every place that states how many items a score has and how each is scored, the
+text exactly those words ("10 items, each scored 0-3"); leave it empty for anything that
+is not a score made of items. n: name the number printed in the row itself too, if there
+is one, not only the column header's.
 
 Tests: also return a list of tests, one per statistical test whose result the paper prints
 (not the index test, and not a regression coefficient: those are regression rows, below).
@@ -101,9 +143,14 @@ printed with its sign ("p = .032", "< .001", "n.s."). sidedness: every place tha
 test is two-sided or one-sided ("two-sided", "one-tailed", also a statement for all tests
 such as "All tests were two-sided"), the text exactly those words; leave it empty if nothing
 says. paired: every place that states the test is paired or within-subjects ("paired t
-test"). groups: the ids of the summaries whose means and SDs the test compares, in the
-order printed, e.g. ["s1", "s2"] (a list of ids, not occurrences); add those summaries if
-they are not there yet. counts: for a test of a table of counts (chi-squared, Fisher's
+test"). test: every place that names the statistical test behind this p, for every kind of
+test, the text exactly the name ("chi-squared test", "Fisher's exact test", "chi-squared or
+Fisher's exact test", "Mann-Whitney U test"): from its table, a footnote, or the statistics
+section where that says which variables the test was used for; not a test used for other
+variables, and nothing if none is named. groups: the ids of the summaries whose means and SDs the test compares, in the
+order printed, e.g. ["s1", "s2"] (a list of ids, not occurrences, and never the names of
+the groups: "s1", not "controls"); add those summaries if they are not there yet; leave it
+empty if the paper prints none. counts: for a test of a table of counts (chi-squared, Fisher's
 exact test), the table as printed, a list of rows, each a list of cells, each cell a list
 of occurrences of that count (empty if a count is not printed).
 
@@ -118,6 +165,30 @@ test statistic as printed, whatever it is called: t, z, Wald, F); df (the model'
 degrees of freedom, if printed; not the 1 df of a Wald test); p, as printed with its sign;
 sidedness as for tests. Only one coefficient per row: if a table prints B beside an odds
 ratio or a standardised beta, take B.
+
+Frequency tables: also return a list of frequency_tables, one per table that prints counts of
+participants with their percentages (typically the "n (%)" rows of Table 1; not a
+sensitivity, specificity or other result of the index test). Number them "f1", "f2", ...
+(never the same id as anything above). Say only where things are: do not copy the counts or
+percentages of the cells, they are read from the table itself. Rows and columns are counted
+as in a cell source. For each give
+- table: the table's id.
+- label: every place that states the cells are counts with percentages, the text exactly
+  those words ("n (%)", "No. (%)", "% (n)", "number (percentage)"): each column header, row
+  label, or label of a variable above its categories, the table's caption or a footnote. If
+  counts and percentages stand in separate columns, the header "%" of each percentage
+  column. Leave it empty if nothing states it.
+- groups: one per group of participants, a total column too: qualifiers, for the group, as
+  for summaries (none for the whole sample); n (every place that prints the number of
+  participants in the group, e.g. "150" from the column header "Cases (n = 150)");
+  count_col (the column of its counts); percentage_col (the column of its percentages: the
+  same column if a cell prints both, as "45 (30.0)").
+- variables: one per variable counted this way: name (every place in the table that prints
+  what the categories split, e.g. "Sex"; for a yes/no characteristic its name, e.g.
+  "Diabetes"); rows (the row of each category, e.g. those of "Women" and "Men", without the
+  row that only names the variable; the one row for a characteristic such as "Male, n (%)").
+  Leave out variables that are not counts with percentages (a mean with its standard
+  deviation in parentheses is not).
 
 If a value is not printed anywhere, leave its list empty. Never derive a value from other
 numbers, and never take one from outside the document below."""
@@ -166,19 +237,17 @@ def _table(t: Table) -> list[str]:
 
 
 def render(document: Document) -> str:
-    """The normalised document as the model reads it: the body's paragraphs,
-    tables (cells by row and column, footnotes, captions) and figure
-    captions, each with the id a pointer uses. The abstract is left out
-    (v1 reads the JATS body only)."""
+    """The normalised document as the model reads it: the paragraphs of
+    the abstract and the body, marked which, the tables (cells by row and column, footnotes, captions) and figure
+    captions, each with the id a pointer uses."""
     sections = {s.id: s for s in document.sections}
-    body = {s.id for s in document.sections if s.part == "body"}
     blocks: list[list[str]] = [[f"TITLE: {document.title}"]]
     for p in document.paragraphs:
-        if p.section in body:
-            blocks.append([f"PARAGRAPH {p.id} (section: {sections[p.section].title or p.section}):", p.text])
+        s = sections[p.section]
+        place = "abstract, section" if s.part == "abstract" else "section"
+        blocks.append([f"PARAGRAPH {p.id} ({place}: {s.title or s.id}):", p.text])
     for t in document.tables:
-        if t.section is None or t.section in body:
-            blocks.append(_table(t))
+        blocks.append(_table(t))
     for f in document.figures:
         blocks.append([f"FIGURE {f.id}" + (f" ({f.label})" if f.label else ""), f"CAPTION: {f.caption}"])
     return "\n\n".join("\n".join(b) for b in blocks) + "\n"

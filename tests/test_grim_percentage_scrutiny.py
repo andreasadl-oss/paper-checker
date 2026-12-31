@@ -17,7 +17,10 @@ and `x_meaning = "percentage"` for a value printed with "%":
 
 NOT_CHECKABLE if and only if n >= 10^decimals, the decimals counted on the
 proportion scale ("49.1%" has 3): every printed value is possible there,
-so scrutiny's TRUE is untested (ADR 0012). No row needs an exception.
+so scrutiny's TRUE is untested (ADR 0012). As for GRIM, a value rounded
+twice is tier 2 here (ADR 0003) and FALSE in scrutiny: those rows are listed
+(`ROUNDED_TWICE`) with the count that gives them. No other row needs an
+exception.
 
 The book's search over n = 1..161 (p. 24) is also checked through max_n:
 the n we list are exactly the rows where scrutiny says TRUE.
@@ -25,6 +28,7 @@ the n we list are exactly the rows where scrutiny says TRUE.
 
 import csv
 from collections import defaultdict
+from fractions import Fraction
 from pathlib import Path
 
 import pytest
@@ -32,6 +36,7 @@ import pytest
 from dtacheck.checks.grim_percentage import check_grim_percentage
 from dtacheck.reported import Reported
 from dtacheck.result import Tier
+from rounding import ways_printed
 
 FIXTURE = Path(__file__).parent / "fixtures" / "scrutiny" / "grim_percentage.csv"
 
@@ -42,6 +47,13 @@ def _rows() -> list[dict[str, str]]:
 
 
 ROWS = _rows()
+
+
+# (x, n) -> the count, e.g. 26/161 = .16149 -> .1615 -> .162 and 22/37 = 59.459% -> 59.5% -> 60%.
+ROUNDED_TWICE = {
+    ("0.162", "161"): 26, ("0.174", "98"): 17, ("40.5%", "314"): 127, ("81.1%", "248"): 201,
+    ("60%", "37"): 22, ("39%", "26"): 10, ("95.39%", "325"): 310, ("79.0%", "19"): 15,
+}
 
 
 def _proportion_decimals(row: dict[str, str]) -> int:
@@ -56,7 +68,13 @@ def _expected(row: dict[str, str]) -> Tier:
         return Tier.FEASIBLE
     if row["trunc"] == "TRUE":
         return Tier.UNUSUAL_ROUNDING
-    return Tier.INFEASIBLE
+    return Tier.UNUSUAL_ROUNDING if (row["x"], row["n"]) in ROUNDED_TWICE else Tier.INFEASIBLE
+
+
+def test_rows_scrutiny_has_no_reading_for_are_rounded_twice():
+    for (x, n), k in ROUNDED_TWICE.items():
+        share = Fraction(k, int(n)) * (100 if x.endswith("%") else 1)
+        assert ways_printed(share, x.rstrip("%")) == {"twice"}, x
 
 
 def test_fixture_covers_every_tier_and_the_book():

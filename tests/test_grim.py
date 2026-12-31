@@ -13,8 +13,8 @@ The mean is possible if some whole number k has k/N in that interval:
 
     ceil((v - u/2) * N) <= floor((v + u/2) * N).
 
-It fits only if truncated (tier 2) if some k/N lies in [v, v + u) (for
-v >= 0) but none in the closed interval. If N * u >= 1, the grain is no
+It fits only if truncated or rounded twice (tier 2) if some k/N lies in
+[v - .55u, v + u) (for v >= 0) but none in the closed interval. If N * u >= 1, the grain is no
 coarser than the printed precision and every printed mean is possible:
 GRIM can test nothing (NOT_CHECKABLE).
 

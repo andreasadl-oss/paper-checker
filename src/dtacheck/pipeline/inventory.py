@@ -2,7 +2,7 @@
 contains, recorded apart from extraction and from whether anything is
 checked. It gives the denominators: present -> extracted -> checked -> tier.
 
-Categories (agreed on #47, 2026-12-20; free to change until the
+Categories (signed off on #47, 2026-12-23; free to change until the
 preregistration is frozen, a documented deviation after):
 
 - **quantities**, per check input kind (`two_by_two`, `sens_spec`,
@@ -11,15 +11,18 @@ preregistration is frozen, a documented deviation after):
   #67; one per test-statistic check, as it is named, #68: `independent_t`,
   `paired_t`, `one_way_anova`, `chi_squared`, `f_to_p`, `z_or_q`,
   `statistic_to_p`; `regression`, a coefficient with its SE, statistic or
-  p, #69): its **form**, the first that
+  p, #69; `counts_with_percentages`, "45 (30.0)", #49; `mean_sd`;
+  `cutoff_tables`, one test's results at two or more cutoffs, #49): its **form**, the first that
   holds of `table` (printed in a table's cells), `text` (in a paragraph,
   footnote or caption), `image` (only named in the caption of a table
   printed as an image), `supplement` (only named in a supplement's
   caption), `absent`;
 - **figures**, each by kind: `roc`, `scatter`, `flow-diagram`, or `other`;
 - **statements** the rule-declared checks (#49) would need
-  (`scale_range`, `integer_scoring`, `binary_counts`, `categories`):
+  (`scale_range`, `integer_scoring`, `eligibility_limits`):
   present or not, with their places.
+
+A quantity printed only in the abstract is present too (#56).
 
 Mechanical where the JATS structure tells: tables as markup or only as
 images, supplements, figures and their kinds, from label and caption. A
@@ -53,7 +56,7 @@ import re
 from pathlib import Path
 from typing import Any, Literal, Mapping, Sequence
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, model_validator
 
 from dtacheck.adapters.jats import Document, Figure, parse_jats
 from dtacheck.extract import inventory as llm
@@ -113,7 +116,7 @@ class FigureEntry(_Model):
 
 class QuantityEntry(_Model):
     form: Form
-    places: list[Verified] = []  # in the body, verified
+    places: list[Verified] = []  # in the abstract or the body, verified
     image_tables: list[str] = []  # image-only tables whose caption names it
     supplements: list[str] = []  # supplements whose caption names it
 
@@ -147,12 +150,22 @@ class Inventory(_Model):
     failures: list[Failure] = []
     llm: LLMCall
 
+    @model_validator(mode="after")
+    def _complete(self) -> Inventory:
+        """Refuses one stored before a quantity or statement was asked for:
+        it cannot say whether that is printed."""
+        for given, asked in ((self.quantities, llm.QUANTITIES), (self.statements, llm.STATEMENTS)):
+            if given is not None and (lacking := [q for q in asked if q not in given]):
+                raise ValueError(f"the inventory of {self.document} does not say whether {', '.join(lacking)} is printed: "
+                                 "it is from an older version; take the inventory again")
+        return self
+
     @property
     def roc_curve(self) -> bool:
         return any("roc" in f.kinds for f in self.figures)
 
     def printed(self, quantity: str) -> bool | None:
-        """Whether a quantity is printed in the body (table or text); None
+        """Whether a quantity is printed in the abstract or the body (table or text); None
         if unknown (the LLM output failed the schema)."""
         if self.quantities is None:
             return None
@@ -192,13 +205,13 @@ def take_inventory(document: Document, *, model: llm.ModelArg, settings: Mapping
     if answer.output is not None:
         out = answer.output
 
-        def verified(item: str, places) -> list[Verified]:
+        def verified(item: str, places, words: bool = False) -> list[Verified]:
             kept: list[Verified] = []
             seen: set = set()
             for p in places:
                 # The same text at the same place twice is a duplicate; two
                 # pieces of one paragraph are two places.
-                result = "duplicate" if p in seen else check_occurrence(p, document)
+                result = "duplicate" if p in seen else check_occurrence(p, document, words)
                 seen.add(p)
                 if isinstance(result, Verified):
                     kept.append(result)
@@ -222,7 +235,7 @@ def take_inventory(document: Document, *, model: llm.ModelArg, settings: Mapping
         for q in llm.QUANTITIES:
             places = verified(q, getattr(out, q))
             quantities[q] = QuantityEntry(form=_form(places, **named[q]), places=places, **named[q])
-        statements = {s: verified(s, getattr(out, s)) for s in llm.STATEMENTS}
+        statements = {s: verified(s, getattr(out, s), words=True) for s in llm.STATEMENTS}
 
     return Inventory(
         document=document.id,

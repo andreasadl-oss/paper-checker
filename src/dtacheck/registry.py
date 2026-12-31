@@ -33,7 +33,8 @@ class Input:
     statement by the user that guards a check's scope (a bool, default
     False); "named-counts" is a mapping from a name the user chooses to a
     true whole number; "relations" is a list of relation texts ("a = b + c");
-    "p_list" is one or more such p-values, in order;
+    "p_list" is one or more such p-values, in order; "counts" is one or more
+    true whole numbers;
     "groups" is a list of group summaries, each a printed mean and SD and a
     true whole-number n; "table" is a table of true whole-number counts, a
     list of rows; "choice" is one of the fixed texts in `choices` (a str,
@@ -54,7 +55,7 @@ class Input:
     name: str
     kind: Literal[
         "count", "reported", "reported_list", "p", "p_list", "declaration", "named-counts", "relations", "groups", "table",
-        "choice", "cutoff_rows", "points", "number", "blobs",
+        "choice", "cutoff_rows", "points", "number", "blobs", "counts",
     ]
     help: str
     required: bool = False
@@ -161,6 +162,35 @@ def _cells() -> tuple[Input, ...]:
     )
 
 
+# How a value from several readers or folds was made, for `two-by-two`.
+AVERAGING = ("pooled", "averaged", "unclear")
+
+
+def _averaging(metric: str) -> Input:
+    return Input(
+        f"{metric}_averaging", "choice",
+        f"for a {metric} from several readers or cross-validation folds: pooled (counts summed over them, every "
+        "participant counted once; tested as usual), averaged (the mean of their values) or unclear. The last two "
+        "are not tested, nor is anything computed from the value, and each has its own note",
+        choices=AVERAGING,
+    )
+
+
+# PPV and NPV narrow a check's 2x2 tables only when they were counted in them.
+_FROM_SAMPLE = Input(
+    "ppv_npv_from_sample", "declaration",
+    "PPV and NPV were counted in this study's own sample, not computed for another prevalence; without it "
+    "they do not narrow the tables",
+)
+
+# What `chi-squared` takes as the test a paper names; "other" is any it does not compute.
+CHI_SQUARED_TESTS = ("chi-squared", "fisher", "other")
+# What `sens-spec-ci` takes as the CI method a paper names; "other" is any it does not compute.
+CI_METHODS = (
+    "wald", "wilson", "clopper-pearson", "exact", "jeffreys", "mid-p", "likelihood-ratio", "agresti-coull", "logit",
+    "other",
+)
+
 _SPECS = (
     CheckSpec(
         name="two-by-two",
@@ -179,6 +209,18 @@ _SPECS = (
             _metric("accuracy", "accuracy"),
             _metric("prevalence", "prevalence"),
             *_cells(),
+            Input(
+                "ppv_npv_from_sample", "declaration",
+                "PPV and NPV were counted in this study's own sample, so they must fit its table; without a declared "
+                "source they need only share one prevalence, and one of them alone is not tested",
+            ),
+            Input(
+                "ppv_npv_prevalence", "reported",
+                "the prevalence the paper states for its PPV and NPV, as printed (e.g. 10%), when they were computed "
+                "by Bayes' rule and not counted in the sample; not together with ppv_npv_from_sample",
+            ),
+            _averaging("sensitivity"),
+            _averaging("specificity"),
         ),
         requires=(
             "n_pos and n_neg, or n_total (printed cells may give them: n_pos = tp + fn, n_neg = fp + tn); "
@@ -188,8 +230,8 @@ _SPECS = (
     CheckSpec(
         name="sens-spec-ci",
         description=(
-            "Does a Wald, Wilson (with or without continuity correction) or Clopper-Pearson 95% CI from a "
-            "fitting 2x2 table give the reported CI for sensitivity or specificity?"
+            "Does the CI method the paper names, from a fitting 2x2 table, give the reported 95% CI for "
+            "sensitivity or specificity?"
         ),
         source=(
             "catalogue A1; builds on Heathers (2025) §4.4.3, Reconstructing contingency tables "
@@ -214,6 +256,27 @@ _SPECS = (
             _metric("accuracy", "accuracy"),
             _metric("prevalence", "prevalence"),
             *_cells(),
+            _FROM_SAMPLE,
+            Input(
+                "method", "choice",
+                "the CI method the paper names; without it nothing can be flagged. wald: also asymptotic, normal "
+                "approximation, simple; wilson: score, Prism's Wilson/Brown, R's prop.test; clopper-pearson: named so; "
+                "exact: a paper that says only exact or exact binomial (Clopper-Pearson, mid-p or Blaker, Minitab's "
+                "default); jeffreys: Jeffreys' prior, quantiles or highest density; mid-p: mid-P exact; "
+                "likelihood-ratio: profile likelihood; agresti-coull: adjusted Wald, GraphPad's and OpenEpi's modified "
+                "Wald, plus four; logit; other: any method not listed (bootstrap, Bayesian, GEE, ...), which is not "
+                "checked",
+                choices=CI_METHODS,
+            ),
+            Input(
+                "level_95", "declaration",
+                "the paper says that the CI is a 95% CI; a CI at another level is never checked",
+            ),
+            Input(
+                "one_result_per_patient", "declaration",
+                "each participant gives one result; several lesions, eyes or readings per patient need a "
+                "clustered CI, which is not checked",
+            ),
         ),
         requires=(
             "the metric, both CI limits and the reported value of that metric; n_pos and n_neg, or n_total "
@@ -271,13 +334,15 @@ _SPECS = (
                 "rows", "cutoff_rows",
                 "the table's rows in order, LOOSEST cutoff first (the cutoff is a label, never read as a "
                 "number): each row's cutoff and its sensitivity and specificity as printed; in a file a row "
-                "may also give ppv, npv or accuracy, which narrow its tables",
+                "may also give ppv, npv or accuracy, and the cells tp, fp, fn, tn printed at that cutoff "
+                "(any subset, whole numbers), which narrow its tables",
                 required=True,
             ),
             Input("n_pos", "count", "participants with the target condition (the same for every row)"),
             Input("n_neg", "count", "participants without the target condition"),
             Input("n_total", "count", "total participants; if group sizes are unknown, every split is tried"),
             _metric("prevalence", "prevalence (once, for the whole table)"),
+            _FROM_SAMPLE,
         ),
         requires="two or more rows, loosest cutoff first; n_pos and n_neg, or n_total (with the prevalence)",
     ),
@@ -488,7 +553,10 @@ _SPECS = (
     ),
     CheckSpec(
         name="chi-squared",
-        description="Does a Pearson, Yates-corrected or Fisher's exact test on the table of counts reproduce the reported chi-squared and p?",
+        description=(
+            "Does any test printed as chi-squared (Pearson, Yates, likelihood ratio, N-1, Fisher's exact, ...) "
+            "on the table of counts reproduce the reported chi-squared and p?"
+        ),
         source="catalogue #5; Heathers (2025) §4.2.5, Chi-squared",
         thesis_core=False,
         function="dtacheck.checks.chi_squared:check_chi_squared",
@@ -501,8 +569,19 @@ _SPECS = (
             Input("chi2", "reported", "reported chi-squared statistic, as printed", percent_allowed=False),
             Input("p", "p", _P_HELP),
             _sidedness("", choices=(TWO_SIDED, ONE_SIDED)),
+            Input(
+                "test", "choice",
+                "the test the paper names; without it a p with no chi-squared statistic is never flagged. "
+                "chi-squared: an ordinary chi-squared test, whichever version (Fisher's p is accepted too, since "
+                "software prints it in the same table); fisher: Fisher's exact test; other: any other test, which "
+                "is not checked (chi-squared for trend, McNemar, stratified Mantel-Haenszel, survey-weighted, "
+                "a simulated p, an adjusted model, ...)",
+                choices=CHI_SQUARED_TESTS,
+            ),
         ),
-        requires="a table of counts, at least 2x2; a chi-squared or a p-value to test",
+        requires=(
+            "a table of counts, at least 2x2; a chi-squared statistic, or a p-value and the test the paper names"
+        ),
         settings=_P_SETTINGS,
     ),
     CheckSpec(
@@ -695,7 +774,18 @@ _SPECS = (
             Input(
                 "max_n", "count",
                 "when n is unknown: the largest n to try (at most 100000); every n from 1 up "
-                "that could give the percentage is listed",
+                "that could give the percentage is listed. With the count: the group's size, and "
+                "every whole number from the count up to it is accepted (some may be missing)",
+            ),
+            Input(
+                "count", "count",
+                "the count printed with the percentage (45 in \"45 (30.0%)\"): then only the "
+                "denominators accepted are tried: n alone, or the count up to max_n",
+            ),
+            Input(
+                "denominators", "counts",
+                "with the count: other denominators the percentage may be of, accepted beside n or "
+                "max_n (e.g. the row total for a row percentage, the whole sample)",
             ),
             Input(
                 "binary_data", "declaration",
@@ -704,7 +794,10 @@ _SPECS = (
                 "imputed share; without it nothing is tested",
             ),
         ),
-        requires="the percentage, n or max_n (not both), and the declaration that the data are binary",
+        requires=(
+            "the percentage, n or max_n (not both), and the declaration that the data are binary; "
+            "the count if the paper prints it"
+        ),
     ),
     CheckSpec(
         name="debit",

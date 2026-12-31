@@ -6,11 +6,11 @@ A researcher enters one of four values, or nothing:
   so is one-sided in the direction of the data (the tail at |s|, so at
   most .5), as the book reads a p (Heathers 2025, §4.2.1-4.2.2). When only
   that one-sided reading fits, or fits better (rounded, where the
-  two-sided one fits only if truncated), the result keeps its tier and
-  carries the note `one-sided-not-stated`: an unstated one-sided test is a reporting
-  issue, not an impossibility (docs/adr/0003). The opposite tail (p above
-  .5, data against the hypothesis) is not tried: a paper that ran such a
-  test would have to say it was one-sided, and trying it by default would
+  two-sided one fits only if truncated or rounded twice), the result keeps its
+  tier and carries the note `one-sided-not-stated`: an unstated one-sided test
+  is a reporting issue, not an impossibility (docs/adr/0003). The opposite tail
+  (p above .5, data against the hypothesis) is not tried: a paper that ran such
+  a test would have to say it was one-sided, and trying it by default would
   clear real flags (the book's paired-t example among them).
 - `two-sided`: only the two-sided reading is tried. A p that fits only
   one-sided is not the stated test's p, and is flagged.
@@ -228,17 +228,16 @@ def one_sided_note(
     sidedness: str | None, tried: Iterable[MethodTried], tail_of: Mapping[str, Tail]
 ) -> tuple[Note, ...]:
     """The `one-sided-not-stated` note, when nothing was entered and the
-    best fit of the p variants (rounded, else only if truncated; `tried`,
-    with `tail_of` giving each p variant's reading) comes only from
-    one-sided ones: no two-sided reading fits as well. So a two-sided
-    reading that fits only if truncated does not hide a one-sided reading
-    that fits as rounded. Whatever the tier (a flag on another value keeps
-    it: docs/adr/0013). Variants not in `tail_of` (without a p) are
-    ignored."""
+    best fit of the p variants (rounded, else only if truncated or rounded
+    twice; `tried`, with `tail_of` giving each p variant's reading) comes only
+    from one-sided ones: no two-sided reading fits as well. So a two-sided
+    reading that fits only that way does not hide a one-sided reading that fits
+    as rounded. Whatever the tier (a flag on another value keeps it:
+    docs/adr/0013). Variants not in `tail_of` (without a p) are ignored."""
     if sidedness is not None:
         return ()
     fits = [(tail_of[m.method], m.fit) for m in tried if m.method in tail_of]
-    for best in (Fit.ROUNDED, Fit.TRUNCATED):
+    for best in (Fit.ROUNDED, Fit.UNUSUAL):
         found = {tail for tail, fit in fits if fit is best}
         if found:
             return () if Tail.TWO_SIDED in found else (ONE_SIDED_NOT_STATED,)

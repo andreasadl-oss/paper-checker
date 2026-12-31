@@ -28,7 +28,7 @@ SD depends only on S mod n, so at most n are worked through).
 Printed values stand for closed intervals, so exact halves fit whichever
 way they were rounded. FEASIBLE if some S and Q fit with both values
 rounded; UNUSUAL_ROUNDING if they fit only when the mean or the SD (or
-both) was truncated; else INFEASIBLE.
+both) was truncated or rounded twice; else INFEASIBLE.
 
 What can fail (ADR 0012): the mean, unless n × items >= 10^decimals (as in
 GRIM); the SD, unless it and every SD printed to the same decimals above it
@@ -55,7 +55,7 @@ from dtacheck.checks._grim import PrintedGrain
 from dtacheck.display import root_text, shown_decimals
 from dtacheck.errors import InputError, whole_number
 from dtacheck.registry import REGISTRY
-from dtacheck.reported import Interval, Reported
+from dtacheck.reported import ANY_ROUNDING, Interval, Reported, unusual_text
 from dtacheck.result import CheckResult, Tier
 
 __all__ = ["GrimmerResult", "check_grimmer"]
@@ -93,9 +93,10 @@ def check_grimmer(
     response is a whole number; without it nothing is tested
     (NOT_CHECKABLE), so GRIMMER is never applied to age, BMI or lab values.
 
-    INFEASIBLE if no whole-number data give a mean and SD that round, or
-    truncate, to the printed ones (this includes a mean that fails GRIM);
-    UNUSUAL_ROUNDING if some fit only when a value was truncated;
+    INFEASIBLE if no whole-number data give a mean and SD that round
+    (once or twice) or truncate to the printed ones (this includes a mean that
+    fails GRIM);
+    UNUSUAL_ROUNDING if some fit only when a value was truncated or rounded twice;
     NOT_CHECKABLE without the declaration, or when neither the mean nor the
     SD could have failed at the printed precision. n below 2, items below
     1, a negative SD, or a value printed as a percentage are input errors.
@@ -127,14 +128,14 @@ def check_grimmer(
     data = _Scores(n, items)
     grain = PrintedGrain.of(mean)
     rounded_sums = grain.fitting(grain.conventional, data.n_values)
-    either_sums = grain.fitting(grain.rounded_or_truncated, data.n_values)
+    either_sums = grain.fitting(grain.unusual, data.n_values)
     sd_rounded = _non_negative(sd.conventional())
 
     fits = data.fits(rounded_sums, sd_rounded)
     if fits:
         tier = Tier.FEASIBLE
     else:
-        fits = data.fits(either_sums, _non_negative(sd.rounded_or_truncated()))
+        fits = data.fits(either_sums, _non_negative(sd.unusual()))
         tier = Tier.UNUSUAL_ROUNDING if fits else Tier.INFEASIBLE
     mean_testable = grain.fit(data.n_values).tier is not Tier.NOT_CHECKABLE
     sd_testable = not data.sd_cannot_fail(rounded_sums, sd_rounded)
@@ -160,19 +161,22 @@ def check_grimmer(
         )
     elif not either_sums:
         explanation = (
-            f"With {grain_text}, the mean {mean.text} fails GRIM: no whole-number sum gives a mean "
-            "that rounds or truncates to it, so no SD can fit (see grim for the nearest means)."
+            f"With {grain_text}, the mean {mean.text} fails GRIM: no whole-number sum gives that "
+            f"mean under {ANY_ROUNDING}, so no SD can fit (see grim for the nearest means)."
         )
     else:
+        how = unusual_text(
+            lambda reading: bool(data.fits(grain.fitting(reading(mean), data.n_values), _non_negative(reading(sd))))
+        ) if tier is Tier.UNUSUAL_ROUNDING else ""
         explanation = {
             Tier.FEASIBLE: f"With {grain_text}, whole-number data can give {printed}.",
             Tier.UNUSUAL_ROUNDING: (
                 f"With {grain_text}, no whole-number data give {printed} as rounded; some fit only "
-                "if the mean or the SD was truncated instead of rounded."
+                f"if the mean or the SD was {how}."
             ),
             Tier.INFEASIBLE: (
-                f"With {grain_text}, no whole-number data give {printed}, even if truncated: no "
-                "sum of squares that whole numbers with the mean's sum can have gives the SD."
+                f"With {grain_text}, no whole-number data give {printed}, even if truncated or "
+                "rounded twice: no sum of squares that whole numbers with the mean's sum can have gives the SD."
             ),
         }[tier]
         if not sd_testable:

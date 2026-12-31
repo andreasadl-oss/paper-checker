@@ -14,6 +14,7 @@ from pathlib import Path
 
 import pytest
 
+import invented
 from dtacheck.adapters.jats import parse_jats
 from dtacheck.pipeline.mapper import Call, Unmapped, map_record
 from dtacheck.schema.provenance import Verified, VerifiedRecord, verify
@@ -30,7 +31,12 @@ DOCUMENTS = {
     "table1": "table1.xml",  # Table 1 summaries (#67): tests/test_summaries.py
     "tests": "tests.xml",  # hypothesis tests (#68): tests/test_hypothesis_tests.py
     "regression": "regression.xml",  # regression rows (#69): tests/test_regression_rows.py
+    "frequencies": "frequencies.xml",  # frequency rows (#49): tests/test_frequency_rows.py
 }
+
+# Declared for every interval unless the paper says otherwise (ADR 0020;
+# tests/test_ci_declarations.py).
+BY_DEFAULT = {"level_95": True, "one_result_per_patient": True}
 
 
 def verified(name: str) -> VerifiedRecord:
@@ -74,6 +80,22 @@ def test_cutoffs_one_call_per_cutoff_read_as_percent():
         ("two-by-two", label(3),
          {"n_pos": 50, "n_total": 90, "sensitivity": "70.0", "specificity": "97.5",
           "tp": 35, "fp": 1, "fn": 15, "tn": 39}, True),
+        # The three differ only in their cutoff: one cutoff set (#49;
+        # tests/test_cutoff_sets.py).
+        ("cutoff-table",
+         "cutoff-2 + cutoff-3 + cutoff-4 | cutoff-2.sensitivity: t2[1,5] | cutoff-2.specificity: t2[1,6] | "
+         "cutoff-2.tp: t2[1,1] | cutoff-2.fp: t2[1,2] | cutoff-2.fn: t2[1,3] | cutoff-2.tn: t2[1,4] | "
+         "cutoff-3.sensitivity: t2[2,5] | cutoff-3.specificity: t2[2,6] | "
+         "cutoff-3.tp: t2[2,1] | cutoff-3.fp: t2[2,2] | cutoff-3.fn: t2[2,3] | cutoff-3.tn: t2[2,4] | "
+         "cutoff-4.sensitivity: t2[3,5] | cutoff-4.specificity: t2[3,6] | "
+         "cutoff-4.tp: t2[3,1] | cutoff-4.fp: t2[3,2] | cutoff-4.fn: t2[3,3] | cutoff-4.tn: t2[3,4] | n_pos: m1 | n_total: m1 | "
+         "cutoff-2.cutoff: t2[1,0] | cutoff-3.cutoff: t2[2,0], t3[2,0] | cutoff-4.cutoff: t2[3,0], t3[3,0]",
+         {"rows": [{"cutoff": "≥2", "sensitivity": "94.0", "specificity": "70.0",
+                    "tp": 47, "fp": 12, "fn": 3, "tn": 28},
+                   {"cutoff": "≥3", "sensitivity": "86.0", "specificity": "90.0",
+                    "tp": 43, "fp": 4, "fn": 7, "tn": 36},
+                   {"cutoff": "≥4", "sensitivity": "70.0", "specificity": "97.5",
+                    "tp": 35, "fp": 1, "fn": 15, "tn": 39}], "n_pos": 50, "n_total": 90}, True),
     ]
 
 
@@ -110,10 +132,10 @@ def test_table_and_text_middle_dot_occurrences_agree():
         ("two-by-two", f"c1 | {sizes} | {metrics}", common, False),
         ("sens-spec-ci",
          f"c1 | sensitivity_ci_lower: t1[1,2], r1 | sensitivity_ci_upper: t1[1,2], r1 | {sizes} | {metrics}",
-         {"metric": "sensitivity", "lower": "0.70", "upper": "0.94", **common}, False),
+         {"metric": "sensitivity", "lower": "0.70", "upper": "0.94", **common, **BY_DEFAULT}, False),
         ("sens-spec-ci",
          f"c1 | specificity_ci_lower: t1[2,2], r1 | specificity_ci_upper: t1[2,2], r1 | {sizes} | {metrics}",
-         {"metric": "specificity", "lower": "0.84", "upper": "0.96", **common}, False),
+         {"metric": "specificity", "lower": "0.84", "upper": "0.96", **common, **BY_DEFAULT}, False),
     ]
 
 
@@ -141,12 +163,12 @@ def test_occurrences_that_agree_give_one_call_and_those_that_differ_a_variant_gr
              f"sensitivity_ci_upper: t1[2,1] | {a_sizes} | sensitivity: t1[2,1] | "
              "specificity: t1[2,2]",
              {"metric": "sensitivity", "lower": "66.3", "upper": "90.0", "n_pos": 50, "n_neg": 40, "n_total": 90,
-              "sensitivity": "80.0", "specificity": "85.0"}, True),
+              "sensitivity": "80.0", "specificity": "85.0", **BY_DEFAULT}, True),
             ("reader-b | variant 2/2 of sensitivity_ci_upper | sensitivity_ci_lower: t1[2,1], r1 | "
              f"sensitivity_ci_upper: r1 | {a_sizes} | sensitivity: t1[2,1] | "
              "specificity: t1[2,2]",
              {"metric": "sensitivity", "lower": "66.3", "upper": "90.5", "n_pos": 50, "n_neg": 40, "n_total": 90,
-              "sensitivity": "80.0", "specificity": "85.0"}, True),
+              "sensitivity": "80.0", "specificity": "85.0", **BY_DEFAULT}, True),
         ]),
     ]
     sizes = "n_pos: m1 | n_neg: m1 | n_total: m1 | sensitivity: t1[2,1] | specificity: t1[2,2]"
@@ -154,12 +176,12 @@ def test_occurrences_that_agree_give_one_call_and_those_that_differ_a_variant_gr
     assert [(c.check, c.label, c.values, c.percent) for c in mapped.calls] == [
         ("two-by-two", f"reader-a | {a_sizes} | {a_metrics}", a_common, True),
         ("sens-spec-ci", f"reader-a | {a_sens_ci} | {a_sizes} | {a_metrics}",
-         {"metric": "sensitivity", "lower": "73.3", "upper": "94.2", **a_common}, True),
+         {"metric": "sensitivity", "lower": "73.3", "upper": "94.2", **a_common, **BY_DEFAULT}, True),
         ("sens-spec-ci", f"reader-a | {a_spec_ci} | {a_sizes} | {a_metrics}",
-         {"metric": "specificity", "lower": "76.3", "upper": "97.2", **a_common}, True),
+         {"metric": "specificity", "lower": "76.3", "upper": "97.2", **a_common, **BY_DEFAULT}, True),
         ("two-by-two", f"reader-b | {sizes}", common, True),
         ("sens-spec-ci", f"reader-b | specificity_ci_lower: t1[2,2] | specificity_ci_upper: t1[2,2] | {sizes}",
-         {"metric": "specificity", "lower": "70.2", "upper": "94.3", **common}, True),
+         {"metric": "specificity", "lower": "70.2", "upper": "94.3", **common, **BY_DEFAULT}, True),
     ]
     # Every call to run, in unit order: reader-a's three calls, then
     # reader-b's two-by-two, its sensitivity CI group, its specificity CI.
@@ -243,7 +265,7 @@ def test_a_ci_of_another_metric_is_not_mapped():
 def test_a_ci_with_one_limit_is_still_mapped():
     # The check says what is missing (NOT_CHECKABLE); the mapper does not.
     (_, ci) = map_record(record(n_total=["90"], sensitivity=["0.85"], sensitivity_ci_lower=["0.70"])).calls
-    assert ci.values == {"metric": "sensitivity", "lower": "0.70", "n_total": 90, "sensitivity": "0.85"}
+    assert ci.values == {"metric": "sensitivity", "lower": "0.70", "n_total": 90, "sensitivity": "0.85", **BY_DEFAULT}
 
 
 def test_nothing_extracted_for_a_check_gives_no_unit():
@@ -330,3 +352,18 @@ def test_a_field_no_item_type_declares_has_no_kind():
     for name in ("index_test", "sensitivty"):
         with pytest.raises(ValueError, match="kind"):
             field_kind(name)
+
+
+@pytest.mark.parametrize("printed, tier", [
+    ("1.00", "input-error"),  # 50 of 50, under a header that is wrong; or 1% (decided 2026-12-31)
+    ("1", "input-error"),
+    ("100", "feasible"),
+    ("1.00%", "infeasible"),  # its own sign: no count of 50 is 1%
+])
+def test_one_under_a_stated_percent_is_not_guessed(printed, tier):
+    doc = invented.document({"Results": "Of 150 patients, 50 had the disease and 100 did not."}, [
+        {"rows": [("Test", "Sensitivity (%)"), ("CT", printed)]}])
+    r = invented.run(doc, comparisons=[{"n_pos": "50 @ p1", "n_neg": "100 @ p1", "sensitivity": f"{printed} @ t1[1,1]",
+                                        "sensitivity_scale": "% @ t1[0,1]"}])
+    got = [o.result.tier.value for c, o in r.outcomes] or [u.reason for u in r.mapped.unmapped]
+    assert got == [tier]

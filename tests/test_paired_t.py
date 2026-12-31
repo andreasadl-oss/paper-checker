@@ -180,11 +180,12 @@ def test_book_example_afsharpour_not_rescued_by_truncation():
 # .1236 to .6919, one-sided p from .0618 to .3460.
 # Two-sided, .10 needs |t| = 1.79 to 1.87 (r from 1.020 to 1.075): too big.
 # One-sided in the data's direction, .10 needs |t| = 1.33 to 1.43 (r from
-# 0.8968 to 0.9980): fits, with the note.
+# 0.8968 to 0.9980): fits, with the note. (Two-sided, .10 fits only with
+# unusual rounding, (d) below: a worse fit, so the note stands.)
 def test_only_one_sided_fits():
     r = paired(*BOOK, p=".10")
     assert r.tier is Tier.FEASIBLE
-    assert r.matched == ("one-sided",)
+    assert {m.method: m.fit for m in r.methods_tried} == {"two-sided": Fit.UNUSUAL, "one-sided": Fit.ROUNDED}
     assert implied(r) == {"two-sided": "1.019 to 1.075", "one-sided": "0.8967 to 0.9980"}
     assert notes(r) == [NOTE]
 
@@ -203,12 +204,18 @@ def test_opposite_tail_only_when_stated():
 
 
 # --- Sidedness entered ----------------------------------------------------------------
-# (d) Declared two-sided: .10 fits only one-sided, so it is flagged.
+# (d) Declared two-sided: .095 fits only one-sided, so it is flagged. (.10 is
+# tier 2: with mean1 truncated, up to 14.6, and mean2 rounded twice, from
+# 13.245, the change reaches 1.355; the SDs, likewise, differ by at least
+# 5.4545 - 3.04 = 2.4145; t = 1.7747, p = .1098, below the .11 that a
+# truncated ".10" reaches.)
 # Declared one-sided: both tails, no note; .382 (two-sided only) is flagged.
 # (e) A direction (of mean1 - mean2): here mean1 > mean2, so "greater" is
 # the data's direction (.10) and "less" the opposite tail (.90).
 @pytest.mark.parametrize("p, sidedness, tier", [
-    (".10", "two-sided", Tier.INFEASIBLE),
+    (".095", "two-sided", Tier.INFEASIBLE),
+    (".10", "two-sided", Tier.UNUSUAL_ROUNDING),
+    (".095", None, Tier.FEASIBLE),
     (".382", "two-sided", Tier.FEASIBLE),
     (".10", "one-sided", Tier.FEASIBLE),
     (".90", "one-sided", Tier.FEASIBLE),
@@ -221,7 +228,8 @@ def test_opposite_tail_only_when_stated():
 def test_declared_sidedness(p, sidedness, tier):
     r = paired(*BOOK, p=p, sidedness=sidedness)
     assert r.tier is tier
-    assert notes(r) == (["fits-opposite-direction"] if tier is Tier.INFEASIBLE and sidedness in ("greater", "less") else [])
+    assert notes(r) == (["fits-opposite-direction"] if tier is Tier.INFEASIBLE and sidedness in ("greater", "less")
+                        else [NOTE] if sidedness is None else [])
 
 
 # (f) A p no reading fits: "< .001" needs |t| beyond what the inputs allow
@@ -266,7 +274,7 @@ def test_truncated_t_is_tier_two():
     r = paired(*BOOK, t="1.75")
     assert r.tier is Tier.UNUSUAL_ROUNDING
     assert r.matched == ("paired t",)
-    assert {m.method: m.fit for m in r.methods_tried} == {"paired t": Fit.TRUNCATED}
+    assert {m.method: m.fit for m in r.methods_tried} == {"paired t": Fit.UNUSUAL}
 
 
 # --- The lowest implied r can lie on an edge of the SD box, not at a corner -----

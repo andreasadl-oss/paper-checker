@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!-- No network: nothing is loaded or sent. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<meta name="viewport" content="width=device-width">
+<title>Labels: {{TITLE}}</title>
+<style>
+  :root { --line: #ccd; --mark: #fff0b3; --main: #1b5fa8; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 system-ui, sans-serif; color: #223; display: grid; grid-template-columns: minmax(0, 1fr) 430px; height: 100vh; }
+  #paper, #panel { overflow: auto; padding: 16px 20px 60px; }
+  #panel { border-left: 1px solid var(--line); background: #f7f8fb; }
+  h1 { font-size: 19px; margin: 0 0 12px; } h2 { font-size: 16px; margin: 20px 0 6px; } h3 { font-size: 14px; margin: 14px 0 4px; }
+  p { margin: 6px 0; }
+  table { border-collapse: collapse; margin: 6px 0; }
+  td, th { border: 1px solid var(--line); padding: 3px 8px; text-align: left; font-weight: normal; vertical-align: top; }
+  th { background: #eef1f7; }
+  td[data-at], th[data-at] { cursor: pointer; } td[data-at]:hover, th[data-at]:hover { outline: 2px solid var(--main); }
+  .note { font-size: 11px; vertical-align: super; user-select: none; color: #667; }
+  .small p { display: inline; }
+  .used { background: var(--mark) !important; } .picked { outline: 2px solid var(--main); }
+  .hint, .small { color: #667; font-size: 13px; }
+  button { font: inherit; border: 1px solid var(--line); border-radius: 5px; background: #fff; padding: 3px 9px; cursor: pointer; }
+  button:hover { border-color: var(--main); } button.main { background: var(--main); color: #fff; }
+  .count { display: grid; grid-template-columns: 1fr 70px; gap: 2px 10px; margin: 10px 0; } .count .hint { grid-column: 1 / 3; }
+  input { font: inherit; padding: 2px 5px; border: 1px solid var(--line); border-radius: 4px; }
+  .count input { width: 70px; }
+  #pick { position: sticky; top: -16px; background: #fff; border: 1px solid var(--main); border-radius: 6px; padding: 8px; margin: 8px 0; min-height: 62px; z-index: 1; }
+  #pick b { background: var(--mark); padding: 0 4px; } #pick button { margin: 3px 3px 0 0; }
+  #message { color: #a11; min-height: 22px; font-size: 14px; }
+  .slot { display: grid; grid-template-columns: 1fr auto; gap: 2px 6px; margin: 3px 0; }
+  .slot > button:first-child { text-align: left; } .slot .values, .slot .unsure { grid-column: 1 / 3; }
+  .value { display: inline-block; background: var(--mark); border-radius: 4px; padding: 0 2px 0 6px; margin: 0 4px 3px 10px; }
+  .value button { border: 0; background: none; padding: 0 4px; } .unsure input { width: 100%; }
+  .items button { margin: 2px; } .items .done { background: #d9efdc; } .items .open { border: 2px solid var(--main); }
+</style>
+</head>
+<body>
+<main id="paper"></main>
+<aside id="panel"></aside>
+<script type="application/json" id="data">{{DATA}}</script>
+<script>
+"use strict";
+const D = JSON.parse(document.getElementById("data").textContent);
+const KEY = `dtacheck-labels/${D.document}/${D.seed}`;
+const $ = id => document.getElementById(id);
+const now = () => new Date().toISOString();
+
+function el(tag, props = {}, ...children) {
+  const e = Object.assign(document.createElement(tag), props);
+  e.append(...children.filter(c => c !== null && c !== undefined));
+  return e;
+}
+
+// --- The work so far ------------------------------------------------------------------------
+// items: id -> an item in the paper record's own shape (a frequency table's
+// columns may still be missing). Only this is saved, exported and imported.
+
+const fresh = () => ({ locked: false, counts: {}, count_changes: [], items: {}, done: {}, not_sure: [] });
+let S = fresh(), open = null, pick = null, message = "";
+
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(S)); }
+  catch (e) { message = "This browser cannot keep your work. Export it before you close the tab."; }
+}
+try { S = JSON.parse(localStorage.getItem(KEY)) || S; } catch (e) { /* starts empty */ }
+
+const kindOf = id => D.kinds.find(k => k.prefix === id[0]);
+function drawn(kind) {
+  const n = S.counts[kind.name] || 0;
+  if (D.full) return Array.from({ length: n }, (_, i) => i + 1);
+  return kind.order.filter(k => k <= n).slice(0, D.per_kind).sort((a, b) => a - b);
+}
+const drawnIds = () => D.kinds.flatMap(k => drawn(k).map(n => k.prefix + n));
+function blank(id) {
+  return kindOf(id).name === "frequency_tables"
+    ? { id, table: null, label: [], groups: [group()], variables: [variable()] } : { id, qualifiers: [] };
+}
+const group = () => ({ qualifiers: [], n: [], count_col: null, percentage_col: null });
+const variable = () => ({ name: [], rows: [] });
+
+// --- The paper --------------------------------------------------------------------------------
+
+const targets = {};  // key -> {source, text, cell, elements}
+const keyOf = s => JSON.stringify([s.kind, s.table || s.paragraph || s.figure, s.row, s.col, s.footnote]);
+function target(e, source, text, cell) {
+  const key = keyOf(source);
+  e.dataset.at = key;
+  targets[key] = { source, text, cell, e };
+  return e;
+}
+const prose = (source, text) => target(el("p", {}, text), source, text);
+
+function drawPaper() {
+  const main = $("paper");
+  main.append(el("h1", {}, D.title || D.document));
+  for (const b of D.blocks) {
+    if (b.type === "heading") main.append(el("h2", {}, b.text));
+    if (b.type === "text") main.append(prose({ kind: "text", paragraph: b.id }, b.text));
+    if (b.type === "figure") {
+      main.append(el("h3", {}, b.label || "Figure"));
+      if (b.caption) main.append(prose({ kind: "figure-caption", figure: b.id }, b.caption));
+    }
+    if (b.type === "table") {
+      main.append(el("h3", {}, b.label || "Table"));
+      if (b.caption) main.append(prose({ kind: "caption", table: b.id }, b.caption));
+      if (b.image) { main.append(el("p", { className: "hint" }, "This table is only a picture. Do not count or label it.")); continue; }
+      const t = el("table");
+      for (const row of b.rows) {
+        const tr = el("tr");
+        for (const c of row) {
+          const td = el(c.header ? "th" : "td", { rowSpan: c.rowspan, colSpan: c.colspan }, c.text);
+          for (const n of c.notes) td.append(el("span", { className: "note" }, n));
+          tr.append(target(td, { kind: "cell", table: b.id, row: c.row, col: c.col }, c.text, c));
+        }
+        t.append(tr);
+      }
+      main.append(t);
+      for (const f of b.footnotes) {
+        const p = prose({ kind: "footnote", table: b.id, footnote: f.id }, f.text);
+        main.append(f.label ? el("div", { className: "small" }, el("span", { className: "note" }, f.label), p) : p);
+      }
+    }
+  }
+}
+
+// The provenance check's rule (schema/provenance.py): a print may not cut a number.
+const plain = s => s.replace(/[−‒–﹣-]/g, "-").replace(/·/g, ".").replace(/(\d),(?=\d)/g, "$1.");
+function whole(text, part) {
+  const t = plain(text), p = plain(part);
+  for (let i = t.indexOf(p); i >= 0; i = t.indexOf(p, i + 1)) {
+    const a = t[i - 1] || "", b = t.slice(i + p.length);
+    if (/[\d.]/.test(a) || /^\.?\d/.test(b)) continue;
+    if (a === "-" && p[0] !== "-" && !/\d/.test(t[i - 2] || "")) continue;
+    return true;
+  }
+  return false;
+}
+const NUMBERS = /[<>≤≥]?\s*(?:(?<![\d%]\s*)[−–-])?(?:\d+(?:[.,·]\d+)*|[.·]\d+)(?:\s*%)?/g;
+
+function choose(t, text) {
+  text = text.replace(/\s+/g, " ").trim();
+  if (!text) return;
+  message = "";
+  if (!t.text.includes(text)) message = "Select text inside one cell or one paragraph.";
+  else if (!whole(t.text, text)) message = `“${text}” is only part of a number. Select the whole number.`;
+  if (!message) pick = { t, text };
+  draw();
+}
+$("paper").addEventListener("mouseup", ev => {
+  const s = getSelection(), at = n => n && (n.nodeType === 1 ? n : n.parentElement)?.closest("[data-at]");
+  if (!s.isCollapsed && s.toString().trim()) {
+    const e = at(s.anchorNode), f = at(s.focusNode);
+    // A selection that ends at the very edge of the next cell is still of this one.
+    const t = targets[(e || f)?.dataset.at];
+    if (t) choose(t, s.toString());
+    return;
+  }
+  const e = ev.target.closest("[data-at]");
+  if (e && targets[e.dataset.at].cell) choose(targets[e.dataset.at], targets[e.dataset.at].text);
+});
+
+// --- The fields of the open item ---------------------------------------------------------------
+// A slot is one line of the form: `list` holds its places. `key` names it for "not sure".
+
+function places(key, title, hint, list, opts = {}) {
+  return {
+    key, title, hint, values: list.map(o => o.text),
+    add() {
+      const o = { text: pick.text, source: pick.t.source };
+      if (list.some(x => x.text === o.text && keyOf(x.source) === keyOf(o.source))) return "You already have this place.";
+      if (list.length && !D.full) return "This already has a place. One is enough in this paper. Remove it first to change it.";
+      list.push(o);
+      if (opts.added) opts.added();
+    },
+    remove(i) { list.splice(i, 1); if (opts.removed && !list.length) opts.removed(); },
+  };
+}
+const QUALIFIERS = [["cutoff", "Cutoff", "for example ≥ 5"], ["subgroup", "Group of patients", "if not everyone: “Cases”, “younger than 50 years”"],
+                    ["reader", "Reader", "who read the test"], ["other", "Anything else that sets it apart", "for example “Model 2”"]];
+function qualifiers(of, prefix = "", kinds = QUALIFIERS) {
+  const out = [];
+  for (const [kind, title, hint] of kinds) {
+    const mine = of.qualifiers.filter(q => q.kind === kind);
+    for (const q of mine) out.push(places(prefix + kind, title, hint, q.value,
+      { removed: () => of.qualifiers.splice(of.qualifiers.indexOf(q), 1) }));
+    if (!mine.length || kind === "subgroup" || kind === "other") {
+      const q = { kind, value: [] };
+      out.push(places(prefix + kind, mine.length ? `${title}: a second one` : title, mine.length ? "only if there are two" : hint, q.value,
+        { added: () => of.qualifiers.push(q) }));
+    }
+  }
+  return out;
+}
+function line(key, title, hint, item, axis, get, set, remove) {  // a column or a row of the table
+  const values = get();
+  return {
+    key, title, hint, values: values.map(v => pick_name(item.table, axis, v)),
+    add() {
+      const c = pick.t.cell;
+      if (!c) return "Click a cell of the table.";
+      if (item.table && c && pick.t.source.table !== item.table) return "This is another table. One item is one table.";
+      if ((axis === "col" ? c.colspan : c.rowspan) > 1) return `This cell is ${c.colspan > 1 && axis === "col" ? "over several columns" : "beside several rows"}. Click one of the numbers instead.`;
+      if (values.includes(c[axis])) return "You already have this one.";
+      item.table = pick.t.source.table;
+      set(c[axis]);
+    },
+    remove,
+  };
+}
+function pick_name(table, axis, v) {
+  const block = D.blocks.find(b => b.type === "table" && b.id === table);
+  const cell = block.rows.flat().filter(c => axis === "col" ? c.col <= v && v < c.col + c.colspan && c.header : c.row <= v && v < c.row + c.rowspan && c.col === 0)
+    .filter(c => c.text).pop();
+  return `${axis === "col" ? "column" : "row"} ${v + 1}` + (cell ? `: ${cell.text}` : "");
+}
+
+function sections(item) {
+  const kind = kindOf(item.id);
+  const own = kind.fields.map(([name, title, hint]) => {
+    const list = item[name] || [];
+    return places(name, title, hint, list, { added: () => { item[name] = list; }, removed: () => { delete item[name]; } });
+  });
+  if (kind.name !== "frequency_tables") {
+    const apart = kind.name === "comparisons" ? QUALIFIERS : QUALIFIERS.filter(([q]) => q === "subgroup" || q === "other");
+    const out = [["What sets it apart", qualifiers(item, "", apart)], ["What the paper gives", own]];
+    if (kind.name === "tests") out.push(["Table of counts (only for a test on counts)", counts(item)]);
+    return out;
+  }
+  const out = [["The whole table", own]];
+  item.groups.forEach((g, k) => out.push([`Group ${k + 1}`, [
+    ...qualifiers(g, `groups[${k}].`, [["subgroup", "Name of the group", "leave empty if it is everyone"]]),
+    places(`groups[${k}].n`, "Number of people in the group", "n = 40: 40", g.n),
+    ...[["count_col", "Column with the numbers of people"], ["percentage_col", "Column with the percentages"]].map(([f, title]) =>
+      line(`groups[${k}].${f}`, title, "click any number in it; often the same column for both", item, "col",
+        () => g[f] === null ? [] : [g[f]], v => { g[f] = v; }, () => { g[f] = null; })),
+  ], item.groups.length > 1 ? () => dropPart(item, "groups", k) : null]));
+  out.push([null, [], null, ["Add a group", () => item.groups.push(group())]]);
+  item.variables.forEach((v, k) => out.push([`Variable ${k + 1}`, [
+    places(`variables[${k}].name`, "Name of the variable", "for example Sex", v.name),
+    line(`variables[${k}].rows`, "Its rows", "click a number in each: Women, then Men", item, "row",
+      () => v.rows, r => { v.rows.push(r); v.rows.sort((a, b) => a - b); }, i => { v.rows.splice(i, 1); }),
+  ], item.variables.length > 1 ? () => dropPart(item, "variables", k) : null]));
+  out.push([null, [], null, ["Add a variable", () => item.variables.push(variable())]]);
+  return out;
+}
+function dropPart(item, part, k) {  // the "not sure" marks after it move up with their group or variable
+  item[part].splice(k, 1);
+  S.not_sure = S.not_sure.filter(u => u.item !== item.id || !(u.field || "").startsWith(`${part}[${k}].`));
+  for (const u of S.not_sure) if (u.item === item.id && u.field)
+    u.field = u.field.replace(new RegExp(`^${part}\\[(\\d+)\\]`), (m, i) => `${part}[${i > k ? i - 1 : i}]`);
+}
+function counts(item) {
+  const c = item.counts || [[[], []], [[], []]];
+  const keep = () => { item.counts = c; };
+  const out = c.flatMap((row, i) => row.map((cell, j) => places(`counts[${i}][${j}]`, `Row ${i + 1}, column ${j + 1}`, "", cell,
+    { added: keep, removed: () => { if (!c.flat(2).length) delete item.counts; } })));
+  out.push({ button: "Add a row", act: () => { c.push(c[0].map(() => [])); keep(); } },
+           { button: "Add a column", act: () => { c.forEach(r => r.push([])); keep(); } });
+  return out;
+}
+function filled(item) {
+  return sections(item).some(([, slots]) => slots.some(s => s.values && s.values.length)) || S.not_sure.some(u => u.item === item.id);
+}
+function missing(item) {  // why an item cannot be finished yet
+  if (kindOf(item.id).name === "frequency_tables") {
+    if (S.not_sure.some(u => u.item === item.id && u.field === null) && !item.table) return "Click at least one column, so that it is clear which table you mean.";
+    if (item.groups.some(g => g.count_col === null || g.percentage_col === null)) return "Every group needs its two columns (often the same one).";
+    if (!item.variables.some(v => v.rows.length)) return "Add the rows of at least one variable.";
+  } else if (!filled(item)) return "Nothing is filled in yet. If you cannot decide, mark the item “not sure”.";
+  return "";
+}
+
+// --- The panel ---------------------------------------------------------------------------------
+
+function act(f) { return () => { message = f() || ""; save(); draw(); }; }
+
+function drawCounts(panel) {
+  panel.append(el("h2", {}, "1. Count"));
+  panel.append(el("p", {}, "Read the paper. How many of each does it have? Order: tables first, from the top, row by row and left to right; then what only the text gives."));
+  for (const k of D.kinds) {
+    const input = el("input", { type: "number", min: 0, max: D.max_items, id: `count-${k.name}`, value: S.counts[k.name] ?? "" });
+    input.addEventListener("input", () => { if (valid(input.value)) S.counts[k.name] = +input.value; else delete S.counts[k.name]; save(); });
+    panel.append(el("div", { className: "count" }, el("b", {}, k.title), input, el("span", { className: "hint" }, k.count)));
+  }
+  panel.append(el("button", { className: "main", id: "lock", onclick: act(() => {
+    if (D.kinds.some(k => S.counts[k.name] === undefined)) return "Fill in all five counts. Write 0 if there are none.";
+    S.locked = true;
+  }) }, "Lock the counts and start"));
+}
+const valid = v => /^\d+$/.test(v) && +v <= D.max_items;
+function change(k) {
+  const value = prompt(`${k.title}: what is the right count? The change is recorded, and other items may be chosen.`, S.counts[k.name]);
+  if (value === null || +value === S.counts[k.name]) return;
+  if (!valid(value)) { message = "Write a whole number."; draw(); return; }
+  const reason = prompt("Why? (a few words)", "");
+  if (reason === null) return;
+  S.count_changes.push({ kind: k.name, old: S.counts[k.name], new: +value, reason, at: now() });
+  S.counts[k.name] = +value;
+  if (open && !drawnIds().includes(open)) open = null;
+  save(); draw();
+}
+
+function drawItems(panel) {
+  panel.append(el("h2", {}, "2. Label these"));
+  panel.append(el("p", { className: "hint" }, D.full
+    ? "This paper is labelled in full: every item, and every place where a value is given."
+    : "One place per value: tables before text, text before the abstract."));
+  for (const k of D.kinds) {
+    const ns = drawn(k);
+    const row = el("div", { className: "items" }, `${k.title}: ${ns.length ? "number " : ""}`);
+    for (const n of ns) {
+      const id = k.prefix + n;
+      row.append(el("button", { id: `item-${id}`, className: (S.done[id] ? "done " : "") + (open === id ? "open" : ""),
+        onclick: () => { open = id; S.items[id] ??= blank(id); pick = null; message = ""; save(); draw(); } }, S.done[id] ? `${n} ✓` : `${n}`));
+    }
+    row.append(el("span", { className: "small" }, `${ns.length ? " of" : ""} ${S.counts[k.name]} `),
+      el("button", { title: `Change this count${S.count_changes.some(c => c.kind === k.name) ? " (changed before)" : ""}`,
+        id: `change-${k.name}`, onclick: () => change(k) }, "✎"));
+    panel.append(row);
+  }
+}
+
+function drawPick(panel) {
+  const box = el("div", { id: "pick" });
+  if (!pick) box.append(el("span", { className: "hint" }, "Click a cell in the paper, or select words or a number with the mouse. Then click the line below where it belongs."));
+  else {
+    box.append("Picked: ", el("b", {}, pick.text), el("br"));
+    const parts = [...new Set((pick.t.cell ? pick.t.text.match(NUMBERS) || [] : []).map(s => s.trim()))].filter(s => whole(pick.t.text, s));
+    if (parts.length && !(parts.length === 1 && parts[0] === pick.t.text)) for (const p of [...parts, pick.t.text])
+      box.append(el("button", { className: "part", onclick: () => choose(pick.t, p) }, p));
+  }
+  panel.append(box, el("div", { id: "message" }, message));
+}
+
+function unsure(item, key) {
+  const mark = S.not_sure.find(u => u.item === item.id && u.field === key);
+  const button = el("button", { title: "Not sure", className: "ask", onclick: act(() => {
+    delete S.done[item.id];
+    if (mark) S.not_sure.splice(S.not_sure.indexOf(mark), 1); else S.not_sure.push({ item: item.id, field: key, note: "" });
+  }) }, mark ? "sure" : "?");
+  const note = mark && el("div", { className: "unsure" }, el("input", { value: mark.note, placeholder: "Not sure: why?",
+    oninput: ev => { mark.note = ev.target.value; save(); } }));
+  return [button, note];
+}
+
+function drawItem(panel) {
+  const item = S.items[open], kind = kindOf(open);
+  panel.append(el("h2", {}, `${kind.title}: number ${open.slice(1)}`));
+  drawPick(panel);
+  const seen = new Set();
+  for (const [title, slots, drop, add] of sections(item)) {
+    if (title) panel.append(el("h3", {}, title, " ", drop ? el("button", { onclick: act(() => { delete S.done[open]; drop(); }) }, "remove") : null));
+    if (add) panel.append(el("button", { onclick: act(() => { delete S.done[open]; add[1](); }) }, add[0]));
+    for (const s of slots) {
+      if (s.button) { panel.append(el("button", { onclick: act(s.act) }, s.button), " "); continue; }
+      const row = el("div", { className: "slot" });
+      const button = el("button", { onclick: act(() => {
+        if (!pick) return "First click a cell or select text in the paper.";
+        const problem = s.add();
+        if (problem) return problem;
+        delete S.done[open];
+      }) }, s.title, s.hint ? el("span", { className: "hint" }, ` ${s.hint}`) : null);
+      button.dataset.field = s.key;
+      row.append(button);
+      if (!seen.has(s.key)) { const [ask, note] = unsure(item, s.key); row.append(ask, note || ""); }
+      seen.add(s.key);
+      if (s.values.length) row.append(el("div", { className: "values" }, ...s.values.map((v, i) =>
+        el("span", { className: "value" }, v, el("button", { title: "Remove", onclick: act(() => { delete S.done[open]; s.remove(i); }) }, "×")))));
+      panel.append(row);
+    }
+  }
+  const [ask, note] = unsure(item, null);
+  panel.append(el("h3", {}, "The whole item: not sure which one is meant, or what it is? ", ask), note || "");
+  panel.append(el("p", {}, el("button", { className: "main", id: "finish", onclick: act(() => {
+    const why = missing(item);
+    if (why) return why;
+    S.done[open] = true; pick = null;
+    open = drawnIds().find(id => !S.done[id]) || null;
+    if (open) S.items[open] ??= blank(open);
+    $("panel").scrollTop = 0;
+  }) }, "Save this item"), el("span", { className: "small" }, " Leave empty what the paper does not give.")));
+}
+
+function drawFile(panel) {
+  const left = drawnIds().filter(id => !S.done[id]).length;
+  panel.append(el("h2", {}, "3. Export"),
+    el("p", {}, S.locked ? (left ? `${left} item(s) left to save.` : "All items are saved. Export the file.") : "Your work is kept in this browser as you go."),
+    S.locked ? el("button", { id: "export", onclick: download }, "Export to a file") : null, " ",
+    el("button", { onclick: () => $("file").click() }, "Import a file"),
+    el("input", { type: "file", id: "file", accept: ".json", hidden: true, onchange: ev => upload(ev.target.files[0]) }));
+}
+
+function draw() {
+  const panel = $("panel"), top = panel.scrollTop;
+  panel.replaceChildren(el("h1", {}, `${D.document}${D.full ? " (full)" : ""}`));
+  if (S.locked) drawItems(panel); else drawCounts(panel);
+  if (open) drawItem(panel); else panel.append(el("div", { id: "message" }, message));
+  drawFile(panel);
+  panel.scrollTop = top;
+  for (const t of Object.values(targets)) t.e.classList.remove("used", "picked");
+  if (pick) pick.t.e.classList.add("picked");
+  if (open) JSON.stringify(S.items[open], (k, v) => {
+    if (k === "source" && targets[keyOf(v)]) targets[keyOf(v)].e.classList.add("used");
+    return v;
+  });
+}
+
+// --- Export and import -------------------------------------------------------------------------
+
+function exported() {
+  const ids = drawnIds(), record = { schema_version: 1, document: D.document };
+  for (const k of D.kinds) record[k.name] = drawn(k).map(n => k.prefix + n).filter(id => S.done[id]).map(id => S.items[id]);
+  return {
+    format: 1, seed: D.seed, full: D.full, saved_at: now(),
+    counts: Object.fromEntries(D.kinds.map(k => [k.name, S.counts[k.name] || 0])), count_changes: S.count_changes,
+    drawn: Object.fromEntries(D.kinds.map(k => [k.name, drawn(k)])), record, not_sure: S.not_sure,
+    drafts: Object.values(S.items).filter(i => !(S.done[i.id] && ids.includes(i.id))),
+  };
+}
+function download() {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(exported(), null, 1) + "\n"], { type: "application/json" }));
+  el("a", { href: url, download: `${D.document}.labels.json` }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+async function upload(file) {
+  let f;
+  try { f = JSON.parse(await file.text()); } catch (e) { f = {}; }
+  if (f.format !== 1 || f.record?.document !== D.document || f.seed !== D.seed || f.full !== D.full) {
+    message = "This file does not belong to this page."; draw(); return;
+  }
+  if (S.locked && !confirm("Replace what is on this page with the file?")) return;
+  const done = D.kinds.flatMap(k => f.record[k.name]);
+  S = { ...fresh(), locked: true, counts: f.counts, count_changes: f.count_changes, not_sure: f.not_sure,
+        items: Object.fromEntries([...done, ...f.drafts].map(i => [i.id, i])), done: Object.fromEntries(done.map(i => [i.id, true])) };
+  open = pick = null; message = ""; save(); draw();
+}
+
+drawPaper();
+draw();
+</script>
+</body>
+</html>

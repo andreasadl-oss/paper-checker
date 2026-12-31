@@ -141,13 +141,14 @@ def test_corner_between_grid_points_is_infeasible():
 
 
 # (iv) The AUC under the curve is exactly .8 (worked in (i)). A printed
-# ".85" stands for [.845, .855], truncated [.85, .86): neither holds .8.
+# ".85" stands for [.845, .855], truncated [.85, .86), rounded twice
+# [.8445, .8555]: none holds .8.
 # INFEASIBLE. A printed ".8" ([.75, .85]) fits.
 def test_printed_auc_outside_the_curve_area_is_infeasible():
     r = roc(auc=".85")
     assert r.tier is Tier.INFEASIBLE
     assert r.auc_from_curve == "4/5 = 0.8 (trapezoid rule, exact: every corner snaps)"
-    assert "cannot round or truncate to .85" in r.explanation
+    assert "cannot give .85 under conventional rounding, truncation or rounding twice" in r.explanation
     assert roc(auc=".8").tier is Tier.FEASIBLE
 
 

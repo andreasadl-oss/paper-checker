@@ -13,8 +13,20 @@ decisions, see `README.md` and `docs/adr/`.
 - **2×2 table**: TP, FP, FN, TN. All DTA metrics are ratios of these whole
   numbers.
 - **Printed cells**: the 2×2 cells (TP, FP, FN, TN) as a paper prints
-  them, any subset. Entered in `two-by-two` and `sens-spec-ci`, they
-  narrow the tables tried to those with exactly these cells.
+  them, any subset. Entered in `two-by-two` and `sens-spec-ci`, and per
+  row in `cutoff-table`, they narrow the tables tried to those with
+  exactly these cells.
+- **Source of PPV and NPV**: how a paper got them: counted in the study's own
+  2×2 table, or computed by Bayes' rule at another, stated prevalence. A
+  declaration in `two-by-two` (ADR 0018). Undeclared, they must only share one
+  prevalence.
+- **Implied prevalence**: the prevalence at which Bayes' rule gives a printed PPV
+  or NPV from the sensitivity and specificity.
+- **Balanced accuracy**: (sensitivity + specificity) / 2. Sometimes printed as
+  "accuracy", which is the share of participants classified correctly.
+- **Pooled / averaged**: two ways to give one sensitivity for several readers or
+  cross-validation folds: from summed counts, or as the mean of their values. A
+  mean is no count out of the group and is not tested (ADR 0019).
 - **Reported value**: a number *as printed*, kept as a string, because its
   decimals encode the authors' claimed precision.
 - **Manual mode**: a person enters what a paper reports, and the checks
@@ -38,7 +50,7 @@ decisions, see `README.md` and `docs/adr/`.
 - **Check**: a pure, deterministic function from schema objects to a tier.
 - **Tier**: 1 `INFEASIBLE` (no table fits under any rounding; the only
   tier that counts as a flag), 2 `UNUSUAL_ROUNDING` (fits only if a value
-  was truncated), 3 `FEASIBLE`, plus `NOT_CHECKABLE` (nothing was tested:
+  was truncated or rounded twice), 3 `FEASIBLE`, plus `NOT_CHECKABLE` (nothing was tested:
   an input or declaration is missing, or no value could have failed at the
   printed precision; ADR 0012).
 - **Sidedness**: what a paper states about a test whose p can be one- or
@@ -52,14 +64,32 @@ decisions, see `README.md` and `docs/adr/`.
   paper does not state; `fits-opposite-direction`: a stated direction
   is flagged but the other one fits (often groups entered the other way
   round); `fits-several-n`: a CI fits counts out of more than one group
-  size, so a pass says little; `bound-not-exact`: a one-way ANOVA of
+  size, so a pass says little; `search-too-large`: a CI is not tested,
+  because only n_total is known and too many group sizes are possible;
+  `fits-computed-method` /
+  `fits-no-computed-method`: a CI that is not tested, because its method,
+  level or unit of analysis is not declared, is / is not what some method
+  computed here gives (ADR 0016); `bound-not-exact`: a one-way ANOVA of
   more than 12 groups uses a bound, so a too-large F may pass;
-  `p-set-aside`: an r×c χ² p that Pearson does not give, for a table too
+  `test-not-named`: a p printed without a χ² beside a table of counts is not
+  tested, because no name of its test was entered, and
+  `fits-no-computed-test`: moreover, no test computed gives it, which is
+  worth looking up (ADR 0017); `may-be-trend`: an r×c χ², or the
+  p printed with it, that no test computed gives, but a trend test with
+  other scores could, is not tested;
+  `p-set-aside`: an r×c χ² p that no test tried gives, for a table too
   large for Fisher's exact test to be enumerated, is set aside, not
   tested; `other-label-fits`: a spread impossible as its SD or SE label
   fits as the other one (a likely mislabel); `fits-reversed-order`: a
   cutoff table that is flagged fits with its rows reversed (entered
-  strictest cutoff first?). `p-far-below-threshold`: a p printed as a
+  strictest cutoff first?). `fits-other-prevalence`: an undeclared PPV or NPV
+  fits only at another prevalence than the sample's;
+  `fits-from-rounded-inputs`: it fits at the sample's, but only from rounded
+  sensitivity and specificity; `fits-if-swapped`: the table fits with PPV
+  and NPV exchanged; `fits-balanced-accuracy`: the accuracy fits only as
+  balanced accuracy (ADR 0018); `averaged-not-tested` /
+  `pooled-or-averaged-unclear`: a sensitivity or specificity is not tested,
+  because it is / may be an average (ADR 0019). `p-far-below-threshold`: a p printed as a
   threshold ("< .05") hides a recomputed p more than k orders of
   magnitude smaller (STALT; k = 6 by default, a run setting);
   `decision-error`: no reading fits and every reading tried recomputes p
@@ -68,7 +98,9 @@ decisions, see `README.md` and `docs/adr/`.
   `r-outside-placements`: the printed r of a scatter plot meets / misses
   the range of r over placements of the hidden points (`scatter-stats`;
   r is never a tier there). Not a tier: it neither makes nor clears a flag, and it is
-  carried whatever the tier, a flag included (docs/adr/0013).
+  carried whatever the tier, a flag included (docs/adr/0013). Only
+  `one-sided-not-stated`, `p-far-below-threshold` and `decision-error` also
+  need a test we compute: a p not tested for lack of a test's name has none.
 - **Run setting**: a choice made once for a whole run, not a value from
   the paper (e.g. `stalt_k`, `alpha`): a command-line option on each check that
   takes it and on `run`, and a top-level key in a TOML file.
@@ -111,9 +143,24 @@ decisions, see `README.md` and `docs/adr/`.
   pipeline: *none* (no declaration needed), *rule* (derived by fixed
   code from extracted facts) or *judgement* (made by the LLM, quoting its
   evidence; outside the thesis core). ADR 0015.
+- **Rule**: fixed code that derives a declaration from extracted facts
+  with provenance: it tests the words quoted from the paper against a
+  fixed pattern and has *blockers* (words or conditions that stop it). A
+  result names the rule and the places it rests on. When the rule does not
+  hold, the unit is `not-declared`: the check does not run, and the unit is
+  counted by what stopped it. A check that can run undeclared does, and its
+  result lists the rule (`not_declared`). See `src/dtacheck/pipeline/rules.py`,
+  `summary_rules.py`, `interval_rules.py`, `comparison_rules.py` and
+  `named_test.py`.
+- **Word field**: a field of the paper record that quotes what the paper says
+  about how a value was made ("Wilson score method", "per lesion", "chi-squared
+  test"). No value: only a rule reads it, or a person. ADR 0020.
 - **Applicability**: share of papers where a check's inputs are present.
   Measured from the inventory (a check's `present` count in the corpus
-  summary: its inputs printed in the body, as table or text).
+  summary: its inputs printed in the abstract or the body, as table or
+  text). Present, extracted and checked count the same papers: those with
+  both a usable inventory and a paper record; the others are listed as left
+  out, with the reason.
 - **Inventory**: for every sampled paper, what it contains, recorded
   apart from extraction and whether or not anything is checked: which
   reported quantities and figure kinds are present (e.g. an empirical or
@@ -133,11 +180,21 @@ decisions, see `README.md` and `docs/adr/`.
   subgroup, reader, other). A paper split by cutoff × subgroup has one
   comparison per cell of the split. The unit one set of check calls runs
   on. See docs/paper-record.md.
-- **Summary**: one row of descriptive statistics in a paper record (a
+- **Cutoff set**: two or more comparisons that differ only in their
+  cutoff: same index test, reference standard, other qualifiers and group
+  sizes, each printing a sensitivity, a specificity or a 2×2 cell. The unit `cutoff-table` runs on. Made by code, not listed in the
+  paper record; named by its comparisons' ids joined with " + ". See
+  `src/dtacheck/pipeline/cutoff_sets.py`.
+- **Summary row**: one row of descriptive statistics in a paper record (a
   Table 1 row): one variable in one group (a subgroup qualifier), with
   every place its n, mean, SD, median, quartiles, minimum and maximum are
-  printed. The unit `summary-order` and `sd-range` calls run on, as a
+  printed, and the places stating its limits and its scoring. The unit `summary-order`,
+  `sd-range`, `sd-or-se`, `grim` and `grimmer` calls run on, as a
   comparison is for the DTA checks. See docs/paper-record.md.
+- **Stated limits**: the lowest and highest value a variable can have,
+  as the paper states them: a scale's possible range ("ranges from 0 to
+  20") or an age limit for taking part ("aged 18 or older"). Not the range
+  observed. A rule turns the words into bounds of kind `stated`.
 - **Hypothesis test**: one reported statistical test in a paper record
   (not the index test): its statistic (t, F, χ², Z, Q or r) as printed,
   its df and p, the places stating it two- or one-sided or paired, and the
@@ -150,8 +207,18 @@ decisions, see `README.md` and `docs/adr/`.
   statistic (t, z, Wald or F, as printed), residual df and p, and the
   places stating it two- or one-sided. The unit `regression` runs on. See
   docs/paper-record.md.
+- **Frequency table**: one table of counts with percentages in a paper
+  record: which columns are which group (with its n), which rows are the
+  categories of which variable, and the places stating "n (%)". No cell's
+  value: code reads the cells. See docs/paper-record.md.
+- **Frequency row**: one category of one variable in one group, printed as
+  a count with its percentage ("Women, n (%)": 45 (30.0)), read by code from
+  the cells of a frequency table: the count, the percentage, the group's n
+  and a denominator printed with the count ("45/144"). No part of the paper
+  record. The unit `grim-percentage` runs on.
 - **Item**: any one entry of a paper record's lists: a comparison, a
-  summary, a hypothesis test or a regression row. Its id is unique across
+  summary row, a hypothesis test, a regression row or a frequency table. A
+  frequency row, which code makes, counts as an item too. Its id is unique across
   the record; results, extraction failures, units not mapped and
   disagreements name the item they belong to (`item`). Not an inventory
   item (a quantity the inventory looks for).
@@ -163,6 +230,10 @@ decisions, see `README.md` and `docs/adr/`.
   more than one point (`86%` and `86.0`; not `86%` and `87%`); the scale
   is *undecidable* if values printed with neither `%` nor a stated scale
   lie on both sides of 1 (`86` and `0.86`). See docs/paper-record.md.
+- **Abstract and body disagree**: a value printed in both whose print in the
+  abstract fits none in the body ("88%" and "86.7%"; not "87%" and "86.7%").
+  The checks use the body's value. Listed and counted apart: never a flag,
+  no variant group. See `src/dtacheck/pipeline/abstract.py`.
 - **Stated scale**: a place where the paper states that a field's values
   are percentages (a header `Sensitivity (%)`, a caption "values are
   percentages"), extracted with its pointer and checked like a value. It
@@ -170,8 +241,11 @@ decisions, see `README.md` and `docs/adr/`.
   below it in its columns, or along its row if it is the row label; a
   caption or table footnote: the whole table) when they carry no `%` sign;
   only when neither says, the scale is guessed from the values. A covered
-  value below 1 without its own `%` ("0.86" under `Sensitivity (%)`) is
-  an input error: a proportion or a small percentage, never guessed. A
+  value up to 1 without its own `%` ("0.86" or "1.00" under `Sensitivity (%)`) is
+  an input error: a proportion or a small percentage, never guessed (only a
+  frequency row's count and n can settle it: "1 (0.7)" of 150 is 0.7%; "0 (0.0)" is 0 either way). So is a
+  value without its own `%` when the stated scale stands in its table row
+  but does not cover it. A
   proportion is never "stated" by absence. See docs/paper-record.md.
 - **Variant group**: a check call one of whose fields has occurrences
   that do not agree: one call (a *variant*) per distinct printed value,
@@ -183,11 +257,29 @@ decisions, see `README.md` and `docs/adr/`.
   every variant kept for review. Never a flag, never counted in a tier.
 - **Result vs flag**: a *result* is any outcome of a check on a paper
   (tier and notes); a *flag* is only a tier-1 result. Statistics are
-  computed on results; only flags count towards prevalence.
+  computed on results; only flags count towards prevalence. Each check
+  counts its own flags; over all checks a paper with at least one flag
+  counts once.
+- **Flagged item**: an item with at least one flag, from any check,
+  counted once. Reported instead of a sum of flags over checks, which is
+  no number of errors: one wrong p can be flagged by two checks. A cutoff
+  set is a flagged item of its own only if its rows cannot be ordered, not
+  for a row that `two-by-two` already flags.
 - **Gate**: the conditions a check must pass before its results count
   (see docs/check-catalogue.md).
 - **Pipeline validation**: measuring the sensitivity and specificity of the
   *whole* pipeline (extraction + checks) against hand-verified papers. This
   is what makes the prevalence estimate correctable.
+- **Hand labels**: what a person, blind to the pipeline, says a paper
+  prints: a paper record of the items drawn for labelling, with the counts
+  of all items and what the person was not sure of. See
+  docs/labelling-codebook.md.
+- **Full paper** (of the labelled papers): one of the about 15%, drawn before labelling, in
+  which every item and every place is labelled. Only these show what an
+  extraction has that the paper does not say.
+- **Extraction accuracy**: of the labelled values the pipeline has, the
+  share that is *correct*: the string as printed, in the right field of the
+  right item. *Found* is the share of all labelled values that it has, right
+  or wrong; the rest is *missed*. Unweighted.
 - **Detectability**: probability that an error of a given size is
   detectable, as a function of n and reported decimals.

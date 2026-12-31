@@ -37,7 +37,7 @@ Then whether the occurrences of a field agree (`agree`, #63), and which one
 the mapper uses when they do (`most_precise`), each occurrence on its
 decided scale (#66): its own `%` sign; else a stated percent (a header
 "Sensitivity (%)", passed as `stated`); else the guess from the values
-printed with neither. A value below 1 printed without "%" under a stated
+printed with neither. A value up to 1 printed without "%" under a stated
 percent is a contradiction (`scale_contradicted`): an input error, never
 resolved, since it could be a proportion or a small percentage.
 """
@@ -213,9 +213,9 @@ def most_precise(values: Sequence[str], kind: Kind, cells: Sequence[bool],
 def scale_contradicted(values: Sequence[str], stated: Sequence[bool]) -> bool:
     """Whether a proportion field's stated percent is contradicted (#66,
     decided 2026-12-23): some value covered by it (`stated`) is printed
-    without its own "%" and is below 1. It could be a proportion or a small
+    without its own "%" and is at most 1. It could be a proportion or a small
     percentage ("0.86" under "Sensitivity (%)", "0.8" under "Prevalence
     (%)"), so it is an input error, never resolved, alone or beside other
-    places. A value of 1 or more under "%" is a percentage ("86" -> 86%); a
+    places; so is "1.00" (all of them, or 1%; decided 2026-12-31). A value above 1 under "%" is a percentage ("86" -> 86%); a
     value with its own sign is read by it ("0.86%")."""
-    return any(s and not v.endswith("%") and Reported(v).exact().lo < 1 for v, s in zip(values, stated))
+    return any(s and not v.endswith("%") and Reported(v).exact().lo <= 1 for v, s in zip(values, stated))

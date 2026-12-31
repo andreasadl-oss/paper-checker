@@ -20,8 +20,8 @@ same deliberate differences (each only ever means fewer flags):
   same, so it misses the values between (an F or Q of "0.00" gives p = 1 at
   0 and less at .005; a Z of "0.00" p from .996 to 1). On those rows we may
   only be more lenient.
-- No truncation reading in statcheck: a reading that fits only if truncated
-  is a statcheck error (tier 2 is tested by hand in test_f_to_p.py and
+- No reading in statcheck for a truncated or twice-rounded value: a reading
+  that fits only that way is a statcheck error (tier 2 is tested by hand in test_f_to_p.py and
   test_z_or_q.py).
 
 R is not needed to run this test.

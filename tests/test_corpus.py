@@ -52,7 +52,7 @@ def search_pages(pages, hit_count):
 # --- Query and frame -------------------------------------------------------------
 def test_query_is_adr_0004():
     assert build_query() == (
-        'MESH:"Sensitivity and Specificity" AND PUB_YEAR:[2015 TO 2025] AND OPEN_ACCESS:Y AND IN_EPMC:Y'
+        'KW:"Sensitivity and Specificity" AND PUB_YEAR:[2015 TO 2025] AND OPEN_ACCESS:Y AND IN_EPMC:Y'
     )
 
 

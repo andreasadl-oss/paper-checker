@@ -46,7 +46,7 @@ error.
 **Where it differs from `statcheck`** (each difference only ever means
 fewer flags; see tests/test_statistic_to_p_statcheck.py): rounding
 intervals are closed (an exact half is never flagged); a p that fits only
-if truncated is tier 2, not an error; with nothing entered a one-sided
+if truncated or rounded twice is tier 2, not an error; with nothing entered a one-sided
 reading is tried, with the note, where statcheck needs "one-tailed" in the
 text; "= .000" is read as p below .0005, where statcheck counts it an
 error by default.
@@ -130,10 +130,10 @@ def check_statistic_to_p(
     interval it could have been rounded from, and `p` as the claim it makes
     ("= .032", "< .001", "= .000", "n.s.", ...). INFEASIBLE only if no
     reading fits under any accepted rounding; UNUSUAL_ROUNDING if one fits
-    only when a value was truncated; NOT_CHECKABLE when no statistic or no
-    p is given, or the p claim allows every p. More than one statistic, a
-    statistic without `df`, a df below 1, a negative χ², a printed |r| of
-    1 or more, a percent statistic, or a sidedness other than "two-sided"
+    only when a value was truncated or rounded twice; NOT_CHECKABLE when no
+    statistic or no p is given, or the p claim allows every p. More than one
+    statistic, a statistic without `df`, a df below 1, a negative χ², a printed
+    |r| of 1 or more, a percent statistic, or a sidedness other than "two-sided"
     with χ² is an input error.
 
     Implements Heathers (2025) §4.3, StatCheck.
@@ -195,7 +195,7 @@ def check_statistic_to_p(
         tier=comparison.tier,
         inputs_tested=(name, "df", "p"),
         experimental=experimental,
-        explanation=explained(stated, comparison.tier, "the statistic or p"),
+        explanation=explained(stated, comparison, "the statistic or p"),
         notes=one_sided_note(sidedness, comparison.methods_tried, tail_of) + p_notes,
         threshold_gap=gap,
         **comparison.evidence(),

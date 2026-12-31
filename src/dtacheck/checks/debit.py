@@ -22,7 +22,7 @@ Printed values stand for closed intervals, so exact halves fit whichever
 way they were rounded; SD² is compared with the squared interval, so the
 arithmetic is exact. FEASIBLE if some k fits with both values rounded;
 UNUSUAL_ROUNDING if some fits only when the mean or the SD (or both) was
-truncated; else INFEASIBLE.
+truncated or rounded twice; else INFEASIBLE.
 
 What can fail (ADR 0012): the SD always can. No 0/1 data have an SD above
 √(n / (4 (n - 1))), so every SD printed above that fails, whatever n and
@@ -49,7 +49,7 @@ from dtacheck.checks._grim import PrintedGrain
 from dtacheck.display import ratio_text, root_text, shown_decimals
 from dtacheck.errors import InputError, whole_number
 from dtacheck.registry import REGISTRY
-from dtacheck.reported import Interval, Reported
+from dtacheck.reported import ANY_ROUNDING, Interval, Reported, unusual_text
 from dtacheck.result import CheckResult, Tier
 
 __all__ = ["DebitResult", "check_debit"]
@@ -85,9 +85,10 @@ def check_debit(*, mean: Reported, sd: Reported, n: int, binary_data: bool = Fal
     tested (NOT_CHECKABLE), so DEBIT is never applied to a weighted or
     imputed mean.
 
-    INFEASIBLE if no whole count of ones gives a mean and SD that round, or
-    truncate, to the printed ones (this includes a mean that fails GRIM);
-    UNUSUAL_ROUNDING if some fit only when a value was truncated;
+    INFEASIBLE if no whole count of ones gives a mean and SD that round
+    (once or twice) or truncate to the printed ones (this includes a mean that
+    fails GRIM);
+    UNUSUAL_ROUNDING if some fit only when a value was truncated or rounded twice;
     NOT_CHECKABLE without the declaration. n below 2, a mean outside 0 to
     1, a negative SD, or a value printed as a percentage are input errors.
 
@@ -118,11 +119,11 @@ def check_debit(*, mean: Reported, sd: Reported, n: int, binary_data: bool = Fal
 
     grain = PrintedGrain.of(mean, shares=True)
     rounded_counts = grain.fitting(grain.conventional, n)
-    either_counts = grain.fitting(grain.rounded_or_truncated, n)
+    either_counts = grain.fitting(grain.unusual, n)
     fits = _fits(n, rounded_counts, _squared(sd.conventional()))
     tier = Tier.FEASIBLE
     if not fits:
-        fits = _fits(n, either_counts, _squared(sd.rounded_or_truncated()))
+        fits = _fits(n, either_counts, _squared(sd.unusual()))
         tier = Tier.UNUSUAL_ROUNDING if fits else Tier.INFEASIBLE
 
     mean_decimals, sd_decimals = shown_decimals(mean), shown_decimals(sd)
@@ -138,13 +139,13 @@ def check_debit(*, mean: Reported, sd: Reported, n: int, binary_data: bool = Fal
     printed = f"a mean of {mean.text} and an SD of {sd.text}"
     if not either_counts:
         explanation = (
-            f"With n = {n}, the mean {mean.text} fails GRIM: no whole count of ones out of {n} gives a "
-            "mean that rounds or truncates to it, so no SD can fit (see grim-percentage for the "
+            f"With n = {n}, the mean {mean.text} fails GRIM: no whole count of ones out of {n} gives "
+            f"that mean under {ANY_ROUNDING}, so no SD can fit (see grim-percentage for the "
             "nearest counts)."
         )
     elif tier is Tier.INFEASIBLE:
         explanation = (
-            f"With n = {n}, no count of ones gives {printed}, even if truncated, with the SD's "
+            f"With n = {n}, no count of ones gives {printed}, even if truncated or rounded twice, with the SD's "
             "denominator n - 1 (sample) or n (population)."
         )
     else:
@@ -153,11 +154,14 @@ def check_debit(*, mean: Reported, sd: Reported, n: int, binary_data: bool = Fal
             (_POPULATION,): "with the population SD (denominator n) only",
             (_SAMPLE, _POPULATION): "with either SD denominator (n - 1 or n)",
         }[formulas]
+        rounding = unusual_text(
+            lambda reading: bool(_fits(n, grain.fitting(reading(mean), n), _squared(reading(sd))))
+        ) if tier is Tier.UNUSUAL_ROUNDING else ""
         explanation = {
             Tier.FEASIBLE: f"With n = {n}, 0/1 data can give {printed}, {how}.",
             Tier.UNUSUAL_ROUNDING: (
                 f"With n = {n}, no count of ones gives {printed} as rounded; some fit only if the "
-                f"mean or the SD was truncated instead of rounded, {how}."
+                f"mean or the SD was {rounding}, {how}."
             ),
         }[tier]
     return DebitResult(

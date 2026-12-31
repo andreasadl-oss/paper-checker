@@ -24,11 +24,18 @@ and, when FEASIBLE, `formulas` lists "n - 1" exactly when the sample
 reading is TRUE and "n" exactly when the population one is.
 
 DEBIT is never NOT_CHECKABLE with the declaration (ADR 0012: an SD above
-what any 0/1 data reach always fails), so no row needs reading differently
-from scrutiny, and no row needs an exception.
+what any 0/1 data reach always fails).
+
+scrutiny has no reading for a value rounded twice, which is tier 2 here
+(ADR 0003), so a row it says FALSE to throughout may be UNUSUAL_ROUNDING.
+Those rows are listed (`ROUNDED_TWICE`) with a count that gives both values,
+one of them only rounded twice, and the test rounds them. Apart from that, no
+row needs an exception.
 """
 
 import csv
+from fractions import Fraction
+from math import isqrt
 from pathlib import Path
 
 import pytest
@@ -36,6 +43,7 @@ import pytest
 from dtacheck.checks.debit import check_debit
 from dtacheck.reported import Reported
 from dtacheck.result import Tier
+from rounding import ways_printed
 
 FIXTURE = Path(__file__).parent / "fixtures" / "scrutiny" / "debit.csv"
 
@@ -48,12 +56,36 @@ def _rows() -> list[dict[str, str]]:
 ROWS = _rows()
 
 
+# (x, sd, n) -> (k, the SD's denominator), and the value rounded twice (the
+# other rounded once, or truncated where it says so):
+ROUNDED_TWICE = {
+    ("1.0", "0.059", "875"): (872, "n - 1"),  # SD .058487 -> .0585 -> .059
+    ("0.30", "0.455", "4897"): (1443, "n - 1"),  # mean .29467 -> .295 -> .30; SD .455941 truncated
+    ("0.06", "0.26", "4156"): (290, "n - 1"),  # SD .254804 -> .255 -> .26; mean .06978 truncated
+    ("0.96", "0.203", "1285"): (1230, "n - 1"),  # SD .202488 -> .2025 -> .203
+    ("0.0", "0.178", "984"): (32, "n - 1"),  # SD .177468 -> .1775 -> .178
+    ("0.94", "0.3", "1193"): (1116, "n - 1"),  # SD .245821 -> .25 -> .3
+    ("0.314", "0.47", "4801"): (1512, "n - 1"),  # SD .464538 -> .465 -> .47; mean .31493 truncated
+    ("0.157", "0.37", "2105"): (332, "n - 1"),  # SD .364565 -> .365 -> .37; mean .15772 truncated
+    ("0.8", "0.44", "4501"): (3354, "n - 1"),  # mean .74517 -> .75 -> .8
+}
+
+
 def _expected(row: dict[str, str]) -> Tier:
     if "TRUE" in (row["sample_up_or_down"], row["pop_up_or_down"]):
         return Tier.FEASIBLE
     if "TRUE" in (row["sample_trunc"], row["pop_trunc"], row["mixed"]):
         return Tier.UNUSUAL_ROUNDING
-    return Tier.INFEASIBLE
+    return Tier.UNUSUAL_ROUNDING if (row["x"], row["sd"], row["n"]) in ROUNDED_TWICE else Tier.INFEASIBLE
+
+
+def test_rows_scrutiny_has_no_reading_for_are_rounded_twice():
+    for (x, sd, size), (k, denominator) in ROUNDED_TWICE.items():
+        n = int(size)
+        variance = Fraction(k * (n - k), n * (n - 1 if denominator == "n - 1" else n))
+        root = Fraction(isqrt(int(variance * 10**40)), 10**20)  # to 20 decimals
+        ways = ways_printed(Fraction(k, n), x), ways_printed(root, sd)
+        assert all(ways) and {"twice"} in ways, x
 
 
 def test_fixture_covers_every_tier_and_the_book():

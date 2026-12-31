@@ -71,10 +71,10 @@ from dtacheck.checks._t_tests import (
 )
 from dtacheck.errors import InputError, whole_number
 from dtacheck.recompute import (
-    ALPHA, STALT_K, Claim, Method, PSettings, Range, Reading, RecomputationResult, compare_joint,
+    ALPHA, STALT_K, Method, PSettings, Range, Reading, RecomputationResult, compare_joint,
 )
 from dtacheck.registry import REGISTRY
-from dtacheck.reported import Interval, Reported, ReportedP
+from dtacheck.reported import ANY_ROUNDING, Interval, Printed, Reported, ReportedP
 from dtacheck.result import Tier
 from dtacheck.sidedness import notes_opposite_direction, Tail, check_sidedness, either_sign, narrowed, one_sided_note, p_range, tails
 
@@ -285,9 +285,9 @@ def check_paired_t(
     Means, SDs and t are read as the intervals of true values they could
     have been rounded from; the sign of t is ignored. INFEASIBLE only if
     every variant implies a correlation outside [-1, 1] under any accepted
-    rounding; UNUSUAL_ROUNDING if one fits only when a value was truncated;
-    NOT_CHECKABLE when neither t nor a p claim narrower than [0, 1] is
-    given. The evidence gives the implied correlation range of each
+    rounding; UNUSUAL_ROUNDING if one fits only when a value was truncated or
+    rounded twice; NOT_CHECKABLE when neither t nor a p claim narrower than [0,
+    1] is given. The evidence gives the implied correlation range of each
     variant. n below 2, a negative SD or a percent value is an input error.
 
     Implements Heathers (2025) §4.2.2, Within-subjects t-tests.
@@ -315,7 +315,7 @@ def check_paired_t(
         )
 
     unsigned_t: Reported | None = None
-    claims: dict[str, Claim] = {}
+    claims: dict[str, Printed] = {}
     if t is not None:
         unsigned_t = t.unsigned()
         claims["t"] = Unsigned(t.text, unsigned_t)
@@ -352,12 +352,12 @@ def check_paired_t(
     explanation = {
         Tier.FEASIBLE: f"{stated}. Reproduced by: {', '.join(comparison.matched)}.",
         Tier.UNUSUAL_ROUNDING: (
-            f"{stated}. A correlation in [-1, 1] fits only if a value was truncated instead of "
-            f"rounded, by: {', '.join(comparison.matched)}."
+            f"{stated}. A correlation in [-1, 1] fits only if a value was "
+            f"{comparison.how_rounded}, by: {', '.join(comparison.matched)}."
         ),
         Tier.INFEASIBLE: (
             f"{stated}. Every variant tried ({names}) needs a correlation outside [-1, 1] to "
-            f"reproduce the reported {what}, under any conventional rounding or truncation."
+            f"reproduce the reported {what}, under {ANY_ROUNDING}."
         ),
     }[comparison.tier]
     gap, p_notes = settings.notes(p, comparison.readings())

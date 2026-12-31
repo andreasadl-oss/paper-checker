@@ -6,6 +6,10 @@ fractions (counts, means of whole numbers), `round_sqrt` for the square root
 of an exact fraction (an SD from its variance), half-up only. Both take Decimal's mode names,
 `ROUND_HALF_UP` (half away from zero) or `ROUND_HALF_EVEN`, and keep
 trailing zeros ("2.50" at 2 decimals).
+
+`round_twice` rounds a value that was already rounded once more
+(93.846 -> 93.85 -> 93.9), for tier 2 (docs/adr/0003); `ways_printed` names
+every accepted way a true value could have become a printed text.
 """
 
 from __future__ import annotations
@@ -14,7 +18,7 @@ from decimal import ROUND_HALF_EVEN, ROUND_HALF_UP, Decimal
 from fractions import Fraction
 from math import isqrt
 
-__all__ = ["round_float", "round_fraction", "round_sqrt"]
+__all__ = ["round_float", "round_fraction", "round_sqrt", "round_twice", "ways_printed"]
 
 
 def round_float(x: float, decimals: int, mode: str = ROUND_HALF_UP) -> str:
@@ -48,3 +52,23 @@ def round_sqrt(v: Fraction, decimals: int) -> str:
     q = (isqrt(y.numerator // y.denominator) + 1) // 2
     text = str(q).rjust(decimals + 1, "0")
     return text if decimals == 0 else f"{text[:-decimals]}.{text[-decimals:]}"
+
+
+def round_twice(x: float | Fraction, decimals: int, extra: int, mode: str = ROUND_HALF_UP) -> str:
+    """x rounded to `decimals + extra` places and then to `decimals`, as text."""
+    return round_fraction(Fraction(round_fraction(Fraction(x), decimals + extra, mode)), decimals, mode)
+
+
+def ways_printed(x: Fraction, text: str) -> set[str]:
+    """Which of "rounded", "truncated" and "twice" (with 1 to 3 extra
+    decimals) turn x, not negative, into the printed `text`."""
+    decimals = len(text.split(".")[1]) if "." in text else 0
+    modes = (ROUND_HALF_UP, ROUND_HALF_EVEN)
+    found = set()
+    if any(round_fraction(x, decimals, m) == text for m in modes):
+        found.add("rounded")
+    if Fraction(int(x * 10**decimals), 10**decimals) == Fraction(text):
+        found.add("truncated")
+    if any(round_twice(x, decimals, extra, m) == text for extra in (1, 2, 3) for m in modes):
+        found.add("twice")
+    return found

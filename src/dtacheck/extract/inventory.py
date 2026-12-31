@@ -38,7 +38,7 @@ __all__ = [
 
 DEFAULT_CACHE_DIR = Path("data/private/cache/inventory")  # git-ignored (ADR 0011)
 
-# The check input kinds (issue #47, categories agreed 2026-12-20; they may
+# The check input kinds (issue #47, signed off 2026-12-23; they may
 # change until the preregistration is frozen).
 # A model by "provider:model id", or a pydantic-ai model object (tests),
 # for callers that must not import the library (ADR 0008).
@@ -47,11 +47,11 @@ ModelArg = Any
 QuantityName = Literal[
     "two_by_two", "sens_spec", "sens_spec_ci", "group_sizes", "auc", "summary_order", "sd_range",
     "independent_t", "paired_t", "one_way_anova", "chi_squared", "f_to_p", "z_or_q", "statistic_to_p",
-    "regression",
+    "regression", "counts_with_percentages", "mean_sd", "cutoff_tables",
 ]
 QUANTITIES: tuple[str, ...] = get_args(QuantityName)
 # Statements the rule-declared checks (#49) would need.
-STATEMENTS = ("scale_range", "integer_scoring", "binary_counts", "categories")
+STATEMENTS = ("scale_range", "integer_scoring", "eligibility_limits")
 
 
 class _Model(BaseModel):
@@ -67,7 +67,7 @@ class Hint(_Model):
 
 class InventoryOutput(_Model):
     """What the model returns: for each quantity and statement, the places
-    it is printed in the body (one place per table or paragraph is
+    it is printed in the abstract or the body (one place per table or paragraph is
     enough), and the image-only tables and supplements whose captions
     name a quantity."""
     two_by_two: list[Printed] = Field(default_factory=list)
@@ -85,10 +85,12 @@ class InventoryOutput(_Model):
     z_or_q: list[Printed] = Field(default_factory=list)
     statistic_to_p: list[Printed] = Field(default_factory=list)
     regression: list[Printed] = Field(default_factory=list)
+    counts_with_percentages: list[Printed] = Field(default_factory=list)
+    mean_sd: list[Printed] = Field(default_factory=list)
+    cutoff_tables: list[Printed] = Field(default_factory=list)
     scale_range: list[Printed] = Field(default_factory=list)
     integer_scoring: list[Printed] = Field(default_factory=list)
-    binary_counts: list[Printed] = Field(default_factory=list)
-    categories: list[Printed] = Field(default_factory=list)
+    eligibility_limits: list[Printed] = Field(default_factory=list)
     image_tables: list[Hint] = Field(default_factory=list)
     supplements: list[Hint] = Field(default_factory=list)
 
@@ -98,7 +100,7 @@ You take an inventory of what a diagnostic test accuracy study prints. You do no
 every value, judge or compute anything: for each kind of thing below, say where in the
 document it is printed.
 
-The document is the body of one paper: its paragraphs (each with an id), its tables (each
+The document is the abstract and the body of one paper: their paragraphs (each with an id), its tables (each
 cell with its row and column, counted from 0, header rows included), table footnotes, table
 and figure captions, and the supplementary files it lists. Some tables are printed only as
 an image: only their caption is shown.
@@ -130,13 +132,18 @@ Quantities (one entry per table or paragraph that prints it is enough):
   p value ("t(28) = 2.20, p = .036").
 - regression: a regression coefficient (B, or an odds ratio from a logistic model) printed
   with its standard error, its test statistic (t, z, Wald) or its p value.
+- counts_with_percentages: a count of participants printed with its percentage ("45 (30.0)"
+  under "n (%)").
+- mean_sd: a mean of a variable printed with its standard deviation and the number of
+  participants it describes.
+- cutoff_tables: a sensitivity or a specificity of one test at two or more of its cutoffs, in
+  a table or in the text.
 
 Statements (one entry per place):
 - scale_range: the possible range of a scale or score ("ranges from 0 to 20").
 - integer_scoring: a score that sums items each scored in whole numbers.
-- binary_counts: a yes/no characteristic reported as a count with its percentage ("women,
-  n (%)").
-- categories: a categorical characteristic with all its categories listed.
+- eligibility_limits: a lowest or highest value of a variable for taking part ("aged 18 to
+  75 years").
 
 A place is {"text": <a short piece of the text exactly as printed there, e.g. the value
 or the phrase>, "source": <where>}, the source one of
@@ -178,7 +185,8 @@ def user_prompt(document: Document) -> str:
 
 
 def cache_key(document: Document, model: str | Model, settings: Mapping[str, Any] | None = None) -> CacheKey:
-    return CacheKey(model=_llm.model_id(model), prompt_sha=prompt_sha(), document_sha=_sha(_render(document)),
+    return CacheKey(model=_llm.model_id(model), prompt_sha=_llm.prompt_sha(model, prompt_sha()),
+                    document_sha=_sha(_render(document)),
                     settings=cache.canonical_settings(settings))
 
 
@@ -203,7 +211,7 @@ def ask(document: Document, *, model: str | Model, settings: Mapping[str, Any] |
     if entry is None:
         c = _llm.call(model, INSTRUCTIONS, user_prompt(document), InventoryOutput, settings)
         request = {"model": key.model, "settings": dict(settings or {}), "settings_sent": c.settings_sent,
-                   "output_mode": c.output_mode, "library": _llm.LIBRARY, "library_version": _llm.LIBRARY_VERSION,
+                   "output_mode": c.output_mode, "library": c.library, "library_version": c.library_version,
                    "failed_attempts": c.failed_attempts}
         entry = {"request": request, "model_reported": c.model_reported, "responses": c.responses}
         cache.store(Path(cache_dir), key, entry)

@@ -71,7 +71,8 @@ def test_half_boundary_both_directions_feasible():
 # --- Hand example 5: each metric fine alone, impossible together ------------
 # 10 diseased, 10 healthy. Sens 50% -> TP = 5. Spec 50% -> TN = 5, FP = 5.
 # PPV = TP/(TP+FP) = 5/10 = 50%. A reported PPV of 60% cannot coexist with
-# the other two values, even though 60% alone is a possible PPV.
+# the other two values, even though 60% alone is a possible PPV. (It could be right
+# at another prevalence, so this needs the declaration: tests/test_ppv_npv_source.py.)
 def test_metrics_jointly_infeasible():
     r = check_two_by_two(
         n_pos=10,
@@ -79,6 +80,7 @@ def test_metrics_jointly_infeasible():
         sensitivity=Reported("50", percent=True),
         specificity=Reported("50", percent=True),
         ppv=Reported("60", percent=True),
+        ppv_npv_from_sample=True,
     )
     assert r.tier is Tier.INFEASIBLE
 
@@ -259,8 +261,9 @@ def test_property_no_false_flags():
             kwargs["ppv"] = pct(tp, tp + fp)
         if tn + fn:
             kwargs["npv"] = pct(tn, tn + fn)
-        r = check_two_by_two(**kwargs)
-        assert r.tier is Tier.FEASIBLE, (n_pos, n_neg, tp, tn, d, kwargs)
+        for declared in (True, False):
+            r = check_two_by_two(**kwargs, ppv_npv_from_sample=declared)
+            assert (r.tier, r.notes) == (Tier.FEASIBLE, ()), (n_pos, n_neg, tp, tn, d, kwargs)
 
 
 # =============================================================================
@@ -282,6 +285,7 @@ def test_all_four_cells_fit():
     r = check_two_by_two(
         n_pos=50, n_neg=40, tp=43, fp=4, fn=7, tn=36,
         sensitivity=Reported("86%"), specificity=Reported("90%"), ppv=Reported("91.5%"),
+        ppv_npv_from_sample=True,
     )
     assert r.tier is Tier.FEASIBLE
     assert cells(r) == [(43, 4, 7, 36)]
@@ -426,6 +430,6 @@ def test_property_honest_cells_no_false_flags():
         kwargs |= dict(sensitivity=pct(tp, n_pos), specificity=pct(tn, n_neg))
         if tp + truth["fp"]:
             kwargs["ppv"] = pct(tp, tp + truth["fp"])
-        r = check_two_by_two(**kwargs)
+        r = check_two_by_two(**kwargs, ppv_npv_from_sample=rng.random() < 0.5)
         assert r.tier is Tier.FEASIBLE, kwargs
         assert (tp, truth["fp"], truth["fn"], tn) in cells(r) or r.n_witnesses > len(r.witnesses), kwargs

@@ -162,7 +162,7 @@ def test_split_from_truncated_prevalence_is_tier_2():
     assert r.tier is Tier.UNUSUAL_ROUNDING
     assert r.splits[1] == (
         "n_pos = 2, n_neg = 10: grain 1/40, nearest 0/40 = 0 and 1/40 = 0.025, "
-        "UNUSUAL_ROUNDING (prevalence fits only truncated)"
+        "UNUSUAL_ROUNDING (prevalence fits only truncated or rounded twice)"
     )
 
 

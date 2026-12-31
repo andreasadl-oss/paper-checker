@@ -6,6 +6,7 @@ the 2x2 inputs used here are the hand examples from test_contingency.py
 """
 
 import json
+import re
 
 import pytest
 
@@ -63,7 +64,7 @@ def test_json_output_has_schema_version_and_common_fields(capsys):
     code, out, _ = run(capsys, "two-by-two", "--json", *FEASIBLE_FLAGS)
     assert code == 0
     doc = json.loads(out)
-    assert doc["schema_version"] == 1
+    assert doc["schema_version"] == 2
     [result] = doc["results"]
     assert result["label"] == "command line"
     assert result["check"] == "two-by-two"
@@ -128,7 +129,7 @@ def test_run_toml_json(capsys, tmp_path):
     code, out, _ = run(capsys, "run", "--json", write(tmp_path, PAPER))
     assert code == 1
     doc = json.loads(out)
-    assert doc["schema_version"] == 1
+    assert doc["schema_version"] == 2
     assert doc["paper"] == "Invented example study"
     assert [(r["label"], r["tier"]) for r in doc["results"]] == [
         ("Abstract", "feasible"),
@@ -194,6 +195,17 @@ def test_printed_cells_as_flags_and_toml(capsys, tmp_path):
 
 
 # --- Help ---------------------------------------------------------------------
+# argparse reads some help texts as %-formats and not others: "95% CI" in a
+# check's description must be escaped in the list of checks only.
+@pytest.mark.parametrize("command", [[], ["run"], *([name] for name in REGISTRY)])
+def test_help_shows_percent_signs_as_written(capsys, command):
+    code, out, _ = run(capsys, *command, "--help")
+    assert code == 0
+    assert "%%" not in out
+    if command in ([], ["sens-spec-ci"]):
+        assert "the reported 95% CI for" in " ".join(out.split())
+
+
 def test_check_help_names_inputs_and_cites_the_book(capsys):
     code, out, _ = run(capsys, "two-by-two", "--help")
     assert code == 0
@@ -791,15 +803,15 @@ def test_one_way_anova_help(capsys):
 # --- Chi-squared ------------------------------------------------------------------------
 # Inputs are the book's §4.2.5 example from test_chi_squared.py: rows
 # [9, 57] and [117, 325]. Pearson p .02432, Yates .0358, Fisher .02247
-# (one-sided .01445; Yates halved .0179); p = .05 is infeasible, p = 0.02 fits.
+# (one-sided .01445); p = .05 is infeasible, p = 0.0225 is Fisher's.
 BOOK_CHI2 = ["--row", "9", "57", "--row", "117", "325"]
 
 
 def test_chi_squared_from_flags(capsys):
-    code, out, _ = run(capsys, "chi-squared", *BOOK_CHI2, "--p", "= .05")
+    code, out, _ = run(capsys, "chi-squared", *BOOK_CHI2, "--p", "= .05", "--test", "chi-squared")
     assert code == 1
     assert "chi-squared [EXPERIMENTAL check]: INFEASIBLE" in out
-    assert "entered: table=[[9, 57], [117, 325]], p== .05" in out
+    assert "entered: table=[[9, 57], [117, 325]], p== .05, test=chi-squared" in out
     assert "Yates (continuity-corrected): 0.03579 to 0.03580 (fits: no)" in out
     assert "not evidence of misconduct" in out
 
@@ -807,16 +819,14 @@ def test_chi_squared_from_flags(capsys):
 def test_chi_squared_from_toml_json(capsys, tmp_path):
     toml = (
         '[[check]]\nlabel = "§4.2.5 water source"\nkind = "chi-squared"\n'
-        'table = [[9, 57], [117, 325]]\np = "0.02"\n'
+        'table = [[9, 57], [117, 325]]\np = "0.0225"\ntest = "chi-squared"\n'
     )
     code, out, _ = run(capsys, "run", "--json", write(tmp_path, toml))
     assert code == 0
     [result] = json.loads(out)["results"]
     assert result["tier"] == "feasible"
     assert result["inputs"]["table"] == [[9, 57], [117, 325]]
-    assert result["evidence"]["matched"] == [
-        "Pearson", "Yates (continuity-corrected), one-sided (half p)", "Fisher's exact, two-sided",
-    ]
+    assert result["evidence"]["matched"] == ["Fisher's exact, two-sided"]
 
 
 @pytest.mark.parametrize("toml_table, message", [
@@ -845,8 +855,9 @@ def test_chi_squared_help(capsys):
     assert "§4.2.5" in flat and "EXPERIMENTAL" in flat
     assert "--row N [N ...]" in flat
     assert "Required inputs: table" in flat
-    assert "Optional inputs: chi2, p, sidedness" in flat
+    assert "Optional inputs: chi2, p, sidedness, test" in flat
     assert "--sidedness {two-sided,one-sided}" in flat
+    assert "--test {chi-squared,fisher,other}" in flat
     assert "--percent" not in flat
 
 
@@ -1250,29 +1261,66 @@ def test_grim_percentage_help(capsys):
     flat = " ".join(out.split())
     assert "§4.4.2" in flat and "EXPERIMENTAL" in flat
     assert "Required inputs: percentage" in flat
-    assert "Optional inputs: n, max_n, binary_data" in flat
+    assert "Optional inputs: n, max_n, count, denominators, binary_data" in flat
     assert "--binary-data" in flat
     assert "n or max_n (not both)" in flat
     assert "--max-n" in flat and "--percent" in flat
 
 
+# With the count (tests/test_grim_percentage_count.py): 45 (29.0) needs 155,
+# above the group's 150: a flag unless 155 is accepted.
+def test_grim_percentage_with_the_count(capsys, tmp_path):
+    argv = ["grim-percentage", "--percentage", "29.0%", "--count", "45", "--max-n", "150", "--binary-data"]
+    code, out, _ = run(capsys, *argv)
+    assert code == 1
+    assert "denominators_tried:" in out and "45 to 150" in out
+    code, out, _ = run(capsys, *argv, "--denominators", "155", "300")
+    assert code == 0 and "FEASIBLE" in out
+    toml = ('[[check]]\nkind = "grim-percentage"\npercentage = "29.0%"\ncount = 45\nmax_n = 150\n'
+            'denominators = [155, 300]\nbinary_data = true\n')
+    code, out, _ = run(capsys, "run", "--json", write(tmp_path, toml))
+    [result] = json.loads(out)["results"]
+    assert (code, result["tier"], result["evidence"]["denominators_that_fit"]) == (0, "feasible", ["155"])
+    assert result["inputs"]["denominators"] == [155, 300]
+
+
+@pytest.mark.parametrize("value, message", [('"155"', "must be a list"), ('["155.5"]', "whole number")])
+def test_grim_percentage_denominators_must_be_whole_numbers(capsys, tmp_path, value, message):
+    toml = ('[[check]]\nkind = "grim-percentage"\npercentage = "29.0%"\ncount = 45\nmax_n = 150\n'
+            f'denominators = {value}\nbinary_data = true\n')
+    code, _, err = run(capsys, "run", write(tmp_path, toml))
+    assert code == 2 and message in err
+
+
 # Inputs are the hand examples from test_sens_spec_ci.py: 80% of 50 is
 # 40/50, whose Wald CI prints as 68.9% to 91.1%; 60.0% to 95.0% is no
-# method's CI for it.
+# method's CI for it. Without the three declarations (ADR 0016) neither is tested.
 def test_sens_spec_ci_from_flags(capsys):
     code, out, _ = run(
         capsys, "sens-spec-ci", "--metric", "sensitivity", "--lower", "68.9%", "--upper", "91.1%",
         "--n-pos", "50", "--n-neg", "40", "--sensitivity", "80%",
+        "--method", "wald", "--level-95", "--one-result-per-patient",
     )
     assert code == 0
     assert "sens-spec-ci [EXPERIMENTAL check]: FEASIBLE" in out
     assert "Wald, 40/50" in out
 
 
+def test_sens_spec_ci_undeclared_is_not_checkable(capsys):
+    code, out, _ = run(
+        capsys, "sens-spec-ci", "--metric", "sensitivity", "--lower", "60.0%", "--upper", "95.0%",
+        "--n-pos", "50", "--n-neg", "40", "--sensitivity", "80%", "--method", "other", "--level-95",
+    )
+    assert code == 0
+    assert "sens-spec-ci [EXPERIMENTAL check]: NOT_CHECKABLE" in out
+    assert "[fits-no-computed-method]" in out
+
+
 def test_sens_spec_ci_from_toml_json_infeasible(capsys, tmp_path):
     toml = (
         '[[check]]\nlabel = "Table 3, sensitivity"\nkind = "sens-spec-ci"\nmetric = "sensitivity"\n'
         'lower = "60.0%"\nupper = "95.0%"\nn_pos = 50\nn_neg = 40\nsensitivity = "80%"\n'
+        'method = "wald"\nlevel_95 = true\none_result_per_patient = true\n'
     )
     code, out, _ = run(capsys, "run", "--json", write(tmp_path, toml))
     assert code == 1
@@ -1289,6 +1337,7 @@ def test_sens_spec_ci_help(capsys):
     assert "§4.4.3" in flat and "EXPERIMENTAL" in flat
     assert "Required inputs: metric" in flat
     assert "--metric {sensitivity,specificity}" in flat
+    assert "--method" in flat and "--level-95" in flat and "--one-result-per-patient" in flat
 
 
 # --- DEBIT -----------------------------------------------------------------------------
@@ -1398,6 +1447,35 @@ def test_cutoff_table_percent_flag(capsys):
         "--cutoff", ">= 5", "90.0", "50.0", "--cutoff", ">= 6", "85.0", "66.7",
     )
     assert code == 0 and "FEASIBLE" in out
+
+
+# Printed cells in a file row (test_cutoff_table.py: rows of cells only, TP 36, 34, 35).
+def test_cutoff_table_rows_with_printed_cells(capsys, tmp_path):
+    toml = (
+        '[[check]]\nkind = "cutoff-table"\nn_pos = 40\nn_neg = 60\n'
+        'rows = [\n'
+        '  { cutoff = ">= 5", sensitivity = "90.0%", tp = 36, tn = 30 },\n'
+        '  { cutoff = ">= 6", tp = 34, tn = 40 },\n'
+        '  { cutoff = ">= 7", tp = 35, tn = 48 },\n'
+        ']\n'
+    )
+    code, out, _ = run(capsys, "run", write(tmp_path, toml))
+    assert code == 1
+    assert "rows 2 (>= 6) and 3 (>= 7): TP 34 at row 2 but 35 at row 3; TP cannot rise" in out
+
+
+@pytest.mark.parametrize(
+    "extra, message",
+    [('tq = 3', "row 2 has tq; a row takes cutoff, .* tp, fp, fn, tn"), ('tp = "3.5"', "row 2 tp must be a whole number")],
+)
+def test_cutoff_table_bad_cell_in_file(capsys, tmp_path, extra, message):
+    toml = (
+        '[[check]]\nkind = "cutoff-table"\nn_pos = 40\nn_neg = 60\n'
+        f'rows = [{{ cutoff = ">= 5", tp = 36 }}, {{ cutoff = ">= 6", {extra} }}]\n'
+    )
+    code, _, err = run(capsys, "run", write(tmp_path, toml))
+    assert code == 2
+    assert re.search(message, err)
 
 
 def test_cutoff_table_from_toml_json_with_note(capsys, tmp_path):
@@ -1648,7 +1726,8 @@ def test_multiple_testing_help(capsys):
 # Z = -2.10 with p = .018 fits "less", not the stated "greater"
 # (test_z_or_q.py); R's Fisher p of .7827 for its 4×4 `Job` table
 # (test_chi_squared.py) is not Pearson's, and the table is above the size
-# cap for Fisher's test, so with no χ² the p is set aside.
+# cap for Fisher's test, so with no χ² the p is set aside; and it is not
+# tested anyway, with no test named.
 SUMMARY_PAPER = """\
 [[check]]
 label = "Abstract"
@@ -1702,7 +1781,8 @@ def test_run_text_ends_with_summary_of_tiers_and_notes(capsys, tmp_path):
         "    decision-error: 1 (Stated greater)\n"
         "    fits-opposite-direction: 1 (Stated greater)\n"
         "    one-sided-not-stated: 1 (AUC comparison)\n"
-        "    p-set-aside: 1 (Table 3)"
+        "    p-set-aside: 1 (Table 3)\n"
+        "    test-not-named: 1 (Table 3)"
     )
 
 
@@ -1718,11 +1798,12 @@ def test_run_json_has_summary(capsys, tmp_path):
     code, out, _ = run(capsys, "run", "--json", write(tmp_path, SUMMARY_PAPER))
     assert code == 1
     doc = json.loads(out)
-    assert doc["schema_version"] == 1  # an added field: no bump
+    assert doc["schema_version"] == 2
     assert doc["summary"] == {
         "results": 5,
         "tiers": {"infeasible": 2, "unusual_rounding": 0, "feasible": 2, "not_checkable": 1},
-        "notes": {"decision-error": 1, "fits-opposite-direction": 1, "one-sided-not-stated": 1, "p-set-aside": 1},
+        "notes": {"decision-error": 1, "fits-opposite-direction": 1, "one-sided-not-stated": 1, "p-set-aside": 1,
+                  "test-not-named": 1},
     }
 
 

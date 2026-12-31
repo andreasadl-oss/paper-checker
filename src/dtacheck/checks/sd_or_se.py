@@ -39,7 +39,7 @@ from dtacheck.checks._sd_bounds import largest_variance, smallest_variance_with_
 from dtacheck.display import shown_decimals
 from dtacheck.errors import InputError, whole_number
 from dtacheck.registry import REGISTRY
-from dtacheck.reported import Interval, Reported
+from dtacheck.reported import ANY_ROUNDING, Interval, Reading, Reported, unusual_text
 from dtacheck.result import CheckResult, Note, Tier
 
 __all__ = ["SdOrSeResult", "check_sd_or_se", "LABELS", "BOUND_KINDS"]
@@ -47,7 +47,6 @@ __all__ = ["SdOrSeResult", "check_sd_or_se", "LABELS", "BOUND_KINDS"]
 NAME = "sd-or-se"
 LABELS = ("sd", "se")
 BOUND_KINDS = ("observed", "stated", "declared")
-_TRUNCATED_ONLY = "only if a value was truncated"
 
 
 @dataclass(kw_only=True)
@@ -64,25 +63,15 @@ class SdOrSeResult(CheckResult):
     bounds: str = ""  # their kind: observed, stated or declared
     other_label: str = ""
     other_implied_sd: str = ""
-    other_label_fits: str = ""  # "yes", "no" or "only if a value was truncated"
+    other_label_fits: str = ""  # "yes", "no" or "only if a value was ..." (truncated, rounded twice)
 
 
-@dataclass(frozen=True)
-class _Reading:
-    """One label's reading of the spread: the variances it implies."""
-
-    conventional: Interval
-    lenient: Interval  # the spread may also have been truncated
-
-
-def _reading(spread: Reported, label: str, n: int) -> _Reading:
+def _variances(spread: Reported, label: str, n: int, reading: Reading) -> Interval:
+    """The variances the spread implies, read as the label."""
     factor = n if label == "se" else 1
-
-    def var(i: Interval) -> Interval:
-        lo = max(i.lo, Fraction(0))
-        return Interval(lo * lo * factor, i.hi * i.hi * factor)
-
-    return _Reading(var(spread.conventional()), var(spread.rounded_or_truncated()))
+    i = reading(spread)
+    lo = max(i.lo, Fraction(0))
+    return Interval(lo * lo * factor, i.hi * i.hi * factor)
 
 
 @dataclass(frozen=True)
@@ -94,26 +83,15 @@ class _Limits:
     possible: bool = True  # some sample has the mean with both observed extremes present
 
 
-def _verdict(r: _Reading, strict: _Limits, lenient: _Limits) -> tuple[Tier, str]:
-    """The tier of one reading, and which way it fails ("" if it fits;
-    for a flag, the way it fails even with truncation)."""
-
-    def fails(v: Interval, lim: _Limits) -> str:
-        if not lim.possible:
-            return "extremes"
-        if v.lo > lim.largest:
-            return "large"
-        if lim.smallest is not None and v.hi < lim.smallest:
-            return "small"
-        return ""
-
-    way = fails(r.conventional, strict)
-    if not way:
-        return Tier.FEASIBLE, ""
-    lenient_way = fails(r.lenient, lenient)
-    if not lenient_way:
-        return Tier.UNUSUAL_ROUNDING, way
-    return Tier.INFEASIBLE, lenient_way
+def _fails(v: Interval, lim: _Limits) -> str:
+    """Which way variances miss the limits ("" if some variance fits)."""
+    if not lim.possible:
+        return "extremes"
+    if v.lo > lim.largest:
+        return "large"
+    if lim.smallest is not None and v.hi < lim.smallest:
+        return "small"
+    return ""
 
 
 def check_sd_or_se(
@@ -137,7 +115,7 @@ def check_sd_or_se(
     INFEASIBLE if the SD the spread implies as labelled (SE × √n for an SE)
     is above the largest SD any such sample can have, or, with observed
     bounds, below the smallest, under every rounding of the inputs;
-    UNUSUAL_ROUNDING if it fits only if a value was truncated;
+    UNUSUAL_ROUNDING if it fits only if a value was truncated or rounded twice;
     NOT_CHECKABLE without both bounds, or for n = 1. The evidence says
     whether the other label fits.
 
@@ -183,43 +161,52 @@ def check_sd_or_se(
 
     observed = bounds == "observed"
 
-    def interval(rep: Reported, lenient: bool) -> Interval:
-        if not observed:
-            return rep.exact()
-        return rep.rounded_or_truncated() if lenient else rep.conventional()
+    def interval(rep: Reported, reading: Reading) -> Interval:
+        return reading(rep) if observed else rep.exact()
 
-    lower, upper = interval(lower_bound, False), interval(upper_bound, False)
+    lower, upper = (interval(b, Reported.conventional) for b in (lower_bound, upper_bound))
     if lower.lo > upper.hi:
         raise InputError(f"lower bound {lower_bound.text} is above upper bound {upper_bound.text}")
-    # Refused only if no reading, truncation included, puts the mean in bounds.
-    widest_lower, widest_upper = interval(lower_bound, True), interval(upper_bound, True)
-    if mean.rounded_or_truncated().hi < widest_lower.lo or mean.rounded_or_truncated().lo > widest_upper.hi:
+    # Refused only if no reading, truncation and rounding twice included,
+    # puts the mean in bounds.
+    widest_lower, widest_upper = (interval(b, Reported.unusual) for b in (lower_bound, upper_bound))
+    if mean.unusual().hi < widest_lower.lo or mean.unusual().lo > widest_upper.hi:
         raise InputError(
             f"mean {mean.text} lies outside the bounds {lower_bound.text} to {upper_bound.text}; "
             "check the values (and, for declared bounds, the declaration)"
         )
 
-    def limits(lenient: bool) -> _Limits:
-        lo, hi = interval(lower_bound, lenient), interval(upper_bound, lenient)
-        m = mean.rounded_or_truncated() if lenient else mean.conventional()
+    def limits(reading: Reading) -> _Limits:
+        lo, hi, m = interval(lower_bound, reading), interval(upper_bound, reading), reading(mean)
         largest = largest_variance(n, lo.lo, hi.hi, m)
         if not observed:
             return _Limits(largest, None)
         smallest = smallest_variance_with_extremes(n, lo, hi, m)
-        if smallest is None and not lenient:  # possible only if a value was truncated
-            return _Limits(largest, None, possible=False)
-        if smallest is None:
-            raise InputError(
-                f"no {n} values with mean {mean.text} have both the minimum {lower_bound.text} and the "
-                f"maximum {upper_bound.text} present; check the values"
-            )
-        return _Limits(largest, smallest)
+        return _Limits(largest, smallest, possible=smallest is not None)
 
-    lenient = limits(True)  # first: its input error is the one that holds
-    strict = limits(False)
-    readings = {lab: _reading(spread, lab, n) for lab in LABELS}
-    tier, way = _verdict(readings[labelled], strict, lenient)
-    other_tier, _ = _verdict(readings[other.lower()], strict, lenient)
+    if not limits(Reported.unusual).possible:
+        raise InputError(
+            f"no {n} values with mean {mean.text} have both the minimum {lower_bound.text} and the "
+            f"maximum {upper_bound.text} present; check the values"
+        )
+    strict = limits(Reported.conventional)
+
+    def verdict(lab: str) -> tuple[Tier, str, str]:
+        """The tier of one label's reading, which way it fails ("" if it
+        fits; for a flag, the way it fails under every accepted rounding),
+        and how a value must have been rounded if it fits only then."""
+        def fails(reading: Reading) -> str:
+            return _fails(_variances(spread, lab, n, reading), limits(reading))
+
+        way = fails(Reported.conventional)
+        if not way:
+            return Tier.FEASIBLE, "", ""
+        if still := fails(Reported.unusual):
+            return Tier.INFEASIBLE, still, ""
+        return Tier.UNUSUAL_ROUNDING, way, unusual_text(lambda reading: not fails(reading))
+
+    tier, way, how = verdict(labelled)
+    other_tier, _, other_how = verdict(other.lower())
 
     scale = 100 if spread.is_percent else 1
     decimals = shown_decimals(spread)
@@ -228,22 +215,24 @@ def check_sd_or_se(
     def sd(v: Fraction, up: bool) -> str:
         return sqrt_text(v * scale * scale, decimals, up) + suffix
 
-    def span(r: _Reading) -> str:
-        return f"{sd(r.conventional.lo, up=False)} to {sd(r.conventional.hi, up=True)}"
+    def span(lab: str) -> str:
+        v = _variances(spread, lab, n, Reported.conventional)
+        return f"{sd(v.lo, up=False)} to {sd(v.hi, up=True)}"
 
-    fits_text = {Tier.FEASIBLE: "yes", Tier.UNUSUAL_ROUNDING: _TRUNCATED_ONLY, Tier.INFEASIBLE: "no"}
+    other_only = f"only if a value was {other_how}"
+    fits_text = {Tier.FEASIBLE: "yes", Tier.UNUSUAL_ROUNDING: other_only, Tier.INFEASIBLE: "no"}
     lim_text = f"{lower_bound.text} to {upper_bound.text}"
     largest_text = sd(strict.largest, up=True)
     smallest_text = "" if strict.smallest is None else sd(strict.smallest, up=False)
     where = f"{n} values from {lim_text} ({bounds}) with mean {mean.text}"
     if labelled == "se":
-        implied = f"Read as an SE, the spread implies an SD (SE × √{n}) of {span(readings[labelled])}"
+        implied = f"Read as an SE, the spread implies an SD (SE × √{n}) of {span(labelled)}"
     else:
-        implied = f"Read as an SD, the spread is {span(readings[labelled])}"
+        implied = f"Read as an SD, the spread is {span(labelled)}"
     either = " either" if tier is Tier.INFEASIBLE else ""
     other_part = {
         Tier.FEASIBLE: f"it fits as an {other}",
-        Tier.UNUSUAL_ROUNDING: f"as an {other} it fits {_TRUNCATED_ONLY}",
+        Tier.UNUSUAL_ROUNDING: f"as an {other} it fits {other_only}",
         Tier.INFEASIBLE: f"it does not fit as an {other}{either}",
     }[other_tier]
     ends = f"both the minimum {lower_bound.text} and the maximum {upper_bound.text} present"
@@ -267,8 +256,8 @@ def check_sd_or_se(
         )
     elif tier is Tier.UNUSUAL_ROUNDING:
         explanation = (
-            f"{implied}; {bound_part}, unless a value was truncated instead of rounded. "
-            f"Possible as an {label} only with truncation; {other_part}."
+            f"{implied}; {bound_part}, unless a value was {how}. "
+            f"Possible as an {label} only that way; {other_part}."
         )
     else:
         cause = (
@@ -277,7 +266,7 @@ def check_sd_or_se(
             if other_tier is not Tier.INFEASIBLE else ""
         )
         explanation = (
-            f"{implied}; {bound_part}, under any conventional rounding or truncation. "
+            f"{implied}; {bound_part}, under {ANY_ROUNDING}. "
             f"Impossible as an {label}; {other_part}.{cause}"
         )
 
@@ -295,12 +284,12 @@ def check_sd_or_se(
         explanation=explanation,
         labelled=label,
         reported_spread=spread.text,
-        implied_sd=span(readings[labelled]),
+        implied_sd=span(labelled),
         largest_sd=largest_text,
         smallest_sd=smallest_text,
         limits=lim_text,
         bounds=bounds or "",
         other_label=other,
-        other_implied_sd=span(readings[other.lower()]),
+        other_implied_sd=span(other.lower()),
         other_label_fits=fits_text[other_tier],
     )

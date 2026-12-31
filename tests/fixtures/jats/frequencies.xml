@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<article xmlns:xlink="http://www.w3.org/1999/xlink" article-type="research-article">
+  <front>
+    <article-meta>
+      <article-id pub-id-type="pmcid">PMC0000049</article-id>
+      <title-group><article-title>An invented accuracy study of test W, with counts and percentages of its participants</article-title></title-group>
+      <abstract><p>Of 150 cases, 45 (30.0%) were women.</p></abstract>
+    </article-meta>
+  </front>
+  <body>
+    <sec id="s1">
+      <title>Results</title>
+      <p id="r1">Diabetes was more common in controls (30.0%) than in cases (29.0%); see Table 1.</p>
+      <table-wrap id="t1">
+        <label>Table 1</label>
+        <caption><p>Characteristics of the participants.</p></caption>
+        <table>
+          <thead>
+            <tr><th>Characteristic</th><th>Cases (n = 150), n (%)</th><th>Controls (n = 100), n (%)</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>Sex</td><td></td><td></td></tr>
+            <tr><td>Women</td><td>45 (30.0)</td><td>40 (40.0)</td></tr>
+            <tr><td>Men</td><td>105 (70.9)</td><td>60 (60.0)</td></tr>
+            <tr><td>Smoker</td><td>45 (31.2)</td><td>20 (20.0)</td></tr>
+            <tr><td>Diabetes</td><td>45 (29.0)</td><td>30 (30.0)</td></tr>
+            <tr><td>Fever</td><td>60 (40.0)</td><td>25 (25.0)</td></tr>
+            <tr><td>Family history</td><td>45/144 (31.2)</td><td>12/100 (12.0)</td></tr>
+          </tbody>
+        </table>
+      </table-wrap>
+      <table-wrap id="t2">
+        <label>Table 2</label>
+        <caption><p>Site of the lesions.</p></caption>
+        <table>
+          <thead><tr><th>Site</th><th>Cases (n = 150)</th></tr></thead>
+          <tbody>
+            <tr><td>Left lung, n (%)</td><td>120 (57.1)</td></tr>
+            <tr><td>Right lung, n (%)</td><td>90 (42.9)</td></tr>
+            <tr><td>Calcified</td><td>28.6%</td></tr>
+          </tbody>
+        </table>
+      </table-wrap>
+    </sec>
+  </body>
+</article>

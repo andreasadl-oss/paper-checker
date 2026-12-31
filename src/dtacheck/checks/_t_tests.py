@@ -36,8 +36,14 @@ class Unsigned:
     def conventional(self) -> Interval:
         return self.value.conventional()
 
-    def rounded_or_truncated(self) -> Interval:
-        return self.value.rounded_or_truncated()
+    def or_truncated(self) -> Interval:
+        return self.value.or_truncated()
+
+    def rounded_twice(self) -> Interval:
+        return self.value.rounded_twice()
+
+    def unusual(self) -> Interval:
+        return self.value.unusual()
 
 
 def difference(reading: Reading, mean1: Reported, mean2: Reported) -> tuple[Fraction, Fraction]:

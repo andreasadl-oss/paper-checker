@@ -1,0 +1,270 @@
+{
+  "schema_version": 1,
+  "document": "PMC0000049",
+  "comparisons": [],
+  "frequency_tables": [
+    {
+      "id": "f1",
+      "table": "t1",
+      "label": [
+        {
+          "text": "n (%)",
+          "source": {
+            "kind": "cell",
+            "table": "t1",
+            "row": 0,
+            "col": 1
+          }
+        },
+        {
+          "text": "n (%)",
+          "source": {
+            "kind": "cell",
+            "table": "t1",
+            "row": 0,
+            "col": 2
+          }
+        }
+      ],
+      "groups": [
+        {
+          "qualifiers": [
+            {
+              "kind": "subgroup",
+              "value": [
+                {
+                  "text": "Cases",
+                  "source": {
+                    "kind": "cell",
+                    "table": "t1",
+                    "row": 0,
+                    "col": 1
+                  }
+                }
+              ]
+            }
+          ],
+          "n": [
+            {
+              "text": "150",
+              "source": {
+                "kind": "cell",
+                "table": "t1",
+                "row": 0,
+                "col": 1
+              }
+            }
+          ],
+          "count_col": 1,
+          "percentage_col": 1
+        },
+        {
+          "qualifiers": [
+            {
+              "kind": "subgroup",
+              "value": [
+                {
+                  "text": "Controls",
+                  "source": {
+                    "kind": "cell",
+                    "table": "t1",
+                    "row": 0,
+                    "col": 2
+                  }
+                }
+              ]
+            }
+          ],
+          "n": [
+            {
+              "text": "100",
+              "source": {
+                "kind": "cell",
+                "table": "t1",
+                "row": 0,
+                "col": 2
+              }
+            }
+          ],
+          "count_col": 2,
+          "percentage_col": 2
+        }
+      ],
+      "variables": [
+        {
+          "name": [
+            {
+              "text": "Sex",
+              "source": {
+                "kind": "cell",
+                "table": "t1",
+                "row": 1,
+                "col": 0
+              }
+            }
+          ],
+          "rows": [
+            2,
+            3
+          ]
+        },
+        {
+          "name": [
+            {
+              "text": "Smoker",
+              "source": {
+                "kind": "cell",
+                "table": "t1",
+                "row": 4,
+                "col": 0
+              }
+            }
+          ],
+          "rows": [
+            4
+          ]
+        },
+        {
+          "name": [
+            {
+              "text": "Diabetes",
+              "source": {
+                "kind": "cell",
+                "table": "t1",
+                "row": 5,
+                "col": 0
+              }
+            }
+          ],
+          "rows": [
+            5
+          ]
+        },
+        {
+          "name": [
+            {
+              "text": "Fever",
+              "source": {
+                "kind": "cell",
+                "table": "t1",
+                "row": 6,
+                "col": 0
+              }
+            }
+          ],
+          "rows": [
+            6
+          ]
+        },
+        {
+          "name": [
+            {
+              "text": "Family history",
+              "source": {
+                "kind": "cell",
+                "table": "t1",
+                "row": 7,
+                "col": 0
+              }
+            }
+          ],
+          "rows": [
+            7
+          ]
+        }
+      ]
+    },
+    {
+      "id": "f2",
+      "table": "t2",
+      "label": [
+        {
+          "text": "n (%)",
+          "source": {
+            "kind": "cell",
+            "table": "t2",
+            "row": 1,
+            "col": 0
+          }
+        },
+        {
+          "text": "n (%)",
+          "source": {
+            "kind": "cell",
+            "table": "t2",
+            "row": 2,
+            "col": 0
+          }
+        }
+      ],
+      "groups": [
+        {
+          "qualifiers": [
+            {
+              "kind": "subgroup",
+              "value": [
+                {
+                  "text": "Cases",
+                  "source": {
+                    "kind": "cell",
+                    "table": "t2",
+                    "row": 0,
+                    "col": 1
+                  }
+                }
+              ]
+            }
+          ],
+          "n": [
+            {
+              "text": "150",
+              "source": {
+                "kind": "cell",
+                "table": "t2",
+                "row": 0,
+                "col": 1
+              }
+            }
+          ],
+          "count_col": 1,
+          "percentage_col": 1
+        }
+      ],
+      "variables": [
+        {
+          "name": [
+            {
+              "text": "Site",
+              "source": {
+                "kind": "cell",
+                "table": "t2",
+                "row": 0,
+                "col": 0
+              }
+            }
+          ],
+          "rows": [
+            1,
+            2
+          ]
+        },
+        {
+          "name": [
+            {
+              "text": "Calcified",
+              "source": {
+                "kind": "cell",
+                "table": "t2",
+                "row": 3,
+                "col": 0
+              }
+            }
+          ],
+          "rows": [
+            3
+          ]
+        }
+      ]
+    }
+  ]
+}

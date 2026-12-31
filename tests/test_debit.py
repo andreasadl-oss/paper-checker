@@ -15,7 +15,7 @@ k/n in the mean's rounding interval (GRIM on the mean) and, under one of
 the two formulas, an SD in the SD's rounding interval. Both intervals are
 closed (exact halves fit either way); SD² is compared with the squared
 interval, so everything is exact. Tier 2 (UNUSUAL_ROUNDING) if they fit
-only when the mean or the SD (or both) was truncated.
+only when the mean or the SD (or both) was truncated or rounded twice.
 
 Page numbers are the printed pages of the Zenodo PDF, checked against the
 rendered pages.

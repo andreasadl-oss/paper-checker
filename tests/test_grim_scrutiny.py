@@ -16,11 +16,17 @@ NOT_CHECKABLE is the one place we read a row differently from scrutiny:
 when n * items is at least 10^decimals, every printed mean is possible, so
 scrutiny's TRUE is consistent but untested and we say NOT_CHECKABLE. Those
 rows are not exceptions to the mapping, and the test pins them down
-exactly: NOT_CHECKABLE if and only if n * items >= 10^decimals. Apart from
-that, no row needs an exception.
+exactly: NOT_CHECKABLE if and only if n * items >= 10^decimals.
+
+scrutiny has no reading for a value rounded twice, which is tier 2 here
+(ADR 0003), so a row it says FALSE to under both readings may be
+UNUSUAL_ROUNDING. Those rows are listed (`ROUNDED_TWICE`) with the sum that
+gives the mean when rounded twice, and the test rounds it. Apart from that,
+no row needs an exception.
 """
 
 import csv
+from fractions import Fraction
 from pathlib import Path
 
 import pytest
@@ -28,6 +34,7 @@ import pytest
 from dtacheck.checks.grim import check_grim
 from dtacheck.reported import Reported
 from dtacheck.result import Tier
+from rounding import ways_printed
 
 FIXTURE = Path(__file__).parent / "fixtures" / "scrutiny" / "grim.csv"
 
@@ -38,6 +45,10 @@ def _rows() -> list[dict[str, str]]:
 
 
 ROWS = _rows()
+
+
+# (x, n) -> the sum: 103/21 = 4.90476 -> 4.905 -> 4.91; 281/43 = 6.53488 -> 6.535 -> 6.54.
+ROUNDED_TWICE = {("4.91", "21"): 103, ("6.54", "43"): 281}
 
 
 def _untestable(row: dict[str, str]) -> bool:
@@ -52,7 +63,12 @@ def _expected(row: dict[str, str]) -> Tier:
         return Tier.FEASIBLE
     if row["trunc"] == "TRUE":
         return Tier.UNUSUAL_ROUNDING
-    return Tier.INFEASIBLE
+    return Tier.UNUSUAL_ROUNDING if (row["x"], row["n"]) in ROUNDED_TWICE else Tier.INFEASIBLE
+
+
+def test_rows_scrutiny_has_no_reading_for_are_rounded_twice():
+    for (x, n), k in ROUNDED_TWICE.items():
+        assert ways_printed(Fraction(k, int(n)), x) == {"twice"}, x
 
 
 def test_fixture_covers_every_tier_and_the_book():

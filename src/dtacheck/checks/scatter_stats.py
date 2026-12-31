@@ -41,7 +41,8 @@ value on the lowest sample the marks allow (each mark at the low end of
 its reach, the hidden points at the lowest such end), and its greatest on
 the highest: exact bounds under that model, both reached. A printed value is flagged
 (INFEASIBLE, ADR 0003) only when its rounding interval lies outside the
-bounds under every quantile type 1-9; tier 2 when it fits only truncated.
+bounds under every quantile type 1-9; tier 2 when it fits only truncated or
+rounded twice.
 An IQR is entered as its two ends, Q1 and Q3; an IQR printed as one width
 is not taken.
 
@@ -79,7 +80,7 @@ from typing import Sequence
 from dtacheck.display import bound_text, number_text
 from dtacheck.errors import InputError, exact, whole_number
 from dtacheck.registry import REGISTRY
-from dtacheck.reported import Reported
+from dtacheck.reported import Reported, unusual_text
 from dtacheck.result import CheckResult, Note, Tier
 
 __all__ = ["ScatterStatsResult", "check_scatter_stats", "mean_bounds", "quantile", "quantile_bounds"]
@@ -317,7 +318,8 @@ def check_scatter_stats(
 
     INFEASIBLE when a printed median, quartile or mean lies, rounded,
     outside its bounds over every placement for every quantile type
-    (R types 1-9); UNUSUAL_ROUNDING when it fits only truncated.
+    (R types 1-9); UNUSUAL_ROUNDING when it fits only truncated or
+    rounded twice.
 
     Implements Heathers (2025) §7.1, Scatter plots (XY data).
     """
@@ -406,7 +408,7 @@ def check_scatter_stats(
             bounds = {t: quantile_bounds(values, tol[axis], n, p, t, axis_blobs) for t in _TYPES}
         lo, hi = min(b[0] for b in bounds.values()), max(b[1] for b in bounds.values())
         rounded = [t for t, b in bounds.items() if value.conventional().meets(*b)]
-        either = [t for t, b in bounds.items() if value.rounded_or_truncated().meets(*b)]
+        either = [t for t, b in bounds.items() if value.unusual().meets(*b)]
         span = bound_text(lo, hi) + (" (any quantile type, R types 1-9)" if p is not None else "")
         if rounded:
             tier = Tier.FEASIBLE
@@ -414,8 +416,9 @@ def check_scatter_stats(
             parts.append((tier, f"the {what} {value.text} fits"))
         elif either:
             tier = Tier.UNUSUAL_ROUNDING
-            fits = "fits only if truncated" if p is None else f"fits {_types_text(either)} only if truncated"
-            parts.append((tier, f"the {what} {value.text} fits only if it was truncated instead of rounded"))
+            how = unusual_text(lambda reading: any(reading(value).meets(*b) for b in bounds.values()))
+            fits = f"fits only if {how}" if p is None else f"fits {_types_text(either)} only if {how}"
+            parts.append((tier, f"the {what} {value.text} fits only if it was {how}"))
         else:
             tier = Tier.INFEASIBLE
             fits = "fits no placement" if p is None else "fits no type"
