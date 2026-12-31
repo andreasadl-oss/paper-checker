@@ -193,6 +193,183 @@ def test_a_table_of_counts_may_be_turned_but_not_shuffled():
     assert tally(score(shuffled, labels, document).outcomes) == Tally(correct=1, wrong=4)
 
 
+# --- Faults that favoured the wrong model (issue #85) -------------------------------------------
+
+XML = PAPER.read_text(encoding="utf-8")
+
+
+def paper(*swaps):
+    """The practice paper with some of its text replaced."""
+    text = XML
+    for old, new in swaps:
+        assert text.count(old) == 1, old
+        text = text.replace(old, new)
+    return parse_jats(text.encode())
+
+
+def relabelled(change):
+    """The answers, changed: `change` is given {item id: item}."""
+    labels = copy.deepcopy(RAW)
+    change({i["id"]: i for k in ITEM_KINDS for i in labels["record"].get(k, [])})
+    return labels
+
+
+def test_every_count_in_every_cell_is_not_right():  # fault 1
+    def spoil(i):
+        everything = [i["c1"][f][0] for f in ("tp", "fn", "tn", "fp")]
+        for f in ("tp", "fn", "tn", "fp"):
+            i["c1"][f] = everything
+    s = score(spoil)
+    assert bad(s) == {("c1", f): "wrong" for f in ("tp", "fn", "tn", "fp")}
+    assert tally(s.outcomes) == Tally(correct=114, wrong=4)
+
+
+def test_a_right_value_beside_a_wrong_one_is_wrong():  # fault 1
+    def spoil(i):
+        i["c1"]["sensitivity"].append(para("r2", "83%"))  # the younger cases'
+        i["c2"]["specificity"].append(para("a1", "80%"))  # the other cutoff's
+    s = score(spoil)
+    assert bad(s) == {("c1", "sensitivity"): "wrong", ("c2", "specificity"): "wrong"}
+    (o,) = [o for o in s.outcomes if (o.item, o.field) == ("c1", "sensitivity")]
+    assert "83%" in o.pipeline
+
+
+def test_two_prints_of_the_paper_that_differ_are_right_if_both_are_labelled():  # fault 1
+    labels = relabelled(lambda i: i["c1"]["sensitivity"].append(para("r2", "83%")))
+    assert bad(score(labels=labels)) == {}
+
+
+def test_the_names_of_two_groups_in_one_item_are_wrong():  # fault 1
+    def spoil(i):
+        i["s1"]["qualifiers"][0]["value"].append(cell("t1", 0, 2, "Controls"))
+    assert bad(score(spoil)) == {("s1", "group"): "wrong"}
+
+
+def test_every_row_under_every_variable_is_not_right():  # fault 1
+    # Rows 5 and 6 are Sex, row 7 is Smoker. A row's second listing is dropped
+    # by the provenance check, so Smoker has none left.
+    def spoil(i):
+        for v in i["f1"]["variables"]:
+            v["rows"] = [5, 6, 7]
+    assert bad(score(spoil)) == {("f1.variables[1]", "rows"): "wrong"}
+
+
+def from_the_abstract(i):
+    # Read from the abstract only: 4 numbers and 2 names are there. The
+    # reference standard and the readers' two quotes stay: 9 of 22 values.
+    become(i, "c1", {
+        "id": "c1", "qualifiers": [{"kind": "cutoff", "value": [para("a1", "5")]}],
+        "index_test": [para("a1", "test K")], "n_pos": [para("a1", "40")], "n_neg": [para("a1", "60")],
+        "sensitivity": [para("a1", "88%")], "specificity": [para("a1", "80%")],
+        **{f: i["c1"][f] for f in ("reference_standard", "readers_folds", "combined")}})
+
+
+def become(items, old, item):
+    """Put `item` in the place of the item `old`, in the extraction."""
+    items[old].clear()
+    items[old].update(item)
+    items[item["id"]] = items[old]
+
+
+def test_an_item_read_at_other_places_only_keeps_its_right_values():  # fault 2
+    s = score(from_the_abstract)
+    # found was 96/118 = 81.4% with the item lost
+    assert tally(s.outcomes) == Tally(correct=105, missed=13, place_missed=6)
+    assert round(100 * tally(s.outcomes).found, 1) == 89.0
+
+
+def test_an_item_with_wrong_results_only_shows_them():  # fault 2
+    # Age in cases, read from the controls' column.
+    def spoil(i):
+        i["s1"]["mean"], i["s1"]["sd"] = i["s2"]["mean"], i["s2"]["sd"]
+    assert bad(score(spoil)) == {("s1", "mean"): "wrong", ("s1", "sd"): "wrong"}
+
+
+def test_a_missing_item_is_not_its_neighbour_in_the_same_paragraph():  # fault 3
+    document = paper(("p = .23; Table 1).", "p = .23; Table 1). The marker (p &lt; .001) and smoking (p &lt; .001) did."))
+    labels = relabelled(lambda i: i["h2"].update(p=[para("r1", "p < .001")]))
+    # The fifth test, on smoking, is not among those drawn.
+    smoking = {"id": "h5", "variable": [para("r1", "smoking")], "p": [para("r1", "p < .001")]}
+
+    def spoil(i):
+        become(i, "h2", smoking)
+    s = score(spoil, labels, document)
+    assert bad(s) == {("h2", f): "missed" for f in ("variable", "p", "sidedness")}
+    assert bad(score(labels=labels, document=document)) == {}  # and the item itself is found
+
+
+@pytest.mark.parametrize("one, other", [("Male", "Female"), ("Symptomatic", "Asymptomatic"), ("Smokers", "Non-smokers"),
+                                        ("Diseased", "Not diseased"), ("Age 5", "Age 50"), ("Disease", "Without the disease")])
+def test_a_name_inside_another_word_is_another_name(one, other):  # fault 4
+    document = paper(("Cases (n = 40)", f"{one} / {other} / Cases (n = 40)"))
+    labels = relabelled(lambda i: i["s1"]["qualifiers"][0].update(value=[cell("t1", 0, 1, one)]))
+
+    def spoil(i):
+        i["s1"]["qualifiers"][0]["value"] = [cell("t1", 0, 1, other)]
+    assert bad(score(spoil, labels, document)) == {("s1", "group"): "wrong"}
+
+
+@pytest.mark.parametrize("printed", ["patients with disease D", "In 40 patients", "patient"])
+def test_a_name_with_more_words_or_in_the_plural_is_the_same_name(printed):  # fault 4
+    document = paper(("Cases (n = 40)", "Patient / Cases (n = 40)"), ("60 without", "60 without, each a patient"))
+    labels = relabelled(lambda i: i["s1"]["qualifiers"][0].update(value=[cell("t1", 0, 1, "Patient")]))
+
+    def spoil(i):
+        i["s1"]["qualifiers"][0]["value"] = [para("a1", printed)]
+    assert bad(score(spoil, labels, document)) == {}
+
+
+def test_a_row_left_out_is_missed():  # fault 5
+    s = score(lambda i: i["f1"]["variables"][0].update(rows=[5]))
+    assert bad(s) == {("f1.variables[0]", "rows"): "missed"}
+
+
+def test_a_qualifier_left_out_is_missed_and_another_in_its_place_wrong():  # fault 5
+    reader = {"kind": "reader", "value": [para("m1", "Two readers")]}
+    labels = relabelled(lambda i: i["c3"]["qualifiers"].append(reader))
+    assert bad(score(lambda i: i["c3"]["qualifiers"].pop(1), labels)) == {("c3", "group"): "missed"}
+
+    def spoil(i):
+        i["c3"]["qualifiers"][1]["value"] = [para("a1", "without")]
+    assert bad(score(spoil, labels)) == {("c3", "group"): "wrong"}
+
+
+def test_a_count_left_out_is_missed():  # fault 5
+    document = parse_jats((FIXTURES / "jats" / "tests.xml").read_bytes())
+
+    def spoil(i):
+        i["h1"]["counts"][1][1] = []
+    assert tally(score(spoil, counts_labels(document), document).outcomes) == Tally(correct=4, missed=1)
+
+
+def test_a_value_missed_here_and_right_in_an_item_not_drawn():  # fault 6
+    document = paper(("p = .23; Table 1).", "p = .23; Table 1), nor did smoking (p = .23)."))
+    labels = relabelled(lambda i: i["h1"].update(p=[para("r1", "p = .23")]))
+
+    def spoil(i):
+        # The fifth test is not drawn; h4 makes room for it.
+        i["h1"]["p"] = []
+        become(i, "h4", {"id": "h5", "variable": [para("r1", "smoking")], "p": [para("r1", "p = .23")]})
+    s = score(spoil, labels, document)
+    assert bad(s)[("h1", "p")] == "missed"
+    # Where every item is labelled, no item can rightly hold it.
+    def misplaced(i):
+        i["c1"]["tp"], i["c3"]["fp"] = [], i["c1"]["tp"]
+    assert bad(score(misplaced)) == {("c1", "tp"): "wrong"}
+
+
+def test_two_results_in_one_cell_in_the_other_order():  # fault 7
+    document = paper(("54.2 (9.8)", "50.1/52.2"))
+
+    def change(i):
+        for item, mean in (("s1", "50.1"), ("s2", "52.2")):
+            i[item].update(qualifiers=[], n=[], sd=[], mean=[cell("t1", 1, 1, mean)])
+
+    def spoil(i):
+        i["s1"]["mean"], i["s2"]["mean"] = i["s2"]["mean"], i["s1"]["mean"]
+    assert bad(score(spoil, relabelled(change), document)) == {}
+
+
 # --- Full papers -------------------------------------------------------------------------------
 
 def test_what_the_labels_of_a_full_paper_lack():

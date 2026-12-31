@@ -4,25 +4,33 @@ Both are paper records (ADR 0008). The extraction's goes through the
 provenance check first, as in the pipeline, so what that drops is missing
 here. Then, per paper:
 
-- **Items are matched by the places they share**, never by name or id
-  (`_match`): the assignment that shares the most, where an item's own
-  results count before what it may share with its neighbours (a group's n, a
-  name, a df). A pair must share a result of its own, unless it has none. In
-  a table with percentages its groups and its variables are matched each on
-  its own.
-- **Each labelled value** (a field of an item; each row of a variable and
-  each cell of a table of counts is one) is, in the extraction,
+- **Items are matched**, never by id, in two steps (`_match`).
+  - *By the places they share*: a result of the item's own, printed once at that
+    place. The assignment that shares the most is taken, where results count
+    before what an item may share with its neighbours (a group's n, a name, a
+    df).
+  - What is left, *by what the items say* (`_alike`): their names, and results
+    that agree in the same field. So an item read at other places is found, and
+    one that is missing is not replaced by its neighbour.
+  - In a table with percentages its groups and its variables are matched each
+    on its own.
+- **Each labelled value** (a field of an item; each qualifier, each row of a
+  variable and each cell of a table of counts is one) is, in the extraction,
   - *correct*: in the same field of the matched item, the same print at the
     labelled place; or at another place only, and agreeing with it (`agree`,
     #63), counted as `place_missed` too;
   - *wrong*: at the labelled place, but as another field or in another item
-    (unless the labels say it belongs there too); or the field holds another
-    print;
-  - *missed*: otherwise.
+    (unless the labels say it belongs there too, or that item is not labelled:
+    then nobody knows); or the field holds another print, **also beside the
+    right one** (a print the labels do not have and that agrees with none of
+    them; for a name, one the labels give to another item);
+  - *missed*: otherwise. One other print stands for one value: of two rows of
+    which one was left out, that one is missed.
 - A group's n or a df may belong to several items, so finding it in another
   item of the kind is not wrong, only missed here.
 - **Names and quoted words** (a variable's name, a qualifier, "two-sided") are
-  the same if one contains the other. They are reported apart from the
+  the same if one contains the other as whole words, not negated ("Male" is not
+  in "Female", nor "diseased" in "not diseased"). They are reported apart from the
   **numbers** (values and the rows and columns of a table with percentages).
 - What the labeller marked "not sure" is left out and counted.
 - **Full papers** also show what the extraction has and the labels lack:
@@ -40,6 +48,7 @@ import json
 import re
 from collections import Counter
 from dataclasses import dataclass, field, replace
+from functools import cache
 from pathlib import Path
 from typing import Any, Callable, Iterable, Mapping
 
@@ -54,10 +63,10 @@ from dtacheck.pipeline.occurrences import where
 from dtacheck.pipeline.read import agree, read
 from dtacheck.pipeline.runner import takes
 from dtacheck.reported import Reported
-from dtacheck.schema.provenance import _find, normalise, verify
+from dtacheck.schema.provenance import _find, _target, normalise, verify
 from dtacheck.schema.record import FIELD_KINDS, SCALE_FIELDS, CellPointer, FrequencyTable, HypothesisTest, PaperRecord, Pointer, Printed, Qualifier
 from dtacheck.validation.draw import ITEM_KINDS, ItemKind, LabelDraw
-from dtacheck.validation.labels import Labels, load_labels
+from dtacheck.validation.labels import PREFIX, Labels, load_labels
 from dtacheck.validation.page import KINDS
 
 __all__ = ["Extra", "Outcome", "PaperScore", "Tally", "compare", "compare_paper", "practice_report", "tally"]
@@ -101,14 +110,20 @@ class _Unit:
         for q in qualifiers:
             self.add(_QUALIFIER[q.kind], q.value)
 
+    def entries(self, name: str) -> list[tuple[_Place, ...]]:
+        """The field's values (several: qualifiers, rows, cells of a table of counts), each with its places."""
+        return [places for f, places in self.values if f == name]
+
     def places(self, name: str) -> list[_Place]:
-        return [p for f, places in self.values if f == name for p in places]
+        return [p for places in self.entries(name) for p in places]
 
 
 # A group, a reader and "other" are one field: which of them an extractor
 # calls it does not matter.
 _QUALIFIER = {"cutoff": "cutoff", "subgroup": "group", "reader": "group", "other": "group"}
 _LINES = {"count_col": "column", "percentage_col": "column", "rows": "row"}
+# The names that say which item it is; the other words say how it was made.
+_NAMES = ("index_test", "reference_standard", "variable", "name", "cutoff", "group")
 # What several items may share: no sign of which item is meant.
 _SHARED = {"n", "n_pos", "n_neg", "n_total", "df", "df1", "df2"}
 
@@ -168,8 +183,24 @@ def _same(name: str, a: _Place, b: _Place) -> bool:
 
 
 def _contains(a: _Place, b: _Place) -> bool:
-    x, y = a.text.casefold(), b.text.casefold()
-    return _find(x, y) is not None or _find(y, x) is not None
+    x, y = normalise(a.text).casefold(), normalise(b.text).casefold()
+    return _within(x, y) or _within(y, x)
+
+
+_NEGATED = re.compile(r"\b(?:non|not|no|without|never)[\s-]+(?:(?:the|a|an|any)\s+)?$")
+
+
+@cache
+def _within(x: str, y: str) -> bool:
+    """Whether the words x stand in y as whole words (or in the plural), not
+    negated there; a number, as a whole number."""
+    if not x:
+        return False
+    plural = "(?:e?s)?" if x[-1].isalpha() else ""
+    word = rf"(?<!\w)(?!(?<=\d[.,])\d){re.escape(x)}{plural}(?!\w)(?!(?<=\d)[.,]\d)"
+    if not x[0].isalnum() and x[0] != "_":  # "≥ 5": nothing before it can be part of it
+        word = word.replace(r"(?<!\w)", "", 1)
+    return any(not _NEGATED.search(y[:m.start()]) for m in re.finditer(word, y))
 
 
 def _agrees(name: str, a: _Place, b: _Place) -> bool:
@@ -199,31 +230,107 @@ def _own(u: _Unit) -> list[_Place]:
     return own or [p for _, places in u.values for p in places]
 
 
-def _match(labels: list[_Unit], pipeline: list[_Unit]) -> dict[str, _Unit]:
+def _match(labels: list[_Unit], pipeline: list[_Unit], document: Document) -> dict[str, _Unit]:
     """Each labelled unit's counterpart, by name; none if it has none."""
     out: dict[str, _Unit] = {}
+
+    @cache
+    def once(p: _Place) -> bool:
+        return isinstance(p.at, _Line) or _printed_once(p, document)
+
     for kind, part in {(u.kind, u.part): None for u in labels}:
         ours = [u for u in labels if (u.kind, u.part) == (kind, part)]
         theirs = [u for u in pipeline if (u.kind, u.part) == (kind, part)]
-        if not theirs:
-            continue
-        shared = [[_shared(a, b) for b in theirs] for a in ours]
-        rows, cols = linear_sum_assignment(shared, maximize=True)
-        out.update({ours[i].name: theirs[j] for i, j in zip(rows, cols) if shared[i][j] >= _RESULT})
+
+        def assign(score: Callable[[_Unit, _Unit], int], least: int) -> None:
+            mine = [u for u in ours if u.name not in out]
+            left = [w for w in theirs if all(w is not v for v in out.values())]
+            if not mine or not left:
+                return
+            scores = [[score(a, b) for b in left] for a in mine]
+            rows, cols = linear_sum_assignment(scores, maximize=True)
+            out.update({mine[i].name: left[j] for i, j in zip(rows, cols) if scores[i][j] >= least})
+
+        assign(lambda a, b: _shared(a, b, once), _RESULT)
+        # A name only one item of each side has.
+        single = {id(u) for side in (ours, theirs) for u in side if sum(_same_names(u, w) for w in side) == 1}
+        assign(lambda a, b: _alike(a, b, id(a) in single and id(b) in single), 1)
     return out
 
 
 _RESULT = 1000  # a shared result outweighs any number of shared names
 
 
-def _shared(a: _Unit, b: _Unit) -> int:
-    """How much two units share: a place is a pointer and its print, but a
-    result's cell is one whatever is read in it."""
+def _printed_once(p: _Place, document: Document) -> bool:
+    """Whether the print stands only once at its place: else ("p < .001"
+    twice in one paragraph) the place does not say which item it is of."""
+    assert not isinstance(p.at, _Line)
+    rest, n = _target(p.at, document), 0
+    while n < 2 and (found := _find(_printed("p", p.text), rest)):
+        rest, n = rest[found[1]:], n + 1
+    return n == 1
+
+
+def _shared(a: _Unit, b: _Unit, once: Callable[[_Place], bool]) -> int:
+    """How much two units share: a place is a pointer and its print."""
     theirs = {(p.at, _printed("p", p.text)) for _, places in b.values for p in places}
-    cells = {p.at for p in _own(b) if isinstance(p.at, CellPointer)}
-    own = _own(a)
+    own = {p for p in _own(a) if once(p)}
     return sum(_RESULT if p in own else 1 for _, places in a.values for p in places
-               if (p.at, _printed("p", p.text)) in theirs or p in own and p.at in cells)
+               if (p.at, _printed("p", p.text)) in theirs)
+
+
+def _names(a: _Unit, b: _Unit) -> tuple[int, bool, bool]:
+    """How many names two units have in common, whether one contradicts, and
+    whether both have as many qualifiers."""
+    common, differ, complete = 0, False, True
+    for name in _NAMES:
+        x, y = sorted((a.entries(name), b.entries(name)), key=len)
+        alike = sum(any(_contains(p, q) for p in one for other in y for q in other) for one in x)
+        common += alike
+        differ |= alike < len(x)
+        complete &= len(x) == len(y) or name not in ("cutoff", "group")
+    return common, differ, complete
+
+
+def _same_names(a: _Unit, b: _Unit) -> bool:
+    common, differ, complete = _names(a, b)
+    return a is b or common > 0 and not differ and complete
+
+
+def _alike(a: _Unit, b: _Unit, single: bool) -> int:
+    """How much two units that share no place of their own say the same; 0 if
+    they are not the same item. They are if no name contradicts and
+    - more of a's results agree in b than contradict, and a name or a second
+      result does too or the print stands at the same place; or
+    - b read one of a's results' cells, whatever it read there; or
+    - their names, all of them, single both out (`single`), in one table.
+    If a name contradicts, two results and all of those b has must agree."""
+    common, differ, complete = _names(a, b)
+    agreed = contradicted = 0
+    place = False
+    own = set(_own(a))
+    for name, places in a.values:
+        if own.isdisjoint(places) or not (has := b.places(name)):
+            continue
+        place |= any(_same(name, p, q) for p in places for q in has)
+        if any(_same(name, p, q) or _agrees(name, p, q) for p in places for q in has):
+            agreed += 1
+        else:
+            contradicted += 1
+    theirs = {p.at for p in _own(b)}
+    cell = any(isinstance(p.at, CellPointer) and p.at in theirs for p in own)
+    if a.part and _tables(a).isdisjoint(_tables(b)):
+        return 0
+    if differ:
+        same = agreed > 1 and not contradicted
+    else:
+        same = (cell or agreed > contradicted and (common > 0 or agreed > 1 or place)
+                or single and common > 0 and complete and not (_tables(a) and _tables(b) and _tables(a).isdisjoint(_tables(b))))
+    return max(1, 1000 + 10 * (agreed - contradicted) + 5 * place + 2 * cell + common) if same else 0
+
+
+def _tables(u: _Unit) -> set[str]:
+    return {p.at.table for p in _own(u) if isinstance(p.at, (CellPointer, _Line))}
 
 
 # --- One paper --------------------------------------------------------------------------------------
@@ -272,21 +379,27 @@ def compare_paper(labels: Labels, record: PaperRecord | None, document: Document
     everything is missed)."""
     ours = _units(labels.record)
     theirs = [] if record is None else _units(_kept(record, document))
-    matched = _match(ours, theirs)
+    matched = _match(ours, theirs, document)
     of = {id(v): u for u in ours if (v := matched.get(u.name))}  # an extraction's unit -> the labels'
     unsure = {_unsure(n.item, n.field) for n in labels.not_sure}
 
     def skipped(name: str, f: str) -> bool:
         return (name.split(".")[0], None) in unsure or (name, f) in unsure
 
+    whole = {k for k in ITEM_KINDS if len(labels.drawn[k]) == labels.counts[k] and not any(i[0] == PREFIX[k] for i in labels.unfinished)}
+
+    def known(w: _Unit, f: str) -> bool:
+        """Whether the labels say what this field of an extraction's unit should hold."""
+        x = of.get(id(w))
+        return w.kind in whole if x is None else not skipped(x.name, f)
+
     outcomes, places, found = [], 0, 0
     for u in ours:
         v = matched.get(u.name)
         shuffled = v is not None and _shuffled(u, v)
-        for name, labelled in u.values:
+        for (name, labelled), o in zip(u.values, _outcomes(u, v, ours, theirs, of, known)):
             if skipped(u.name, name):
                 continue
-            o = _outcome(u, v, name, labelled, theirs, of)
             if shuffled and name == "counts" and o.result == "correct":
                 o = replace(o, result="wrong", place_missed=False, pipeline="its table of counts is arranged otherwise")
             outcomes.append(o)
@@ -339,16 +452,63 @@ def _unsure(item: str, name: str | None) -> tuple[str, str | None]:
     return (f"{item}.{part}" if part else item), last
 
 
-def _outcome(u: _Unit, v: _Unit | None, name: str, labelled: tuple[_Place, ...], theirs: list[_Unit],
-             of: Mapping[int, _Unit]) -> Outcome:
-    def outcome(result: str, pipeline: str = "", place_missed: bool = False) -> Outcome:
-        return Outcome(u.name, u.kind, name, result, place_missed, labelled, pipeline)
+def _outcomes(u: _Unit, v: _Unit | None, ours: list[_Unit], theirs: list[_Unit], of: Mapping[int, _Unit],
+              known: Callable[[_Unit, str], bool]) -> list[Outcome]:
+    """What the extraction made of each of a unit's values, in order."""
+    # Each value's counterpart: one that has it at its place, else one that
+    # no other value has and that agrees.
+    found: dict[int, tuple[_Place, ...]] = {}
+    agreeing = set()
+    spare = {name: v.entries(name) if v else [] for name, _ in u.values}
 
-    has = v.places(name) if v else []
-    if any(_same(name, p, q) for p in labelled for q in has):
-        return outcome("correct")
-    if any(_agrees(name, p, q) for p in labelled for q in has):
-        return outcome("correct", "; ".join(map(str, has)), place_missed=True)
+    def take(name: str, taken: list[tuple[_Place, ...]]) -> None:
+        spare[name] = [e for e in spare[name] if all(e is not t for t in taken)]
+
+    for test in (_same, _agrees):
+        for k, (name, labelled) in enumerate(u.values):
+            if k in found:
+                continue
+            if hits := [e for e in spare[name] if any(test(name, p, q) for p in labelled for q in e)]:
+                # One that holds nothing else, if there is one.
+                found[k] = min(hits, key=lambda e: bool(_beside(u, name, labelled, e, ours)))
+                if test is _agrees:
+                    agreeing.add(k)
+                    take(name, [found[k]])
+        for name in spare:
+            take(name, [found[k] for k, (f, _) in enumerate(u.values) if f == name and k in found])
+
+    out = []
+    for k, (name, labelled) in enumerate(u.values):
+        result, pipeline = "missed", ""
+        if k in found:
+            wrong = _beside(u, name, labelled, found[k], ours)
+            result = "wrong" if wrong else "correct"
+            pipeline = wrong or ("; ".join(map(str, found[k])) if k in agreeing else "")
+        elif pipeline := _elsewhere(u, v, name, labelled, theirs, of, known):
+            result = "wrong"
+        elif spare[name]:
+            result, pipeline = "wrong", "; ".join(map(str, spare[name].pop(0)))
+        out.append(Outcome(u.name, u.kind, name, result, result == "correct" and k in agreeing, labelled, pipeline))
+    return out
+
+
+def _beside(u: _Unit, name: str, labelled: tuple[_Place, ...], has: tuple[_Place, ...], ours: list[_Unit]) -> str:
+    """What makes a value wrong that holds the right print too, in words;
+    empty if nothing does."""
+    if _is_number(name):
+        wrong = [q for q in has if not any(_same(name, p, q) or _agrees(name, p, q) for p in labelled)]
+    else:  # other words may be another name for it, unless the labels give them to another item
+        mine = u.places(name)
+        wrong = [q for q in has if not any(_contains(p, q) for p in mine)
+                 and any(_contains(p, q) for x in ours if x is not u and (x.kind, x.part) == (u.kind, u.part)
+                         for p in x.places(name))]
+    return "; ".join(map(str, has)) if wrong else ""
+
+
+def _elsewhere(u: _Unit, v: _Unit | None, name: str, labelled: tuple[_Place, ...], theirs: list[_Unit],
+               of: Mapping[int, _Unit], known: Callable[[_Unit, str], bool]) -> str:
+    """Where the extraction has a labelled print where it does not belong;
+    empty if nowhere, or if the labels do not tell."""
     for w in theirs:
         if w is not v and not _is_number(name):  # a name may stand anywhere
             continue
@@ -356,13 +516,13 @@ def _outcome(u: _Unit, v: _Unit | None, name: str, labelled: tuple[_Place, ...],
             if (w is v and other == name) or not any(p.at == q.at and _printed(name, p.text) == _printed(name, q.text)
                                                      for p in labelled for q in places):
                 continue
-            if w is not v and name in _SHARED and (other == name or w.kind != u.kind):
+            if w is not v and name in _SHARED and (other == name or w.kind != u.kind) or not known(w, other):
                 continue
             x = of.get(id(w))
             if x and any(_same(other, q, r) or _agrees(other, q, r) for q in places for r in x.places(other)):
                 continue  # the labels have it there too
-            return outcome("wrong", f"{w.name} {other}")
-    return outcome("wrong", "; ".join(map(str, has))) if has else outcome("missed")
+            return f"{w.name} {other}"
+    return ""
 
 
 def _shuffled(u: _Unit, v: _Unit) -> bool:

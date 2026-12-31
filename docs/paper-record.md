@@ -737,12 +737,13 @@ correctly).
     2026-12-23)**: replaces the rule that a pointer into the abstract fails.
     See "The abstract beside the body (#56)". A count in the abstract is used only if the body
     prints no count for that item.
-21. **How hand labels are compared (#51; not signed off, 2026-12-31: its scores choose no model until
-    the faults in issue #85 are fixed; no paper is labelled by hand any more, ADR 0024, but the
-    comparison is to be reused between extractions)**: items are matched by the
-    places they share. A value is correct with the same print at the
-    labelled place, or with an agreeing one elsewhere (counted apart). A
-    name or quoted words are the same if one contains the other, and are reported apart from the
+21. **How hand labels are compared (#51; not signed off. Faults 1 to 7 of issue #85 were fixed on
+    2026-12-31, 8 to 10 are dropped with the labelling page: no paper is labelled by hand any
+    more, ADR 0024, but the comparison is to be reused between extractions)**: items are matched by the
+    places they share, then by their names and agreeing results. A value is correct with the same print at the
+    labelled place, or with an agreeing one elsewhere (counted apart), and wrong if the
+    field also holds a print that agrees with none labelled. A
+    name or quoted words are the same if one contains the other as whole words, and are reported apart from the
     numbers. Not labelled, so not measured: the stated percent scales
     (`<field>_scale`) and which summaries a test compares (`groups`). See
     `src/dtacheck/validation/compare.py`.
