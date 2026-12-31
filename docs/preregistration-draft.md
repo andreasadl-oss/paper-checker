@@ -13,7 +13,7 @@ Status of each rule: **decided** (by the user) or **proposed** (not confirmed).
 below the best candidate is chosen. Numbers decide; names and quoted words are
 reported apart.
 
-**Proposed: the score.** Correct numbers / (correct + wrong + missed), over the
+**Decided (2026-12-31): the score.** Correct numbers / (correct + wrong + missed), over the
 cross-checked pilot papers. A number that is not in the paper, or stands in the
 wrong field, is wrong. Accuracy without the missed numbers would favour a model
 that extracts little. Wrong and missed are also reported apart.
@@ -26,8 +26,8 @@ that extracts little. Wrong and missed are also reported apart.
 
 **To fill in before the first run:** the pinned model ids. Candidates named on
 2026-12-23: Claude Sonnet 5.6, Claude Haiku 5.5, Mistral Large, and Claude Opus 5.6
-if it costs nothing extra. Gemini 4 Hydrogen is the cross-checking model (ADR 0008);
-whether it is also a candidate is open.
+if it costs nothing extra. Gemini 4 Hydrogen only cross-checks and is no candidate
+(decided 2026-12-31, for now).
 
 ## 2. Entry of the ROC checks
 
@@ -41,18 +41,21 @@ core only if all three hold:
 3. their inputs pass the ≥ 95% gate.
 
 A ROC curve is found from the figure's label and caption. Whether it is empirical
-or smoothed is judged by a person looking at the figure. **Open:** the figure images
-could not be downloaded so far (#57). Without them, condition 2 cannot be measured
-and the ROC checks stay out.
+or smoothed is judged by a person looking at the figure (its image: `download pilot
+--figures`, #57). No model reads an image.
 
 ## 3. How accuracy is measured
 
 **Decided (2026-12-31; ADR 0021).** No hand labels. Different methods cross-check
 each other, and every flag and note on the cross-checked papers is investigated.
 
-**Proposed (ADR 0021).** Disagreements settled at the paper without showing which
-method said what; a sample of about 150 agreed values; a sample of the table numbers
-no method used; planted errors.
+Disagreements are settled at the paper without showing which method said what. A sample
+of the table numbers no method used is looked at. Errors are planted by code, in new
+papers outside the corpus.
+
+**Optional.** A yes/no check of about 150 agreed values. If it is not done, every
+accuracy is reported as an upper limit. Whether it is done is written here before the
+full-corpus run.
 
 **Papers.** 25 of the 50 pilot papers, drawn with a fixed seed before the first run
 (decided 2026-12-23 for hand labels, kept). The number may change before the first run,
@@ -64,8 +67,8 @@ never after a result is seen.
 correctly on held-out papers, never on the pilot papers.
 
 **Proposed; the supervisor decides.**
-- The gate's accuracy counts settled values as settled, and lowers the agreed
-  values by the share found wrong in the sample.
+- The gate's accuracy counts settled values as settled and agreed values as right,
+  lowered by the share found wrong if the optional sample is done.
 - Two prevalences are reported: papers with at least one **confirmed** flag (a lower
   bound), and that share corrected for missed errors with the planted errors. The
   second depends on which errors are planted, so their kinds and sizes are fixed here
@@ -73,6 +76,5 @@ correctly on held-out papers, never on the pilot papers.
 
 ## Before the first pilot run
 
-- [ ] Proposed points in sections 1 and 3 confirmed
 - [ ] Model ids pinned
 - [ ] Faults 1 to 7 of the comparison (#85) fixed

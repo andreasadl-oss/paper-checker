@@ -13,7 +13,7 @@ import pytest
 
 from dtacheck.corpus.__main__ import main
 from dtacheck.corpus.europepmc import (
-    POPULATION, Frame, build_query, download, fetch_frame, figure_hrefs, figure_url, fulltext_url,
+    OPEN_DATA, POPULATION, Frame, build_query, download, fetch_frame, figure_hrefs, figure_urls, fulltext_url,
 )
 from dtacheck.corpus.http import HttpError, PoliteHttp
 from dtacheck.corpus.sample import draw_samples
@@ -139,17 +139,46 @@ ARTICLE = b"""<?xml version="1.0"?>
 
 def test_figure_hrefs_from_figures_and_table_images():
     assert figure_hrefs(ARTICLE) == ["fig1", "tab1.png"]
-    assert figure_url("PMC0000009", "fig1") == "https://europepmc.org/articles/PMC0000009/bin/fig1.jpg"
-    assert figure_url("PMC0000009", "tab1.png") == "https://europepmc.org/articles/PMC0000009/bin/tab1.png"
+
+
+def listing(files):
+    """PMC's open-data bucket: `files` (key -> body), listed two keys a page."""
+    def answer(params):
+        keys = sorted(k for k in files if k.startswith(params["prefix"]))
+        start = int(params.get("continuation-token", 0))
+        more = start + 2 < len(keys)
+        return ('<ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/">'
+                + "".join(f"<Contents><Key>{k}</Key></Contents>" for k in keys[start:start + 2])
+                + f"<IsTruncated>{str(more).lower()}</IsTruncated>"
+                + (f"<NextContinuationToken>{start + 2}</NextContinuationToken>" if more else "")
+                + "</ListBucketResult>").encode()
+    return {OPEN_DATA: answer} | {OPEN_DATA + k.replace(" ", "%20"): v for k, v in files.items()}
+
+
+def figure_url(pmcid, name):
+    return f"{OPEN_DATA}{pmcid}.1/{name}"
 
 
 def answers_for(*pmcids):
-    out = {}
+    files = {}
     for p in pmcids:
-        out[fulltext_url(p)] = ARTICLE
-        out[figure_url(p, "fig1")] = b"JPEG"
-        out[figure_url(p, "tab1.png")] = b"PNG"
-    return out
+        files |= {f"{p}.1/fig1.jpg": b"JPEG", f"{p}.1/tab1.png": b"PNG", f"{p}.1/{p}.1.xml": ARTICLE}
+    return {fulltext_url(p): ARTICLE for p in pmcids} | listing(files)
+
+
+# The file of that very name; without one, the same name with an image's
+# extension, a JPEG first (Europe PMC's hrefs often have no extension). A
+# paper with several versions: the newest that has it, 10 after 9. PMC10 is not PMC1.
+def test_figure_urls_from_the_open_data_bucket():
+    http = FakeHttp(listing(dict.fromkeys([
+        "PMC1.9/fig1.jpg", "PMC1.9/old.jpg", "PMC1.10/fig1.gif", "PMC1.10/fig1.jpg", "PMC1.10/tab1.png",
+        "PMC1.10/fig2.tif", "PMC1.10/fig2.jpg", "PMC1.10/fig3.pdf", "PMC1.10/fig 4.jpg", "PMC10.1/other.jpg"], b"")))
+    new = OPEN_DATA + "PMC1.10/"
+    assert figure_urls(http, "PMC1", ["fig1", "tab1.png", "fig2.tif", "fig1.tif", "fig3", "fig 4", "old", "other"]) == {
+        "fig1": new + "fig1.jpg", "tab1.png": new + "tab1.png", "fig2.tif": new + "fig2.tif",
+        "fig1.tif": new + "fig1.jpg", "fig 4": new + "fig%204.jpg",
+        "old": OPEN_DATA + "PMC1.9/old.jpg"}
+    assert figure_urls(http, "PMC2", ["fig1"]) == {}
 
 
 def test_download_writes_xml_and_figures(tmp_path):
@@ -175,19 +204,32 @@ def test_download_is_cached(tmp_path):
 # what is missing.
 def test_download_resumes_after_failures(tmp_path):
     answers = answers_for("PMC1", "PMC2")
-    first = download(FakeHttp(answers, fail={fulltext_url("PMC1"), figure_url("PMC2", "fig1")}),
+    first = download(FakeHttp(answers, fail={fulltext_url("PMC1"), figure_url("PMC2", "fig1.jpg")}),
                      ["PMC1", "PMC2"], tmp_path, figures=True)
     assert first[0].xml == "failed" and first[0].errors
     assert first[1].figures == {"fig1": "failed", "tab1.png": "downloaded"}
     http = FakeHttp(answers)
     second = download(http, ["PMC1", "PMC2"], tmp_path, figures=True)
     fetched = {url for url, _ in http.calls}
-    assert fetched == {fulltext_url("PMC1"), figure_url("PMC1", "fig1"), figure_url("PMC1", "tab1.png"),
-                       figure_url("PMC2", "fig1")}
+    assert fetched == {OPEN_DATA, fulltext_url("PMC1"), figure_url("PMC1", "fig1.jpg"), figure_url("PMC1", "tab1.png"),
+                       figure_url("PMC2", "fig1.jpg")}
     assert all(not r.errors for r in second)
 
 
-# Figures are opt-in until their source is found (europepmc.figure_url).
+# An image the bucket does not hold, or a listing that fails, costs the
+# images only; the saved file keeps the extension of what was fetched.
+def test_download_figures_missing_at_the_source(tmp_path):
+    answers = {fulltext_url("PMC1"): ARTICLE} | listing({"PMC1.1/fig1.png": b"PNG"})
+    [r] = download(FakeHttp(answers), ["PMC1"], tmp_path, figures=True)
+    assert r.figures == {"fig1": "downloaded", "tab1.png": "failed"} and len(r.errors) == 1
+    assert [f.name for f in (tmp_path / "PMC1" / "figures").iterdir()] == ["fig1.png"]
+    [r] = download(FakeHttp(answers), ["PMC1"], tmp_path, figures=True)
+    assert r.figures["fig1"] == "cached"
+    [r] = download(FakeHttp(answers, fail={OPEN_DATA}), ["PMC1"], tmp_path / "b", figures=True)
+    assert r.xml == "downloaded" and set(r.figures.values()) == {"failed"} and len(r.errors) == 1
+
+
+# Figures are opt-in: nothing in the pipeline reads an image (#57).
 def test_download_xml_only_by_default(tmp_path):
     http = FakeHttp(answers_for("PMC1"))
     [r] = download(http, ["PMC1"], tmp_path)
@@ -214,7 +256,7 @@ def test_figure_files_do_not_collide(tmp_path):
     article = article.replace(b'</body>', b'<fig><graphic xlink:href="fig 2"/></fig>'
                               b'<fig><graphic xlink:href="fig_2"/></fig></body>')
     hrefs = ["a/fig1", "b/fig1", "fig 2", "fig_2"]
-    answers = {fulltext_url("PMC1"): article} | {figure_url("PMC1", h): h.encode() for h in hrefs}
+    answers = {fulltext_url("PMC1"): article} | listing({f"PMC1.1/{h}.jpg": h.encode() for h in hrefs})
     [r] = download(FakeHttp(answers), ["PMC1"], tmp_path, figures=True)
     assert r.figures == dict.fromkeys(hrefs, "downloaded")
     contents = {f.read_bytes() for f in (tmp_path / "PMC1" / "figures").iterdir()}

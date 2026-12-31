@@ -823,8 +823,8 @@ thesis corpus: `python -m dtacheck.corpus frame` queries Europe PMC
 count; `sample` draws the seeded held-out, pilot and full samples,
 disjoint, held-out first so it never moves; `download <set>` fetches each
 paper's JATS XML, cached and resumable. Figure images are fetched only
-with `--figures`, because the URL they come from is not yet verified
-(it gave 403 so far). All of it is
+with `--figures`, from PMC's open-data bucket, because nothing in the
+pipeline reads an image yet; fetching them costs no model call. All of it is
 written under `data/private/corpus/`, which is never committed (ADR 0010,
 0011).
 `adapters/jats.py` turns a JATS article into the normalised document

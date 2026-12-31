@@ -2,8 +2,8 @@
 
     frame     query Europe PMC and save the sampling frame
     sample    draw the seeded held-out, pilot and full samples from it
-    download  fetch JATS XML for a sample, resumably (figure images with
-              --figures, whose source is not yet found)
+    download  fetch JATS XML for a sample, resumably (with --figures also
+              the images, from PMC's open-data bucket; no model reads them)
 
 Everything is written under data/private/corpus/ (git-ignored; ADR 0010,
 0011). Run from the repository root, or pass --root.
@@ -40,7 +40,7 @@ def _parser() -> argparse.ArgumentParser:
     d = sub.add_parser("download", help="fetch the papers of one sample")
     d.add_argument("set", choices=SET_ORDER, help="which sample")
     d.add_argument("--figures", action="store_true",
-                   help="also fetch figure images (their URL is unverified: 403 so far)")
+                   help="also fetch the images of figures and image tables (off by default: nothing reads them yet)")
     return p
 
 
