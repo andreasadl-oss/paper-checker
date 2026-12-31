@@ -120,28 +120,28 @@ def test_chi_squared():
 # a χ² of 5.00 fits no method (Pearson gives 128), so the result is INFEASIBLE, but
 # "< .001" fits, and the recomputed p lies far below it.
 def test_chi_squared_flag_on_the_statistic_keeps_the_note():
-    r = check_chi_squared(table=[[90, 10], [10, 90]], chi2=R("5.00"), p=P("< .001"))
+    r = check_chi_squared(table=[[90, 10], [10, 90]], chi2=R("5.00"), p=P("< .001"), test="chi-squared")
     assert r.tier is Tier.INFEASIBLE
     assert notes(r) == [STALT]
 
 
 # f-to-p: F(1, 100) = 120.5: p ≈ 2e-18.
 def test_f_to_p():
-    r = check_f_to_p(f=R("120.5"), df1=1, df2=100, p=P("< .001"))
+    r = check_f_to_p(f=R("120.5"), df1=1, df2=100, p=P("< .001"), ordinary_p=True)
     assert r.tier is Tier.FEASIBLE
     assert notes(r) == [STALT]
 
 
 # z-or-q: Z = 8.50, two-sided p = 1.9e-17; Q(2) = 80.0, p = e^-40 ≈ 4e-18.
 def test_z_and_q():
-    assert notes(check_z_or_q(z=R("8.50"), p=P("< .001"))) == [STALT]
-    assert notes(check_z_or_q(q=R("80.0"), df=2, p=P("< .001"))) == [STALT]
+    assert notes(check_z_or_q(z=R("8.50"), p=P("< .001"), ordinary_p=True)) == [STALT]
+    assert notes(check_z_or_q(q=R("80.0"), df=2, p=P("< .001"), ordinary_p=True)) == [STALT]
 
 
 # "= .000" is read as below .0005, a threshold: Z = 8.50 is far below it too
 # (cut .0005 × 10^-6 = 5e-10).
 def test_printed_zero_is_a_threshold():
-    r = check_z_or_q(z=R("8.50"), p=P("= .000"))
+    r = check_z_or_q(z=R("8.50"), p=P("= .000"), ordinary_p=True)
     assert notes(r) == [STALT]
     assert "threshold 0.0005" in r.threshold_gap
 
@@ -155,7 +155,7 @@ def test_regression():
 
 # statistic-to-p: r = .80 with df 100: t = .8 × 10 / .6 = 13.3, p ≈ 1e-23.
 def test_statistic_to_p():
-    r = check_statistic_to_p(r=R(".80"), df=100, p=P("< .001"))
+    r = check_statistic_to_p(r=R(".80"), df=100, p=P("< .001"), ordinary_p=True)
     assert r.tier is Tier.FEASIBLE
     assert notes(r) == [STALT]
 
@@ -164,7 +164,7 @@ def test_statistic_to_p():
 # A threshold p near its recomputed value: F(1, 23) = 12.5 gives p ≈ .0018, under "< .01"
 # but only 0.7 orders of magnitude below. No note; the gap is still in the evidence.
 def test_threshold_near_its_recomputed_p_gets_no_note():
-    r = check_f_to_p(f=R("12.5"), df1=1, df2=23, p=P("< .01"))
+    r = check_f_to_p(f=R("12.5"), df1=1, df2=23, p=P("< .01"), ordinary_p=True)
     assert r.tier is Tier.FEASIBLE
     assert notes(r) == []
     assert "0.7 orders of magnitude below the threshold 0.01" in r.threshold_gap
@@ -174,7 +174,7 @@ def test_threshold_near_its_recomputed_p_gets_no_note():
 # gap. F(1, 100) = 1.00 gives p ≈ .32, not "< .001" (and across .05: the
 # decision-error note, issue 33).
 def test_no_fitting_reading_gets_no_note():
-    r = check_f_to_p(f=R("1.00"), df1=1, df2=100, p=P("< .001"))
+    r = check_f_to_p(f=R("1.00"), df1=1, df2=100, p=P("< .001"), ordinary_p=True)
     assert r.tier is Tier.INFEASIBLE
     assert STALT not in notes(r)
     assert r.threshold_gap == ""
@@ -183,7 +183,7 @@ def test_no_fitting_reading_gets_no_note():
 # A recomputed p below the smallest double (t = 100 with df 1000) underflows to 0:
 # the gap says so instead of counting orders of magnitude, and the note fires.
 def test_underflowing_p_is_far_below():
-    r = check_statistic_to_p(t=R("100.0"), df=1000, p=P("< .05"))
+    r = check_statistic_to_p(t=R("100.0"), df=1000, p=P("< .05"), ordinary_p=True)
     assert notes(r) == [STALT]
     assert r.threshold_gap.startswith(
         "every fitting reading recomputes p too small to compute (it underflows to 0), "
@@ -193,19 +193,19 @@ def test_underflowing_p_is_far_below():
 
 # A p printed as a value, not a threshold, makes no STALT claim: no gap.
 def test_exact_p_is_not_a_threshold():
-    r = check_f_to_p(f=R("6.193"), df1=1, df2=23, p=P("= .021"))
+    r = check_f_to_p(f=R("6.193"), df1=1, df2=23, p=P("= .021"), ordinary_p=True)
     assert r.threshold_gap == ""
     assert notes(r) == []
 
 
 # "≤ .001" states the threshold .001 too.
 def test_less_or_equal_is_a_threshold():
-    assert notes(check_f_to_p(f=R("120.5"), df1=1, df2=100, p=P("≤ .001"))) == [STALT]
+    assert notes(check_f_to_p(f=R("120.5"), df1=1, df2=100, p=P("≤ .001"), ordinary_p=True)) == [STALT]
 
 
 # If one fitting reading is not far below, there is no note: Z = 3.30 two-sided gives
 # p ≈ .00097 under "< .001", and no reading is below 1e-9.
 def test_every_fitting_reading_must_be_far_below():
-    r = check_z_or_q(z=R("3.30"), p=P("< .001"))
+    r = check_z_or_q(z=R("3.30"), p=P("< .001"), ordinary_p=True)
     assert r.tier is Tier.FEASIBLE
     assert notes(r) == []

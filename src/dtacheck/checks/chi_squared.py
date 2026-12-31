@@ -64,18 +64,21 @@ are tried, and a p that fits only one-sided carries the note
 "one-sided" is entered (then with both tails, and no two-sided method).
 "two-sided" tries only the two-sided p methods.
 
-**When a value is tested** (ADR 0017). The list of tests is never complete,
+**When a value is tested** (ADR 0017, 0021). The list of tests is never complete,
 so "no test here fits" is an impossibility only if the paper says that it
 used one of them:
 
-- A printed χ² says so itself: it, and the p printed with it, are tested.
-- A p alone is tested only if the paper names the test (`test`):
+- A printed χ² says so itself: it is tested.
+- A p is tested only if the paper names the test (`test`):
   "chi-squared", which covers every test above, Fisher's included, since
   software prints them in one table; or "fisher", Fisher's forms only.
-  Unnamed it is NOT_CHECKABLE and carries the note `test-not-named`, with
-  `fits-no-computed-test` if none gives it (an adjusted model may). The notes
-  that compare a p with the tests here (`one-sided-not-stated`,
-  `p-far-below-threshold`, `decision-error`) need a tested p, so not here.
+- An unnamed p beside a χ² carries one note (`dtacheck.ordinary_p`): it
+  fits the ordinary p, here that of a test that gives the printed χ² (Pearson's
+  if none does); only another method (another test here, or Bonferroni); or none.
+- An unnamed p alone is NOT_CHECKABLE and carries the note `test-not-named`,
+  with `fits-no-computed-test` if none gives it (an adjusted model may).
+- The notes that compare a p with the tests here (`one-sided-not-stated`,
+  `p-far-below-threshold`, `decision-error`) need a tested p.
 - "other" is a test not computed here: neither value is tested.
 
 **Trend χ² with other scores (r×c).** A trend χ² depends on scores a paper
@@ -84,10 +87,10 @@ correlation (for two rows, exactly Pearson's X²). The same bound holds for
 Kruskal-Wallis's χ², a correlation with group scores times N - 1. So unless
 the test is named "chi-squared", which here means an ordinary one, a
 misfitting χ² up to that bound is NOT_CHECKABLE with the note `may-be-trend`,
-provided that the p beside it, if any, is that χ²'s own tail with the df of
+whatever the p beside it. A χ² above the bound is flagged. Named "fisher", the
+p beside it is tested too, and then must be that χ²'s own tail with the df of
 such a test (1, r - 1 or c - 1, below (r - 1)(c - 1)), or half of it.
-A χ² above the bound, or with another p, is flagged.
-If the χ² does fit and only the p does not, a trend test must give exactly
+If there the χ² does fit and only the p does not, a trend test must give exactly
 that χ². In a table with two rows (or columns) some scores always do, but
 they need not follow the order of the table: for 37%, 62% and 50% they rank
 the middle group highest. So there the bound is the largest χ² with scores
@@ -98,8 +101,8 @@ the shares rise or fall throughout.
 table, and a paper may copy the χ² from one row and the p from another;
 Fisher's test has no χ² of its own at all. So a reported χ² is matched by
 any statistic, a reported p by any of the p methods, and the result is the
-worse of the two fits. A χ² that no test gives, or a p that no test
-gives, is still flagged.
+worse of the fits of the values tested. A χ² that no test gives, or a named p
+that no test gives, is still flagged.
 
 **Larger tables (r×c).** Fisher's exact test for an r×c table (R's
 `fisher.test`, SPSS's exact test) has no sides, and SciPy computes it only
@@ -124,7 +127,7 @@ This module is pure: no I/O, no LLM.
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from fractions import Fraction
 from typing import Sequence
 
@@ -134,8 +137,9 @@ from scipy.stats import hypergeom
 
 from dtacheck.checks._fisher_rxc import MAX_TABLES, R_TIE_TOLERANCE, fisher_rxc_p
 from dtacheck.errors import InputError, whole_number
+from dtacheck.ordinary_p import FITS_NO_COMPUTED_TEST, bonferroni, undeclared
 from dtacheck.recompute import (
-    ALPHA, STALT_K, Comparison, Method, MethodTried, PSettings, Range, RecomputationResult, compare, meets,
+    ALPHA, STALT_K, Comparison, Fit, Method, MethodTried, PSettings, Range, RecomputationResult, compare, meets,
 )
 from dtacheck.registry import CHI_SQUARED_TESTS, REGISTRY
 from dtacheck.reported import ANY_ROUNDING, Interval, Reported, ReportedP
@@ -184,7 +188,7 @@ FISHER_SET_ASIDE = Note(  # Fisher's test named, so no other was tried
 )
 TEST_NOT_NAMED = "test-not-named"
 FITS_NO_COMPUTED = Note(
-    "fits-no-computed-test",
+    FITS_NO_COMPUTED_TEST,
     "no test computed here gives the reported p. That is no error by itself (it may come from another test, such "
     "as an adjusted model), but it is worth looking up which test the paper used",
 )
@@ -412,6 +416,22 @@ def _may_be_trend(
     return any(meets(Range(a / k, b / k), claimed) for a, b in tails for k in (1, 2))
 
 
+def _undeclared_p(p: ReportedP, by_p: Comparison, methods: dict[str, Method], given: tuple[str, ...]
+                  ) -> tuple[Comparison, Note]:
+    """The note on a p beside a χ² whose test is not named, and `by_p` with the
+    Bonferroni p that fit. The ordinary p is that of a test in `given`, those
+    that give the χ²; with none, Pearson's."""
+    own = {name: method for name, method in methods.items()
+           if name.removesuffix(HALF_P).removesuffix(OPPOSITE_P) in (given or (PEARSON,))}
+    ordinary = [name for name in by_p.matched if name in own]
+    others = [name for name in by_p.matched if name not in own]
+    if not ordinary:
+        times = bonferroni(p, dict(sorted(own.items(), key=lambda m: m[0].endswith((HALF_P, OPPOSITE_P)))))
+        others += [m.method for m in times]
+        by_p = replace(by_p, methods_tried=by_p.methods_tried + times, matched=by_p.matched + tuple(m.method for m in times))
+    return by_p, undeclared(p, ordinary, others)
+
+
 def _fixed(values: Range) -> Method:
     """A method whose values do not depend on how the inputs are read:
     counts are exact."""
@@ -473,11 +493,12 @@ def check_chi_squared(
     from, and `p` as the claim it makes ("= .032", "< .001", "n.s.", ...).
     `test` is the test the paper names: "chi-squared" (any of them, but no
     test for trend), "fisher", or "other" (not computed here: nothing is
-    tested). A p without a χ² is tested only if it is named; without a name
-    it is NOT_CHECKABLE with the note `test-not-named`, and
-    `fits-no-computed-test` if none gives it (ADR 0017). An unnamed χ² on a
-    table larger than 2×2 that only a trend test with other scores could
-    give is NOT_CHECKABLE with the note `may-be-trend`.
+    tested). A p is tested only if it is named (ADR 0017, 0021). Without a
+    name, beside a χ² it has a note that says what it fits; alone it is
+    NOT_CHECKABLE with the note `test-not-named`, and `fits-no-computed-test`
+    if none gives it. An unnamed χ² on a table larger than 2×2 that only a
+    trend test with other scores could give is NOT_CHECKABLE with the note
+    `may-be-trend`.
     Fisher is tried for a table larger than 2×2 only if at most `MAX_TABLES`
     tables share its margins; above that a p that no other test
     reproduces is set aside. `sidedness` is what the paper states: None
@@ -542,6 +563,8 @@ def check_chi_squared(
     if chi2 is not None:
         comparisons["chi2"] = compare(chi2, {name: _point(x2) for name, (x2, _) in statistics.items()})
     set_aside = False
+    untested: Comparison | None = None  # a p beside a χ², its test not named
+    p_note: tuple[Note, ...] = ()
     tail_of: dict[str, Tail] = {}
     if p is not None:
         # A χ² printed beside a named Fisher's test names a chi-squared test too.
@@ -556,8 +579,12 @@ def check_chi_squared(
         if not tried:  # Fisher's test alone, above the size cap
             return not_checkable("Fisher's exact test was not computed, so nothing is tested.", (FISHER_SET_ASIDE,))
         tail_of = {name: candidates[name][1] or Tail.DATA for name in tried}  # for the note: one-sided
-        by_p = compare(p, {name: _fixed(candidates[name][0]) for name in tried})
-        set_aside = not fisher_tried and by_p.tier is Tier.INFEASIBLE
+        methods = {name: _fixed(candidates[name][0]) for name in tried}
+        by_p = compare(p, methods)
+        if chi2 is not None and test is None:
+            by_p, note = _undeclared_p(p, by_p, methods, comparisons["chi2"].matched)
+            untested, p_note = by_p, (note,)
+        set_aside = not fisher_tried and not by_p.matched
         if chi2 is None and test is None:
             fitting = ", ".join(by_p.matched)
             named = Note(
@@ -573,16 +600,19 @@ def check_chi_squared(
                 f"{by_p.reported_interval}.",
                 (named, *missed), by_p,
             )
-        if not set_aside:
+        if set_aside:
+            untested, p_note = None, (P_SET_ASIDE,)
+        elif untested is None:
             comparisons["p"] = by_p
-        elif chi2 is None:
+        if set_aside and chi2 is None:
             return not_checkable(
                 f"The tests computed give p = {by_p.recomputed}; the reported p {p.text!r} claims "
                 f"{by_p.reported_interval}. They do not meet, and with no χ² given nothing else is left to test.",
-                (P_SET_ASIDE,), by_p,
+                p_note, by_p,
             )
     comparison = _combined(comparisons)
-    notes: tuple[Note, ...] = (P_SET_ASIDE,) if set_aside else ()
+    shown = comparison if untested is None else _combined({**comparisons, "p": untested})
+    notes = p_note
     ordinary = two_by_two or test == CHI_SQUARED
     failed = " and ".join(
         "χ²" if name == "chi2" else name for name, c in comparisons.items() if c.tier is Tier.INFEASIBLE
@@ -590,18 +620,20 @@ def check_chi_squared(
     if comparison.tier is Tier.INFEASIBLE and not ordinary and chi2 is not None:
         misfit = comparisons["chi2"].tier is Tier.INFEASIBLE
         bound = _trend_bound(counts) if misfit else _ordered_trend_bound(counts)
-        if _may_be_trend(counts, bound, chi2, p):
+        if _may_be_trend(counts, bound, chi2, p if test is not None else None):
+            if test is None and not set_aside and _may_be_trend(counts, bound, chi2, p):
+                notes = ()  # such a test gives the p too
             return not_checkable(
                 f"No test computed here gives the {failed} of {comparison.reported} (recomputed: "
                 f"{comparison.recomputed}), but no test name was entered that rules out a test for trend, whose χ² "
                 f"depends on its scores and is at most {bound:.2f} on this table. So nothing is tested.",
-                (*notes, MAY_BE_TREND), comparison,
+                (*notes, MAY_BE_TREND), shown,
             )
 
     tested = tuple(comparisons)
     names = ", ".join(m.method for m in comparison.methods_tried if ", one-sided" not in m.method)
     rests = ""
-    if test is not None and chi2 is None:
+    if test is not None and "p" in failed:
         rests = f" This rests on the paper naming the test ({test}): check that it does."
     if test == CHI_SQUARED and not two_by_two:
         rests = " This rests on the test being an ordinary chi-squared test, not one for trend."
@@ -623,6 +655,9 @@ def check_chi_squared(
     }[comparison.tier]
     if not two_by_two:
         explanation += " Yates's correction applies to 2×2 tables only and is not tried."
+    if untested is not None:
+        explanation += (f" The p beside it was not tested: no test name was entered (test), and a correct p {untested.reported!r} "
+                        "may be exact, corrected or adjusted.")
     gap = ""
     if "p" in comparisons:
         notes += one_sided_note(sidedness, comparisons["p"].methods_tried, tail_of)
@@ -635,5 +670,5 @@ def check_chi_squared(
         explanation=explanation,
         notes=notes,
         threshold_gap=gap,
-        **comparison.evidence(),
+        **shown.evidence(),
     )

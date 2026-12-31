@@ -103,14 +103,14 @@ EXAMPLES = {
     # Two groups: F = t² = 1.703² / .65 = 4.4619 -> 4.5 -> 5.
     "one-way-anova": lambda: check_one_way_anova(groups=TWO_GROUPS, f=R("5")),
     # F(2, 6): p = (6 / (6 + 2 × 5.459))³ = .35465³ = .04460 -> .045 -> .05 (halves up).
-    "f-to-p": lambda: check_f_to_p(f=R("5.459"), df1=2, df2=6, p=P("= .05")),
+    "f-to-p": lambda: check_f_to_p(f=R("5.459"), df1=2, df2=6, p=P("= .05"), ordinary_p=True),
     # The same p as "≥ .05", a rounded number.
-    "f-to-p, at least": lambda: check_f_to_p(f=R("5.459"), df1=2, df2=6, p=P(">= .05")),
+    "f-to-p, at least": lambda: check_f_to_p(f=R("5.459"), df1=2, df2=6, p=P(">= .05"), ordinary_p=True),
     # Z = 2.0085: two-sided p = .04459 -> .045 -> .05.
-    "z-or-q": lambda: check_z_or_q(z=R("2.0085"), p=P("= .05")),
+    "z-or-q": lambda: check_z_or_q(z=R("2.0085"), p=P("= .05"), ordinary_p=True),
     # χ²(1) = 2.0085² = 4.0341: the same p.
-    "z-or-q, q": lambda: check_z_or_q(q=R("4.0341"), df=1, p=P("= .05")),
-    "statistic-to-p": lambda: check_statistic_to_p(chi2=R("4.0341"), df=1, p=P("= .05")),
+    "z-or-q, q": lambda: check_z_or_q(q=R("4.0341"), df=1, p=P("= .05"), ordinary_p=True),
+    "statistic-to-p": lambda: check_statistic_to_p(chi2=R("4.0341"), df=1, p=P("= .05"), ordinary_p=True),
     # B / SE = 1.000 / 0.407 = 2.4570 -> 2.5 -> 3.
     "regression": lambda: check_regression(coefficient=R("1.000"), se=R("0.407"), statistic=R("3")),
     # B, the midpoint of -1.000 and 5.920: 2.46 -> 2.5 -> 3.
@@ -154,7 +154,7 @@ def test_a_mix_names_both():
 # χ² and p are tried apart, so each has its own reading: the χ² rounded twice
 # (above), the p, .00211387 (which rounds to .0021139), truncated to .0021138.
 def test_chi_squared_names_each_values_own_reading():
-    r = check_chi_squared(table=[[20, 20], [7, 33]], chi2=R("9.5"), p=P("= .0021138"))
+    r = check_chi_squared(table=[[20, 20], [7, 33]], chi2=R("9.5"), p=P("= .0021138"), test="chi-squared")
     assert r.tier is Tier.UNUSUAL_ROUNDING
     assert "a value was rounded twice and another truncated instead of rounded" in r.explanation
 
@@ -319,17 +319,17 @@ def _p(say, p):
 
 def _f_to_p(say):
     df1, df2, f = say.int(1, 5), say.int(5, 100), say.rng.uniform(0.2, 6)
-    return check_f_to_p(f=R(say(f, 2)), df1=df1, df2=df2, p=_p(say, stats.f.sf(f, df1, df2)))
+    return check_f_to_p(f=R(say(f, 2)), df1=df1, df2=df2, p=_p(say, stats.f.sf(f, df1, df2)), ordinary_p=True)
 
 
 def _z_or_q(say):
     z = say.rng.uniform(-3, 3)
-    return check_z_or_q(z=R(say(z, 2)), p=_p(say, 2 * stats.norm.sf(abs(z))))
+    return check_z_or_q(z=R(say(z, 2)), p=_p(say, 2 * stats.norm.sf(abs(z))), ordinary_p=True)
 
 
 def _statistic_to_p(say):
     df, t = say.int(3, 100), say.rng.uniform(-3, 3)
-    return check_statistic_to_p(t=R(say(t, 2)), df=df, p=_p(say, 2 * stats.t.sf(abs(t), df)))
+    return check_statistic_to_p(t=R(say(t, 2)), df=df, p=_p(say, 2 * stats.t.sf(abs(t), df)), ordinary_p=True)
 
 
 def _regression(say):

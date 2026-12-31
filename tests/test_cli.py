@@ -562,7 +562,7 @@ def test_sd_or_se_help(capsys):
 # gives p from 0.02049 to 0.02051, so "p = .021" fits and "p = .012" does not.
 def test_f_to_p_from_flags_shows_recomputed_next_to_reported(capsys):
     code, out, _ = run(
-        capsys, "f-to-p", "--f", "6.193", "--df1", "1", "--df2", "23", "--p", "= .012",
+        capsys, "f-to-p", "--f", "6.193", "--df1", "1", "--df2", "23", "--p", "= .012", "--ordinary-p",
     )
     assert code == 1
     assert "f-to-p [EXPERIMENTAL check]: INFEASIBLE" in out
@@ -576,7 +576,7 @@ def test_f_to_p_from_flags_shows_recomputed_next_to_reported(capsys):
 def test_f_to_p_from_toml_json(capsys, tmp_path):
     toml = (
         '[[check]]\nlabel = "Gino and Moore (2007)"\nkind = "f-to-p"\n'
-        'f = "6.193"\ndf1 = 1\ndf2 = 23\np = "< .05"\n'
+        'f = "6.193"\ndf1 = 1\ndf2 = 23\np = "< .05"\nordinary_p = true\n'
     )
     code, out, _ = run(capsys, "run", "--json", write(tmp_path, toml))
     assert code == 0
@@ -938,7 +938,7 @@ def test_odds_ratio_ci_help(capsys):
 # p = .010 is infeasible.
 # Q(2) = 6.00 gives p .04966 to .04992 (exp(-Q/2)); p = .050 fits.
 def test_z_or_q_from_flags(capsys):
-    code, out, _ = run(capsys, "z-or-q", "--z", "-2.10", "--p", "= .010")
+    code, out, _ = run(capsys, "z-or-q", "--z", "-2.10", "--p", "= .010", "--ordinary-p")
     assert code == 1
     assert "z-or-q [EXPERIMENTAL check]: INFEASIBLE" in out
     assert "Z two-sided: 0.03529 to 0.03618 (fits: no)" in out
@@ -947,11 +947,18 @@ def test_z_or_q_from_flags(capsys):
     assert "note:" not in out
 
 
+# Not declared the ordinary p, it is no flag: one note says what p fits (ADR 0021).
+def test_a_p_not_declared_ordinary_is_no_flag(capsys):
+    code, out, _ = run(capsys, "z-or-q", "--z", "-2.10", "--p", "= .010")
+    assert code == 0
+    assert "NOT_CHECKABLE" in out and "[fits-no-computed-test]" in out
+
+
 # --- Sidedness and notes (ticket 23) --------------------------------------------------
 # Z = 2.10 with p = .018 fits only one-sided: with nothing entered, the
 # result is FEASIBLE with a note; declared two-sided, it is INFEASIBLE.
 def test_one_sided_note_in_text(capsys):
-    code, out, _ = run(capsys, "z-or-q", "--z", "2.10", "--p", "= .018")
+    code, out, _ = run(capsys, "z-or-q", "--z", "2.10", "--p", "= .018", "--ordinary-p")
     assert code == 0
     assert "z-or-q [EXPERIMENTAL check]: FEASIBLE" in out
     assert (
@@ -961,19 +968,19 @@ def test_one_sided_note_in_text(capsys):
 
 
 def test_sidedness_flag(capsys):
-    code, out, _ = run(capsys, "z-or-q", "--z", "2.10", "--p", "= .018", "--sidedness", "two-sided")
+    code, out, _ = run(capsys, "z-or-q", "--z", "2.10", "--p", "= .018", "--ordinary-p", "--sidedness", "two-sided")
     assert code == 1
     assert "INFEASIBLE" in out
     assert "sidedness=two-sided" in out
     assert "note:" not in out
-    code, out, _ = run(capsys, "z-or-q", "--z", "2.10", "--p", "= .018", "--sidedness", "greater")
+    code, out, _ = run(capsys, "z-or-q", "--z", "2.10", "--p", "= .018", "--ordinary-p", "--sidedness", "greater")
     assert code == 0 and "FEASIBLE" in out and "note:" not in out
 
 
 def test_sidedness_and_notes_in_toml_json(capsys, tmp_path):
     toml = (
-        '[[check]]\nlabel = "AUC comparison"\nkind = "z-or-q"\nz = "2.10"\np = "= .018"\n'
-        '[[check]]\nlabel = "Stated one-sided"\nkind = "z-or-q"\nz = "2.10"\np = "= .018"\n'
+        '[[check]]\nlabel = "AUC comparison"\nkind = "z-or-q"\nz = "2.10"\np = "= .018"\nordinary_p = true\n'
+        '[[check]]\nlabel = "Stated one-sided"\nkind = "z-or-q"\nz = "2.10"\np = "= .018"\nordinary_p = true\n'
         'sidedness = "one-sided"\n'
     )
     code, out, _ = run(capsys, "run", "--json", write(tmp_path, toml))
@@ -992,14 +999,14 @@ def test_sidedness_and_notes_in_toml_json(capsys, tmp_path):
     ("1", "sidedness must be one of"),
 ])
 def test_bad_sidedness_in_toml_exits_two(capsys, tmp_path, toml_value, message):
-    toml = f'[[check]]\nkind = "z-or-q"\nz = "2.10"\np = "= .018"\nsidedness = {toml_value}\n'
+    toml = f'[[check]]\nkind = "z-or-q"\nz = "2.10"\np = "= .018"\nordinary_p = true\nsidedness = {toml_value}\n'
     code, _, err = run(capsys, "run", write(tmp_path, toml))
     assert code == 2
     assert message in err
 
 
 def test_bad_sidedness_flag_exits_two(capsys):
-    code, _, err = run(capsys, "z-or-q", "--z", "2.10", "--p", ".018", "--sidedness", "both")
+    code, _, err = run(capsys, "z-or-q", "--z", "2.10", "--p", ".018", "--ordinary-p", "--sidedness", "both")
     assert code == 2
     assert "invalid choice" in err
 
@@ -1031,7 +1038,7 @@ def test_no_sidedness_where_it_does_not_apply(capsys, check):
 
 
 def test_z_or_q_from_toml_json(capsys, tmp_path):
-    toml = '[[check]]\nlabel = "Heterogeneity"\nkind = "z-or-q"\nq = "6.00"\ndf = 2\np = "= .050"\n'
+    toml = '[[check]]\nlabel = "Heterogeneity"\nkind = "z-or-q"\nq = "6.00"\ndf = 2\np = "= .050"\nordinary_p = true\n'
     code, out, _ = run(capsys, "run", "--json", write(tmp_path, toml))
     assert code == 0
     [result] = json.loads(out)["results"]
@@ -1045,12 +1052,12 @@ def test_z_or_q_from_toml_json(capsys, tmp_path):
 # two-sided p .02587 to .03127, so p = .05 is infeasible; χ²(2) = 7.81 gives
 # p .02009 to .02020, so p = .020 fits.
 def test_statistic_to_p_from_flags_toml_and_help(capsys, tmp_path):
-    code, out, _ = run(capsys, "statistic-to-p", "--r", ".31", "--df", "48", "--p", "= .05")
+    code, out, _ = run(capsys, "statistic-to-p", "--r", ".31", "--df", "48", "--p", "= .05", "--ordinary-p")
     assert code == 1
     assert "statistic-to-p [EXPERIMENTAL check]: INFEASIBLE" in out
     assert "r two-sided: 0.02587 to 0.03127 (fits: no)" in out
 
-    toml = '[[check]]\nlabel = "Table 3"\nkind = "statistic-to-p"\nchi2 = "7.81"\ndf = 2\np = "= .020"\n'
+    toml = '[[check]]\nlabel = "Table 3"\nkind = "statistic-to-p"\nchi2 = "7.81"\ndf = 2\np = "= .020"\nordinary_p = true\n'
     code, out, _ = run(capsys, "run", "--json", write(tmp_path, toml))
     assert code == 0
     [result] = json.loads(out)["results"]
@@ -1061,7 +1068,7 @@ def test_statistic_to_p_from_flags_toml_and_help(capsys, tmp_path):
     assert code == 0
     flat = " ".join(out.split())
     assert "§4.3" in flat and "EXPERIMENTAL" in flat
-    assert "Optional inputs: t, chi2, r, df, p, sidedness" in flat
+    assert "Optional inputs: t, chi2, r, df, p, sidedness, ordinary_p" in flat
     assert "one of t, chi2 or r, with df" in flat
     assert "--percent" not in flat
 
@@ -1077,7 +1084,7 @@ def test_z_or_q_help(capsys):
     assert code == 0
     flat = " ".join(out.split())
     assert "§4.2.7" in flat and "EXPERIMENTAL" in flat
-    assert "Optional inputs: z, q, df, p, sidedness" in flat
+    assert "Optional inputs: z, q, df, p, sidedness, ordinary_p" in flat
     assert "either z, or q with df" in flat
     assert "--percent" not in flat
 
@@ -1750,12 +1757,14 @@ label = "AUC comparison"
 kind = "z-or-q"
 z = "2.10"
 p = "= .018"
+ordinary_p = true
 
 [[check]]
 label = "Stated greater"
 kind = "z-or-q"
 z = "-2.10"
 p = "= .018"
+ordinary_p = true
 sidedness = "greater"
 
 [[check]]
@@ -1818,7 +1827,7 @@ def test_single_check_has_no_summary(capsys):
 # --- Run settings: STALT's k -----------------------------------------------------------
 # Inputs from test_stalt.py: F(1, 100) = 120.5 gives p ≈ 7e-19, 15 orders of magnitude
 # below "< .001": the note at k = 6, none at k = 20.
-F_FAR_BELOW = ["f-to-p", "--f", "120.5", "--df1", "1", "--df2", "100", "--p", "< .001"]
+F_FAR_BELOW = ["f-to-p", "--f", "120.5", "--df1", "1", "--df2", "100", "--p", "< .001", "--ordinary-p"]
 
 
 def test_stalt_note_and_k_option(capsys):
@@ -1856,6 +1865,7 @@ f = "120.5"
 df1 = 1
 df2 = 100
 p = "< .001"
+ordinary_p = true
 
 [[check]]
 label = "Table 1"
@@ -1887,7 +1897,7 @@ def test_unknown_top_level_key_names_settings(capsys, tmp_path):
 # --- Run settings: alpha ---------------------------------------------------------------
 # Inputs from test_decision_error.py: F(1, 100) = 4.00 gives p ≈ .048: "< .01" is
 # a misfit either way, but crosses alpha only at alpha = .01.
-F_NEAR = ["f-to-p", "--f", "4.00", "--df1", "1", "--df2", "100", "--p", "< .01"]
+F_NEAR = ["f-to-p", "--f", "4.00", "--df1", "1", "--df2", "100", "--p", "< .01", "--ordinary-p"]
 
 
 def test_alpha_option(capsys):
@@ -1907,7 +1917,7 @@ def test_bad_alpha_exits_two(capsys, alpha):
 
 
 def test_alpha_in_toml(capsys, tmp_path):
-    body = 'alpha = 0.01\n[[check]]\nlabel = "Table 3"\nkind = "f-to-p"\nf = "4.00"\ndf1 = 1\ndf2 = 100\np = "< .01"\n'
+    body = 'alpha = 0.01\n[[check]]\nlabel = "Table 3"\nkind = "f-to-p"\nf = "4.00"\ndf1 = 1\ndf2 = 100\np = "< .01"\nordinary_p = true\n'
     code, out, _ = run(capsys, "run", "--json", write(tmp_path, body))
     doc = json.loads(out)
     assert doc["settings"] == {"alpha": 0.01}

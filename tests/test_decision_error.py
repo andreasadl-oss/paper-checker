@@ -37,7 +37,7 @@ def notes(result):
 def test_significant_claim_recomputed_far_above_alpha():
     # F(1, 100) = 1.00 gives p ≈ .32 (F has one reading): "< .05" says
     # significant, the recomputed p says not.
-    result = check_f_to_p(f=R("1.00"), df1=1, df2=100, p=P("< .05"))
+    result = check_f_to_p(f=R("1.00"), df1=1, df2=100, p=P("< .05"), ordinary_p=True)
     assert result.tier is Tier.INFEASIBLE
     assert notes(result) == [CODE]
     text = result.notes[0].text
@@ -47,10 +47,10 @@ def test_significant_claim_recomputed_far_above_alpha():
 
 def test_not_significant_claim_recomputed_below_alpha():
     # Z = 2.58: two-sided p ≈ .0099, one-sided ≈ .0049, both below .05.
-    result = check_z_or_q(z=R("2.58"), p=P("n.s."))
+    result = check_z_or_q(z=R("2.58"), p=P("n.s."), ordinary_p=True)
     assert CODE in notes(result)
     assert "not significant" in result.notes[notes(result).index(CODE)].text
-    assert CODE in notes(check_z_or_q(z=R("2.58"), p=P("> .05")))
+    assert CODE in notes(check_z_or_q(z=R("2.58"), p=P("> .05"), ordinary_p=True))
 
 
 def test_no_note_when_one_reading_keeps_the_conclusion():
@@ -59,7 +59,7 @@ def test_no_note_when_one_reading_keeps_the_conclusion():
     # is significant and the one-sided reading agrees. Neither p fits, but
     # no conclusion need change.
     for p in ("= .20", "< .01"):
-        result = check_z_or_q(z=R("1.80"), p=P(p))
+        result = check_z_or_q(z=R("1.80"), p=P(p), ordinary_p=True)
         assert result.tier is Tier.INFEASIBLE
         assert CODE not in notes(result)
 
@@ -67,43 +67,43 @@ def test_no_note_when_one_reading_keeps_the_conclusion():
 def test_no_note_when_the_claim_straddles_alpha():
     # "< .10" allows p on both sides of .05: it makes no claim about
     # significance at .05. Z = 0.67 gives p ≈ .50.
-    result = check_z_or_q(z=R("0.67"), p=P("< .10"))
+    result = check_z_or_q(z=R("0.67"), p=P("< .10"), ordinary_p=True)
     assert result.tier is Tier.INFEASIBLE
     assert CODE not in notes(result)
 
 
 def test_no_note_when_a_reading_fits():
-    result = check_z_or_q(z=R("2.58"), p=P("= .01"))
+    result = check_z_or_q(z=R("2.58"), p=P("= .01"), ordinary_p=True)
     assert result.tier is Tier.FEASIBLE
     assert CODE not in notes(result)
 
 
 def test_alpha_is_a_setting():
     # F(1, 100) = 4.00 gives p ≈ .048: below .05, above .01.
-    at_05 = check_f_to_p(f=R("4.00"), df1=1, df2=100, p=P("< .01"))
-    at_01 = check_f_to_p(f=R("4.00"), df1=1, df2=100, p=P("< .01"), alpha=Fraction(1, 100))
+    at_05 = check_f_to_p(f=R("4.00"), df1=1, df2=100, p=P("< .01"), ordinary_p=True)
+    at_01 = check_f_to_p(f=R("4.00"), df1=1, df2=100, p=P("< .01"), alpha=Fraction(1, 100), ordinary_p=True)
     assert at_05.tier is at_01.tier is Tier.INFEASIBLE
     assert CODE not in notes(at_05)
     assert notes(at_01) == [CODE]
     assert "alpha = 0.01" in at_01.notes[0].text
     for alpha in (".01", 0.01):
-        assert notes(check_f_to_p(f=R("4.00"), df1=1, df2=100, p=P("< .01"), alpha=alpha)) == [CODE]
+        assert notes(check_f_to_p(f=R("4.00"), df1=1, df2=100, p=P("< .01"), alpha=alpha, ordinary_p=True)) == [CODE]
 
 
 def test_n_s_reads_as_at_or_above_alpha():
     # At alpha = .10, "n.s." claims p >= .10; Z = 1.80 recomputes .036 or
     # .072, both below .10.
-    assert CODE in notes(check_z_or_q(z=R("1.80"), p=P("n.s."), alpha=".10"))
-    assert CODE not in notes(check_z_or_q(z=R("1.80"), p=P("n.s.")))
+    assert CODE in notes(check_z_or_q(z=R("1.80"), p=P("n.s."), alpha=".10", ordinary_p=True))
+    assert CODE not in notes(check_z_or_q(z=R("1.80"), p=P("n.s."), ordinary_p=True))
 
 
 def test_the_note_never_changes_the_tier():
-    with_note = check_f_to_p(f=R("4.00"), df1=1, df2=100, p=P("< .01"), alpha=".01")
-    without = check_f_to_p(f=R("4.00"), df1=1, df2=100, p=P("< .01"))
+    with_note = check_f_to_p(f=R("4.00"), df1=1, df2=100, p=P("< .01"), alpha=".01", ordinary_p=True)
+    without = check_f_to_p(f=R("4.00"), df1=1, df2=100, p=P("< .01"), ordinary_p=True)
     assert with_note.tier is without.tier
 
 
 @pytest.mark.parametrize("alpha", ["0", "1", "-0.05", "1.5", "abc"])
 def test_alpha_must_lie_strictly_between_0_and_1(alpha):
     with pytest.raises(InputError):
-        check_f_to_p(f=R("4.00"), df1=1, df2=100, p=P("< .01"), alpha=alpha)
+        check_f_to_p(f=R("4.00"), df1=1, df2=100, p=P("< .01"), alpha=alpha, ordinary_p=True)

@@ -44,6 +44,7 @@ def z_or_q(
         df=df,
         p=None if p is None else ReportedP(p),
         sidedness=sidedness,
+        ordinary_p=True,
     )
 
 
@@ -359,7 +360,7 @@ def test_property_honest_z_and_p_never_flag():
         entered = stated_if_against_the_data(truth, entered, p)
         z_text = round_float(z, int(rng.integers(0, 4)), str(rng.choice([ROUND_HALF_UP, ROUND_HALF_EVEN])))
         p_text = printed_p(p, rng)
-        r = check_z_or_q(z=Reported(z_text), p=ReportedP(p_text), sidedness=entered)
+        r = check_z_or_q(z=Reported(z_text), p=ReportedP(p_text), sidedness=entered, ordinary_p=True)
         case = (z, p, z_text, p_text, truth, entered)
         if vacuous(p_text):
             assert r.tier is Tier.NOT_CHECKABLE, case
@@ -371,7 +372,7 @@ def test_property_honest_z_and_p_never_flag():
         # that the other direction fits.
         if truth != "two-sided":
             wrong = "less" if truth == "greater" else "greater"
-            flipped = check_z_or_q(z=Reported(z_text), p=ReportedP(p_text), sidedness=wrong)
+            flipped = check_z_or_q(z=Reported(z_text), p=ReportedP(p_text), sidedness=wrong, ordinary_p=True)
             assert flipped.tier is not Tier.INFEASIBLE or sided_notes(flipped) == ["fits-opposite-direction"], case
 
 
@@ -390,7 +391,7 @@ def test_property_honest_q_and_p_never_flag():
         p = float(stats.chi2.sf(q, k - 1))
         q_text = round_float(q, int(rng.integers(0, 4)), str(rng.choice([ROUND_HALF_UP, ROUND_HALF_EVEN])))
         p_text = printed_p(p, rng)
-        r = check_z_or_q(q=Reported(q_text), df=k - 1, p=ReportedP(p_text))
+        r = check_z_or_q(q=Reported(q_text), df=k - 1, p=ReportedP(p_text), ordinary_p=True)
         expected = Tier.NOT_CHECKABLE if vacuous(p_text) else Tier.FEASIBLE
         assert r.tier is expected, (q, p, q_text, p_text, k)
 

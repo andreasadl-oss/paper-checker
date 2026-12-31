@@ -66,10 +66,10 @@ def _expected(row: dict[str, str]) -> dict[str, bool]:
 def result(row: dict[str, str]):
     p = ReportedP(row["p"])
     if row["type"] == "F":
-        return check_f_to_p(f=Reported(row["statistic"]), df1=int(row["df"]), df2=int(row["df2"]), p=p)
+        return check_f_to_p(f=Reported(row["statistic"]), df1=int(row["df"]), df2=int(row["df2"]), p=p, ordinary_p=True)
     if row["type"] == "Q":
-        return check_z_or_q(q=Reported(row["statistic"]), df=int(row["df"]), p=p)
-    return check_z_or_q(z=Reported(row["statistic"]), p=p)
+        return check_z_or_q(q=Reported(row["statistic"]), df=int(row["df"]), p=p, ordinary_p=True)
+    return check_z_or_q(z=Reported(row["statistic"]), p=p, ordinary_p=True)
 
 
 def _ours(row: dict[str, str]) -> dict[str, bool]:

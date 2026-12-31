@@ -143,6 +143,16 @@ def _sidedness(direction: str, choices: tuple[str, ...] = SIDEDNESS) -> Input:
     return Input("sidedness", "choice", text, choices=choices)
 
 
+def _ordinary_p(statistic: str, not_so: str) -> Input:
+    """The declaration a check needs before it tests a p printed beside its
+    statistic (`dtacheck.ordinary_p`, ADR 0021)."""
+    return Input(
+        "ordinary_p", "declaration",
+        f"declare that p is the ordinary p of {statistic}, read from its own distribution: not {not_so}, and not "
+        "adjusted for several tests; without it p is never flagged, and a note says which method it fits, if any",
+    )
+
+
 def _metric(name: str, what: str) -> Input:
     return Input(name, "reported", f"reported {what}, as printed (e.g. 87, 87.0%, .87)")
 
@@ -474,8 +484,9 @@ _SPECS = (
                 '(below .0005), or "n.s." (read as p >= alpha, .05 unless --alpha is set; for a '
                 'stated threshold enter the claim, e.g. "> .10")',
             ),
+            _ordinary_p("this F", "corrected for sphericity (Greenhouse-Geisser, Huynh-Feldt)"),
         ),
-        requires="f, df1 and df2; a p-value to test",
+        requires="f, df1 and df2; a p-value to test and its declaration as the ordinary p",
         settings=_P_SETTINGS,
     ),
     CheckSpec(
@@ -571,7 +582,7 @@ _SPECS = (
             _sidedness("", choices=(TWO_SIDED, ONE_SIDED)),
             Input(
                 "test", "choice",
-                "the test the paper names; without it a p with no chi-squared statistic is never flagged. "
+                "the test the paper names; without it a p is never flagged. "
                 "chi-squared: an ordinary chi-squared test, whichever version (Fisher's p is accepted too, since "
                 "software prints it in the same table); fisher: Fisher's exact test; other: any other test, which "
                 "is not checked (chi-squared for trend, McNemar, stratified Mantel-Haenszel, survey-weighted, "
@@ -672,8 +683,9 @@ _SPECS = (
                 "the sign of Z as printed (greater: Z > 0); a Z printed without a minus sign may be |Z|, "
                 "so it leaves the direction open; with Q only two-sided applies"
             ),
+            _ordinary_p("this Z or Q", "exact, as a rank test's or Cochran's Q's may be"),
         ),
-        requires="either z, or q with df; a p-value to test",
+        requires="either z, or q with df; a p-value to test and its declaration as the ordinary p",
         settings=_P_SETTINGS,
     ),
     CheckSpec(
@@ -709,8 +721,9 @@ _SPECS = (
                 "printed without a minus sign may be |t|, so it leaves the direction open; with "
                 "chi-squared only two-sided applies"
             ),
+            _ordinary_p("this t, chi-squared or r", "exact (Fisher's) or continuity-corrected (Yates's) beside a chi-squared"),
         ),
-        requires="one of t, chi2 or r, with df; a p-value to test",
+        requires="one of t, chi2 or r, with df; a p-value to test and its declaration as the ordinary p",
         settings=_P_SETTINGS,
     ),
     CheckSpec(

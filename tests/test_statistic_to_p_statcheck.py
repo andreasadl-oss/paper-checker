@@ -87,7 +87,7 @@ def _expected(row: dict[str, str]) -> dict[str, bool]:
 def _ours(row: dict[str, str]) -> dict[str, bool]:
     """Our readings: does each fit under conventional rounding?"""
     r = check_statistic_to_p(
-        **{row["type"]: Reported(row["statistic"])}, df=int(row["df"]), p=ReportedP(row["p"])
+        **{row["type"]: Reported(row["statistic"])}, df=int(row["df"]), p=ReportedP(row["p"]), ordinary_p=True
     )
     assert r.tier is not Tier.NOT_CHECKABLE, row["apa"]
     return {m.method: m.fit is Fit.ROUNDED for m in r.methods_tried}
