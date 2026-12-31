@@ -19,7 +19,7 @@ wrong field, is wrong. Accuracy without the missed numbers would favour a model
 that extracts little. Wrong and missed are also reported apart.
 
 - The reference is what the methods agree on, and what was settled at the paper
-  where they do not (ADR 0021).
+  where they do not (ADR 0024).
 - Cost is the API cost per paper, measured on the same pilot papers.
 - The 2 points are a decision rule, not a proof that two models are equal. With 25
   papers the difference is uncertain by roughly ±2.3 points (rough estimate).
@@ -46,7 +46,7 @@ or smoothed is judged by a person looking at the figure (its image: `download pi
 
 ## 3. How accuracy is measured
 
-**Decided (2026-12-31; ADR 0021).** No hand labels. Different methods cross-check
+**Decided (2026-12-31; ADR 0024).** No hand labels. Different methods cross-check
 each other, and every flag and note on the cross-checked papers is investigated.
 
 Disagreements are settled at the paper without showing which method said what. A sample

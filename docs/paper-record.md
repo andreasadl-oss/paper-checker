@@ -725,7 +725,7 @@ correctly).
     See "The abstract beside the body (#56)". A count in the abstract is used only if the body
     prints no count for that item.
 21. **How hand labels are compared (#51; not signed off, 2026-12-31: its scores choose no model until
-    the faults in issue #85 are fixed; no paper is labelled by hand any more, ADR 0021, but the
+    the faults in issue #85 are fixed; no paper is labelled by hand any more, ADR 0024, but the
     comparison is to be reused between extractions)**: items are matched by the
     places they share. A value is correct with the same print at the
     labelled place, or with an agreeing one elsewhere (counted apart). A

@@ -107,7 +107,7 @@ pytest
 dtacheck is also the software of an MSc Statistics thesis. The **thesis
 core** is the set of checks the thesis validates end to end through the
 pipeline: extraction and check together, measured on papers
-cross-checked by different methods (ADR 0021). A pilot of about 50 papers will choose the core by how often each
+cross-checked by different methods (ADR 0024). A pilot of about 50 papers will choose the core by how often each
 check applies and how reliably its inputs can be extracted. Until then
 only `two-by-two` is thesis core.
 
@@ -920,7 +920,7 @@ a ROC curve that print neither 2×2 cells nor a sensitivity or
 specificity.
 
 `validation/` measures the extraction against **hand labels** (#51). No paper is labelled by
-hand any more (ADR 0021); the comparison is to be reused between extractions.
+hand any more (ADR 0024); the comparison is to be reused between extractions.
 `python -m dtacheck.validation draw pilot` draws the 25 papers to label, once,
 and which 4 of them in full; `pages pilot` writes one self-contained web page
 per paper, made from the normalised document only, never from an extraction.

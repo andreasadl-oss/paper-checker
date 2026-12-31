@@ -54,7 +54,7 @@ ADR-0009.
 
    **Update 2026-12-31 (user decision).** No hand labels: "hand-verified"
    in decision 1 now means cross-checked by different methods, with every
-   flag and note investigated (ADR 0021). Needs the supervisor's agreement
+   flag and note investigated (ADR 0024). Needs the supervisor's agreement
    for the thesis run.
 5. **Statistics.** Headline: prevalence corrected for pipeline
    misclassification. Supporting chapters: **pipeline validation** and
