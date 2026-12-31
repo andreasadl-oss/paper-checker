@@ -81,7 +81,9 @@ decisions, see `README.md` and `docs/adr/`.
   worth looking up (ADR 0017); a p beside its statistic that is not
   declared the ordinary p is not tested, and has one of three:
   `fits-ordinary-p`, `fits-non-default-p` (only another method gives it, such as
-  Bonferroni) or `fits-no-computed-test` (ADR 0021); `may-be-trend`: an r×c χ², or
+  Bonferroni) or `fits-no-computed-test` (ADR 0021); `fits-b-over-se`: a regression
+  row's statistic that is not named t, z or Wald, so not tested, is the coefficient
+  over its SE (if not: `fits-no-computed-test`; ADR 0023); `may-be-trend`: an r×c χ², or
   the p printed with it, that no test computed gives, but a trend test with
   other scores could, is not tested;
   `p-set-aside`: an r×c χ² p that no test tried gives, for a table too
@@ -160,7 +162,7 @@ decisions, see `README.md` and `docs/adr/`.
   counted by what stopped it. A check that can run undeclared does, and its
   result lists the rule (`not_declared`). See `src/dtacheck/pipeline/rules.py`,
   `summary_rules.py`, `interval_rules.py`, `comparison_rules.py`,
-  `named_test.py` and `ordinary_p.py`.
+  `named_test.py`, `ordinary_p.py` and `regression_rules.py`.
 - **Word field**: a field of the paper record that quotes what the paper says
   about how a value was made ("Wilson score method", "per lesion", "chi-squared
   test"). No value: only a rule reads it, or a person. ADR 0020.
@@ -214,7 +216,9 @@ decisions, see `README.md` and `docs/adr/`.
 - **Regression row**: one coefficient of a fitted model in a paper record:
   its coefficient (B, or an odds ratio where B would be), SE, CI,
   statistic (t, z, Wald or F, as printed), residual df and p, and the
-  places stating it two- or one-sided. The unit `regression` runs on. See
+  places stating it two- or one-sided. The unit `regression` runs on. Its
+  statistic can be a flag only if the paper calls it t, z or Wald
+  (`statistic_name`), and its p only as the ordinary p (ADR 0023). See
   docs/paper-record.md.
 - **Frequency table**: one table of counts with percentages in a paper
   record: which columns are which group (with its n), which rows are the

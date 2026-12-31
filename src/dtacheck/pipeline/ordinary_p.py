@@ -20,6 +20,8 @@ adjusted or corrected; and, anywhere in the paper, by statistic:
 The Z of a rank test, and Cochran's Q for related proportions, are often printed
 with an exact p. So they also need a word such as "asymptotic" near the value or in
 the methods (else `may-be-exact`). The heterogeneity Q of a meta-analysis does not.
+
+On a regression row the rule is in regression_rules.py.
 """
 
 from __future__ import annotations
@@ -32,7 +34,7 @@ from dtacheck.pipeline.words import Paper, flat
 from dtacheck.schema.provenance import Verified
 from dtacheck.schema.record import HypothesisTest
 
-__all__ = ["ORDINARY_P", "ordinary_p"]
+__all__ = ["ORDINARY_P", "OTHER_P", "ordinary_p"]
 
 ORDINARY_P = "ordinary-p"
 
@@ -55,7 +57,7 @@ _WELCH = r"|\bwelch|\bsatterthwaite|\bunequal varianc|\bbrown[- ]forsythe"
 _POST_HOC = r"|\btukey|\bscheff|\bdunn|\bgames[- ]howell|\bnewman[- ]keuls|\bduncan'?s|\bpost[- ]?hoc"
 _EXACT = r"|(?<!fisher )(?<!fisher's )\bexact (?:tests?\b|p\b|p-|significance|probabilit|wilcoxon|mann|version|permutation)"
 _CONTINUITY = r"|\bcontinuity|\byates"
-_OTHER_P = {name: re.compile("(?i)" + _ADJUSTED_P + more) for name, more in {
+OTHER_P = {name: re.compile("(?i)" + _ADJUSTED_P + more) for name, more in {
     "t": _WELCH + _POST_HOC,
     "f": _WELCH + r"|\bgreenhouse|\bgeisser|\bhuynh|\bfeldt|\bsphericity|\bmauchly|\brepeated[- ]measure|"
                   r"\bwithin[- ](?:subject|participant|patient)|\bmixed\b|\bsplit[- ]plot",
@@ -83,7 +85,7 @@ def ordinary_p(h: HypothesisTest[Verified], statistic: str, paper: Paper) -> Dec
         return stopped(ORDINARY_P, "p-changed", repr(variant))
     if statistic in ("f", "chi2") and h.paired:
         return stopped(ORDINARY_P, "p-changed", repr(h.paired[0].found))
-    words = changed_p(h, paper, h.p, own_name=_NAME[statistic]) or next(said(paper, _OTHER_P[statistic]), "")
+    words = changed_p(h, paper, h.p, own_name=_NAME[statistic]) or next(said(paper, OTHER_P[statistic]), "")
     if words:
         return stopped(ORDINARY_P, "p-changed", repr(words))
     if _exact_is_common(statistic, quotes, paper) and not any(

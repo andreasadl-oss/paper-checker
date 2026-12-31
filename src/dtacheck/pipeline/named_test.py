@@ -19,8 +19,8 @@ corrected for several tests, weighted, clustered or simulated anywhere in
 the paper; adjusted, from a model or for trend at the p itself; and in a
 table larger than 2x2, a test for trend anywhere (its χ² has other scores).
 
-`named_at`, `said` and `changed_p` are shared with the rule `ordinary-p`
-(ordinary_p.py), on the p beside a statistic.
+`named_at`, `said`, `changed_p` and `CHANGED_ANYWHERE` are shared with the rule
+`ordinary-p` (ordinary_p.py, regression_rules.py), on the p beside a statistic.
 """
 
 from __future__ import annotations
@@ -30,11 +30,12 @@ from dataclasses import dataclass
 from typing import Iterator
 
 from dtacheck.pipeline.rules import Declaration, Declared, NotDeclared, stopped
-from dtacheck.pipeline.words import Paper, flat
+from dtacheck.pipeline.words import Paper, Sentence, flat
 from dtacheck.schema.provenance import Verified
 from dtacheck.schema.record import HypothesisTest
 
-__all__ = ["CHI_SQUARED_NAME", "NAMED_TEST", "Named", "changed_p", "named_at", "named_test", "quoted_test", "said", "test_class"]
+__all__ = ["CHANGED_ANYWHERE", "CHI_SQUARED_NAME", "NAMED_TEST", "Named", "changed_p", "named_at", "named_test", "quoted_test", "said", "stated",
+           "test_class"]
 
 NAMED_TEST = "named-test"
 
@@ -61,7 +62,7 @@ _AT_THE_P = re.compile(
     r"(?<![Tt][12][- ])\bweighted\b|\bmcnemar|\bmantel|\bstratified|\bregression|\bmultivaria\w+|\bmodels?\b|\bGEEs?\b|"
     r"\bbonferroni|\bholm\b|\bbenjamini|\bFDR\b|\bmonte carlo|\bsimulated|\bpermutation|\bbootstrap\w*|\binteraction\b")
 # Anywhere: every p may be changed.
-_ANYWHERE = re.compile(
+CHANGED_ANYWHERE = _ANYWHERE = re.compile(
     r"(?i)\bbonferroni|\bholm\b|\bhochberg|\bbenjamini|\bFDR\b|\bfalse discovery|\b(?:sidak|šidák)|"
     r"\bmultiple (?:comparisons?|testing|tests|hypothes[ie]s)|\bmultiplicity|\bmonte carlo\b(?! cross)|"
     r"\bpermutation (?:tests?|p\b)|\brao[- ]scott|\b(?:survey|sampling)[- ]weight|\bcomplex (?:survey|sampl)|"
@@ -154,12 +155,17 @@ def named_test(h: HypothesisTest[Verified], paper: Paper) -> Declaration | None:
     return Declared(NAMED_TEST, {"test": "fisher"}, places)
 
 
-def said(paper: Paper, pattern: re.Pattern[str]) -> Iterator[str]:
-    """Each sentence in which a pattern is found and not denied ("no
+def stated(paper: Paper, pattern: re.Pattern[str]) -> Iterator[tuple[Sentence, re.Match[str]]]:
+    """Every match of a pattern that its sentence does not deny ("no
     correction for ...", "... was not applied")."""
     for s, m in paper.find(pattern):
         if not _NEGATED.search(s.text[:m.start()]) and not _NOT_MADE.search(s.text[m.end():]):
-            yield s.text
+            yield s, m
+
+
+def said(paper: Paper, pattern: re.Pattern[str]) -> Iterator[str]:
+    """The sentences of `stated`."""
+    return (s.text for s, _ in stated(paper, pattern))
 
 
 def changed_p(h: HypothesisTest[Verified], paper: Paper, printed: list[Verified], own_name: re.Pattern[str] | None = None) -> str:

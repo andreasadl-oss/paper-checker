@@ -66,8 +66,13 @@ fixed:
   ([ADR 0021](docs/adr/0021-a-p-beside-its-statistic-needs-a-declaration.md)). The
   pipeline declares it from the paper's words, so a p that is corrected without
   a word about it can still be flagged.
+- `regression` tests the statistic against coefficient / SE only if you say that the
+  paper calls it t, z or Wald, and p only if you declare it the ordinary p
+  ([ADR 0023](docs/adr/0023-a-regression-row-is-a-flag-only-as-declared.md)). A
+  likelihood-ratio χ² printed as "Wald", or robust standard errors that the paper
+  does not mention, can still give a flag.
 - `independent-t`, `paired-t` and `one-way-anova` flag correct results of other
-  models (#79); `regression` a likelihood-ratio χ² (#80); `multiple-testing` and
+  models (#79); `multiple-testing` and
   `roc-curve` values from methods they do not know (#82).
 - `chi-squared` flags a correct χ² that is survey-weighted, stratified, or
   McNemar's on a table not stated to be paired, when no test name is entered:
@@ -226,7 +231,7 @@ dtacheck one-way-anova --group 1.52 2.5 20 --group 1.86 2.1 21 \
     --group 1.33 0.94 19 --f 0.3716 --p "= .6913"
 dtacheck chi-squared --row 9 57 --row 117 325 --p "= .02" --test chi-squared
 dtacheck regression --coefficient 0.52 --se 0.21 --statistic 2.48 \
-    --p "= .015" --df 96
+    --p "= .015" --df 96 --statistic-name t --ordinary-p
 dtacheck odds-ratio-ci --estimate 2.10 --lower 1.14 --upper 3.86 --wald
 dtacheck z-or-q --z 2.10 --p "= .036" --ordinary-p
 dtacheck z-or-q --z 2.10 --p "= .018" --ordinary-p --sidedness greater
@@ -574,12 +579,12 @@ whose test is not named in `chi-squared`, has none of them. Notes are
 shown under the explanation and in JSON as `notes`, a list of `code` and
 `text`. A χ² has no sign, so it takes only `two-sided` or `one-sided`;
 an F has one tail and takes none.
-`statistic-to-p`, `z-or-q` and `f-to-p` compare a p with the statistic printed
+`statistic-to-p`, `z-or-q`, `f-to-p` and `regression` compare a p with the statistic printed
 beside it. A correct paper may print an exact, corrected or adjusted p there, so
 p can be flagged only if you declare it the statistic's **ordinary p**
 (`--ordinary-p`): the one read from the statistic's own distribution
 ([ADR 0021](docs/adr/0021-a-p-beside-its-statistic-needs-a-declaration.md)).
-Without the declaration the result is NOT_CHECKABLE, and one note says what p
+Without the declaration p is not tested, and one note says what p
 fits: `fits-ordinary-p`; `fits-non-default-p`, only another method, which it
 names (Bonferroni for 2 to 20 tests; for an F also Greenhouse-Geisser); or
 `fits-no-computed-test`, none of them. The last is worth looking up, but no
@@ -657,7 +662,7 @@ reproduces is set aside, never flagged, and the result carries the note
 `p-set-aside`. In a
 file, give the table as a list of rows:
 `table = [[9, 57], [117, 325]]`.
-A regression row is checked as statistic = coefficient / SE and p from
+A regression row is compared as statistic = coefficient / SE and p from
 the statistic (z and t, one- and two-sided; t uses the residual df if
 given, and otherwise any df, so p may lie anywhere from the z tail to the
 t(1) tail). The statistic is read as t or z and, unless printed
@@ -668,7 +673,15 @@ coefficient, SE, statistic and p may be left out, as long as something
 is left to compare: the statistic and p, or the coefficient and SE with
 either. The coefficient is read as B and as an odds ratio (with the SE
 of ln OR, or Stata's delta-method SE of the OR), so a table that mixes
-the two is never flagged for it. A CI is checked for symmetry around its
+the two is never flagged for it.
+Some programs print a likelihood-ratio χ² in the statistic column, which the row
+cannot give. So the statistic is tested against coefficient / SE only if you
+enter what the paper calls it, `--statistic-name` `t`, `z` or `wald`; leave it out
+for "statistic", "χ²" or anything else. Then a note says whether it
+fits: `fits-b-over-se`, or `fits-no-computed-test`, which is worth looking up but no error
+by itself. p needs `--ordinary-p`, as above
+([ADR 0023](docs/adr/0023-a-regression-row-is-a-flag-only-as-declared.md)).
+A CI is checked for symmetry around its
 estimate: on the log scale for an odds ratio (OR = √(lower × upper)), on
 the printed scale for B. Only a Wald CI is symmetric, so the CI check
 runs only when you declare it Wald (`--wald`, or `wald = true` in a
@@ -874,7 +887,9 @@ scale range the same way, and runs without one too. So do `sens-spec-ci`
 `two-by-two` (where PPV and NPV come from, averages over readers or folds;
 `pipeline/comparison_rules.py`) and `chi-squared` (the test the paper names;
 `pipeline/named_test.py`), by ADR 0020, and `statistic-to-p`, `z-or-q` and `f-to-p`
-(whether p is the ordinary one; `pipeline/ordinary_p.py`), by ADR 0021. The corpus summary counts the papers that name a CI
+(whether p is the ordinary one; `pipeline/ordinary_p.py`), by ADR 0021, and `regression`
+(what the statistic is called, and whether p is the ordinary one;
+`pipeline/regression_rules.py`), by ADR 0023. The corpus summary counts the papers that name a CI
 method (`method_named`) and the test (`test_named`). Decimal commas
 and middle dots are read by field kind (a comma in a count separates
 thousands or is an input error). A field's occurrences agree if their

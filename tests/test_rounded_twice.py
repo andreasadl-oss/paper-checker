@@ -112,7 +112,7 @@ EXAMPLES = {
     "z-or-q, q": lambda: check_z_or_q(q=R("4.0341"), df=1, p=P("= .05"), ordinary_p=True),
     "statistic-to-p": lambda: check_statistic_to_p(chi2=R("4.0341"), df=1, p=P("= .05"), ordinary_p=True),
     # B / SE = 1.000 / 0.407 = 2.4570 -> 2.5 -> 3.
-    "regression": lambda: check_regression(coefficient=R("1.000"), se=R("0.407"), statistic=R("3")),
+    "regression": lambda: check_regression(coefficient=R("1.000"), se=R("0.407"), statistic=R("3"), statistic_name="t"),
     # B, the midpoint of -1.000 and 5.920: 2.46 -> 2.5 -> 3.
     "odds-ratio-ci": lambda: check_odds_ratio_ci(
         estimate=R("3"), lower=R("-1.000"), upper=R("5.920"), wald=True),
@@ -335,7 +335,8 @@ def _statistic_to_p(say):
 def _regression(say):
     b, se = say.rng.uniform(-2, 2), say.rng.uniform(0.3, 1)
     return check_regression(
-        coefficient=R(say(b, 2)), se=R(say(se, 2)), statistic=R(say(b / se, 2)), p=_p(say, 2 * stats.norm.sf(abs(b / se))))
+        coefficient=R(say(b, 2)), se=R(say(se, 2)), statistic=R(say(b / se, 2)), p=_p(say, 2 * stats.norm.sf(abs(b / se))),
+        statistic_name="z", ordinary_p=True)
 
 
 def _odds_ratio_ci(say):
